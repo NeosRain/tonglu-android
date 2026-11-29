@@ -32,10 +32,12 @@ object CampusServices {
     const val SC_URL = "https://10.2.41.124/ucenter/auth/caslogin"
     const val DIARY_PLANS = "diary-plans"
     const val DIARY_HABITS = "diary-habits"
+    const val BOOKS = "books"
     // 高校公开的跨校课平台名单：辽东学院超星单位码 16044。
     const val CHAOXING_URL = "https://lnldxy.fanya.chaoxing.com/"
     const val ELECTRICITY_PAYMENT_URL = "https://enjoy.abchina.com/jf-openweb/wechat/shareEpayItem?code=JF-EPAY2023031041857"
     val all = listOf(
+        CampusService(BOOKS, "二手书", "校内教材低价流转", null, "工具", group = ServiceGroup.TOOL),
         CampusService("localsend", "文件互传", "LocalSend 内置 · 局域网直传", null, "工具", group = ServiceGroup.TOOL),
         // 网盘走「用户自建 OpenList」这条路：我们不经手文件，所以描述里必须把这点说出来，
         // 否则用户会以为这是我们提供的公共网盘（蓝奏云那条路已被 WAF 堵死，见 docs/plan/30）。

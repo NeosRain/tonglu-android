@@ -132,7 +132,7 @@ internal fun CampusServicesSections(
 @Composable
 private fun ServiceEntryRow(service: CampusService, opening: Boolean, onClick: () -> Unit) {
     val diary = service.id == CampusServices.DIARY_PLANS || service.id == CampusServices.DIARY_HABITS
-    val origin = if (diary) rememberLaunchSource(service.id, 12.dp) else null
+    val origin = if (diary || service.id == CampusServices.BOOKS) rememberLaunchSource(service.id, 12.dp) else null
     TextButton(
         onClick = { if (origin != null) origin.launch(onClick) else onClick() },
         enabled = !opening,
@@ -174,6 +174,7 @@ private fun campusServiceIcon(id: String): ImageVector = when (id) {
     "netdisk" -> Icons.Outlined.Cloud
     CampusServices.DIARY_PLANS -> Icons.Outlined.EditNote
     CampusServices.DIARY_HABITS -> Icons.Outlined.Checklist
+    CampusServices.BOOKS -> Icons.Outlined.MenuBook
     "portal" -> Icons.Outlined.Apps
     "jw", "teaching", "chaoxing" -> Icons.Outlined.School
     "lib" -> Icons.Outlined.Book
@@ -192,7 +193,7 @@ private fun campusServiceIcon(id: String): ImageVector = when (id) {
 private fun campusServiceTint(id: String): Color = when (id) {
     "localsend" -> Color(0xFF0C8599)
     "netdisk" -> Color(0xFF1971C2)
-    CampusServices.DIARY_PLANS, CampusServices.DIARY_HABITS -> AppColors.Accent
+    CampusServices.DIARY_PLANS, CampusServices.DIARY_HABITS, CampusServices.BOOKS -> AppColors.Accent
     "portal" -> Color(0xFF2563EB)
     "jw" -> Color(0xFF2563EB)
     "lib" -> Color(0xFF6741D9)

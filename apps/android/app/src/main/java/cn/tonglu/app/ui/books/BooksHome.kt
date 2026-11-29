@@ -40,7 +40,7 @@ internal fun BooksHome(
     onPublish: () -> Unit,
     onMine: () -> Unit,
     onDetail: (String) -> Unit,
-    onWanted: (String) -> Unit,
+    onWanted: (String, String?) -> Unit,
     examples: List<BookListing>? = null,
 ) {
     var mine by rememberSaveable(course) { mutableStateOf(course == null) }
@@ -100,12 +100,23 @@ internal fun BooksHome(
                     load?.error != null -> item { BookErrorText(load.error.message) { attempt++ } }
                     load != null && load.value == null -> item { BookLoading() }
                     rows.isEmpty() -> item {
-                        val wantedSeed = query.trim()
+                        val searchTerm = query.trim()
+                        val wantedCourse = activeCourse
+                        val wantedSeed = searchTerm.ifEmpty { wantedCourse.orEmpty() }
+                        val wantedLabel = when {
+                            searchTerm.isNotEmpty() -> "求购这本书"
+                            wantedCourse != null -> "求购这门课的书"
+                            else -> "去求购"
+                        }
                         val origin = rememberLaunchSource("books-empty-wanted", 20.dp)
                         Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("暂时没有符合条件的二手书", color = AppColors.TextSecondary)
-                            TextButton(onClick = { origin.launch { onWanted(wantedSeed) } }, modifier = Modifier.launchOrigin(origin)) {
-                                Text(if (activeCourse != null && query.isBlank()) "求购这门课的书" else "求购这本书")
+                            Text(if (searchTerm.isEmpty() && wantedCourse == null) "这里暂时没有二手书" else "暂时没有符合条件的二手书",
+                                color = AppColors.TextSecondary)
+                            TextButton(
+                                onClick = { origin.launch { onWanted(wantedSeed, wantedCourse) } },
+                                modifier = Modifier.launchOrigin(origin),
+                            ) {
+                                Text(wantedLabel)
                             }
                         }
                     }

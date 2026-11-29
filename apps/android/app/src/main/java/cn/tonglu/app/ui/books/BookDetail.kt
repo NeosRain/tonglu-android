@@ -269,7 +269,9 @@ internal fun BookDetailContent(
     val done = requests.firstOrNull { it.status == BookRequestStatus.DONE }
     val actionStatus = if (seller) (accepted ?: done)?.status else request?.status
     val actions = bookDetailActions(listing.status, seller, actionStatus, reviewed)
-    val expiresAt = remember(listing.reservedUntil) { listing.reservedUntil?.let(::bookExpiryMillis) }
+    val expiresAt = remember(listing.status, listing.reservedUntil) {
+        listing.reservedUntil?.takeIf { listing.status == BookListingStatus.RESERVED }?.let(::bookExpiryMillis)
+    }
     var remaining by remember(expiresAt) { mutableLongStateOf(expiresAt?.let { it - System.currentTimeMillis() } ?: 0L) }
     val refreshExpired by rememberUpdatedState(onReservationExpired)
     LaunchedEffect(expiresAt) {
@@ -303,13 +305,15 @@ internal fun BookDetailContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (reservationActive && (seller || accepted != null)) {
-                BookReservationCard(
+                BookTradeStatusCard(
                     title = if (seller) {
                         accepted?.buyer?.displayName?.let { "已预订给 $it" } ?: "已预订"
                     } else "已预订给你",
                     remaining = remaining,
                     sellerContact = listing.contact.takeUnless { seller },
                 )
+            } else if (listing.status == BookListingStatus.SOLD && !seller && !listing.contact.isNullOrBlank()) {
+                BookTradeStatusCard(title = "已成交", sellerContact = listing.contact)
             }
             val photos = listing.photos.orEmpty()
             val imageCount = photos.size + if (book?.coverUrl != null) 1 else 0
@@ -417,9 +421,12 @@ internal fun BookDetailContent(
 }
 
 @Composable
-private fun BookReservationCard(title: String, remaining: Long, sellerContact: String?) {
-    val minutes = (remaining + 59_999) / 60_000
-    val time = if (minutes >= 60) "剩 ${minutes / 60} 小时 ${minutes % 60} 分钟" else "剩 $minutes 分钟"
+private fun BookTradeStatusCard(title: String, sellerContact: String?, remaining: Long? = null) {
+    val heading = if (remaining == null) title else {
+        val minutes = (remaining + 59_999) / 60_000
+        val time = if (minutes >= 60) "剩 ${minutes / 60} 小时 ${minutes % 60} 分钟" else "剩 $minutes 分钟"
+        "$title · $time"
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -427,7 +434,7 @@ private fun BookReservationCard(title: String, remaining: Long, sellerContact: S
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
-            Text("$title · $time", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             sellerContact?.let { BookContactLine("卖家联系方式", it) }
         }
     }

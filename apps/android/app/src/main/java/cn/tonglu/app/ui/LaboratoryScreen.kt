@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import cn.tonglu.app.data.*
 import cn.tonglu.app.data.community.*
+import cn.tonglu.app.ui.books.CommunityBooksLink
 import cn.tonglu.app.ui.clubs.*
 import cn.tonglu.app.ui.community.*
 import cn.tonglu.app.ui.square.*
@@ -278,10 +279,10 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             ShortcutPill("我的内容", Icons.Rounded.Article) { showMyPosts = true }
             ShortcutPill("我的收藏", Icons.Rounded.BookmarkBorder) { showFavorites = true }
         }
+        if (!clubsOnly) CommunityBooksLink(state.courses.any { it.source != "demo" })
         if (legacy == true) Row(Modifier.padding(horizontal = 12.dp)) {
             TextButton(onClick = { openedClubId = null; showClubLayer = true }) { Text("社团") }
             CommunityRulesLink { navigate(CommunityDestination.Rules) }
-            cn.tonglu.app.ui.community.CommunityBooksLink()
         }
     }
     val overlayHeader = header.takeIf { glassUnderlap && legacy != null }

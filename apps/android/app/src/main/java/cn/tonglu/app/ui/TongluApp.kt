@@ -542,6 +542,7 @@ private fun TongluAppContent(
         if (service.id == "netdisk") { showNetdisk = true; return@openService }
         if (service.id == CampusServices.DIARY_PLANS) { openDiary(DiaryPage.WRITE.name); return@openService }
         if (service.id == CampusServices.DIARY_HABITS) { openDiary(DiaryPage.HABITS.name); return@openService }
+        if (service.id == CampusServices.BOOKS) { booksAccess?.open(BooksEntry()); return@openService }
         val target = service.url ?: cn.tonglu.app.data.CampusServices.PORTAL_URL
         if (service.externalAppPackage == AgriculturalBankPayment.PACKAGE) {
             if (openingServiceId != null) return@openService

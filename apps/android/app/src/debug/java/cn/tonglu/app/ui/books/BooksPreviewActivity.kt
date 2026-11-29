@@ -60,6 +60,7 @@ class BooksPreviewActivity : ComponentActivity() {
         val pending = BookRequest("example-request", listing.id, BookRequestStatus.PENDING,
             message = "你好，请问明天中午可以在图书馆见面吗？", buyerContact = "示例买家联系方式", buyer = buyer)
         val accepted = pending.copy(id = "example-accepted", status = BookRequestStatus.ACCEPTED)
+        val done = pending.copy(id = "example-done", status = BookRequestStatus.DONE, buyerContact = null, buyer = null)
         val stats = BookStats(8, 4.8, 0, 1)
         val titles = listOf(
             listing,
@@ -75,17 +76,23 @@ class BooksPreviewActivity : ComponentActivity() {
                     CompositionLocalProvider(LocalContentColor provides AppColors.TextPrimary, LocalContext provides previewContext) {
                         ThemeSystemBars()
                         when (page) {
+                            "entry-card" -> BooksPage("社区", ::finish, example = true) {
+                                val count = intent.getIntExtra("count", -1).takeIf { it >= 0 }
+                                BooksEntryCard(count, onClick = {})
+                            }
                             "detail-buyer", "详情-买家" -> BookDetailContent(listing.copy(contact = null), false, emptyList(),
                                 true, stats, example = true, onBack = ::finish)
                             "detail-accepted", "详情-被接受买家" -> BookDetailContent(reservation, false,
                                 listOf(accepted.copy(buyerContact = null, buyer = null)),
                                 true, stats, example = true, onBack = ::finish)
+                            "detail-sold" -> BookDetailContent(listing.copy(status = BookListingStatus.SOLD), false,
+                                listOf(done), true, stats, example = true, onBack = ::finish)
                             "detail-seller", "详情-卖家" -> BookDetailContent(reservation, true, listOf(accepted),
                                 true, stats, example = true, onBack = ::finish)
                             "publish", "发布" -> BookPublish(null, listOf(course, "大学英语"), course,
                                 onBack = ::finish, onCampus = {}, onSaved = {}, exampleBook = metadata)
                             "mine", "我的" -> BooksMine(null, 0, ::finish, {}, {}, {}, examples = titles)
-                            else -> BooksHome(null, null, 0, ::finish, {}, {}, {}, {}, {}, examples = titles)
+                            else -> BooksHome(null, null, 0, ::finish, {}, {}, {}, {}, { _, _ -> }, examples = titles)
                         }
                     }
                 }

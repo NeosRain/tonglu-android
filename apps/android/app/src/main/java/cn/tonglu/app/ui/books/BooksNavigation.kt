@@ -39,7 +39,7 @@ private sealed interface BooksRoute {
     data object Verify : BooksRoute
     data class Detail(val id: String) : BooksRoute
     data class Publish(val listing: BookListing? = null) : BooksRoute
-    data class Wanted(val seed: String) : BooksRoute
+    data class Wanted(val seed: String, val course: String?) : BooksRoute
 }
 
 @Composable
@@ -121,7 +121,7 @@ internal fun BooksHost(
     LaunchedEffect(repository, userId) {
         if (autoWanted && repository != null && userId != null) {
             autoWanted = false
-            verifiedAction { layers.add(BooksRoute.Wanted(seed = "")) }
+            verifiedAction { layers.add(BooksRoute.Wanted(seed = "", course = entry.course)) }
         }
     }
 
@@ -132,14 +132,14 @@ internal fun BooksHost(
                 onPublish = { verifiedAction { layers.add(BooksRoute.Publish()) } },
                 onMine = { layers.add(BooksRoute.Mine) },
                 onDetail = { layers.add(BooksRoute.Detail(it)) },
-                onWanted = { seed -> verifiedAction { layers.add(BooksRoute.Wanted(seed)) } },
+                onWanted = { seed, course -> verifiedAction { layers.add(BooksRoute.Wanted(seed, course)) } },
             )
         } else when (route) {
             BooksRoute.Home -> Unit
             BooksRoute.Verify -> verification(back)
             BooksRoute.Mine -> BooksMine(
                 repository, access.revision, back, onDetail = { layers.add(BooksRoute.Detail(it)) },
-                onWanted = { verifiedAction { layers.add(BooksRoute.Wanted("")) } }, onChanged = onChanged,
+                onWanted = { verifiedAction { layers.add(BooksRoute.Wanted("", entry.course)) } }, onChanged = onChanged,
             )
             is BooksRoute.Detail -> {
                 if (userId == null) {
@@ -173,7 +173,7 @@ internal fun BooksHost(
                 },
                 onConflict = onChanged, editing = route.listing,
             )
-            is BooksRoute.Wanted -> BookWantedForm(repository, route.seed, entry.course, back, onCampus) {
+            is BooksRoute.Wanted -> BookWantedForm(repository, route.seed, route.course, back, onCampus) {
                 onChanged()
                 Toast.makeText(context, "求购已发布", Toast.LENGTH_SHORT).show()
                 back()
