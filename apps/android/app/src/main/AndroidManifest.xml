@@ -67,6 +67,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:screenOrientation="fullUser"
             android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize">
@@ -76,6 +77,27 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- 帖子 App Links：https://www.newrain.top/post/{id}
+                 `autoVerify` 的校验文件在网站 public/.well-known/assetlinks.json；
+                 域名或 pathPrefix 改动时必须同步改那边，否则系统会退化成浏览器接管。 -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="www.newrain.top"
+                    android:pathPrefix="/post/" />
+            </intent-filter>
+            <!-- 自定义 scheme：taimilin://post/{id}（网页 intent:// 的兜底入口）。 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="taimilin"
+                    android:host="post" />
             </intent-filter>
         </activity>
 

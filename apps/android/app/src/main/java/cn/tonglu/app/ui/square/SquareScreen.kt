@@ -7,6 +7,7 @@ import cn.tonglu.app.ui.profile.publicProfileLink
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 
 import android.content.Intent
+import cn.tonglu.app.share.PostShareLinks
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -428,7 +429,7 @@ internal fun SquarePostCard(
                         icon = { Icon(Icons.Outlined.Share, null, tint = Muted, modifier = Modifier.size(16.dp)) },
                         label = "分享",
                         tint = Muted,
-                        onClick = { sharePost(context, post, categoryName, excerpt, truncated) },
+                        onClick = { sharePost(context, post) },
                         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     )
                 }
@@ -478,17 +479,16 @@ private fun excerptWithTopics(text: String): AnnotatedString {
 }
 
 /**
- * 系统分享面板。**只发纯文本，不发链接** —— 帖子没有对外可访问的 URL，
- * 编一个出来就是假链接（见 `shareText` 的单测）。
+ * 系统分享面板。
+ *
+ * 文案统一由 `PostShareLinks` 生成：`【苔米林】标题或正文前 30 字` + 帖子链接。
+ * 链接规则与网页版、App Links 共用一套，分享出去的地址一定能回到 App。
  */
 private fun sharePost(
     context: android.content.Context,
     post: PostDto,
-    categoryName: String,
-    excerpt: String,
-    truncated: Boolean,
 ) {
-    val text = shareText(categoryName, post.title, excerpt, truncated = truncated)
+    val text = PostShareLinks.buildPostShareText(post.title, post.body, post.id)
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)

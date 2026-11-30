@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui
 
 import cn.tonglu.app.ui.profile.publicProfileLink
+import cn.tonglu.app.share.PostShareLinks
 
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -346,6 +347,7 @@ internal fun PostDetailScreen(
         if (post != null && !composerOpen) DetailBottomBars(
             backdrop = backdrop,
             modifier = Modifier.align(Alignment.BottomCenter),
+            post = post,
             replyTo = composerTarget.takeIf { composerOpen },
             signedIn = state.session != null,
             accent = accent,
@@ -764,6 +766,7 @@ internal fun isPostAuthor(authorId: String?, postAuthorId: String?): Boolean =
 private fun DetailBottomBars(
     backdrop: Backdrop,
     modifier: Modifier,
+    post: PostDetailDto,
     replyTo: PostCommentDto?,
     signedIn: Boolean,
     accent: Color,
@@ -798,6 +801,7 @@ private fun DetailBottomBars(
         Spacer(Modifier.width(20.dp))
         DetailActionBar(
             backdrop = backdrop,
+            post = post,
             accent = accent,
             signedIn = signedIn,
             liked = postLiked,
@@ -892,6 +896,7 @@ private fun solidGlassSurface(): Color =
 @Composable
 private fun DetailActionBar(
     backdrop: Backdrop,
+    post: PostDetailDto,
     accent: Color,
     signedIn: Boolean,
     liked: Boolean,
@@ -945,7 +950,8 @@ private fun DetailActionBar(
                 )
             }
             CompactIconAction(Icons.Outlined.Share, "把帖子分享出去") {
-                val text = "苔米林 · 校园社区"
+                // 文案统一走 PostShareLinks：分享出去的链接和网页 / App Links 认的是同一套规则。
+                val text = PostShareLinks.buildPostShareText(post.title, post.body, post.id)
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, text)

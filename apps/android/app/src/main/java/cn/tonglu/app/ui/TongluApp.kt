@@ -255,6 +255,9 @@ internal fun TongluApp(
     diaryRequest: DiaryOpenRequest? = null,
     onDiaryRequestHandled: () -> Unit = {},
     onDiaryWriteVisible: (Boolean) -> Unit = {},
+    /** App Links / `taimilin://` 带进来的帖子 id（已在 MainActivity 用 parsePostId 校验过）。 */
+    postLinkId: String? = null,
+    onPostLinkHandled: () -> Unit = {},
 ) {
     ThemeSystemBars()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -286,6 +289,8 @@ internal fun TongluApp(
             PublicProfileNavigation(viewModel, startupState.session?.sessionId) {
                 TongluAppContent(
                     viewModel, glassNavSetting, diaryRequest, onDiaryRequestHandled, onDiaryWriteVisible,
+                    postLinkId = postLinkId,
+                    onPostLinkHandled = onPostLinkHandled,
                     booksEntry = booksEntry,
                     onCloseBooks = { booksEntry = null },
                     onBooksChanged = { booksRevision++ },
@@ -307,6 +312,8 @@ private fun TongluAppContent(
     diaryRequest: DiaryOpenRequest?,
     onDiaryRequestHandled: () -> Unit,
     onDiaryWriteVisible: (Boolean) -> Unit,
+    postLinkId: String?,
+    onPostLinkHandled: () -> Unit,
     booksEntry: BooksEntry?,
     onCloseBooks: () -> Unit,
     onBooksChanged: () -> Unit,
@@ -376,9 +383,26 @@ private fun TongluAppContent(
         labPrefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { labPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    val tabs = remember(labRevision) { buildList {
+    // 帖子深链（App Links / taimilin://）：
+    // - postLinkId 来自 MainActivity，已在那边用 parsePostId 校验过；
+    // - 真正打开仍走社区层现成的 `openPost + detailPostId`（和用户点卡片同一条路），
+    //   这样登录引导、未登录预览、返回栈都沿用现有逻辑；
+    // - 未登录时这段组合还没执行（上面已提前 return 到登录页），登录后 effect 再触发。
+    var deepLinkPostId by remember { mutableStateOf<String?>(null) }
+    // 社区默认是实验室里手动开的。从分享链接进来时临时把它放进底栏，**不写**
+    // SharedPreferences；详情关掉后再收起 —— 用户没开过就还是没开过。
+    var communityForcedByLink by remember { mutableStateOf(false) }
+    var communityDeepLinkSeen by remember { mutableStateOf(false) }
+    LaunchedEffect(postLinkId) {
+        val id = postLinkId ?: return@LaunchedEffect
+        communityForcedByLink = true
+        deepLinkPostId = id
+        onPostLinkHandled()
+    }
+    val communityTabAvailable = labPrefs.communityEnabled() || communityForcedByLink
+    val tabs = remember(labRevision, communityTabAvailable) { buildList {
         add("首页"); add("学习")
-        if (labPrefs.communityEnabled()) add("社区")
+        if (communityTabAvailable) add("社区")
         add("我的")
     } }
     var selectedDestination by rememberSaveable { mutableStateOf(tabs.getOrElse(state.lastMainTab) { "首页" }) }
@@ -398,6 +422,15 @@ private fun TongluAppContent(
     var showPeriodEditor by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val tabNavigator = remember(mainPager, scope) { MainTabNavigator(mainPager, scope) }
+    // 深链到达后把底栏切到「社区」：详情页是社区页内的一层，不切过去就看不见。
+    LaunchedEffect(deepLinkPostId, tabs) {
+        if (deepLinkPostId == null) return@LaunchedEffect
+        val index = tabs.indexOf("社区")
+        if (index >= 0) {
+            selectedDestination = "社区"
+            tabNavigator.select(index)
+        }
+    }
     val filledIcons = tabs.map { when(it) {
         "首页" -> Icons.Filled.Home; "学习" -> Icons.Filled.MenuBook
         "社区" -> Icons.Filled.Forum; else -> Icons.Filled.Person
@@ -800,7 +833,18 @@ private fun TongluAppContent(
                         topInset = if (!useGlassNav && communityInDetail) topActionHeight else topInset,
                         mainSearch = search, visible = selectedTab == page,
                         glassUnderlap = darkGlassNav,
-                        onLayerVisibilityChanged = { communityLayerVisible = it })
+                        initialPostId = deepLinkPostId,
+                        onInitialPostOpened = { deepLinkPostId = null },
+                        onLayerVisibilityChanged = { visible ->
+                            communityLayerVisible = visible
+                            // 详情真正出现过才允许收起临时社区入口，避免打开前的 `false`
+                            // 把刚加进来的底栏又立刻拆掉（那会把详情一起销毁）。
+                            if (visible) communityDeepLinkSeen = true
+                            else if (communityDeepLinkSeen) {
+                                communityDeepLinkSeen = false
+                                communityForcedByLink = false
+                            }
+                        })
                     else -> ProfileScreen(
                         state = state,
                         onLogin = viewModel::openLogin,

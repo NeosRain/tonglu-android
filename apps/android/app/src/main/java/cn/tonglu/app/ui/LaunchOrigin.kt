@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
@@ -31,7 +32,11 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
@@ -141,6 +146,7 @@ internal class LaunchSource(internal val cornerPx: Float, initialSurfaceColor: C
     internal var surfaceColor by mutableStateOf(initialSurfaceColor)
     internal var coordinates: LayoutCoordinates? by mutableStateOf(null)
     internal var alpha: State<Float>? by mutableStateOf(null)
+    internal var layer: GraphicsLayer? by mutableStateOf(null)
 
     fun bounds(): Rect? {
         val layout = coordinates?.takeIf { it.isAttached } ?: return null
@@ -149,11 +155,21 @@ internal class LaunchSource(internal val cornerPx: Float, initialSurfaceColor: C
 
     fun capture(): ContainerOrigin? = bounds()?.let { ContainerOrigin(it, cornerPx, this) }
 
+    fun snapshot(): LaunchSnapshot? {
+        val recording = layer?.takeIf { it.size.width > 0 && it.size.height > 0 } ?: return null
+        val layout = coordinates?.takeIf { it.isAttached } ?: return null
+        val bounds = layout.launchBoundsOnScreen()?.takeIf { it.width > 0f && it.height > 0f } ?: return null
+        val position = layout.localToScreen(Offset.Zero)
+        return LaunchSnapshot(bounds, position, recording)
+    }
+
     fun launch(onClick: () -> Unit) {
         capture()?.let(LaunchOrigin::arm)
         onClick()
     }
 }
+
+internal data class LaunchSnapshot(val bounds: Rect, val position: Offset, val layer: GraphicsLayer)
 
 @Composable
 internal fun rememberLaunchSource(
@@ -167,9 +183,24 @@ internal fun rememberLaunchSource(
     return source
 }
 
-internal fun Modifier.launchOrigin(source: LaunchSource): Modifier =
+internal fun Modifier.launchOrigin(source: LaunchSource): Modifier = composed {
+    val layer = rememberGraphicsLayer()
+    DisposableEffect(source, layer) {
+        source.layer = layer
+        onDispose {
+            if (source.layer === layer) {
+                source.layer = null
+                source.coordinates = null
+            }
+        }
+    }
     onGloballyPositioned { source.coordinates = it }
-        .graphicsLayer { alpha = source.alpha?.value ?: 1f }
+        .drawWithContent {
+            // 先记录再决定是否显示，收回时使用下层实际绘制的按钮、图标和文字。
+            layer.record { this@drawWithContent.drawContent() }
+            if ((source.alpha?.value ?: 1f) > 0f) drawLayer(layer)
+        }
+}
 
 /** 仅在点击成立时登记，同时支持键盘及无障碍点击。 */
 internal fun Modifier.launchClickable(
@@ -184,12 +215,12 @@ internal fun Modifier.launchClickable(
 
 /** 标记一个可打开新层的元素：按下时把它的整块边界登记为来源，不消费事件。 */
 internal fun Modifier.launchOrigin(): Modifier = composed {
-    val coordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    onGloballyPositioned { coordinates[0] = it }
-        .pointerInput(Unit) {
+    val source = rememberLaunchSource(Unit)
+    launchOrigin(source)
+        .pointerInput(source) {
             awaitEachGesture {
                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                coordinates[0]?.launchBoundsOnScreen()?.let(LaunchOrigin::armFromScreen)
+                source.capture()?.let(LaunchOrigin::arm)
             }
         }
 }
@@ -260,40 +291,31 @@ internal class OriginClipShape(private val rect: Rect, private val radius: Float
         Outline.Rounded(RoundRect(rect, CornerRadius(radius)))
 }
 
-/**
- * 从来源矩形 [from]（层内坐标）到整层 [size] 的容器变换。
- * 内容等比缩放铺满当前矩形，水平居中、顶部对齐，多出的部分裁掉。
- */
+/** 内容按容器宽度等比缩放，顶部对齐，多出的部分由容器裁掉。 */
 internal data class OriginFrame(
     val scale: Float, val translationX: Float, val translationY: Float, val clip: Rect, val radius: Float,
 )
 
-internal fun originFrame(from: Rect, size: Size, progress: Float, cornerPx: Float): OriginFrame {
-    val p = progress.coerceIn(0f, 1f)
-    val w = lerp(from.width, size.width, p).coerceAtLeast(1f)
-    val h = lerp(from.height, size.height, p).coerceAtLeast(1f)
-    val left = lerp(from.left, 0f, p)
-    val top = lerp(from.top, 0f, p)
-    val scale = maxOf(w / size.width, h / size.height).coerceIn(0.01f, 1f)
-    val clipW = (w / scale).coerceAtMost(size.width)
-    val clipH = (h / scale).coerceAtMost(size.height)
-    val clipLeft = (size.width - clipW) / 2f
-    return OriginFrame(
-        scale = scale,
-        translationX = left - clipLeft * scale,
-        translationY = top,
-        clip = Rect(clipLeft, 0f, clipLeft + clipW, clipH),
-        radius = lerp(cornerPx, 0f, p) / scale,
-    )
+internal fun fitOriginFrame(bounds: Rect, size: Size, radius: Float): OriginFrame {
+    val scale = bounds.width / size.width
+    val height = bounds.height / scale
+    return OriginFrame(scale, bounds.left, bounds.top, Rect(0f, 0f, size.width, height),
+        originRadius(bounds, radius) / scale)
 }
 
-internal fun fitOriginFrame(bounds: Rect, size: Size, radius: Float): OriginFrame {
-    val scale = maxOf(bounds.width / size.width, bounds.height / size.height)
-    val width = (bounds.width / scale).coerceAtMost(size.width)
-    val height = (bounds.height / scale).coerceAtMost(size.height)
-    val left = (size.width - width) / 2f
-    return OriginFrame(scale, bounds.left - left * scale, bounds.top, Rect(left, 0f, left + width, height),
-        minOf(radius / scale, minOf(width, height) / 2f))
+internal fun originRadius(bounds: Rect, radius: Float): Float = minOf(radius, bounds.size.minDimension / 2f)
+
+internal data class OriginSnapshotPlacement(val scale: Float, val position: Offset)
+
+internal fun fitOriginSnapshot(source: Rect, recordingPosition: Offset, container: Rect): OriginSnapshotPlacement {
+    val scale = container.width / source.width
+    return OriginSnapshotPlacement(scale, container.center + (recordingPosition - source.center) * scale)
+}
+
+/** 容器填色与内容分别处理。半透明来源色先合成到实色画布。 */
+internal fun originFillColor(page: Color, source: Color, pageFraction: Float): Color {
+    val opaquePage = page.copy(alpha = 1f)
+    return lerp(source.compositeOver(opaquePage), opaquePage, pageFraction)
 }
 
 internal data class ContainerFrame(
@@ -301,8 +323,9 @@ internal data class ContainerFrame(
     val radius: Float,
     val containerAlpha: Float = 1f,
     val detailAlpha: Float = 1f,
-    val sourceAlpha: Float = 1f,
+    val snapshotAlpha: Float = 0f,
     val surfaceBlend: Float = 1f,
+    val scrim: Float = 1f,
 )
 
 internal fun interpolateBounds(from: Rect, to: Rect, progress: Float): Rect = Rect(
@@ -312,59 +335,78 @@ internal fun interpolateBounds(from: Rect, to: Rect, progress: Float): Rect = Re
 
 internal fun containerEnter(
     source: Rect?, full: Rect, sourceCorner: Float, fullCorner: Float,
-    geometry: Float, time: Float, reduced: Boolean,
+    geometry: Float, time: Float, reduced: Boolean, hasSnapshot: Boolean = false,
 ): ContainerFrame {
     if (source == null || reduced) {
-        return ContainerFrame(full, fullCorner, containerAlpha = time)
+        return ContainerFrame(full, fullCorner, containerAlpha = time, scrim = time)
     }
-    val sourceAlpha = enterSourceAlpha(time)
     return ContainerFrame(
-        interpolateBounds(source, full, geometry), lerp(sourceCorner, fullCorner, geometry),
-        containerAlpha = 1f - sourceAlpha,
-        detailAlpha = ((time - 1f / 3f) * 1.5f).coerceIn(0f, 1f),
-        sourceAlpha = sourceAlpha,
+        interpolateBounds(source, full, geometry),
+        lerp(originRadius(source, sourceCorner), originRadius(full, fullCorner), geometry),
+        containerAlpha = if (hasSnapshot) 1f else (time / .35f).coerceAtMost(1f),
+        detailAlpha = if (hasSnapshot) (time / .35f).coerceAtMost(1f) else 1f,
+        snapshotAlpha = if (hasSnapshot) (1f - time / .65f).coerceAtLeast(0f) else 0f,
         surfaceBlend = geometry,
+        scrim = time,
     )
 }
 
-internal fun containerBackFrame(frame: ContainerFrame, progress: Float, fromLeft: Boolean, corner: Float): ContainerFrame {
+/** 有来源时，手势预览先走同一条路径的一小段。 */
+internal const val ORIGIN_PREVIEW_FRACTION = .22f
+
+internal fun containerBackFrame(
+    frame: ContainerFrame, progress: Float, fromLeft: Boolean, corner: Float,
+    target: Rect? = null, targetCorner: Float = 0f,
+): ContainerFrame {
+    if (target != null) {
+        val travel = ORIGIN_PREVIEW_FRACTION * progress
+        return frame.copy(
+            bounds = interpolateBounds(frame.bounds, target, travel),
+            radius = lerp(frame.radius, originRadius(target, targetCorner), travel),
+            scrim = frame.scrim * (1f - travel),
+        )
+    }
     val bounds = frame.bounds
     val shift = bounds.width * OverlayMotion.MAX_SHIFT_RATIO * progress * if (fromLeft) 1f else -1f
     return frame.copy(
         bounds = shrinkBounds(bounds, .05f * progress).translate(shift, 0f),
         radius = lerp(frame.radius, corner, progress),
+        scrim = frame.scrim * (1f - progress),
     )
 }
 
 internal fun containerExit(
     start: ContainerFrame, target: Rect?, targetCorner: Float,
-    geometry: Float, time: Float, reduced: Boolean,
+    geometry: Float, time: Float, reduced: Boolean, hasSnapshot: Boolean = false,
 ): ContainerFrame {
-    if (target == null || reduced) {
-        return start.copy(
-            bounds = if (reduced) start.bounds else shrinkBounds(start.bounds, .02f * geometry),
-            containerAlpha = start.containerAlpha * (1f - time),
-            sourceAlpha = lerp(start.sourceAlpha, 1f, time),
-        )
+    val bounds = when {
+        reduced -> start.bounds
+        target != null -> interpolateBounds(start.bounds, target, geometry)
+        else -> shrinkBounds(start.bounds, .02f * geometry)
     }
-    val revealSource = exitSourceReveal(geometry)
-    return ContainerFrame(
-        interpolateBounds(start.bounds, target, geometry), lerp(start.radius, targetCorner, geometry),
-        containerAlpha = start.containerAlpha * (1f - revealSource),
-        // 先让详情随容器明显收拢，正文淡完时容器已接近来源行的尺寸。
-        detailAlpha = start.detailAlpha * (1f - ((geometry - .12f) / .76f).coerceIn(0f, 1f)),
-        sourceAlpha = lerp(start.sourceAlpha, 1f, revealSource),
-        surfaceBlend = lerp(start.surfaceBlend, 0f, geometry),
+    val showSnapshot = hasSnapshot && target != null && !reduced
+    val snapshot = ((time - .32f) / .68f).coerceIn(0f, 1f)
+    return start.copy(
+        bounds = bounds,
+        radius = if (target != null && !reduced) lerp(start.radius, originRadius(target, targetCorner), geometry)
+            else start.radius,
+        containerAlpha = if (showSnapshot && !originHandoff(time)) lerp(start.containerAlpha, 1f, snapshot)
+            else start.containerAlpha * (1f - time),
+        detailAlpha = if (showSnapshot) start.detailAlpha * (1f - (time / .35f).coerceAtMost(1f))
+            else start.detailAlpha,
+        snapshotAlpha = if (showSnapshot) lerp(start.snapshotAlpha, 1f, snapshot) else 0f,
+        surfaceBlend = lerp(start.surfaceBlend, 0f, ((time - .5f) * 2f).coerceIn(0f, 1f)),
+        scrim = start.scrim * (1f - geometry),
     )
 }
+
+internal fun originHandoff(exitTime: Float): Boolean = exitTime >= 1f
+
+internal fun originSourceOpacity(reduced: Boolean, closing: Boolean, hasSnapshot: Boolean, exitTime: Float): Float =
+    if (reduced || (closing && (!hasSnapshot || originHandoff(exitTime)))) 1f else 0f
 
 private fun shrinkBounds(bounds: Rect, insetFraction: Float): Rect {
     val dx = bounds.width * insetFraction
     val dy = bounds.height * insetFraction
     return Rect(bounds.left + dx, bounds.top + dy, bounds.right - dx, bounds.bottom - dy)
 }
-
-internal fun enterSourceAlpha(time: Float): Float = 1f - (time * 3f).coerceIn(0f, 1f)
-
-internal fun exitSourceReveal(geometry: Float): Float =
-    ((geometry - .84f) / .16f).coerceIn(0f, 1f)

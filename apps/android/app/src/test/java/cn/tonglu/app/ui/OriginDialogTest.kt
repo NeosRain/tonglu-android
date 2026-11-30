@@ -2,9 +2,7 @@ package cn.tonglu.app.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -42,15 +40,15 @@ class OriginDialogTest {
         assertEquals(screenCenter, tracker.takeDialogOrigin(screenCenter))
     }
 
-    @Test fun `a dialog press maps to the next dialog pivot across window offsets`() {
+    @Test fun `a dialog press defines the next dialog origin across window offsets`() {
         val tracker = LaunchOriginTracker { 10L }
         val firstWindow = Offset(320f, 600f)
         val mainWindow = Offset(50f, 90f)
         tracker.touch(firstWindow + Offset(20f, 70f), mainWindow, inDialog = true)
 
         val source = tracker.takeDialogOrigin(screenCenter)
-        val pivot = dialogTransformOrigin(source, Offset(390f, 520f), Size(200f, 100f))
-        assertEquals(TransformOrigin(-.25f, 1.5f), pivot)
+        val bounds = dialogBoundsAtOrigin(source, Rect(390f, 520f, 590f, 620f))
+        assertEquals(Rect(346f, 652f, 370f, 664f), bounds)
     }
 
     @Test fun `close requests share one exit and callback follows the animation`() {
@@ -67,12 +65,5 @@ class OriginDialogTest {
         dismissal.request({ callbacks++ }, { completions.add(it) })
         assertEquals(1, completions.size)
         assertEquals(1, callbacks)
-    }
-
-    @Test fun `disabled system animation gives both directions zero duration`() {
-        for (entering in listOf(true, false)) {
-            assertEquals(0, originDialogDuration(entering, animatorScale = 0f, animatorsEnabled = true))
-            assertEquals(0, originDialogDuration(entering, animatorScale = 1f, animatorsEnabled = false))
-        }
     }
 }

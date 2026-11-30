@@ -3,9 +3,12 @@ package cn.tonglu.app.ui.square
 /**
  * 广场卡片正文的**纯文本加工**（无 Compose 依赖，可单测）。
  *
- * 拆出来的原因：`#话题#` 高亮和分享文案都是「边界条件一堆、肉眼很难穷举」的逻辑，
+ * 拆出来的原因：`#话题#` 高亮和摘要截断都是「边界条件一堆、肉眼很难穷举」的逻辑，
  * 而 Compose 里的渲染结果没法在 JVM 单测里断言 —— 只有把判定抽成纯函数才钉得住
  * （见 `SquareFeedTextTest`）。
+ *
+ * ⚠️ 帖子分享文案**不在这里**了：已统一到 `cn.tonglu.app.share.PostShareLinks`，
+ * 由它负责「标题 / 正文前 30 字 + 帖子链接」，别再在卡片里拼一份。
  */
 
 /**
@@ -56,28 +59,6 @@ private fun findClose(text: String, from: Int): Int {
         j++
     }
     return -1
-}
-
-/**
- * 系统分享面板要发的正文。
- *
- * 🔴 **不发链接**：帖子没有对外可访问的 URL，编一个出来就是假链接。
- * 所以只发「分类 + 标题 + 摘要 + 出处」这一段纯文本；末尾如实写「来自苔米林 App」。
- *
- * @param categoryName 已翻译好的分类名（`WALL` → `校园动态`）
- * @param truncated    摘要是否被截断（截断了才补省略号，否则短帖会多条尾巴）
- */
-internal fun shareText(categoryName: String, title: String?, excerpt: String, truncated: Boolean = false): String {
-    val head = title?.trim().orEmpty().ifBlank { excerpt.trim().take(24) }
-    val body = excerpt.trim().let { if (truncated) "$it…" else it }
-    return buildString {
-        append("【").append(categoryName).append("】")
-        append(head)
-        if (body.isNotBlank() && body != head) {
-            append("\n\n").append(body)
-        }
-        append("\n\n—— 来自苔米林 App")
-    }
 }
 
 /**

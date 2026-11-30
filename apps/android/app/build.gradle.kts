@@ -70,8 +70,8 @@ android {
         //              今日/整周小组件裁切与清晰度；网盘容量口径与分享链。
         // M0 内测候选：Android 收口首页/学习/我的，社区入口隐藏，数据与后端保留。
         // 每日预览进preview、每周正式进stable；0.16起预览序号1–98、正式槽99。
-        versionCode = 360001
-        versionName = "0.36.0-beta.1"
+        versionCode = 1000002
+        versionName = "1.0.0-beta.2"
         if (updateQa) {
             applicationId = "cn.tonglu.app.updateqa"
             versionCode = providers.gradleProperty("updateQaCode").get().toInt().also { require(it in 1..2_100_000_000) }
@@ -198,9 +198,8 @@ android {
         }
         release {
             // 🔴 先别开 R8（isMinifyEnabled = true）：项目没有 proguard-rules.pro，
-            // 而 Compose / Room-KSP / sherpa-onnx(JNI) / kotlinx.serialization
-            // 都依赖反射，开R8 要先补 keep 规则并真机回归。当前 release 唯一
-            // 的体积杠杆是 ABI（见上方 targetAbis），不是混淆。
+            // 而 Compose / Room-KSP / sherpa-onnx(JNI) / Gson
+            // 涉及生成代码、JNI 与反射，开 R8 要先审阅 keep 规则并真机回归。
             // 🔴 开 R8 的前置条件（三条缺一不可）：① 写 proguard-rules.pro
             // ② assembleRelease 装真机回归 ③ 留崩溃日志渠道。
             isMinifyEnabled = false
@@ -233,6 +232,20 @@ android {
             isReturnDefaultValues = false
         }
     }
+}
+
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    // 压缩 APK 内的 .so，由包管理器安装时解压，按库名加载。
+    variant.packaging.jniLibs.useLegacyPackaging.set(true)
+    // PDFBox 间接引入的 bcprov 把 Picnic/SIKE 的参数表作为 Java 资源打包。
+    // PDF 导入用不到这两个算法，其他加密、签名与许可资源保持原样。
+    variant.packaging.resources.excludes.addAll(
+        "org/bouncycastle/pqc/crypto/picnic/lowmc.properties",
+        "org/bouncycastle/pqc/crypto/sike/p434.properties",
+        "org/bouncycastle/pqc/crypto/sike/p503.properties",
+        "org/bouncycastle/pqc/crypto/sike/p610.properties",
+        "org/bouncycastle/pqc/crypto/sike/p751.properties",
+    )
 }
 
 dependencies {

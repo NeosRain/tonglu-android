@@ -31,6 +31,7 @@ import cn.tonglu.app.data.diary.DiaryOpenRequest
 import cn.tonglu.app.data.diary.DiaryReminderKind
 import cn.tonglu.app.data.diary.DiaryReminders
 import cn.tonglu.app.notify.ClassReminder
+import cn.tonglu.app.share.PostShareLinks
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.appMaterialColors
 import androidx.compose.ui.graphics.compositeOver
@@ -61,6 +62,13 @@ class MainActivity : ComponentActivity() {
 
     private var diaryRequest by mutableStateOf<DiaryOpenRequest?>(null)
     private var diaryWriteVisible = false
+    /**
+     * 从 App Links / `taimilin://` 收到的帖子 id。
+     *
+     * 这里只负责解析和暂存，真正的导航交给 Compose 层（和日常点帖子同一条
+     * `openPost + 详情层` 的路），这样登录引导、未登录预览、返回栈都沿用现有逻辑。
+     */
+    private var postLinkId by mutableStateOf<String?>(null)
 
     private fun readDiaryRequest(intent: Intent) {
         if (intent.action == DiaryWriteShortcutActivity.ACTION_WRITE) {
@@ -75,7 +83,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         readDiaryRequest(intent)
+        readPostLink(intent)
+    }
+
+    /**
+     * 帖子深链：只认 `parsePostId` 认可的地址（https 正式站 / `taimilin://post/{id}`）。
+     * 非法链接直接忽略 —— 照常进首页，不弹错误也不崩溃。
+     */
+    private fun readPostLink(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        // 新的 VIEW 意图覆盖旧的待处理值；解析失败就是 null —— 正常进首页。
+        postLinkId = PostShareLinks.parsePostId(intent.dataString)
     }
 
     private fun updateDiaryOrientation(writeVisible: Boolean) {
@@ -89,6 +109,7 @@ class MainActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean("diary_write_visible", diaryWriteVisible)
         outState.putBoolean("diary_write_pending", diaryRequest == DiaryOpenRequest.Write)
+        outState.putString("post_link_id", postLinkId)
     }
 
     private val notificationPermission = registerForActivityResult(
@@ -178,6 +199,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) readDiaryRequest(intent)
         if (savedInstanceState?.getBoolean("diary_write_pending") == true) diaryRequest = DiaryOpenRequest.Write
+        // 冷启动从链接进来：解析失败/非帖子链接时 postLinkId 保持 null，照常进首页。
+        if (savedInstanceState == null) readPostLink(intent)
+        else postLinkId = savedInstanceState.getString("post_link_id")
         updateDiaryOrientation(savedInstanceState?.getBoolean("diary_write_visible") == true)
         // 旧版 Android 同样从屏幕边缘绘制；各控件自行避让状态栏与挖孔。
         enableEdgeToEdge(
@@ -257,6 +281,8 @@ class MainActivity : ComponentActivity() {
                                 viewModel, diaryRequest,
                                 onDiaryRequestHandled = { diaryRequest = null },
                                 onDiaryWriteVisible = ::updateDiaryOrientation,
+                                postLinkId = postLinkId,
+                                onPostLinkHandled = { postLinkId = null },
                             )
                         }
                     }

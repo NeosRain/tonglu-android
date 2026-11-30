@@ -22,7 +22,8 @@ internal fun DiaryHomeCard(data: DiaryData, now: Long, open: (String) -> Unit) {
     val plans = data.plans.filter { it.day == today }
     val summaryDue = DiaryReminders.summaryDue(data, now)
     val survey = DiaryReminders.pendingSurveyWeek(data, now)
-    val quickOrigin = rememberLaunchSource(DiaryPage.WRITE, 24.dp)
+    val quickColors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)
+    val quickOrigin = rememberLaunchSource(DiaryPage.WRITE, 24.dp, surfaceColor = quickColors.containerColor)
 
     Surface(color = AppColors.Surface, contentColor = AppColors.TextPrimary, shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
@@ -38,7 +39,7 @@ internal fun DiaryHomeCard(data: DiaryData, now: Long, open: (String) -> Unit) {
                 Button(
                     onClick = { quickOrigin.launch { open(DiaryPage.WRITE.name) } },
                     modifier = Modifier.launchOrigin(quickOrigin),
-                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent),
+                    colors = quickColors,
                 ) { Text(if (data.example) "记一下（示例）" else "记一下") }
             }
             if (summaryDue || survey != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

@@ -1,16 +1,11 @@
 package cn.tonglu.app.ui
 
-import android.animation.ValueAnimator
 import android.graphics.drawable.ColorDrawable
-import android.os.Build
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.Window
 import android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -19,6 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -27,10 +24,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,39 +35,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.ui.focus.updatePomodoroDialogContentSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 
 internal val LocalOriginDialogWindow = staticCompositionLocalOf<Window?> { null }
 
@@ -80,15 +73,10 @@ internal class OriginDialogScope internal constructor(
     private val onDismissRequest: State<() -> Unit>,
     private val dismissEnabled: State<Boolean>,
     private val scope: CoroutineScope,
+    private val dismissal: OriginDialogDismissal,
+    internal val motion: OverlayMotionState,
 ) {
-    private val dismissal = OriginDialogDismissal()
-    private val progress = Animatable(if (duration(entering = true) == 0) 1f else 0f)
-    internal val back = EdgeBackState()
-    internal var backPreview: State<Float>? = null
-    private var previewAtClose = 0f
     internal val isClosing: Boolean get() = dismissal.isClosing
-    internal val fraction: Float
-        get() = progress.value * (1f - .35f * (if (isClosing) previewAtClose else backPreview?.value ?: 0f))
 
     fun dismiss() {
         if (dismissEnabled.value) closeWith(onDismissRequest.value)
@@ -96,29 +84,8 @@ internal class OriginDialogScope internal constructor(
 
     fun closeWith(action: () -> Unit) {
         dismissal.request(action) { finish ->
-            val durationMs = duration(entering = false)
-            if (durationMs == 0 || !scope.isActive) {
-                finish()
-            } else {
-                previewAtClose = backPreview?.value ?: 0f
-                scope.launch {
-                    progress.animateTo(0f, tween(durationMs, easing = FastOutSlowInEasing))
-                    finish()
-                }
-            }
+            if (scope.isActive) motion.requestCloseWith(finish) else finish()
         }
-    }
-
-    internal fun duration(entering: Boolean): Int = originDialogDuration(
-        entering, scope.coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f,
-        Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled(),
-    )
-
-    internal suspend fun enter() {
-        if (isClosing) return
-        val durationMs = duration(entering = true)
-        if (durationMs == 0) progress.snapTo(1f)
-        else progress.animateTo(1f, tween(durationMs, easing = EmphasizedDecelerate))
     }
 
     internal fun finishClose() = dismissal.finish()
@@ -143,25 +110,25 @@ internal class OriginDialogDismissal {
     }
 }
 
-internal fun originDialogDuration(entering: Boolean, animatorScale: Float, animatorsEnabled: Boolean): Int =
-    when {
-        animatorScale == 0f || !animatorsEnabled -> 0
-        entering -> OverlayMotion.ORIGIN_ENTER_MS
-        else -> OverlayMotion.ORIGIN_EXIT_MS
-    }
-
-internal fun dialogTransformOrigin(sourceOnScreen: Offset, contentOnScreen: Offset, size: Size): TransformOrigin {
-    val local = sourceOnScreen - contentOnScreen
-    // 来源可能在卡片外，不能把支点限制在卡片边缘。
-    return TransformOrigin(local.x / size.width, local.y / size.height)
-}
+internal fun dialogBoundsAtOrigin(source: Offset, full: Rect): Rect =
+    Rect(source + (full.topLeft - source) * .12f, full.size * .12f)
 
 @Composable
 private fun rememberOriginDialogScope(onDismissRequest: () -> Unit, dismissEnabled: Boolean): OriginDialogScope {
     val dismiss = rememberUpdatedState(onDismissRequest)
     val enabled = rememberUpdatedState(dismissEnabled)
     val scope = rememberCoroutineScope()
-    val actions = remember { OriginDialogScope(dismiss, enabled, scope) }
+    val view = LocalView.current
+    val source = remember { LaunchOrigin.takeContainer() }
+    val point = remember {
+        if (source == null) LaunchOrigin.takeDialogOrigin(view.mainWindowCenterOnScreen()) else Offset.Unspecified
+    }
+    val dismissal = remember { OriginDialogDismissal() }
+    val motion = rememberOverlayMotionImpl(
+        onClose = dismissal::finish, predictive = OverlayMotion.enabledState, selfDrag = true,
+        origin = source, takePending = false, dialogOrigin = point, guardDismissal = false,
+    )
+    val actions = remember(motion) { OriginDialogScope(dismiss, enabled, scope, dismissal, motion) }
     // 窗口在退场中被宿主销毁时，仍交付已经确认的操作。
     DisposableEffect(actions) { onDispose { actions.finishClose() } }
     return actions
@@ -172,10 +139,12 @@ internal fun OriginDialog(
     onDismissRequest: () -> Unit,
     properties: DialogProperties = DialogProperties(),
     dismissEnabled: Boolean = true,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerCorner: CornerSize = CornerSize(0.dp),
     content: @Composable OriginDialogScope.() -> Unit,
 ) {
     val actions = rememberOriginDialogScope(onDismissRequest, dismissEnabled)
-    OriginDialogWindow(actions, properties, dismissEnabled) { actions.content() }
+    OriginDialogWindow(actions, properties, dismissEnabled, containerColor, containerCorner) { actions.content() }
 }
 
 @Composable
@@ -196,7 +165,8 @@ internal fun OriginAlertDialog(
     properties: DialogProperties = DialogProperties(),
     dismissEnabled: Boolean = true,
 ) {
-    OriginDialog(onDismissRequest, properties, dismissEnabled) {
+    OriginDialog(onDismissRequest, properties, dismissEnabled, containerColor,
+        containerCorner = (shape as? RoundedCornerShape)?.topStart ?: CornerSize(0.dp)) {
         val paneLabel = stringResource(androidx.compose.material3.R.string.m3c_dialog)
         Surface(
             modifier.widthIn(min = 280.dp, max = 560.dp).semantics { paneTitle = paneLabel },
@@ -280,21 +250,20 @@ private fun OriginDialogWindow(
     actions: OriginDialogScope,
     properties: DialogProperties,
     dismissEnabled: Boolean,
+    containerColor: Color,
+    containerCorner: CornerSize,
     content: @Composable () -> Unit,
 ) {
-    val parentView = LocalView.current
-    val origin = remember { LaunchOrigin.takeDialogOrigin(parentView.mainWindowCenterOnScreen()) }
+    val motion = actions.motion
     Dialog(onDismissRequest = actions::dismiss, properties = properties) {
         val view = LocalView.current
         val window = remember(view) { checkNotNull(view.dialogWindow()) }
+        var dimAmount by remember(window) { mutableFloatStateOf(0f) }
         DisposableEffect(window) {
             val attributes = window.attributes
-            if (attributes.flags and FLAG_DIM_BEHIND != 0) {
-                // 遮罩跟着这扇窗口绘制，子窗口接管焦点时仍能透过其透明区域看见。
-                val scrim = Color.Black.copy(alpha = attributes.dimAmount)
-                window.setBackgroundDrawable(ColorDrawable(scrim.toArgb()))
-                window.clearFlags(FLAG_DIM_BEHIND)
-            }
+            dimAmount = if (attributes.flags and FLAG_DIM_BEHIND != 0) attributes.dimAmount else 0f
+            window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+            window.clearFlags(FLAG_DIM_BEHIND)
             onDispose { }
         }
         DisposableEffect(window, properties.usePlatformDefaultWidth, properties.decorFitsSystemWindows) {
@@ -305,38 +274,34 @@ private fun OriginDialogWindow(
             onDispose { updatePomodoroDialogContentSize(window.decorView, null) }
         }
         RecordDialogLaunchTouches(window)
-        val preview = rememberEdgeBackProgressState(actions.back, holdOnCommit = true)
-        SideEffect { actions.backPreview = preview }
         val backOwner = remember(view) { checkNotNull(view.findViewTreeOnBackPressedDispatcherOwner()) }
         // 绑定 Dialog 自己的 dispatcher，让输入法先处理它的返回。
         CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides backOwner) {
-            SystemBackProgress(actions.back, properties.dismissOnBackPress && dismissEnabled,
-                preview = OverlayMotion.enabledState && actions.duration(entering = false) != 0 && !actions.isClosing,
+            SystemBackProgress(motion.edge, properties.dismissOnBackPress && dismissEnabled,
+                preview = motion.predictive && !motion.reducedMotion && !actions.isClosing,
                 onCommit = actions::dismiss)
         }
 
-        var rootCenter by remember { mutableStateOf(Offset.Unspecified) }
+        var rootPosition by remember { mutableStateOf(Offset.Unspecified) }
         var contentPosition by remember { mutableStateOf(Offset.Unspecified) }
-        var contentBounds by remember { mutableStateOf(Rect.Zero) }
-        fun sourcePoint(): Offset = if (origin.isSpecified) origin else rootCenter
-        fun cardScale(): Float = lerp(.12f, 1f, actions.fraction)
-        fun visibleBounds(): Rect {
-            val source = sourcePoint()
-            if (!source.isSpecified || !contentPosition.isSpecified) return contentBounds
-            val pivot = source - contentPosition + contentBounds.topLeft
-            val scale = cardScale()
-            return Rect(
-                pivot + (contentBounds.topLeft - pivot) * scale,
-                pivot + (contentBounds.bottomRight - pivot) * scale,
-            )
+        var contentSize by remember { mutableStateOf(Size.Zero) }
+        val corner = with(LocalDensity.current) { containerCorner.toPx(contentSize, this).toDp() }
+        fun visibleBounds(density: Density): Rect {
+            if (!rootPosition.isSpecified || !contentPosition.isSpecified) return Rect.Zero
+            val cornerPx = containerCorner.toPx(contentSize, density)
+            val gestureCorner = with(density) { maxOf(cornerPx, 24.dp.toPx()) }
+            return motion.containerFrame(contentSize, contentPosition, cornerPx, gestureCorner).bounds
+                .translate(contentPosition - rootPosition)
         }
-        val laidOut = contentPosition.isSpecified
-        LaunchedEffect(actions, laidOut) { if (laidOut) actions.enter() }
         Box(
             Modifier.fillMaxSize()
                 .onGloballyPositioned {
-                    rootCenter = it.localToScreen(Offset(it.size.width / 2f, it.size.height / 2f))
+                    rootPosition = it.localToScreen(Offset.Zero)
+                    if (motion.containerOrigin == null && !motion.dialogOrigin.isSpecified) {
+                        motion.dialogOrigin = it.localToScreen(Offset(it.size.width / 2f, it.size.height / 2f))
+                    }
                 }
+                .drawBehind { drawRect(Color.Black, alpha = dimAmount * motion.shadeOpacity(includeReduced = true)) }
                 .onPreviewKeyEvent { actions.isClosing }
                 .pointerInput(actions, properties.dismissOnClickOutside) {
                     awaitEachGesture {
@@ -347,10 +312,10 @@ private fun OriginDialogWindow(
                                 val event = awaitPointerEvent(PointerEventPass.Initial)
                                 event.changes.forEach { it.consume() }
                             } while (event.changes.any { it.pressed })
-                        } else if (properties.dismissOnClickOutside && down.position !in visibleBounds()) {
+                        } else if (properties.dismissOnClickOutside && down.position !in visibleBounds(this)) {
                             down.consume()
                             val up = waitForUpOrCancellation(PointerEventPass.Initial)
-                            if (up != null && up.position !in visibleBounds()) actions.dismiss()
+                            if (up != null && up.position !in visibleBounds(this)) actions.dismiss()
                         }
                     }
                 },
@@ -359,17 +324,10 @@ private fun OriginDialogWindow(
             Box(
                 Modifier.onGloballyPositioned {
                     contentPosition = it.localToScreen(Offset.Zero)
-                    contentBounds = it.boundsInRoot()
+                    contentSize = it.size.toSize()
+                    motion.containerReady = contentPosition.isSpecified && contentSize != Size.Zero
                     updatePomodoroDialogContentSize(window.decorView, it.size)
-                }.graphicsLayer {
-                    val source = sourcePoint()
-                    if (source.isSpecified && contentPosition.isSpecified && size.width > 0f && size.height > 0f) {
-                        transformOrigin = dialogTransformOrigin(source, contentPosition, size)
-                    }
-                    scaleX = cardScale()
-                    scaleY = scaleX
-                    alpha = actions.fraction
-                },
+                }.originContainer(motion, { contentPosition }, containerColor, corner),
                 content = { CompositionLocalProvider(LocalOriginDialogWindow provides window, content = content) },
             )
         }

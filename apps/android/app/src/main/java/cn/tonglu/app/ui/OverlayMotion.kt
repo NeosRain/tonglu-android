@@ -43,7 +43,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
@@ -52,6 +51,19 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -63,6 +75,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -159,10 +173,8 @@ object OverlayMotion {
     const val EXIT_MS = 170
 
     /** 一镜到底的展开/收回时长：要看得清从哪来、回哪去，比普通进场长一些。 */
-    const val ORIGIN_ENTER_MS = 380
-    const val ORIGIN_EXIT_MS = 320
-    const val CONTAINER_ENTER_MS = 330
-    const val CONTAINER_EXIT_MS = 250
+    const val CONTAINER_ENTER_MS = 350
+    const val CONTAINER_EXIT_MS = 300
     const val FADE_MS = 120
 
     /** 回弹时长（松手但没拖够）。 */
@@ -276,7 +288,9 @@ internal val LocalOverlayEnter = staticCompositionLocalOf { OverlayEnter.Bottom 
  * 重组作用域上，于是「读一次跟手进度」又变成「整屏每帧重组」。
  */
 @Stable
-class EdgeBackState internal constructor() {
+class EdgeBackState internal constructor(
+    private val onPreviewCancel: (Float, Float) -> Unit = { _, _ -> },
+) {
     /** 手指当前拖到的原始进度（1:1，不经过动画）。 */
     internal var raw by mutableFloatStateOf(0f)
 
@@ -306,22 +320,50 @@ class EdgeBackState internal constructor() {
      */
     internal var systemActive by mutableStateOf(false)
 
-    internal fun drag(progress: Float, edge: Int) {
+    private var lastSampleMillis: Long = 0
+    private var progressVelocity: Float = 0f
+    internal var releaseVelocity: Float = 0f
+        private set
+
+    internal fun drag(progress: Float, edge: Int, timeMillis: Long = backTimeMillis()) {
+        val next = progress.coerceIn(0f, 1f)
+        val elapsed = timeMillis - lastSampleMillis
+        if (!dragging) {
+            committed = false
+            releaseVelocity = 0f
+            progressVelocity = 0f
+        } else if (elapsed > 0) {
+            progressVelocity = (next - raw) * 1000f / elapsed
+        }
+        lastSampleMillis = timeMillis
         dragging = true
-        raw = progress.coerceIn(0f, 1f)
+        raw = next
         fromLeft = edge != BackEventCompat.EDGE_RIGHT
     }
 
     /** 松手但没拖够：回弹归位。 */
-    internal fun cancel() {
+    internal fun cancel(timeMillis: Long = backTimeMillis()) {
+        val wasPreviewing = dragging || committed
+        val velocity = if (committed) releaseVelocity else velocityAt(timeMillis)
         dragging = false
         committed = false
+        if (wasPreviewing) onPreviewCancel(raw, velocity)
     }
 
-    internal fun end(commit: Boolean) {
-        committed = commit && dragging
+    private fun velocityAt(timeMillis: Long): Float =
+        if (timeMillis - lastSampleMillis <= 80L) progressVelocity else 0f
+
+    internal fun markCommitted(timeMillis: Long = backTimeMillis()) {
+        committed = dragging
+        releaseVelocity = if (dragging) velocityAt(timeMillis) else 0f
         dragging = false
-        if (commit) onCommit()
+    }
+
+    internal fun end(commit: Boolean, timeMillis: Long = backTimeMillis()) {
+        if (commit) {
+            markCommitted(timeMillis)
+            onCommit()
+        } else cancel(timeMillis)
     }
 
     internal fun previewTarget(holdOnCommit: Boolean): Float = when {
@@ -330,6 +372,8 @@ class EdgeBackState internal constructor() {
         else -> 0f
     }
 }
+
+private fun backTimeMillis(): Long = System.nanoTime() / 1_000_000L
 
 @Composable
 fun rememberEdgeBackState(): EdgeBackState = remember { EdgeBackState() }
@@ -420,10 +464,10 @@ fun GraphicsLayerScope.applyEdgeBack(progress: Float, fromLeft: Boolean, fade: B
 fun Modifier.edgeSwipeBack(state: EdgeBackState, enabled: Boolean, backEnabled: Boolean = true,
     onBack: (() -> Unit)? = null, preview: Boolean = enabled): Modifier {
     val latestBack by rememberUpdatedState(onBack)
-    fun complete(commit: Boolean) {
-        if (!commit) state.cancel()
+    fun complete(commit: Boolean, timeMillis: Long = backTimeMillis()) {
+        if (!commit) state.cancel(timeMillis)
         else if (latestBack != null) { state.cancel(); latestBack?.invoke() }
-        else if (preview) state.end(commit = true)
+        else if (preview) state.end(commit = true, timeMillis = timeMillis)
         else { state.cancel(); state.onCommit() }
     }
     // 必须在绘制层（Dialog 内）读取 LocalView；在创建 Dialog 前拿到的是 Activity 窗口。
@@ -435,6 +479,7 @@ fun Modifier.edgeSwipeBack(state: EdgeBackState, enabled: Boolean, backEnabled: 
             val down = awaitFirstDown(requireUnconsumed = false)
             val fromLeft = down.position.x <= edgePx
             if (!fromLeft && down.position.x < size.width - edgePx) return@awaitEachGesture
+            val edge = if (fromLeft) BackEventCompat.EDGE_LEFT else BackEventCompat.EDGE_RIGHT
             var tracking = false
             var finished = false
             try {
@@ -447,17 +492,22 @@ fun Modifier.edgeSwipeBack(state: EdgeBackState, enabled: Boolean, backEnabled: 
                         if (tracking && !change.isConsumed) {
                             change.consume()
                             finished = true
-                            complete(dx / size.width >= OverlayMotion.COMMIT_RATIO)
+                            val progress = (dx / size.width).coerceIn(0f, 1f)
+                            if (preview && progress != state.raw) state.drag(progress, edge, change.uptimeMillis)
+                            complete(progress >= OverlayMotion.COMMIT_RATIO, change.uptimeMillis)
                         }
                         break
                     }
                     val dy = change.position.y - down.position.y
                     if (!tracking) {
-                        if (dx > 8f && dx > abs(dy) * 1.2f) tracking = true
+                        if (dx > 8f && dx > abs(dy) * 1.2f) {
+                            tracking = true
+                            if (preview) state.drag(0f, edge, down.uptimeMillis)
+                        }
                         else if (dx < -8f || abs(dy) > 12f) break
                     }
                     if (tracking) {
-                        if (preview) state.drag(dx / size.width, if (fromLeft) BackEventCompat.EDGE_LEFT else BackEventCompat.EDGE_RIGHT)
+                        if (preview) state.drag(dx / size.width, edge, change.uptimeMillis)
                         change.consume()
                     }
                 }
@@ -499,8 +549,7 @@ fun SystemBackProgress(state: EdgeBackState, enabled: Boolean, preview: Boolean 
             state.systemActive = false
             // 流正常结束 = 用户拖够了。enabled 时提交返回；否则只吞掉这次返回（不关层）。
             if (enabled) {
-                state.committed = preview && state.dragging
-                state.dragging = false
+                if (preview) state.markCommitted() else state.cancel()
                 latestCommit()
             } else state.cancel()
         } catch (e: CancellationException) {
@@ -604,6 +653,7 @@ class OverlayMotionState internal constructor(
     onCloseInitial: () -> Unit,
     internal val selfDrag: Boolean,
     private val scope: CoroutineScope,
+    private val guardDismissal: Boolean = true,
 ) {
     /**
      * 真正关闭的动作。**必须是可变 State 且不进 `remember` 的 key**：
@@ -630,7 +680,7 @@ class OverlayMotionState internal constructor(
     internal val enterState: State<Float> = enter.asState()
 
     /** 跟手状态，两条路共用。 */
-    internal val edge = EdgeBackState()
+    internal val edge = EdgeBackState(::settlePreview)
 
     /**
      * 是否启用跟手返回。
@@ -657,24 +707,29 @@ class OverlayMotionState internal constructor(
 
     internal val isClosing: Boolean get() = closing
 
-    /** 一镜到底来源（窗口坐标：进场矩形 to 收回矩形），见 [LaunchOrigin]。null = 沿用进场方向。 */
-    internal var origin: Pair<Rect, Rect>? = null
     internal var containerOrigin: ContainerOrigin? = null
-    private var dialogTouchOrigin: Pair<Rect, Rect>? = null
-    private var usesDialogTouchContainer = false
+    private var positionalOrigin: Pair<Rect, Rect>? = null
+    internal var dialogOrigin = Offset.Unspecified
+    internal var legacyContainer = false
     internal var launchedFromDialog = false
         private set
     internal var container = false
     internal var reducedMotion by mutableStateOf(false)
-    internal var backPreview: State<Float>? = null
+    internal var containerReady by mutableStateOf(false)
     internal var beforeClose: () -> Boolean = { true }
     private val exit = Animatable(0f)
+    private var settle by mutableStateOf<Animatable<Float, *>?>(null)
+    private var settleJob: Job? = null
     private var closeFrom = 1f
     private var closeGesture = 0f
-    private var closeFromLeft = true
+    private var closeScrim = 0f
+    private var closeEasing: Easing = EmphasizedAccelerate
     internal var exitBounds: Rect? = null
         private set
+    private var exitSnapshot: LaunchSnapshot? = null
     private var lastRenderedFrame: ContainerFrame? = null
+    private var lastRenderedPreview = 0f
+    private var lastFullBounds: Rect? = null
     private var exitStartFrame: ContainerFrame? = null
     private var afterExit: (() -> Unit)? = null
 
@@ -690,21 +745,17 @@ class OverlayMotionState internal constructor(
     ) {
         val fromDialog = takePending && tracker.touchedInDialog
         containerOrigin = explicit ?: if (takePending) tracker.takeContainer() else null
-        val legacy = if (takePending && containerOrigin == null) {
+        positionalOrigin = if (takePending && containerOrigin == null) {
             tracker.take(touchSize, includeTouch = !useContainer || fromDialog)
         } else null
-        // 用同一套几何完成预测返回和收回。旧路径会把预测预览的横移一直叠到终点。
-        dialogTouchOrigin = legacy.takeIf { fromDialog }
-        usesDialogTouchContainer = !useContainer && dialogTouchOrigin != null
-        launchedFromDialog = fromDialog && (containerOrigin != null || dialogTouchOrigin != null)
-        container = useContainer || containerOrigin != null || usesDialogTouchContainer
-        origin = legacy.takeUnless { container }
+        launchedFromDialog = fromDialog && (containerOrigin != null || positionalOrigin != null)
+        legacyContainer = !useContainer && containerOrigin == null && positionalOrigin != null
+        container = useContainer || containerOrigin != null || positionalOrigin != null
     }
 
     private suspend fun animateContainer(animation: Animatable<Float, *>, duration: Int) {
         val spec = tween<Float>(duration, easing = LinearEasing)
         when {
-            reducedMotion && usesDialogTouchContainer -> animation.snapTo(1f)
             reducedMotion -> withContext(FadeDurationScale) { animation.animateTo(1f, spec) }
             else -> animation.animateTo(1f, spec)
         }
@@ -713,12 +764,14 @@ class OverlayMotionState internal constructor(
     internal suspend fun runEnter() {
         if (closing) return
         if (container) {
-            animateContainer(enter, if (reducedMotion || (containerOrigin == null && dialogTouchOrigin == null)) OverlayMotion.FADE_MS
-                else OverlayMotion.CONTAINER_ENTER_MS)
+            snapshotFlow { containerReady }.first { it }
+            if (closing) return
+            val hasOrigin = containerOrigin != null || positionalOrigin != null || dialogOrigin.isSpecified
+            animateContainer(enter, if (reducedMotion || !hasOrigin) OverlayMotion.FADE_MS else OverlayMotion.CONTAINER_ENTER_MS)
             return
         }
-        enter.animateTo(1f, if (origin != null) tween(OverlayMotion.ORIGIN_ENTER_MS, easing = EmphasizedDecelerate)
-            else tween(OverlayMotion.ENTER_MS, easing = FastOutSlowInEasing))
+        if (reducedMotion) animateContainer(enter, OverlayMotion.FADE_MS)
+        else enter.animateTo(1f, tween(OverlayMotion.ENTER_MS, easing = FastOutSlowInEasing))
     }
 
     /**
@@ -734,15 +787,22 @@ class OverlayMotionState internal constructor(
             edge.cancel()
             return
         }
+        var duration = OverlayMotion.CONTAINER_EXIT_MS
         if (container) {
             closeFrom = enter.value
-            closeGesture = if (!predictive || reducedMotion) 0f else when {
-                edge.dragging || edge.committed -> edge.raw
-                else -> backPreview?.value ?: 0f
-            }
-            closeFromLeft = edge.fromLeft
-            exitBounds = containerOrigin?.target?.bounds() ?: dialogTouchOrigin?.second
+            if (edge.dragging) edge.markCommitted()
+            closeGesture = if (lastRenderedFrame != null) lastRenderedPreview else previewProgress()
+            exitSnapshot = containerOrigin?.target?.snapshot()
+            exitBounds = exitSnapshot?.bounds ?: positionalOrigin?.second ?: lastFullBounds?.let(::dialogOriginBounds)
             exitStartFrame = lastRenderedFrame
+            closeScrim = exitStartFrame?.scrim ?: previewScrim(closeFrom, closeGesture, exitBounds != null)
+            if (edge.committed && exitBounds != null && !reducedMotion) {
+                val remaining = 1f - ORIGIN_PREVIEW_FRACTION * closeGesture
+                val normalizedVelocity = edge.releaseVelocity * ORIGIN_PREVIEW_FRACTION / remaining
+                val scale = scope.coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+                duration = releaseDurationMillis(remaining, normalizedVelocity * scale)
+                closeEasing = Easing { releaseProgress(it, normalizedVelocity * scale * duration / 1000f) }
+            }
         }
         closing = true
         // 手势提交的路径上 [EdgeBackState.committed] 已经是 true，这里**不能**再 cancel，
@@ -752,12 +812,14 @@ class OverlayMotionState internal constructor(
         scope.launch {
             if (container) {
                 enter.stop()
-                animateContainer(exit, if (reducedMotion) OverlayMotion.FADE_MS else OverlayMotion.CONTAINER_EXIT_MS)
+                settleJob?.cancel()
+                animateContainer(exit, if (reducedMotion) OverlayMotion.FADE_MS else duration)
+            } else if (reducedMotion) {
+                withContext(FadeDurationScale) { enter.animateTo(0f, tween(OverlayMotion.FADE_MS, easing = LinearEasing)) }
             } else {
-                enter.animateTo(0f, tween(if (origin != null) OverlayMotion.ORIGIN_EXIT_MS else OverlayMotion.EXIT_MS,
-                    easing = FastOutSlowInEasing))
+                enter.animateTo(0f, tween(OverlayMotion.EXIT_MS, easing = FastOutSlowInEasing))
             }
-            OverlayDismissGuard.arm()
+            if (guardDismissal) OverlayDismissGuard.arm()
             (afterExit ?: closeAction)()
         }
     }
@@ -768,12 +830,41 @@ class OverlayMotionState internal constructor(
         requestClose()
     }
 
+    private fun settlePreview(progress: Float, velocity: Float) {
+        if (!container || closing || reducedMotion) return
+        settleJob?.cancel()
+        if (progress == 0f) {
+            settle = null
+            return
+        }
+        val animation = Animatable(progress)
+        settle = animation
+        settleJob = scope.launch {
+            animation.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium),
+                initialVelocity = velocity)
+        }
+    }
+
     private fun previewProgress(): Float = if (!predictive || reducedMotion) 0f
-        else if (edge.dragging) edge.raw else backPreview?.value ?: 0f
+        else if (edge.dragging || edge.committed) edge.raw else (settle?.value ?: 0f).coerceIn(0f, 1f)
+
+    private fun dialogOriginBounds(full: Rect): Rect? {
+        if (!dialogOrigin.isSpecified) return null
+        return dialogBoundsAtOrigin(dialogOrigin, full)
+    }
+
+    internal fun originSnapshot(): LaunchSnapshot? {
+        val source = containerOrigin?.target ?: return null
+        return if (closing) exitSnapshot?.takeIf { it.layer === source.layer } else source.snapshot()
+    }
 
     // 保存真正绘制过的几何。系统回调可能先更新手势进度，窗口也可能在松手后重新布局。
-    internal fun recordRenderedContainer(frame: ContainerFrame, at: Offset) {
-        if (!closing) lastRenderedFrame = frame.copy(bounds = frame.bounds.translate(at))
+    internal fun recordRenderedContainer(frame: ContainerFrame, at: Offset, size: Size? = null) {
+        if (!closing) {
+            lastRenderedFrame = frame.copy(bounds = frame.bounds.translate(at))
+            lastRenderedPreview = previewProgress()
+            if (size != null) lastFullBounds = Rect(at, size)
+        }
     }
 
     internal fun containerFrame(
@@ -782,34 +873,50 @@ class OverlayMotionState internal constructor(
         val time = if (closing) closeFrom else enter.value
         val full = Rect(Offset.Zero, size)
         val source = containerOrigin
-        val initial = (source?.initial ?: dialogTouchOrigin?.first)?.translate(-at)
+        val dialogBounds = dialogOriginBounds(full.translate(at))
+        val initial = (source?.initial ?: positionalOrigin?.first ?: dialogBounds)?.translate(-at)
+        val snapshot = originSnapshot()
         val rendered = if (closing) exitStartFrame else null
         val frame = if (rendered != null) rendered.copy(bounds = rendered.bounds.translate(-at)) else {
             val start = containerEnter(initial, full, source?.cornerPx ?: 0f, destinationCorner,
-                ContainerExpand.transform(time), time, reducedMotion)
+                EmphasizedDecelerate.transform(time), time, reducedMotion, hasSnapshot = snapshot != null)
             val preview = if (closing) closeGesture else previewProgress()
-            if (preview > 0f) containerBackFrame(start, preview,
-                if (closing) closeFromLeft else edge.fromLeft, gestureCorner) else start
+            val previewTarget = (snapshot?.bounds ?: positionalOrigin?.second ?: dialogBounds)?.translate(-at)
+            if (preview > 0f) containerBackFrame(start, preview, edge.fromLeft, gestureCorner,
+                previewTarget, source?.cornerPx ?: 0f) else start
         }
         if (!closing) return frame
         val t = exit.value
         return containerExit(frame, exitBounds?.translate(-at), source?.cornerPx ?: 0f,
-            ContainerContract.transform(t), t, reducedMotion)
+            closeEasing.transform(t), t, reducedMotion, hasSnapshot = snapshot != null)
     }
 
-    internal fun sourceOpacity(): Float = if (reducedMotion) 1f else if (!closing) {
-        enterSourceAlpha(enter.value)
-    } else {
-        val reveal = if (exitBounds != null) exitSourceReveal(ContainerContract.transform(exit.value)) else exit.value
-        androidx.compose.ui.util.lerp(exitStartFrame?.sourceAlpha ?: enterSourceAlpha(closeFrom), 1f, reveal)
-    }
+    internal fun sourceOpacity(): Float = if (containerReady) {
+        originSourceOpacity(reducedMotion, closing, exitSnapshot != null, exit.value)
+    } else 1f
 
     internal fun shadeOpacity(includeReduced: Boolean = false): Float {
         if (reducedMotion && !includeReduced) return 0f
-        val time = if (closing) closeFrom * (1f - exit.value) else enter.value
-        val gesture = if (closing) closeGesture else previewProgress()
-        return time * (1f - gesture)
+        if (closing) return closeScrim * (1f - closeEasing.transform(exit.value))
+        val hasTarget = originSnapshot() != null || positionalOrigin != null || dialogOrigin.isSpecified
+        return previewScrim(enter.value, previewProgress(), hasTarget)
     }
+}
+
+private fun previewScrim(enter: Float, progress: Float, hasTarget: Boolean): Float =
+    enter * (1f - progress * if (hasTarget) ORIGIN_PREVIEW_FRACTION else 1f)
+
+/** 归一化单调三次插值，首端导数为松手速度，末端导数为零。 */
+internal fun releaseProgress(time: Float, initialSlope: Float): Float {
+    if (time >= 1f) return 1f
+    val slope = initialSlope.coerceIn(0f, 3f)
+    return (time * (slope + time * (3f - 2f * slope + time * (slope - 2f)))).coerceIn(0f, 1f)
+}
+
+internal fun releaseDurationMillis(remaining: Float, velocity: Float): Int {
+    val duration = OverlayMotion.CONTAINER_EXIT_MS * remaining
+    // 速度高时缩短剩余时长，使三次插值可以保持单调并延续首端导数。
+    return (if (velocity > 0f) minOf(duration, 3000f / velocity) else duration).toInt().coerceAtLeast(1)
 }
 
 private object FadeDurationScale : MotionDurationScale {
@@ -842,6 +949,8 @@ internal fun rememberOverlayMotionImpl(
     origin: ContainerOrigin? = null,
     takePending: Boolean = true,
     beforeClose: () -> Boolean = { true },
+    dialogOrigin: Offset = Offset.Unspecified,
+    guardDismissal: Boolean = true,
 ): OverlayMotionState {
     val scope = rememberCoroutineScope()
     val touchSize = with(LocalDensity.current) { 96.dp.toPx() }
@@ -852,8 +961,9 @@ internal fun rememberOverlayMotionImpl(
     // OverlayMotionState 里各自的注释），进 key 会让 state 反复重建、
     // 表现为这一层不停重播进场动画。
     val state = remember(selfDrag) {
-        OverlayMotionState(predictive, onClose, selfDrag, scope).apply {
+        OverlayMotionState(predictive, onClose, selfDrag, scope, guardDismissal).apply {
             captureOrigin(LaunchOrigin, touchSize, container, origin, takePending)
+            this.dialogOrigin = dialogOrigin
             reducedMotion = reduced
         }
     }
@@ -923,11 +1033,11 @@ fun OverlayLayerHost(
     // 各算各的会出现「上层动了、下层慢半拍」（两个 animateFloatAsState 的起点不同）。
     //
     // 🔴 这里拿到的是 `State`，**不要把它的值读出来**（读 = 本层每帧重组，BUGS A16）。
-    val back = rememberEdgeBackProgressState(motion.edge, holdOnCommit = motion.container)
+    val back = if (motion.container) null else rememberEdgeBackProgressState(motion.edge)
     // 广播给下层。**读值发生在 [UnderlayParallaxSync] 这个叶子里**，所以本层不跟着重组。
     // 用 SideEffect 而不是在组合里直接赋值：直接赋值是「组合期写 State」，
     // 一旦下层也在组合期读它就会互相触发，最坏情况是无限重组。
-    if (!motion.container) UnderlayParallaxSync(motion.predictive, back, motion.edge)
+    if (back != null) UnderlayParallaxSync(motion.predictive, back, motion.edge)
     // ⚠️ 复位是**必须的**：这一层从组合里消失时 SideEffect 不会再跑，
     // 下层会永远停在「被推开一半、还缩了一点」的位置上。
     DisposableEffect(motion) { onDispose { OverlayMotion.publishDrag(0f) } }
@@ -1001,8 +1111,7 @@ fun Modifier.overlayMotion(
 ): Modifier {
     ThemeSystemBars(dark = systemBarsDark)
     cn.tonglu.app.ui.focus.RegisterPomodoroWindow()
-    val origin = state.origin
-    if ((enter == OverlayEnter.Right && !fade) || origin != null || state.container) {
+    if ((enter == OverlayEnter.Right && !fade) || state.container) {
         val view = LocalView.current
         val originDialogWindow = LocalOriginDialogWindow.current
         // These are full-page navigation windows. Compose already animates the opaque page;
@@ -1021,13 +1130,10 @@ fun Modifier.overlayMotion(
         }
     }
     if (state.container) {
-        val edgeProgress = back ?: rememberEdgeBackProgressState(state.edge, holdOnCommit = true)
-        SideEffect { state.backPreview = edgeProgress }
         val fromDialog = state.launchedFromDialog
-        var at by remember(state) { mutableStateOf(if (fromDialog) Offset.Unspecified else Offset.Zero) }
+        var at by remember(state) { mutableStateOf(Offset.Unspecified) }
         val preview = state.predictive && !state.reducedMotion && onBack == null
         val allowBack = backEnabled && !state.isClosing
-        val sourceColor = state.containerOrigin?.target?.surfaceColor ?: containerColor
         val gestures = if (handleGestures) Modifier.edgeSwipeBack(
             state.edge, enabled = (state.predictive || gestureWithoutPreview) && allowBack,
             backEnabled = allowBack, onBack = onBack, preview = preview && allowBack,
@@ -1038,32 +1144,23 @@ fun Modifier.overlayMotion(
                 val page = measurable.measure(constraints)
                 layout(page.width, page.height) {
                     val screenPosition = coordinates?.localToScreen(Offset.Zero)
-                    if (screenPosition != null && screenPosition.isSpecified) at = screenPosition
+                    if (screenPosition != null && screenPosition.isSpecified) {
+                        at = screenPosition
+                        state.containerReady = true
+                    }
                     page.place(0, 0)
                 }
             }
         } else Modifier.onGloballyPositioned {
             val position = it.localToScreen(Offset.Zero)
-            if (position.isSpecified) at = position
+            if (position.isSpecified) {
+                at = position
+                state.containerReady = true
+            }
         }
         return this.then(trackPosition)
-            .drawBehind {
-                if (!at.isSpecified) return@drawBehind
-                if (dimBehind && !fromDialog) {
-                    drawRect(Color.Black, alpha = .12f * state.shadeOpacity())
-                }
-                val corner = destinationCorner.toPx()
-                val frame = state.containerFrame(size, at, corner, max(corner, 24.dp.toPx()))
-                state.recordRenderedContainer(frame, at)
-                // 在未缩放的宿主里画实体轮廓，详情透明时仍看得到正在收拢的轮廓。
-                if (frame.detailAlpha < 1f && frame.containerAlpha > 0f) {
-                    val bounds = frame.bounds
-                    val radius = minOf(frame.radius, minOf(bounds.width, bounds.height) / 2f)
-                    drawRoundRect(lerp(sourceColor, containerColor, frame.surfaceBlend),
-                        topLeft = bounds.topLeft, size = bounds.size, cornerRadius = CornerRadius(radius),
-                        alpha = frame.containerAlpha)
-                }
-            }
+            .then(if (dimBehind && !fromDialog && !state.legacyContainer)
+                Modifier.drawBehind { drawRect(Color.Black, alpha = .12f * state.shadeOpacity()) } else Modifier)
             .pointerInput(state) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -1077,30 +1174,7 @@ fun Modifier.overlayMotion(
                 }
             }
             .then(gestures)
-            .graphicsLayer {
-                if (!at.isSpecified) {
-                    alpha = 0f
-                    return@graphicsLayer
-                }
-                if (size.width <= 0f || size.height <= 0f) return@graphicsLayer
-                val corner = destinationCorner.toPx()
-                val frame = state.containerFrame(size, at, corner, max(corner, 24.dp.toPx()))
-                val transform = fitOriginFrame(frame.bounds, size, frame.radius)
-                transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = transform.scale
-                scaleY = transform.scale
-                translationX = transform.translationX
-                translationY = transform.translationY
-                clip = frame.bounds.size != size || frame.radius != corner
-                if (clip) shape = OriginClipShape(transform.clip, transform.radius)
-                alpha = frame.containerAlpha
-            }
-            .graphicsLayer {
-                if (at.isSpecified) {
-                    alpha = state.containerFrame(size, at, destinationCorner.toPx(),
-                        max(destinationCorner.toPx(), 24.dp.toPx())).detailAlpha
-                }
-            }
+            .originContainer(state, { at }, containerColor, destinationCorner)
     }
     val edgeProgress = back ?: rememberEdgeBackProgressState(state.edge)
     // 🔴 圆角形状必须在**这里**（@Composable 函数体）remember，不能在 `graphicsLayer {}` 里读。
@@ -1114,14 +1188,7 @@ fun Modifier.overlayMotion(
     val enterCorner = remember {
         RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp, topEnd = 0.dp, bottomEnd = 0.dp)
     }
-    // 本层左上角的窗口坐标：来源矩形换算成层内坐标用。写数组不写 State，避免每次布局触发重组。
-    val layerAt = remember { floatArrayOf(0f, 0f) }
-    val originCorner = with(LocalDensity.current) { 20.dp.toPx() }
     return this
-        .then(if (origin != null) Modifier.onGloballyPositioned { c ->
-            val at = c.localToScreen(Offset.Zero)
-            if (at.isSpecified) { layerAt[0] = at.x; layerAt[1] = at.y }
-        } else Modifier)
         // 自识别拖动**所有层都开着**（不再只看 selfDrag）。
         //
         // 原来只给弹层开，理由是「内层能吃到系统进度，不用自己认」。这条在**某些设备上不成立** ——
@@ -1133,27 +1200,16 @@ fun Modifier.overlayMotion(
         //   · 系统不管 → 就是这里在跟手。
         // shellBackEnabled 是「返回另有含义」的层（传输进行中等）的闸门，与返回键同一条规矩。
         .edgeSwipeBack(state.edge, enabled = (state.predictive || gestureWithoutPreview) && backEnabled,
-            backEnabled = backEnabled, onBack = onBack, preview = state.predictive && backEnabled)
+            backEnabled = backEnabled, onBack = onBack, preview = state.predictive && backEnabled && !state.reducedMotion)
         // 🔴 两眼**都在绘制相位**读值（`enterState.value` / `edgeProgress.value`）：
         // 在函数体里先读成 `Float` 再进 lambda，就是「整页每帧重组」（BUGS A16）。
         .graphicsLayer {
             val e = state.enterState.value
-            if (origin != null) {
-                // 一镜到底：从来源矩形展开，关闭时收回（可能是另一处，见 LaunchOrigin.arm 的 exit）。
-                // 到位后完全复原，跟手返回照旧叠加在下面的 applyEdgeBack 上。
-                if (e < 1f) {
-                    val from = (if (state.isClosing) origin.second else origin.first).translate(-layerAt[0], -layerAt[1])
-                    val frame = originFrame(from, size, e, originCorner)
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = frame.scale; scaleY = frame.scale
-                    translationX = frame.translationX; translationY = frame.translationY
-                    shape = OriginClipShape(frame.clip, frame.radius)
-                    clip = true
-                    alpha = (e / .2f).coerceIn(0f, 1f)
-                } else {
-                    clip = false
-                }
-            } else if (enter == OverlayEnter.Right) {
+            if (state.reducedMotion) {
+                alpha = e
+                return@graphicsLayer
+            }
+            if (enter == OverlayEnter.Right) {
                 // 整页从右边缘推入。**不淡出**：中间帧屏幕左侧本来就是上一页
                 // （还没被盖住的那部分），再叠一层半透明就是花脸（applyEdgeBack 的 `fade` 同理）。
                 translationX = (1f - e) * size.width
@@ -1177,7 +1233,64 @@ fun Modifier.overlayMotion(
         }
 }
 
+/** 外层在未变换的坐标里绘制来源，内层只变换详情的显示列表。 */
+internal fun Modifier.originContainer(
+    state: OverlayMotionState, position: () -> Offset, containerColor: Color, destinationCorner: Dp,
+): Modifier = drawWithContent {
+    val at = position()
+    if (!at.isSpecified || size.width <= 0f || size.height <= 0f) return@drawWithContent
+    val corner = destinationCorner.toPx()
+    val frame = state.containerFrame(size, at, corner, max(corner, 24.dp.toPx()))
+    state.recordRenderedContainer(frame, at, size)
+    if (frame.containerAlpha == 0f) return@drawWithContent
+    val snapshot = state.originSnapshot()
+    val needsFill = frame.detailAlpha < 1f || frame.bounds.size != size
+    if (snapshot != null && needsFill && frame.snapshotAlpha < 1f && !state.reducedMotion) {
+        val sourceColor = state.containerOrigin?.target?.surfaceColor ?: containerColor
+        val bounds = frame.bounds
+        drawRoundRect(originFillColor(containerColor, sourceColor, frame.surfaceBlend),
+            topLeft = bounds.topLeft, size = bounds.size, cornerRadius = CornerRadius(originRadius(bounds, frame.radius)))
+    }
+    if (frame.detailAlpha > 0f) drawContent()
+    if (snapshot != null && frame.snapshotAlpha > 0f) {
+        drawOriginSnapshot(snapshot, frame, frame.snapshotAlpha * frame.containerAlpha)
+    }
+}.graphicsLayer {
+    val at = position()
+    if (!at.isSpecified || size.width <= 0f || size.height <= 0f) {
+        alpha = 0f
+        return@graphicsLayer
+    }
+    val corner = destinationCorner.toPx()
+    val frame = state.containerFrame(size, at, corner, max(corner, 24.dp.toPx()))
+    val transform = fitOriginFrame(frame.bounds, size, frame.radius)
+    transformOrigin = TransformOrigin(0f, 0f)
+    scaleX = transform.scale
+    scaleY = transform.scale
+    translationX = transform.translationX
+    translationY = transform.translationY
+    clip = frame.bounds != Rect(Offset.Zero, size) || frame.radius != corner
+    if (clip) shape = OriginClipShape(transform.clip, transform.radius)
+    alpha = frame.containerAlpha * frame.detailAlpha
+}
+
+private fun DrawScope.drawOriginSnapshot(snapshot: LaunchSnapshot, frame: ContainerFrame, opacity: Float) {
+    val bounds = frame.bounds
+    val shape = Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(originRadius(bounds, frame.radius)))) }
+    val placement = fitOriginSnapshot(snapshot.bounds, snapshot.position, bounds)
+    clipPath(shape) {
+        drawIntoCanvas { canvas ->
+            val translucent = opacity < 1f
+            if (translucent) canvas.saveLayer(bounds, Paint().apply { alpha = opacity })
+            withTransform({
+                translate(placement.position.x, placement.position.y)
+                scale(placement.scale, placement.scale, Offset.Zero)
+            }) { drawLayer(snapshot.layer) }
+            if (translucent) canvas.restore()
+        }
+    }
+}
+
 /** 强调型减速曲线：起步快、落点柔和，展开到全屏时不显得「砸」下来。 */
 internal val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-private val ContainerExpand = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-private val ContainerContract = CubicBezierEasing(0.3f, 0f, 0.7f, 0.75f)
+internal val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)

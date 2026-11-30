@@ -166,6 +166,9 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     onCommunityNavigate: ((CommunityDestination) -> Unit)? = null,
     onLayerVisibilityChanged: ((Boolean) -> Unit)? = null,
     glassUnderlap: Boolean = false,
+    /** App Links / taimilin:// 带进来的帖子 id；打开后回调 [onInitialPostOpened]。 */
+    initialPostId: String? = null,
+    onInitialPostOpened: () -> Unit = {},
 ) {
     fun closeLayer(action: () -> Unit) { OverlayDismissGuard.arm(); action() }
     val sessionId = state.session?.sessionId
@@ -253,6 +256,16 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         createClub = { showClubCreate = true },
         refreshFeeds = { feedRevision++ },
     )
+    // 深链打开帖子：和列表点击走**同一条** openPost + detailPostId 的路，
+    // 详情页、返回、举报、点赞收藏都复用现有实现。
+    LaunchedEffect(initialPostId) {
+        val id = initialPostId ?: return@LaunchedEffect
+        if (detailPostId != id) {
+            detailPostId = id
+            viewModel.openPost(id)
+        }
+        onInitialPostOpened()
+    }
     val header: @Composable () -> Unit = {
         CommunityHeader(
             title = if (clubsOnly) "社团" else "社区",
