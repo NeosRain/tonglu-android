@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "4b34fc9f745705657e37c5a4504ac64dacb262a9",
+  "sourceCommit": "ee616732d41b7c65e5a38fececf4f0e9ff7e8d80",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,8 +37,8 @@
     },
     {
       "path": "apps/android/app/build.gradle.kts",
-      "bytes": 20113,
-      "sha256": "e03ab24a8fa1fd7f269af2a382a4edcbdf6a1ec1474c87e9e28d663e241ef425"
+      "bytes": 20106,
+      "sha256": "a733a864b9b7f926fcfca9a66c70ff4e092cf41a4f4dc1fcb6cb5124ab97d026"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
