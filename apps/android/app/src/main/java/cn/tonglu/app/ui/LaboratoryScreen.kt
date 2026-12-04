@@ -164,7 +164,7 @@ internal fun LaboratoryScreen(state: AppUiState, viewModel: AppViewModel,
     }
 }
 
-internal enum class ProfileCommunityContent { Posts, Favorites }
+internal enum class ProfileCommunityContent { Posts, Favorites, Detail }
 
 @Composable
 internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewModel,
@@ -179,6 +179,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     onInitialPostOpened: () -> Unit = {},
     bottomBarInset: Dp = 0.dp,
     profileContent: ProfileCommunityContent? = null,
+    initialPostClubRef: ClubPostRef? = null,
 ) {
     fun closeLayer(action: () -> Unit) { OverlayDismissGuard.arm(); action() }
     val sessionId = state.session?.sessionId
@@ -197,6 +198,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     var openedPack by remember { mutableStateOf<LinkedPackDto?>(null) }
     val showMyPosts = profileContent == ProfileCommunityContent.Posts
     val showFavorites = profileContent == ProfileCommunityContent.Favorites
+    val profileDetail = profileContent == ProfileCommunityContent.Detail
     val context = LocalContext.current
     val interactionScope = rememberCoroutineScope()
     val interactions = remember(viewModel, sessionId, context) {
@@ -339,11 +341,12 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     }
     // 深链打开帖子：和列表点击走**同一条** openPost + detailPostId 的路，
     // 详情页、返回、举报、点赞收藏都复用现有实现。
-    LaunchedEffect(initialPostId) {
+    LaunchedEffect(initialPostId, initialPostClubRef) {
         val id = initialPostId ?: return@LaunchedEffect
         if (detailPostId != id) {
             detailPostId = id
-            viewModel.openPost(id)
+            val club = initialPostClubRef
+            if (club == null) viewModel.openPost(id) else viewModel.openClubPost(club.clubId, club.channelId, id)
         }
         onInitialPostOpened()
     }
@@ -473,7 +476,10 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     destinations.forEach { destination ->
         key(destination) {
             OverlayLayerHost(
-                onClose = { closeLayer { destinations.remove(destination) } },
+                onClose = { closeLayer {
+                    destinations.remove(destination)
+                    if (profileDetail && destinations.isEmpty()) onClose()
+                } },
                 modifier = Modifier.blurScrimUnderlay(detailUnderlay::progress)
                     .hideCoveredCommunityLayer(destination != destinations.lastOrNull() || showingOtherLayer),
             ) { requestClose ->
@@ -593,7 +599,10 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                     followingRevision++
                     followChanged = false
                 }
-                pendingDestination?.let { if (onCommunityNavigate != null) onCommunityNavigate(it) else navigate(it) }
+                val destination = pendingDestination
+                if (destination != null) {
+                    if (onCommunityNavigate != null) onCommunityNavigate(destination) else navigate(destination)
+                } else if (profileDetail && destinations.isEmpty()) onClose()
                 pendingDestination = null
             }
         },
@@ -622,7 +631,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         boardName = boardName,
         onOpenBoard = { pendingDestination = CommunityDestination.Board(it) },
         onOpenTopic = { pendingDestination = CommunityDestination.Topic(it) },
-        onRead = if (modernCommunity && sessionId != null) viewModel::reportCommunityRead else null,
+        onRead = if ((modernCommunity || profileDetail) && sessionId != null) viewModel::reportCommunityRead else null,
         readingVisible = visible && reportTarget == null && openedPack == null,
         shareCount = active?.let { interactions.shares[it.id] ?: it.shares },
         onShareOpened = { active?.let { interactions.recordShare(it.id, it.shares != null) } },

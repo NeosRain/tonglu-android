@@ -25,6 +25,9 @@ internal enum class CommunityPostLayout(val wireName: String, val hasCover: Bool
 @Keep
 internal data class DraftImage(val id: String, val uri: String, val pickerUri: String? = null) {
     val token: String get() = "![图片](taimi-draft:$id)"
+
+    fun edited(newUri: String): DraftImage =
+        copy(uri = newUri, pickerUri = pickerUri ?: uri.takeIf { it.startsWith("content:") })
 }
 
 @Keep
@@ -54,8 +57,8 @@ internal data class CommunityDraft(
         title.isNotBlank() || body.isNotBlank() || publishPhotos.isNotEmpty() || linkedPack != null
 
     fun replaceImage(id: String, uri: String): CommunityDraft =
-        if (cover != null && cover.id == id) copy(cover = cover.copy(uri = uri))
-        else copy(photos = photos.map { if (it.id == id) it.copy(uri = uri) else it })
+        if (cover != null && cover.id == id) copy(cover = cover.edited(uri))
+        else copy(photos = photos.map { if (it.id == id) it.edited(uri) else it })
 
     fun removeImage(id: String): CommunityDraft =
         if (cover?.id == id) copy(cover = null) else copy(photos = photos.filterNot { it.id == id })

@@ -1,10 +1,14 @@
 package cn.tonglu.app.ui.media
 
+import cn.tonglu.app.data.storage.ImageEditCache
+
+import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -22,15 +26,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.ui.OverlayDismissGuard
-import cn.tonglu.app.ui.OverlayLayerHost
+import androidx.compose.ui.platform.LocalContext
+import cn.tonglu.app.data.decodeAvatar
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -51,56 +65,269 @@ internal fun SelectedImagePreview(
     reorderStartIndex: Int = 0,
     onEdited: (String, Uri) -> Unit,
 ) {
+    ImagePreviewEditor(
+        images = images, initialId = initialId, selectedIds = images.map(SelectedImage::id),
+        onClose = onClose,
+        onToggle = { id ->
+            if (images.size == 1) {
+                OverlayDismissGuard.arm()
+                onClose()
+            }
+            onRemove(id)
+            null
+        },
+        onMove = onMove, reorderStartIndex = reorderStartIndex, showThumbnails = true,
+        onCommit = { rendered, failed ->
+            buildSet {
+                addAll(failed)
+                rendered.forEach { (id, file) ->
+                    try {
+                        onEdited(id, files.keepEdit(file))
+                    } catch (failure: IOException) {
+                        Log.w("ImageEditor", "?????????${failure.javaClass.simpleName}?")
+                        add(id)
+                    }
+                }
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ImagePreviewEditor(
+    images: List<SelectedImage>,
+    initialId: String,
+    selectedIds: List<String>,
+    onClose: () -> Unit,
+    onToggle: (String) -> String?,
+    onMove: ((Int, Int) -> Unit)? = null,
+    reorderStartIndex: Int = 0,
+    showThumbnails: Boolean = false,
+    onPage: (Int) -> Unit = {},
+    onCommit: suspend (Map<String, File>, Set<String>) -> Set<String>,
+) {
     if (images.isEmpty()) return
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var editing by remember { mutableStateOf<SelectedImage?>(null) }
+    val edits = remember { ImagePreviewEdits<ImageEditDocument>() }
     val pager = rememberPagerState(initialPage = images.indexOfFirst { it.id == initialId }.coerceAtLeast(0)) { images.size }
     val page = pager.currentPage.coerceAtMost(images.lastIndex)
     val current = images[page]
-    val enabled = editing == null
+    val history = edits[current.id]
+    val document = history?.current
+    var mode by remember(current.id) { mutableStateOf(ImageEditMode()) }
+    var loaded by remember(current) { mutableStateOf<ImageEditDocument?>(null) }
+    var animated by remember(current) { mutableStateOf(false) }
+    var loading by remember(current) { mutableStateOf(false) }
+    var cropInput by remember(current) { mutableStateOf<Bitmap?>(null) }
+    var drawInk by remember { mutableStateOf(EditInk.Red) }
+    var textInk by remember { mutableStateOf(EditInk.White) }
+    var textInput by remember(current.id) { mutableStateOf("") }
+    var textBackground by remember { mutableStateOf(false) }
+    var error by remember(current.id) { mutableStateOf<String?>(null) }
+    var committing by remember { mutableStateOf(false) }
+    val activeDocument = document ?: loaded
+    val ready = !loading && !committing && !pager.isScrollInProgress
+    val toolsEnabled = ready && !mode.enteringText && mode.tool != ImageEditTool.Crop
+
+    LaunchedEffect(page) { onPage(page) }
+
     fun close() {
         OverlayDismissGuard.arm()
         onClose()
     }
 
-    OverlayLayerHost(onClose = ::close, backEnabled = enabled, dialog = true) { requestClose ->
-        EditorSurface {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 48.dp), contentAlignment = Alignment.Center) {
-                IconButton(onClick = requestClose, enabled = enabled, modifier = Modifier.align(Alignment.CenterStart)) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回选图")
-                }
-                Text("${page + 1}/${images.size}")
-                TextButton(onClick = requestClose, enabled = enabled, modifier = Modifier.align(Alignment.CenterEnd)) {
-                    Text("完成", color = editorAccentInk())
-                }
-            }
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().weight(1f),
-                key = { images[it].id }, userScrollEnabled = enabled) { index ->
-                PreviewImage(images[index], index + 1)
-            }
-            ImagePreviewThumbnails(images, page, enabled, onMove, reorderStartIndex) { index ->
-                scope.launch { pager.animateScrollToPage(index) }
-            }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { editing = current }, enabled = enabled && !pager.isScrollInProgress) {
-                    Text("编辑", color = Color.White)
-                }
-                TextButton(onClick = {
-                    if (images.size == 1) close()
-                    onRemove(current.id)
-                }, enabled = enabled && !pager.isScrollInProgress) { Text("删除", color = Color(0xFFFF9292)) }
+    fun cancelCrop() {
+        cropInput = null
+        mode = ImageEditMode()
+        error = null
+    }
+
+    fun back() {
+        if (committing) return
+        when {
+            mode.enteringText -> mode = mode.closeText()
+            mode.tool == ImageEditTool.Crop -> cancelCrop()
+            else -> close()
+        }
+    }
+
+    LaunchedEffect(current, mode.tool) {
+        val tool = mode.tool
+        if (tool == ImageEditTool.Preview) return@LaunchedEffect
+        loading = true
+        try {
+            val source = document ?: loaded ?: ImageEditDocument(decodeAvatar(context, current.uri)).also { loaded = it }
+            animated = isGif(context, current.uri)
+            if (tool == ImageEditTool.Crop) cropInput = withContext(Dispatchers.Default) { source.render() }
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            Log.w("ImageEditor", "???????????${failure.javaClass.simpleName}?")
+            mode = ImageEditMode()
+            error = if (failure is SecurityException) "????????????" else failure.message ?: "??????"
+        } finally {
+            loading = false
+        }
+    }
+
+    fun finish() {
+        val changes = edits.changes(selectedIds)
+        committing = true
+        error = null
+        scope.launch {
+            try {
+                val failed = if (changes.isEmpty()) onCommit(emptyMap(), emptySet())
+                    else withTemporaryEditFiles(ImageEditCache.directory(context.cacheDir)) { newFile ->
+                        val renderFailed = mutableSetOf<String>()
+                        val outputs = buildMap {
+                            changes.forEach { (id, change) ->
+                                val file = newFile()
+                                try {
+                                    change.writeJpeg(file)
+                                    put(id, file)
+                                } catch (failure: IOException) {
+                                    Log.w("ImageEditor", "?????????${failure.javaClass.simpleName}?")
+                                    renderFailed.add(id)
+                                }
+                            }
+                        }
+                        onCommit(outputs, renderFailed)
+                    }
+                (changes.keys - failed).forEach(edits::discard)
+                if (failed.isEmpty()) close()
+                else error = "? ${failed.size} ???????????"
+            } catch (failure: IOException) {
+                Log.w("ImageEditor", "???????${failure.javaClass.simpleName}?")
+                error = "??????????"
+            } finally {
+                committing = false
             }
         }
     }
-    editing?.let { image ->
-        InAppImageEditor(image.uri, files, onClose = { editing = null }) { uri -> onEdited(image.id, uri) }
+
+    ImageMediaDialog(onClose = ::back) {
+        EditorSurface {
+            val swipeEnabled = toolsEnabled && images.size > 1
+            Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 48.dp)
+                .pointerInput(swipeEnabled, page, images.size) {
+                    if (!swipeEnabled) return@pointerInput
+                    var drag = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { drag = 0f },
+                        onHorizontalDrag = { _, amount -> drag += amount },
+                        onDragEnd = {
+                            if (abs(drag) >= 24.dp.toPx()) {
+                                val target = (page + if (drag < 0) 1 else -1).coerceIn(images.indices)
+                                scope.launch { pager.scrollToPage(target) }
+                            }
+                        },
+                    )
+                }, contentAlignment = Alignment.Center) {
+                IconButton(onClick = ::back, enabled = !committing, modifier = Modifier.align(Alignment.CenterStart)) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "??")
+                }
+                Text("${page + 1}/${images.size}")
+                Checkbox(checked = current.id in selectedIds, onCheckedChange = {
+                    error = onToggle(current.id)
+                    if (showThumbnails) edits.discard(current.id)
+                }, enabled = toolsEnabled, modifier = Modifier.align(Alignment.CenterEnd)
+                    .semantics { contentDescription = "选中当前图片" })
+            }
+
+            val crop = cropInput
+            if (mode.tool == ImageEditTool.Crop && crop != null) {
+                ImageCropEditor(crop, onClose = ::cancelCrop, onCropped = { result ->
+                    edits.record(current.id, checkNotNull(activeDocument), ImageEditDocument(result))
+                    cancelCrop()
+                }, onError = { error = it })
+                error?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = Color.White) }
+            } else {
+                HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().weight(1f),
+                    key = { images[it].id }, userScrollEnabled = toolsEnabled) { index ->
+                    val image = images[index]
+                    val shown = edits[image.id]?.current ?: activeDocument.takeIf {
+                        index == page && mode.tool != ImageEditTool.Preview
+                    }
+                    if (shown == null) PreviewImage(image, index + 1)
+                    else ImageEditCanvas(shown, mode.tool, drawInk.color.toArgb(),
+                        enabled = index == page && toolsEnabled && mode.tool != ImageEditTool.Preview,
+                        onEdit = { edited -> edits.record(image.id, shown, edited) }, modifier = Modifier.fillMaxSize())
+                    if (index == page && loading) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = editorAccentInk())
+                        }
+                    }
+                }
+                if (showThumbnails) ImagePreviewThumbnails(images, page, toolsEnabled, onMove, reorderStartIndex) { index ->
+                    scope.launch { pager.scrollToPage(index) }
+                }
+                error?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = Color.White) }
+                if (animated && mode.tool != ImageEditTool.Preview) Text("?????????????",
+                    Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
+
+                if (mode.enteringText && activeDocument != null && !loading) {
+                    EditorTextInput(textInput, { textInput = it }, textInk, { textInk = it }, textBackground,
+                        onToggleBackground = { textBackground = !textBackground },
+                        onCancel = { mode = mode.closeText() },
+                        onConfirm = {
+                            val label = makeLabelBitmap(context, textInput.trim(), textInk.color, textBackground, activeDocument)
+                            val mark = ImageMark.Label(label, Offset(activeDocument.width / 2f, activeDocument.height / 2f))
+                            edits.record(current.id, activeDocument, activeDocument.copy(marks = activeDocument.marks + mark))
+                            mode = mode.closeText()
+                        })
+                } else {
+                    if (mode.tool == ImageEditTool.Draw) EditorInkOptions(drawInk, toolsEnabled) { drawInk = it }
+                    if (mode.tool == ImageEditTool.Text && !mode.enteringText) Text("????????????",
+                        Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        EditorAction("??", toolsEnabled, selected = mode.tool == ImageEditTool.Draw) {
+                            error = null
+                            mode = mode.select(ImageEditTool.Draw)
+                        }
+                        EditorAction("??", toolsEnabled, selected = mode.tool == ImageEditTool.Text) {
+                            error = null
+                            textInput = ""
+                            mode = mode.select(ImageEditTool.Text)
+                        }
+                        EditorAction("???", toolsEnabled, selected = mode.tool == ImageEditTool.Mosaic) {
+                            error = null
+                            mode = mode.select(ImageEditTool.Mosaic)
+                        }
+                        EditorAction("????", toolsEnabled) {
+                            error = null
+                            mode = mode.select(ImageEditTool.Crop)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
+                        EditorAction("??", toolsEnabled && history?.changed == true) { history?.undo() }
+                        EditorAction("??", toolsEnabled && history?.canRedo == true) { history?.redo() }
+                        Spacer(Modifier.weight(1f))
+                        EditorAction(if (committing) "????" else "??", toolsEnabled && selectedIds.isNotEmpty(),
+                            selected = true, onClick = ::finish)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private suspend fun ImageEditDocument.writeJpeg(file: File) = withContext(Dispatchers.IO) {
+    val bitmap = render()
+    try {
+        file.outputStream().use {
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)) throw IOException("??????")
+        }
+    } finally {
+        bitmap.recycle()
     }
 }
 
 private data class ThumbnailDrag(val id: String, val x: Float)
 
 @Composable
-private fun ImagePreviewThumbnails(
+internal fun ImagePreviewThumbnails(
     images: List<SelectedImage>,
     selected: Int,
     enabled: Boolean,
@@ -185,7 +412,7 @@ private fun ImagePreviewThumbnails(
 }
 
 @Composable
-private fun PreviewImage(image: SelectedImage, number: Int) {
+internal fun PreviewImage(image: SelectedImage, number: Int) {
     var failed by remember(image.uri) { mutableStateOf(false) }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         if (failed) Text("图片无法读取", color = Color.White)

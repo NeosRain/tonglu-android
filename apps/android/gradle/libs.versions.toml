@@ -1,7 +1,6 @@
 [versions]
-matisse = "3.0.0"
+imageCropper = "4.7.0"
 photoeditor = "3.0.2"
-ucrop = "v3.11.2"
 reorderable = "2.4.3"
 agp = "9.4.1"
 kotlin = "2.4.20"
@@ -30,9 +29,8 @@ datastore = "1.1.7"
 glance = "1.2.0"
 
 [libraries]
-matisse = { module = "io.github.leavesczy:matisse", version.ref = "matisse" }
+image-cropper = { module = "com.vanniktech:android-image-cropper", version.ref = "imageCropper" }
 photoeditor = { module = "com.burhanrashid52:photoeditor", version.ref = "photoeditor" }
-ucrop = { module = "io.github.lucksiege:ucrop", version.ref = "ucrop" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 compose-rich-editor = { module = "com.mohamedrejeb.richeditor:richeditor-compose", version.ref = "richEditor" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }

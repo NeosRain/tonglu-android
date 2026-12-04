@@ -166,7 +166,7 @@ internal fun ScoreScreen(
                     Text(
                         when {
                             isDemo -> "内置示例数据 · 仅供演示，不是你的真实成绩"
-                            lastImport != null -> "辽东学院教务 · $lastImport"
+                            lastImport != null -> "学校教务 · $lastImport"
                             else -> "导入一次后，每次打开直接看结论"
                         },
                         color = if (isDemo) noticeForeground(Color(0xFFB25E09)) else SvMuted,

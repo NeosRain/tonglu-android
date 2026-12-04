@@ -78,8 +78,8 @@ android {
         //              今日/整周小组件裁切与清晰度；网盘容量口径与分享链。
         // M0 内测候选：Android 收口首页/学习/我的，社区入口隐藏，数据与后端保留。
         // 每日预览进preview、每周正式进stable；0.16起预览序号1–98、正式槽99。
-        versionCode = 1010002
-        versionName = "1.1.0-beta.2"
+        versionCode = 1010003
+        versionName = "1.1.0-beta.3"
         if (updateQa) {
             applicationId = "cn.tonglu.app.updateqa"
             versionCode = providers.gradleProperty("updateQaCode").get().toInt().also { require(it in 1..2_100_000_000) }
@@ -246,6 +246,30 @@ android {
     }
 }
 
+abstract class GenerateLegalAssets : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val documents: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val legal = outputDirectory.get().asFile.resolve("legal")
+        documents.files.forEach { source -> source.copyTo(legal.resolve(source.name), overwrite = true) }
+    }
+}
+
+val generateLegalAssets = tasks.register<GenerateLegalAssets>("generateLegalAssets") {
+    documents.from(listOf("privacy-policy.md", "user-agreement.md", "community-guidelines.md")
+        .map { rootProject.file("../../docs/legal/$it") })
+    outputDirectory.set(layout.buildDirectory.dir("generated/legalAssets"))
+}
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(generateLegalAssets, GenerateLegalAssets::outputDirectory)
+}
+
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
     // 压缩 APK 内的 .so，由包管理器安装时解压，按库名加载。
     variant.packaging.jniLibs.useLegacyPackaging.set(true)
@@ -270,11 +294,11 @@ dependencies {
     testImplementation("org.json:json:20240303")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
-    implementation(libs.ucrop)
     implementation(libs.photoeditor)
-    implementation(libs.matisse)
+    implementation(libs.image.cropper)
     implementation(libs.reorderable)
     implementation(libs.androidx.core.splashscreen)
+    implementation("androidx.webkit:webkit:1.14.0")
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)

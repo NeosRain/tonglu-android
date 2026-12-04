@@ -2,15 +2,22 @@ package cn.tonglu.app.data.speech
 
 import android.content.Context
 import android.util.Log
+import cn.tonglu.app.data.storage.StoredDownload
+import cn.tonglu.app.data.storage.deleteStorageFile
+import cn.tonglu.app.data.storage.storageBytes
+import cn.tonglu.app.data.storage.storageChildren
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
 import java.util.zip.ZipInputStream
 
 private const val TAG = "TongluTtsModels"
@@ -194,6 +201,8 @@ data class TtsModel(
  * 三道都过了才解压、才改名就位。
  */
 object TtsModelStore {
+    private val modelWrites = ConcurrentHashMap<String, ReentrantLock>()
+    private fun modelWriteLock(id: String) = modelWrites.getOrPut(id) { ReentrantLock() }
 
     @Volatile private var cached: List<TtsModel>? = null
     @Volatile private var lastError: String? = null
@@ -236,8 +245,15 @@ object TtsModelStore {
     fun prepareDownload(modelId: String) = registry.clearCancel(modelId)
 
     /** 模型装到哪：`filesDir/tts/<model-id>/`。 */
-    fun dirOf(context: Context, model: TtsModel): File =
-        File(File(context.filesDir, "tts"), model.id)
+    fun dirOf(context: Context, model: TtsModel): File = File(root(context), model.id)
+
+    private fun root(context: Context) = File(context.filesDir, "tts")
+
+    internal fun storedModels(context: Context): List<StoredDownload> {
+        val names = (fallback + list(context)).associate { it.id to it.name }
+        return root(context).storageChildren().filter { it.isDirectory && !it.name.startsWith('.') }
+            .sortedBy { it.name }.map { StoredDownload(it.name, names[it.name] ?: it.name, storageBytes(it)) }
+    }
 
     /**
      * 是否已安装就位。判据是**清单里声明的每个文件都在**，
@@ -452,6 +468,8 @@ object TtsModelStore {
         val target = dirOf(context, model)
         val staging = File(context.filesDir, "tts/.staging-${model.id}")
         val zipFile = File(context.filesDir, "tts/.dl-${model.id}.zip")
+        val writeLock = modelWriteLock(model.id)
+        if (!writeLock.tryLock()) return "该模型正在下载或删除，请稍后再试"
         try {
             staging.deleteRecursively()
             zipFile.delete()
@@ -558,16 +576,30 @@ object TtsModelStore {
             Log.w(TAG, "模型下载或安装失败：${model.id}", bad)
             return "${bad::class.java.simpleName}: ${bad.message}"
         } finally {
-            registry.unregister(model.id)
-            staging.deleteRecursively()
-            zipFile.delete()
+            try {
+                registry.unregister(model.id)
+                staging.deleteRecursively()
+                zipFile.delete()
+            } finally {
+                writeLock.unlock()
+            }
         }
     }
 
-    /** 删掉一个已安装的模型（腾空间用）。 */
-    fun remove(context: Context, model: TtsModel) {
-        dirOf(context, model).deleteRecursively()
-        Log.i(TAG, "模型已删除：${model.id}")
+    /** 删掉一个已安装的模型。调用方在后台线程等待引擎释放。 */
+    fun remove(context: Context, model: TtsModel) = removeStoredModel(context, model.id)
+
+    internal fun removeStoredModel(context: Context, id: String) {
+        val writeLock = modelWriteLock(id)
+        if (!writeLock.tryLock()) throw IOException("该模型正在下载或删除，请稍后再试")
+        try {
+            val target = root(context).storageChildren().firstOrNull { it.isDirectory && it.name == id && !id.startsWith('.') }
+                ?: return
+            BuiltinTts.removeStoredModel(id) { deleteStorageFile(target) }
+            Log.i(TAG, "模型已删除：$id")
+        } finally {
+            writeLock.unlock()
+        }
     }
 
     /**

@@ -120,7 +120,7 @@ class CommunityDraftTest {
             photos = listOf(secondImage), body = secondImage.token)
         val edited = draft.replaceImage(firstImage.id, "file:///data/user/0/cn.tonglu.app/files/cover.jpg")
 
-        assertEquals(listOf(firstImage.copy(uri = "file:///data/user/0/cn.tonglu.app/files/cover.jpg"), secondImage),
+        assertEquals(listOf(firstImage.copy(uri = "file:///data/user/0/cn.tonglu.app/files/cover.jpg", pickerUri = firstImage.uri), secondImage),
             edited.publishPhotos)
     }
 
@@ -134,7 +134,7 @@ class CommunityDraftTest {
 
         val restored = openStore().all().single()
         assertEquals(draft.body, restored.body)
-        assertEquals(listOf(cached, secondImage.copy(uri = editedUri)), restored.publishPhotos)
+        assertEquals(listOf(cached, secondImage.copy(uri = editedUri, pickerUri = secondImage.uri)), restored.publishPhotos)
     }
 
     @Test fun backspaceAfterInlinePictureRemovesTheWholePictureToken() {

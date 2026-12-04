@@ -33,9 +33,9 @@ internal fun EmojiMediaPane(gateway: EmojiGateway?, sessionId: String?, source: 
     var showAttribution by remember(source) { mutableStateOf(false) }
     var pendingPickerOwner by remember { mutableStateOf<String?>(null) }
     var deleting by remember(sessionId) { mutableStateOf<EmojiAsset?>(null) }
-    val picker = rememberImagePickerLauncher(maxImages = 1) { uris ->
+    val picker = rememberImagePickerLauncher(maxImages = 1) { images ->
         if (pendingPickerOwner != sessionId) controller.message("账号发生变化，请重新选择图片")
-        else scope.launch { controller.upload { readEmojiFile(context, uris.single()) } }
+        else controller.upload { readEmojiFile(context, images.single().uri) }
         pendingPickerOwner = null
     }
     LaunchedEffect(controller, source) { controller.load(source) }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AtomicFile
 import android.util.Log
 import cn.tonglu.app.data.CourseDto
+import cn.tonglu.app.data.storage.storageChildren
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -22,7 +23,7 @@ private fun noteHash(value: String): String = MessageDigest.getInstance("SHA-256
     .digest(value.toByteArray(Charsets.UTF_8)).take(12).joinToString("") { "%02x".format(it) }
 
 internal class ClassNoteStore(context: Context, course: CourseDto, relatedCourses: List<CourseDto>) {
-    private val root = File(context.filesDir, "class-notes").apply { mkdirs() }
+    private val root = notesRoot(context).apply { mkdirs() }
     private val prefix = noteHash("course:${classNoteCourseKey(course)}")
     private val legacyPrefixes = (relatedCourses.filter { classNoteCourseKey(it) == classNoteCourseKey(course) } + course)
         .map { noteHash(it.id) }.toSet()
@@ -123,7 +124,14 @@ internal class ClassNoteStore(context: Context, course: CourseDto, relatedCourse
             }
         }
 
-    private companion object { val lock = Any() }
+    companion object {
+        private val lock = Any()
+        private val mediaExtensions = setOf("image", "audio", "jpg", "m4a")
+        private fun notesRoot(context: Context) = File(context.filesDir, "class-notes")
+
+        fun attachmentBytes(context: Context): Long = notesRoot(context).storageChildren()
+            .filter { it.isFile && it.extension in mediaExtensions }.sumOf(File::length)
+    }
 }
 
 private fun AtomicFile.writeText(value: String) {

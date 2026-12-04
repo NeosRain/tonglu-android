@@ -11,25 +11,36 @@ import java.net.SocketTimeoutException
 
 private val profileLineBreak = Regex("\\r\\n|[\\r\\n\u0085\u2028\u2029]")
 
-internal fun buildPublicProfileRequest(
-    displayName: String, bio: String, tags: List<String>, privacy: ProfilePrivacyDto,
-): UpdatePublicProfileRequest {
-    val name = displayName.trim()
-    val signature = profileLineBreak.replace(bio, "\n").trim()
-    val labels = tags.map { it.trim() }.filter { it.isNotEmpty() }
+internal fun profileNamePatch(value: String): UpdatePublicProfileRequest {
+    val name = value.trim()
     require(name.length in 2..24) { "昵称需要 2–24 字" }
+    return UpdatePublicProfileRequest(displayName = name)
+}
+
+internal fun profileBioPatch(value: String): UpdatePublicProfileRequest {
+    val signature = profileLineBreak.replace(value, "\n").trim()
     require(signature.codePointCount(0, signature.length) <= 60) { "签名最多 60 字" }
     require(signature.count { it == '\n' } <= 1) { "签名最多换行一次" }
+    return UpdatePublicProfileRequest(bio = signature)
+}
+
+internal fun profileTagsPatch(values: List<String>): UpdatePublicProfileRequest {
+    val labels = values.map { it.trim() }.filter { it.isNotEmpty() }
     require(labels.size <= 3) { "最多填写 3 个标签" }
     require(labels.all { it.codePointCount(0, it.length) <= 8 }) { "每个标签最多 8 字" }
     require(labels.none { profileLineBreak.containsMatchIn(it) }) { "标签必须是单行文字" }
     require(labels.size == labels.toSet().size) { "标签不能重复" }
-    // 空字符串要随 PATCH 发出，服务端据此清空签名。
-    return UpdatePublicProfileRequest(
-        name, signature, labels, privacy.profileVisibility,
-        privacy.showLevel, privacy.showLikes, privacy.showFollows, privacy.showBoards,
-    )
+    return UpdatePublicProfileRequest(profileTags = labels)
 }
+
+internal fun profilePrivacyPatch(previous: ProfilePrivacyDto, value: ProfilePrivacyDto) =
+    UpdatePublicProfileRequest(
+        profileVisibility = value.profileVisibility.takeIf { it != previous.profileVisibility },
+        showLevel = value.showLevel.takeIf { it != previous.showLevel },
+        showLikes = value.showLikes.takeIf { it != previous.showLikes },
+        showFollows = value.showFollows.takeIf { it != previous.showFollows },
+        showBoards = value.showBoards.takeIf { it != previous.showBoards },
+    )
 
 internal fun profileSaveErrorMessage(error: Throwable): String = when (error) {
     is SessionExpiredException -> "登录已过期，请重新登录"

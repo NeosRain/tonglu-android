@@ -58,6 +58,7 @@ import cn.tonglu.app.data.POST_BODY_MAX
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.ui.*
 import cn.tonglu.app.ui.media.DraftImageFiles
+import cn.tonglu.app.ui.media.PickedImage
 import cn.tonglu.app.ui.media.SelectedImage
 import cn.tonglu.app.ui.media.SelectedImagePreview
 import cn.tonglu.app.ui.media.rememberImagePickerLauncher
@@ -214,10 +215,10 @@ internal fun CommunityComposer(
             }
         }
 
-        suspend fun pickedImage(uri: Uri): DraftImage? {
+        suspend fun pickedImage(image: PickedImage): DraftImage? {
             return try {
-                val saved = imageFiles.keep(uri)
-                DraftImage(UUID.randomUUID().toString(), saved.toString(), uri.toString().takeIf { saved != uri })
+                val saved = imageFiles.keepPicked(image)
+                DraftImage(UUID.randomUUID().toString(), saved.toString(), image.source.toString().takeIf { saved != image.source })
             } catch (failure: IOException) {
                 Log.w("CommunityDraft", "无法保存选中图片（${failure.javaClass.simpleName}）")
                 error = failure.message ?: "有图片无法保存到草稿，请重新选择"
@@ -228,14 +229,12 @@ internal fun CommunityComposer(
                 null
             }
         }
-        fun preparePhotos(action: suspend () -> Unit) {
+        suspend fun preparePhotos(action: suspend () -> Unit) {
             preparingPhotos = true
-            scope.launch {
-                try {
-                    action()
-                } finally {
-                    preparingPhotos = false
-                }
+            try {
+                action()
+            } finally {
+                preparingPhotos = false
             }
         }
         val photoPicker = rememberImagePickerLauncher(

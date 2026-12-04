@@ -18,7 +18,8 @@ class DraftImageFilesTest {
         val draft = temporary.newFile()
 
         runBlocking {
-            withTemporaryEditFile(cache) { output ->
+            withTemporaryEditFiles(cache) { newFile ->
+                val output = newFile()
                 output.writeText("jpeg")
                 output.copyTo(draft, overwrite = true)
             }
@@ -28,12 +29,13 @@ class DraftImageFilesTest {
         assertEquals(emptyList<File>(), cache.listFiles()!!.toList())
     }
 
-    @Test fun failedSaveRemovesPartialCacheOutput() {
+    @Test fun failedBatchRemovesCompleteAndPartialCacheOutputs() {
         val cache = temporary.newFolder()
         assertThrows(IOException::class.java) {
             runBlocking {
-                withTemporaryEditFile(cache) { output ->
-                    output.writeText("partial")
+                withTemporaryEditFiles(cache) { newFile ->
+                    newFile().writeText("jpeg")
+                    newFile().writeText("partial")
                     throw IOException("磁盘写入失败")
                 }
             }
@@ -45,8 +47,8 @@ class DraftImageFilesTest {
         val cache = temporary.newFolder()
         assertThrows(CancellationException::class.java) {
             runBlocking {
-                withTemporaryEditFile(cache) { output ->
-                    output.writeText("partial")
+                withTemporaryEditFiles(cache) { newFile ->
+                    newFile().writeText("partial")
                     throw CancellationException("保存已取消")
                 }
             }

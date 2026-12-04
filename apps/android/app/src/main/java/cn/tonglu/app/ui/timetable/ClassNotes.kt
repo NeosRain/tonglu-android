@@ -7,7 +7,6 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -50,6 +49,7 @@ import cn.tonglu.app.ui.glass.GlassActionPanel
 import cn.tonglu.app.ui.glass.GlassBottomActionPanel
 import cn.tonglu.app.ui.glass.GlassPanelStyle
 import cn.tonglu.app.ui.glass.GlassTokens
+import cn.tonglu.app.ui.media.rememberImagePickerLauncher
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.io.File
@@ -231,49 +231,51 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
     var replaceImageId by rememberSaveable { mutableStateOf<String?>(null) }
     fun insertionAnchor() = lastInsertedBlock ?: selectedImage ?: activeTextId
 
-    fun importAttachment(uri: Uri?, image: Boolean) {
+    suspend fun importAttachment(uri: Uri?, image: Boolean) {
         val target = pickerTarget
         val after = pickerAfter
         val replacement = replaceImageId.takeIf { image }
         pickerTarget = null; pickerAfter = null; replaceImageId = null
         if (uri == null || target == null || importing) return
         importing = true
-        scope.launch {
-            val file = store.media(if (image) "image" else "audio")
-            var saved = false
-            try {
-                withContext(Dispatchers.IO) {
-                    checkNotNull(context.contentResolver.openInputStream(uri)) { "无法读取所选文件" }.use { input ->
-                        file.outputStream().use { input.copyTo(it) }
-                    }
-                    if (image) {
-                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                        BitmapFactory.decodeFile(file.path, bounds)
-                        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "所选文件不是可读取的图片" }
-                    } else {
-                        val metadata = MediaMetadataRetriever()
-                        try {
-                            metadata.setDataSource(file.path)
-                            require(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes") { "所选文件没有音轨" }
-                        } finally { metadata.release() }
-                    }
+        val file = store.media(if (image) "image" else "audio")
+        var saved = false
+        try {
+            withContext(Dispatchers.IO) {
+                checkNotNull(context.contentResolver.openInputStream(uri)) { "无法读取所选文件" }.use { input ->
+                    file.outputStream().use { input.copyTo(it) }
                 }
-                saved = saveMedia(file, image, target, after, replacement)
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { error = "导入失败：${failure.localizedMessage}" }
-            finally {
-                if (!saved) deleteTemp(file)
-                importing = false
+                if (image) {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(file.path, bounds)
+                    require(bounds.outWidth > 0 && bounds.outHeight > 0) { "所选文件不是可读取的图片" }
+                } else {
+                    val metadata = MediaMetadataRetriever()
+                    try {
+                        metadata.setDataSource(file.path)
+                        require(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes") { "所选文件没有音轨" }
+                    } finally { metadata.release() }
+                }
             }
+            saved = saveMedia(file, image, target, after, replacement)
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (failure: Exception) { error = "导入失败：${failure.localizedMessage}" }
+        finally {
+            if (!saved) deleteTemp(file)
+            importing = false
         }
     }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { importAttachment(it, true) }
-    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importAttachment(it, false) }
+    val imagePicker = rememberImagePickerLauncher(maxImages = 1, systemOnly = true) { images ->
+        importAttachment(images.single().uri, true)
+    }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        scope.launch { importAttachment(uri, false) }
+    }
     fun openPicker(image: Boolean, replacement: String? = null) {
         runCatching {
             pickerTarget = mediaTarget(); pickerAfter = insertionAnchor(); replaceImageId = replacement
-            if (image) imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            if (image) imagePicker()
             else audioPicker.launch(arrayOf("audio/*"))
         }.onFailure { error = "无法打开文件选择：${it.localizedMessage}" }
     }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import cn.tonglu.app.data.storage.ImageEditCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -31,6 +32,9 @@ internal class DraftImageFiles(private val context: Context, draftId: String) {
         jpeg.copyTo(target)
     }
 
+    suspend fun keepPicked(image: PickedImage): Uri =
+        if (image.uri == image.source) keep(image.source) else keepEdit(File(checkNotNull(image.uri.path)))
+
     fun prune(keep: Set<String>) {
         directory.listFiles()?.forEach { file ->
             if (Uri.fromFile(file).toString() !in keep) remove(file)
@@ -54,13 +58,13 @@ internal class DraftImageFiles(private val context: Context, draftId: String) {
     }
 }
 
-internal suspend fun <T> withTemporaryEditFile(directory: File, write: suspend (File) -> T): T {
-    val file = File(directory, "${UUID.randomUUID()}.jpg")
-    return try {
+internal suspend fun <T> withTemporaryEditFiles(directory: File, write: suspend (() -> File) -> T): T = ImageEditCache.use {
+    val files = mutableListOf<File>()
+    try {
         withContext(Dispatchers.IO) { ensureImageDirectory(directory) }
-        write(file)
+        write { File(directory, "${UUID.randomUUID()}.jpg").also(files::add) }
     } finally {
-        remove(file)
+        files.forEach(::remove)
     }
 }
 

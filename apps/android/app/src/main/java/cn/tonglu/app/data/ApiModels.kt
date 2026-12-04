@@ -44,15 +44,21 @@ data class ProfilePrivacyDto(
     val showFollows: Boolean, val showBoards: Boolean,
 )
 data class UpdatePublicProfileRequest(
-    val displayName: String, val bio: String, val profileTags: List<String>,
-    val profileVisibility: String, val showLevel: Boolean, val showLikes: Boolean,
-    val showFollows: Boolean, val showBoards: Boolean,
+    val displayName: String? = null, val bio: String? = null, val profileTags: List<String>? = null,
+    val profileVisibility: String? = null, val showLevel: Boolean? = null, val showLikes: Boolean? = null,
+    val showFollows: Boolean? = null, val showBoards: Boolean? = null,
 )
 data class ProfilePersonDto(val id: String, val username: String, val displayName: String, val avatarUrl: String?)
 data class ProfilePostDto(val id: String, val title: String?, val body: String, val likes: Int?)
 data class ProfileBoardDto(val id: String, val name: String, val description: String)
 data class ProfilePageDto<T>(val items: List<T>, val hasMore: Boolean)
 data class ProfileCoverDto(val coverUrl: String)
+data class PersonalPostDto(
+    val id: String, val title: String?, val body: String, val author: PostAuthorDto,
+    val clubId: String?, val channelId: String?, val visibility: String,
+    val viewedAt: String?, val likedAt: String?,
+)
+data class PostHistoryPageDto(val items: List<PersonalPostDto>, val nextCursor: String?)
 
 data class CaptchaDto(val id: String, val image: String)
 data class RegisterCodeRequest(val email: String, val captchaId: String, val captchaAnswer: String)
@@ -425,6 +431,10 @@ data class MyPostDto(
     val riskScore: Int? = null,
     val riskLabels: List<String>? = null,
     val createdAt: String? = null,
+    val deletedAt: String? = null,
+    val clubId: String? = null,
+    val channelId: String? = null,
+    val visibility: String? = null,
 )
 
 /** 提交申诉（reason 服务端要求 5~300 字）。 */

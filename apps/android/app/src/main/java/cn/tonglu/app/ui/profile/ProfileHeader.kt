@@ -24,8 +24,6 @@ import cn.tonglu.app.data.PublicProfileDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.UserAvatar
 import cn.tonglu.app.ui.launchClickable
-import cn.tonglu.app.ui.launchOrigin
-import cn.tonglu.app.ui.rememberLaunchSource
 
 @Composable
 internal fun ProfileHeader(
@@ -34,6 +32,7 @@ internal fun ProfileHeader(
 ) {
     val session = state.session
     val openProfile = LocalOpenPublicProfile.current
+    val openEditor = LocalOpenProfileEditor.current
     val profileKey = session?.let { it.userId.ifBlank { it.username } }
     ProfileGroup {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -44,7 +43,7 @@ internal fun ProfileHeader(
                         contentDescription = if (session == null) "注册或登录" else "查看个人主页"
                     }.launchClickable(profileKey, 36.dp, enabled = !state.busy,
                         onClick = if (profileKey == null) onLogin else {
-                            { if (openProfile != null) openProfile(profileKey, false) else onEdit() }
+                            { if (openProfile != null) openProfile(profileKey) else onEdit() }
                         }))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(session?.displayName ?: "你好，同学", style = MaterialTheme.typography.titleLarge,
@@ -60,11 +59,8 @@ internal fun ProfileHeader(
                             containerColor = AppColors.Accent, contentColor = AppColors.OnAccent,
                         )) { Text("注册或登录") }
                 } else {
-                    val origin = rememberLaunchSource("edit-profile", 20.dp)
-                    FilledTonalButton(onClick = { origin.launch {
-                        if (openProfile != null) openProfile(profileKey, true) else onEdit()
-                    } }, enabled = !state.busy,
-                        modifier = Modifier.launchOrigin(origin),
+                    FilledTonalButton(onClick = { if (openEditor != null) openEditor(profileKey, null) else onEdit() },
+                        enabled = !state.busy,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary,

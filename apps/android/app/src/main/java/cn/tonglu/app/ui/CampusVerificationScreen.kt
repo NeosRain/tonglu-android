@@ -2,6 +2,7 @@ package cn.tonglu.app.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -25,6 +26,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import cn.tonglu.app.data.AppUiState
 import cn.tonglu.app.data.AppViewModel
 import kotlinx.coroutines.delay
@@ -37,6 +41,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import cn.tonglu.app.data.PreparedProofPhoto
 import cn.tonglu.app.data.ProofPhoto
 import cn.tonglu.app.data.campusMethodLabel
+import cn.tonglu.app.data.campus.CHSI_CLIENT_CONSENT
+import cn.tonglu.app.data.campus.ChsiCapture
+import cn.tonglu.app.data.campus.ChsiPageReader
+import cn.tonglu.app.data.campus.ChsiReportDialog
+import cn.tonglu.app.data.campus.chsiReportAddress
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 
 @Composable
@@ -54,7 +63,12 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
     var code by remember { mutableStateOf("") }
     // 证明材料不写 SavedState、SharedPreferences 或 Room。
     val sessionId = state.session?.sessionId
-    var chsiSubmitted by remember(sessionId) { mutableStateOf(false) }
+    var showChsi by remember(sessionId) { mutableStateOf(false) }
+    var chsiFallback by remember(sessionId) { mutableStateOf(false) }
+    var consentForScreenshot by remember(sessionId) { mutableStateOf(false) }
+    var capture by remember(sessionId) { mutableStateOf<ChsiCapture?>(null) }
+    var captureSubmissionStarted by remember(sessionId) { mutableStateOf(false) }
+    var chsiPhoto by remember(sessionId) { mutableStateOf<Uri?>(null) }
     var name by remember(sessionId) { mutableStateOf("") }
     var reportCode by remember(sessionId) { mutableStateOf("") }
     var note by remember(sessionId) { mutableStateOf("") }
@@ -68,19 +82,13 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
     var withdrawId by remember(sessionId) { mutableStateOf<String?>(null) }
     val prepared = campusProofPhoto(sessionId, photo)
     val preparedBack = campusProofPhoto(sessionId, backPhoto)
+    val preparedChsi = campusProofPhoto(sessionId, chsiPhoto)
     DisposableEffect(lifecycleOwner, state.session?.sessionId) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && state.session != null) viewModel.loadCampusIdentity() }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(state.session?.sessionId) { if (state.session != null) viewModel.loadCampusIdentity() }
-    val pendingChsiId = identity?.applications?.firstOrNull { it.method == "CHSI" && it.status == "PENDING" }?.id
-    LaunchedEffect(sessionId, pendingChsiId) {
-        if (sessionId != null && pendingChsiId != null) repeat(4) {
-            delay(6_000)
-            viewModel.loadCampusIdentity()
-        }
-    }
     LaunchedEffect(countdownEnd) {
         while (true) {
             seconds = ((countdownEnd - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
@@ -88,13 +96,31 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
             delay(500)
         }
     }
-    fun openOfficial(url: String) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } }
+    var browserError by remember(sessionId) { mutableStateOf<String?>(null) }
+    fun openOfficial(url: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            browserError = null
+        } catch (_: android.content.ActivityNotFoundException) {
+            browserError = "无法打开系统浏览器，请检查设备上的浏览器设置"
+        }
+    }
     fun clearDraft() {
         name = ""
         reportCode = ""
         note = ""
         photo = null
         backPhoto = null
+        chsiPhoto = null
+        chsiFallback = false
+        capture = null
+    }
+    fun submitChsi(photo: ByteArray, extract: String? = null) {
+        val device = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
+            ?.takeIf { it.matches(Regex("[a-fA-F0-9]{1,16}")) }?.padStart(16, '0')
+        viewModel.submitCampusVerification("CHSI", name, reportCode, note, listOf(photo), CHSI_CLIENT_CONSENT, extract, device) { ok ->
+            if (ok) clearDraft()
+        }
     }
     Surface(Modifier.fillMaxSize(), color = AppColors.Canvas) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
@@ -118,10 +144,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                         if (state.identityLoading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp), color = blue)
                     }
                     state.identityMessage?.let { message ->
-                        val notice = if (chsiSubmitted) message.replaceFirst(
-                            "申请已提交，审核结果会显示在这里", "已提交，管理员会在学信网核对后处理",
-                        ) else message
-                        Text(notice, Modifier.fillMaxWidth().background(blue.copy(alpha = .08f), RoundedCornerShape(14.dp)).padding(14.dp), color = blue)
+                        Text(message, Modifier.fillMaxWidth().background(blue.copy(alpha = .08f), RoundedCornerShape(14.dp)).padding(14.dp), color = blue)
                     }
                     if (identity != null) {
                         val pending = identity.applications.any { it.status == "PENDING" }
@@ -157,15 +180,24 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 Text(identity.schoolName, color = blue, modifier = Modifier.padding(top = 8.dp))
                                 if (method == "CHSI") {
-                                    Text("提交学籍报告的在线验证码后，管理员会在学信网核对。", modifier = Modifier.padding(top = 10.dp))
+                                    Text(
+                                        if (identity.manualAvailable) "在本机打开学信网报告，确认截图和报告字段后提交核验。"
+                                        else "截图核验暂不可用，可提交在线验证码供审核员核对。",
+                                        modifier = Modifier.padding(top = 10.dp),
+                                    )
                                     TextButton(onClick = { openOfficial("https://www.chsi.com.cn/xlcx/rhsq.jsp") }) { Text("打开学信网官方申请说明") }
+                                    browserError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                 } else Text(
                                     if (studentCard) "提交学生证或校园卡正面，反面可选。"
                                     else "选择学生证、电子校园卡或在读证明照片。上传时会缩小图片并移除照片位置元数据。",
                                     modifier = Modifier.padding(top = 10.dp),
                                 )
                                 OutlinedTextField(name, { name = it.take(40) }, label = { Text("证明上的姓名") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), enabled = !busy && !pending)
-                                if (method == "CHSI") OutlinedTextField(reportCode, { reportCode = it.filter(Char::isLetterOrDigit).take(16) }, label = { Text("在线验证码（12 或 16 位）") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), enabled = !busy && !pending)
+                                if (method == "CHSI") OutlinedTextField(reportCode, {
+                                    reportCode = it.filter(Char::isLetterOrDigit).take(16)
+                                    chsiFallback = false
+                                    chsiPhoto = null
+                                }, label = { Text("在线验证码（12 或 16 位）") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), enabled = !busy && !pending)
                                 else {
                                     val canChoose = !busy && !pending && identity.manualAvailable
                                     MiuixCard(insideMargin = PaddingValues(12.dp), modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
@@ -176,14 +208,41 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                                     if (!identity.manualAvailable) Text("人工材料通道尚未配置，请使用学信网报告", color = MaterialTheme.colorScheme.error)
                                 }
                                 OutlinedTextField(note, { note = it.take(500) }, label = { Text("补充说明（可选）") }, maxLines = 3, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), enabled = !busy && !pending)
+                                val chsiClient = method == "CHSI" && identity.manualAvailable
                                 val validMaterial = if (method == "CHSI") campusReportCodePattern.matches(reportCode.trim())
                                     else prepared?.photo != null && identity.manualAvailable &&
                                         (!studentCard || backPhoto == null || preparedBack?.photo != null)
-                                val valid = name.trim().length >= 2 && validMaterial
-                                Button(onClick = {
-                                    focusManager.clearFocus()
-                                    showConsent = true
-                                }, enabled = valid && !busy && !pending, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) { Text(if (busy) "正在处理…" else if (pending) "已有申请待审核" else "提交审核") }
+                                val valid = name.trim().length >= 2 && validMaterial && !busy && !pending
+                                if (chsiClient && chsiFallback) {
+                                    Text("请截取报告区域，并保留学校、姓名、学籍状态及报告有效期。", modifier = Modifier.padding(top = 10.dp))
+                                    TextButton(onClick = { openOfficial(chsiReportAddress(reportCode.trim())) }, enabled = valid) {
+                                        Text("在系统浏览器打开报告")
+                                    }
+                                    CampusPhotoField("报告截图", chsiPhoto, preparedChsi, !busy && !pending) { chsiPhoto = it }
+                                    Button(onClick = { preparedChsi?.photo?.let { submitChsi(it.jpeg) } },
+                                        enabled = valid && preparedChsi?.photo != null,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
+                                    ) { Text(if (busy) "正在提交…" else "提交截图") }
+                                    TextButton(onClick = { chsiFallback = false; chsiPhoto = null }, enabled = !busy) { Text("返回在线核验") }
+                                } else {
+                                    Button(onClick = {
+                                        focusManager.clearFocus()
+                                        consentForScreenshot = false
+                                        showConsent = true
+                                    }, enabled = valid, modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                                        Text(when {
+                                            busy -> "正在处理…"
+                                            pending -> "已有申请待审核"
+                                            chsiClient -> "开始核验"
+                                            else -> "提交审核"
+                                        })
+                                    }
+                                    if (chsiClient) TextButton(onClick = {
+                                        focusManager.clearFocus()
+                                        consentForScreenshot = true
+                                        showConsent = true
+                                    }, enabled = valid) { Text("手动截图上传") }
+                                }
                             }
                         }
                         if (identity.applications.isNotEmpty()) {
@@ -214,13 +273,14 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
     }
     if (showConsent && identity != null) {
         val chsi = method == "CHSI"
+        val chsiClient = chsi && identity.manualAvailable
         val photos = if (chsi) emptyList() else listOfNotNull(prepared?.photo?.jpeg, preparedBack?.photo?.jpeg?.takeIf { method == "STUDENT_CARD" })
         val proof = when (method) {
-            "CHSI" -> "学信网在线验证码"
+            "CHSI" -> if (chsiClient) "学信网在线验证码、报告截图及读取的报告字段" else "学信网在线验证码"
             "STUDENT_CARD" -> "学生证或校园卡照片"
             else -> "学生证、电子校园卡或在读证明照片"
         }
-        val materialDays = if (method == "STUDENT_CARD") 30 else 7
+        val materialDays = if (method == "STUDENT_CARD" || chsiClient) 30 else 7
         OriginAlertDialog(
             onDismissRequest = { showConsent = false },
             title = { Text("校园身份核验 · 敏感个人信息处理同意") },
@@ -228,25 +288,69 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("我们将收集学校（${identity.schoolName}）、证明上的姓名、$proof，以及你自愿填写的补充说明。")
                     Text("这些信息仅用于核验在读身份，通过后可获得发帖图片、发布二手书等功能的认证资格。")
-                    Text(if (chsi) "启用自动核验时，系统会将验证码提交给学信网查询。人工复核时，审核员会在学信网官网用验证码查看报告。" else "持校园身份审核权限的管理员会人工核对照片。")
+                    Text(when {
+                        chsiClient -> "同意后，可在本机的独立浏览会话打开学信网。请自己完成学信网的验证码。应用会读取报告字段并截取报告区域，待你确认后才上传。截图可能含身份证号等敏感信息，将加密保存。我们会记录读取时间、App 版本，并用设备标识限制短时间内多次失败的申请。读取失败时也可手动上传报告截图，供人工核对。"
+                        chsi -> "审核员会在学信网官网用验证码查看报告。"
+                        else -> "持校园身份审核权限的管理员会人工核对照片。"
+                    })
                     Text("未审材料最长保留 30 天，审结后 $materialDays 天内删除。核验结论保留至有效期届满后 180 天，无有效期的自审结或撤回后保留 180 天，用于防止重复认证与处理申诉。")
                     Text("只有持审核权限的管理员可以查看你提交的姓名和材料，审核访问和操作均留有审计记录。")
                     Text("你可以撤回待审申请、删除认证记录。注销账号时也会删除记录和材料。不同意不影响其他功能。")
+                    LegalDocumentLinks()
                 }
             },
             confirmButton = {
                 TextButton(enabled = !busy && !identity.applications.any { it.status == "PENDING" }, onClick = {
                     closeWith {
                         showConsent = false
-                        val submittedMethod = method
-                        viewModel.submitCampusVerification(submittedMethod, name, reportCode, note, photos, campusConsentVersion) { ok ->
-                            if (ok) { chsiSubmitted = submittedMethod == "CHSI"; clearDraft() }
+                        if (chsiClient) {
+                            if (consentForScreenshot) chsiFallback = true else showChsi = true
+                        } else {
+                            viewModel.submitCampusVerification(method, name, reportCode, note, photos, campusConsentVersion) { ok ->
+                                if (ok) clearDraft()
+                            }
                         }
                     }
-                }) { Text("同意并提交") }
+                }) { Text(if (chsiClient) "同意并继续" else "同意并提交") }
             },
             dismissButton = { TextButton(onClick = this::dismiss) { Text("不同意") } },
         )
+    }
+    if (showChsi && sessionId != null) key(sessionId) {
+        ChsiReportDialog(reportCode.trim(), onClose = { showChsi = false }, onFallback = {
+            showChsi = false
+            chsiFallback = true
+        }, onRead = {
+            showChsi = false
+            captureSubmissionStarted = false
+            capture = it
+        })
+    }
+    capture?.let { result ->
+        Dialog(onDismissRequest = { if (!busy) capture = null }, properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn)) {
+            Surface(shape = RoundedCornerShape(20.dp)) {
+                Column(Modifier.padding(18.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("确认学信网报告", style = MaterialTheme.typography.titleLarge)
+                    ChsiPageReader.displayLabels.forEach { (key, label) ->
+                        result.fields[key]?.let { Text("$label · $it", style = MaterialTheme.typography.bodySmall) }
+                    }
+                    Image(result.screenshot.asImageBitmap(), "将提交的学信网报告截图",
+                        Modifier.fillMaxWidth().heightIn(max = 320.dp), contentScale = ContentScale.Fit)
+                    state.identityMessage?.takeIf { captureSubmissionStarted && !busy }?.let {
+                        Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { capture = null }, enabled = !busy) { Text("取消") }
+                        Button(onClick = {
+                            captureSubmissionStarted = true
+                            submitChsi(result.jpeg, result.extractJson())
+                        }, enabled = !busy) {
+                            Text(if (busy) "正在提交…" else "提交")
+                        }
+                    }
+                }
+            }
+        }
     }
     if (showDelete) OriginAlertDialog(
         onDismissRequest = { showDelete = false },

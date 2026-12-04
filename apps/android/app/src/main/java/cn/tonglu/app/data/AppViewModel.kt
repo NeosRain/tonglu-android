@@ -1825,16 +1825,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         "学校邮箱已验证；在读身份可通过学籍报告或人工材料核验"
     }
 
-    fun submitCampusVerification(method: String, name: String, code: String, note: String, photos: List<ByteArray>, consentVersion: String, onDone: (Boolean) -> Unit) = identityAction(onDone) { sessionId ->
+    fun submitCampusVerification(
+        method: String, name: String, code: String, note: String, photos: List<ByteArray>, consentVersion: String,
+        clientExtract: String? = null, clientDevice: String? = null, onDone: (Boolean) -> Unit,
+    ) = identityAction(onDone) { sessionId ->
         val fields = mutableMapOf("method" to method, "applicantName" to name.trim(), "consent" to "true", "consentVersion" to consentVersion)
         if (method == "CHSI") fields["reportCode"] = code.trim()
         if (note.isNotBlank()) fields["note"] = note.trim()
+        clientExtract?.let { fields["clientExtract"] = it }
+        clientDevice?.let { fields["clientDevice"] = it }
         val materials = photos.map { photo ->
             require(photo.isNotEmpty() && photo.size <= 5 * 1024 * 1024) { "照片过大或无法读取" }
             okhttp3.MultipartBody.Part.createFormData("material", "proof.jpg", photo.toRequestBody("image/jpeg".toMediaType()))
         }
-        sessions.authorized(sessionId) { bearer -> api.submitVerification(bearer, fields.mapValues { it.value.toRequestBody("text/plain".toMediaType()) }, materials) }
-        "申请已提交，审核结果会显示在这里"
+        val application = sessions.authorized(sessionId) { bearer ->
+            api.submitVerification(bearer, fields.mapValues { it.value.toRequestBody("text/plain".toMediaType()) }, materials)
+        }
+        if (application.status == "APPROVED") "手机端学信网核验已通过" else "申请已提交，审核结果会显示在这里"
     }
 
     fun withdrawCampusVerification(id: String) = identityAction { sessionId ->

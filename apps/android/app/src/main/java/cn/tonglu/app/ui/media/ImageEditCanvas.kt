@@ -29,8 +29,6 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal enum class ImageEditTool { Draw, Text, Mosaic }
-
 internal sealed interface ImageMark {
     data class Stroke(val points: List<Offset>, val width: Float, val color: Int?) : ImageMark
     data class Label(

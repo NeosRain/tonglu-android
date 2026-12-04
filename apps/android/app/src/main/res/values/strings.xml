@@ -9,7 +9,6 @@
 -->
 <resources>
     <string name="app_name">瓶盖校区</string>
-    <string name="startup_disclaimer">非官方项目，与辽东学院无隶属关系。</string>
     <string name="startup_skip_animation">跳过开屏动画</string>
     <string name="shortcut_add_widgets">添加小组件</string>
     <string name="shortcut_write_diary">记一下</string>

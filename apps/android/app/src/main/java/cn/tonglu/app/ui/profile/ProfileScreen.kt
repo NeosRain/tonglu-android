@@ -3,6 +3,7 @@ package cn.tonglu.app.ui.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import cn.tonglu.app.ui.LegalDocumentLinks
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
 import cn.tonglu.app.ui.glass.DarkTopBarBackground
@@ -15,7 +16,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.ui.OverlayMotion
@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.AppUiState
+import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.PeriodTable
 import cn.tonglu.app.data.PersonalBackup
 import cn.tonglu.app.ui.AppColors
@@ -73,14 +74,14 @@ private val Muted get() = AppColors.TextMuted
 private val Danger get() = AppColors.Danger
 
 // White glyphs on these blocks all exceed 3:1 contrast.
-private val ProfileGreen = Color(0xFF2F9E8F)
-private val ProfileOrange = Color(0xFFD46F1F)
-private val ProfileBlue = Color(0xFF3578C8)
+internal val ProfileGreen = Color(0xFF2F9E8F)
+internal val ProfileOrange = Color(0xFFD46F1F)
+internal val ProfileBlue = Color(0xFF3578C8)
 internal val ProfilePurple = Color(0xFF7956B5)
 private val ProfileGray = Color(0xFF667085)
 
 @Composable
-private fun ProfileIcon(icon: ImageVector, color: Color, modifier: Modifier = Modifier) {
+internal fun ProfileIcon(icon: ImageVector, color: Color, modifier: Modifier = Modifier) {
     Surface(modifier.size(44.dp), shape = RoundedCornerShape(14.dp), color = color) {
         Box(contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
@@ -138,7 +139,7 @@ private fun ProfileSectionCard(title: String, content: @Composable ColumnScope.(
 }
 
 @Composable
-private fun ProfileCategoryPage(
+internal fun ProfileCategoryPage(
     title: String, origin: ContainerOrigin?, onClose: () -> Unit,
     foreground: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit,
 ) {
@@ -199,7 +200,10 @@ private fun ProfileCategoryPage(
 @Composable
 internal fun ProfileScreen(
     state: AppUiState,
+    viewModel: AppViewModel,
     active: Boolean,
+    activityRevision: Int,
+    onOpenActivityPost: (ProfilePostTarget) -> Unit,
     onLogin: () -> Unit,
     onChangePassword: suspend (String, String, String) -> Unit,
     onAvatar: (android.net.Uri) -> Unit,
@@ -213,6 +217,7 @@ internal fun ProfileScreen(
     onOpenScores: () -> Unit,
     /** 账号设置页（改昵称/换头像、看等级与校园身份）。点头像进来。 */
     onOpenAccountSettings: () -> Unit,
+    onOpenCourseNotes: () -> Unit,
     /** 「我的等级」全屏层（`docs/plan/66`）。**登录后才显示** —— 等级是账号的，没有账号就没有等级。 */
     onOpenMyLevel: () -> Unit,
     onLoadMyLevel: suspend () -> Unit,
@@ -260,6 +265,18 @@ internal fun ProfileScreen(
         settingsPage = title
     }
     val session = state.session
+    var activityTab by rememberSaveable(session?.sessionId) { mutableStateOf(ProfileActivityTab.History) }
+    val activity = session?.let {
+        rememberProfileActivity(viewModel, it, active, activityTab, activityRevision + state.staffRevision)
+    }
+    var deleteHistoryOpen by remember(session?.sessionId) { mutableStateOf(false) }
+    var deleteHistoryTarget by remember(session?.sessionId) { mutableStateOf<ProfileActivityPost?>(null) }
+    var deletingHistory by remember(session?.sessionId) { mutableStateOf(false) }
+    if (session != null && activity != null && deleteHistoryOpen) {
+        ProfileHistoryDeleteDialog(deleteHistoryTarget, activity, viewModel, session.sessionId,
+            onDeleting = { deletingHistory = it },
+            onDismiss = { OverlayDismissGuard.arm(); deleteHistoryOpen = false; deleteHistoryTarget = null })
+    }
     val ownProfile = LocalOwnPublicProfile.current
     val openSection = LocalOpenProfileSection.current
     LaunchedEffect(active, ownProfile) {
@@ -430,6 +447,12 @@ internal fun ProfileScreen(
                 }
             }
         }
+        if (activity != null) {
+            profileActivityItems(activityTab, activity, deletingHistory,
+                onSelect = { activityTab = it }, onOpen = onOpenActivityPost,
+                onRemove = { deleteHistoryTarget = it; deleteHistoryOpen = true },
+                onClear = { deleteHistoryTarget = null; deleteHistoryOpen = true })
+        }
         item(key = "content") {
             ProfileSectionCard("内容") {
                 ProfileLinkRow("我的成绩", Icons.Rounded.Assessment, ProfileBlue, onOpen = onOpenScores)
@@ -464,6 +487,8 @@ internal fun ProfileScreen(
                 ProfileCategoryRow("外观与动画",
                     if (glassNav) "液态玻璃已开启" else "液态玻璃已关闭",
                     Icons.Rounded.Palette, ProfilePurple, onOpen = ::openSettings)
+                ProfileCategoryRow("存储空间", "管理离线模型、词书与图片编辑缓存",
+                    Icons.Rounded.Storage, ProfileGray, onOpen = ::openSettings)
                 ProfileLinkRow("实验室", Icons.Rounded.Science, ProfilePurple, onOpen = onOpenLaboratory)
             }
         }
@@ -472,16 +497,23 @@ internal fun ProfileScreen(
                 ProfileCategoryRow("应用更新", "当前版本 ${cn.tonglu.app.BuildConfig.VERSION_NAME}",
                     Icons.Rounded.SystemUpdate, ProfileGray, onOpen = ::openSettings)
                 ProfileLinkRow("反馈建议", Icons.Rounded.Feedback, ProfileOrange) { showFeedback = true }
+                LegalDocumentLinks()
+                Text("本应用由学生自主开发，与任何学校及教育部门无隶属关系。", color = Muted,
+                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
             }
-        }
-        item {
-            Text("瓶盖校区为非官方项目，与辽东学院及学校平台无隶属关系。", color = Muted, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
         }
     }
     }
 
     settingsPage?.let { page ->
+        if (page == "存储空间") {
+            StorageSpaceScreen(
+                origin = settingsOrigin,
+                onClose = { settingsPage = null; settingsOrigin = null },
+                onOpenNotes = { settingsPage = null; settingsOrigin = null; onOpenCourseNotes() },
+            )
+            return@let
+        }
         ProfileCategoryPage(page, settingsOrigin, onClose = { settingsPage = null; settingsOrigin = null },
             foreground = timetableAppearancePage) {
             when (page) {
@@ -965,7 +997,7 @@ internal fun ProfileScreen(
 
 /** A single neutral grouped surface, with no inherited brown/grey card tint. */
 @Composable
-private fun ProfileCard(
+internal fun ProfileCard(
     modifier: Modifier = Modifier,
     insideMargin: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit,

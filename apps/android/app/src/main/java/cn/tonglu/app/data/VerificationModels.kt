@@ -57,9 +57,15 @@ data class StaffCampusApplicationDto(
     val canReview: Boolean,
     val createdAt: String,
     val user: Applicant,
+    val status: String = "PENDING",
+    val sampled: Boolean = false,
+    val chsiClient: Boolean = false,
+    val clientExtract: CampusClientExtractDto? = null,
 ) {
     data class Applicant(val username: String, val displayName: String?)
 }
+
+data class CampusClientExtractDto(val fields: Map<String, String>, val readAt: String, val appVersion: String)
 
 data class CampusAutoScreenDto(
     val reason: String?,

@@ -4,6 +4,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ImagePickerSelectionTest {
+    @Test fun deselectingAndReselectingMovesOnlyThatImageToTheEnd() {
+        var selected = toggleImageSelection(listOf("a", "b"), "a", 2)
+        assertEquals(listOf("b"), selected)
+
+        selected = toggleImageSelection(selected, "a", 2)
+        assertEquals(listOf("b", "a"), selected)
+    }
+
+    @Test fun fullSelectionKeepsItsExistingOrder() {
+        assertEquals(listOf("b", "a"), toggleImageSelection(listOf("b", "a"), "c", 2))
+    }
+
     @Test fun limitsMultiSelectionToTheFirstNineInOrder() {
         val result = limitImageSelection((1..11).toList(), 9)
 

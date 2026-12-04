@@ -384,6 +384,7 @@ internal fun EmailLoginScreen(
                                 Text("我已阅读并同意用户协议与隐私政策", style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(start = 8.dp))
                             }
+                            LegalDocumentLinks()
                         }
                         val serverError = state.error?.takeUnless { errorDismissed }
                         (serverError ?: message)?.let {
@@ -410,12 +411,7 @@ internal fun EmailLoginScreen(
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
                 ) { Text(if (register) "已有账号？登录" else "没有账号？注册") }
             }
-            Text(
-                "非官方校园应用",
-                style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 24.dp),
-            )
+            if (!register) LegalDocumentLinks(Modifier.padding(top = 8.dp, bottom = 16.dp))
         }
     }
     if (showReset) PasswordResetDialog(

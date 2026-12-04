@@ -4,6 +4,7 @@ import cn.tonglu.app.ui.profile.AccountSettingsScreen
 import cn.tonglu.app.ui.profile.MyLevelScreen
 import cn.tonglu.app.ui.profile.NoticesScreen
 import cn.tonglu.app.ui.profile.ProfileScreen
+import cn.tonglu.app.ui.profile.ProfilePostTarget
 import cn.tonglu.app.ui.profile.StaffReviewScreen
 import cn.tonglu.app.data.canReviewCommunity
 import cn.tonglu.app.ui.profile.PublicProfileNavigation
@@ -122,6 +123,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -669,6 +671,7 @@ private fun TongluAppContent(
     var learningTool by rememberSaveable { mutableStateOf<ToolDestination.Page?>(null) }
     var englishRoute by rememberSaveable { mutableStateOf<String?>(null) }
     var showCourseNotes by rememberSaveable { mutableStateOf(false) }
+    var courseNotesFromStorage by rememberSaveable { mutableStateOf(false) }
     val openBookPublish: () -> Unit = {
         if (state.session == null) {
             LaunchOrigin.takeContainer()
@@ -732,6 +735,8 @@ private fun TongluAppContent(
         if (state.session == null) viewModel.openLogin() else showQrLogin = true
     }
     var profileContent by remember(state.session?.sessionId) { mutableStateOf<ProfileCommunityContent?>(null) }
+    var profilePost by remember(state.session?.sessionId) { mutableStateOf<ProfilePostTarget?>(null) }
+    var profileActivityRevision by remember(state.session?.sessionId) { mutableIntStateOf(0) }
     var showLaboratory by rememberSaveable { mutableStateOf(false) }
     var labListeningMaterial by remember { mutableStateOf<String?>(null) }
     var showNotices by rememberSaveable { mutableStateOf(false) }
@@ -990,7 +995,10 @@ private fun TongluAppContent(
                     }
                     MainTab.Profile -> ProfileScreen(
                         state = state,
+                        viewModel = viewModel,
                         active = mainPager.settledPage == page,
+                        activityRevision = profileActivityRevision,
+                        onOpenActivityPost = { profilePost = it },
                         onLogin = viewModel::openLogin,
                         onChangePassword = viewModel::changePassword,
                         onAvatar = viewModel::uploadAvatar,
@@ -1011,6 +1019,7 @@ private fun TongluAppContent(
                         onCampusVerification = { showVerification = true },
                         onOpenScores = { showScores = true },
                         onOpenAccountSettings = { showAccountSettings = true },
+                        onOpenCourseNotes = { courseNotesFromStorage = true; showCourseNotes = true },
                         onOpenMyLevel = { showMyLevel = true },
                         onLoadMyLevel = { viewModel.loadMyLevel() },
                         onOpenTrustLevel = { showTrustLevel = true },
@@ -1197,8 +1206,9 @@ private fun TongluAppContent(
     }
     if (toolsAiQuery != null) learningScreen(null) { closeLayer { toolsAiQuery = null } }
     if (showCourseNotes) CourseNotesPicker(state.courses,
-        onOpenTimetable = { closeLayer { showCourseNotes = false; openTimetable() } },
-        onClose = { closeLayer { showCourseNotes = false } },
+        onOpenTimetable = { closeLayer { showCourseNotes = false; courseNotesFromStorage = false; openTimetable() } },
+        onClose = { closeLayer { showCourseNotes = false; courseNotesFromStorage = false } },
+        backLabel = if (courseNotesFromStorage) "返回我的" else "返回学习页",
     )
 
     if (showFileTransfer) {
@@ -1401,6 +1411,13 @@ private fun TongluAppContent(
             profileContent = content,
         )
     }
+    profilePost?.let { post -> key(post) {
+        LaboratoryCommunityScreen(
+            state, viewModel, onOpenMaterial = openListeningMaterial,
+            onClose = { profilePost = null; profileActivityRevision++ },
+            profileContent = ProfileCommunityContent.Detail, initialPostId = post.id, initialPostClubRef = post.club,
+        )
+    } }
     if (showLaboratory) {
         OverlayLayerHost(onClose = { closeLayer { showLaboratory = false } }) { requestClose ->
             LaboratoryScreen(state, viewModel, requestClose, onOpenMaterial = { material ->
@@ -1977,7 +1994,7 @@ private fun shareExternal(context: android.content.Context, text: String) {
     runCatching {
         val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(android.content.Intent.EXTRA_SUBJECT, "辽东学院 · 常用系统入口")
+            putExtra(android.content.Intent.EXTRA_SUBJECT, "校园常用系统入口")
             putExtra(android.content.Intent.EXTRA_TEXT, text)
         }
         context.startActivity(

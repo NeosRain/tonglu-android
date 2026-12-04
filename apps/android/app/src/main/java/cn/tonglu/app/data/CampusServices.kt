@@ -45,7 +45,7 @@ object CampusServices {
         CampusService(DIARY_PLANS, "灵感与计划", "随手记下灵感、安排今天与回顾", null, "工具", group = ServiceGroup.TOOL),
         CampusService(DIARY_HABITS, "不做清单", "记录不想做的事，回顾每周执行情况", null, "工具", group = ServiceGroup.TOOL),
         CampusService("jw", "教务系统", "导入课表和成绩、选课", JW_URL, "常用", true),
-        CampusService("chaoxing", "学习通", "辽东学院超星教学平台 · 自行登录", CHAOXING_URL, "学习"),
+        CampusService("chaoxing", "学习通", "学校超星教学平台 · 自行登录", CHAOXING_URL, "学习"),
         CampusService(
             "payment", "生活缴费", "农行智能控电缴费 · 国内网络", ELECTRICITY_PAYMENT_URL, "生活",
             externalAppPackage = AgriculturalBankPayment.PACKAGE, group = ServiceGroup.LIFE,
@@ -77,7 +77,7 @@ object CampusServices {
         inGroup(group).filter(visible).let { if (group == ServiceGroup.CAMPUS) it + portal else it }
 
     fun shareText() = buildString {
-        appendLine("辽东学院常用网站")
+        appendLine("校园常用网站")
         (listOf(portal) + all.filter { it.url != null }).forEach { appendLine("${it.name}：${it.url}") }
         appendLine("部分服务需要登录，按官方页面提示操作。")
     }

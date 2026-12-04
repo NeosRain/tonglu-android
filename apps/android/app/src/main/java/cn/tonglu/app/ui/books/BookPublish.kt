@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui.books
 
 import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -89,7 +90,18 @@ internal fun BookPublish(
         maxImages = available,
         excludedImages = photos.map(BookDraftPhoto::pickerUri).toSet(),
         onOverflow = { operation.error = "最多添加 6 张照片，已保留前 6 张" },
-    ) { result -> photos = photos + result.map { BookDraftPhoto(it) } }
+    ) { result ->
+        photos = photos + result.mapNotNull { image ->
+            try {
+                val uri = if (image.uri == image.source) image.source else imageFiles.keepPicked(image)
+                BookDraftPhoto(uri, pickerUri = image.source)
+            } catch (failure: IOException) {
+                Log.w("BookPublish", "无法保存已编辑的照片（${failure.javaClass.simpleName}）")
+                operation.error = "有照片保存失败，请重新选择"
+                null
+            }
+        }
+    }
 
     fun lookup(input: String) {
         val normalized = normalizeBookIsbn(input)

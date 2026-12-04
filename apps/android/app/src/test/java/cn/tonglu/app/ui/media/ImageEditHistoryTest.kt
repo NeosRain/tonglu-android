@@ -5,6 +5,17 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class ImageEditHistoryTest {
+    @Test fun pageChangesKeepEditsByIdAndExportInSelectionOrder() {
+        val preview = ImagePreviewEdits<String>()
+        preview.record("first", "a", "a-edited")
+        preview.record("second", "b", "b-edited")
+        preview.record("unselected", "c", "c-edited")
+
+        assertEquals("a-edited", preview["first"]?.current)
+        assertEquals(listOf("second" to "b-edited", "first" to "a-edited"),
+            preview.changes(listOf("second", "first")).toList())
+    }
+
     @Test fun discardedEditSessionLeavesTheSourceUnchanged() {
         val source = listOf("original")
         val editing = ImageEditHistory(source)

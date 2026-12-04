@@ -29,6 +29,8 @@
 
     <!-- Android 11+ 包可见性：检测/拉起企业微信做扫码登录 -->
     <queries>
+        <!-- 裁剪仅嵌入视图，包可见性沿用下方应用声明的 Intent。 -->
+        <intent tools:node="removeAll" />
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <package android:name="com.android.bankabc" />
         <package android:name="com.tencent.wework" />
@@ -56,8 +58,8 @@
         android:theme="@style/Theme.Tonglu"
         android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:enableOnBackInvokedCallback="true">
-        <activity android:name="github.leavesczy.matisse.internal.MatisseActivity"
-            android:theme="@style/Theme.Tonglu.Matisse.Moss" tools:replace="android:theme" />
+        <activity android:name="com.canhub.cropper.CropImageActivity" tools:node="remove" />
+        <provider android:name="com.canhub.cropper.CropFileProvider" tools:node="remove" />
         <!-- 允许支持的旧系统通过 Google Play 服务安装照片选择器。 -->
         <service android:name="com.google.android.gms.metadata.ModuleDependencies"
             android:enabled="false" android:exported="false" tools:ignore="MissingClass">
@@ -118,6 +120,8 @@
                     android:host="post" />
             </intent-filter>
         </activity>
+
+        <activity android:name=".ui.LegalDocumentActivity" android:exported="false" />
 
         <!-- 静态快捷方式的清栈标志只作用在这个无关联任务的分发 Activity。 -->
         <activity android:name=".DiaryWriteShortcutActivity" android:exported="true"

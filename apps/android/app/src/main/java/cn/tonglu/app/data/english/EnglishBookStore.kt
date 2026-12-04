@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import cn.tonglu.app.data.EnglishBookDto
 import cn.tonglu.app.data.TongluApi
+import cn.tonglu.app.data.storage.StoredDownload
+import cn.tonglu.app.data.storage.deleteStorageFile
+import cn.tonglu.app.data.storage.storageChildren
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +69,7 @@ internal fun provenanceLine(source: String, license: String): String {
 object EnglishBookStore {
     private const val TAG = "EnglishBooks"
     private const val CATALOG_FILE = "catalog.json"
+    private val filesLock = Any()
 
     /** 随包词书目录：与云端清单分开登记，换成新一代随包书只需要替换目录 + 提 bundleVersion。 */
     private const val BUNDLED_DIR = "english/bundled"
@@ -88,11 +92,25 @@ object EnglishBookStore {
     fun isDownloaded(context: Context, book: EnglishBook): Boolean =
         runCatching { file(context, book).length() > 0 }.getOrDefault(false)
 
+    private fun bookFiles(context: Context) = dir(context).storageChildren()
+        .filter { it.isFile && it.extension == "book" }
+
     /** 已下载的词库 id 集合（UI 拿它决定按钮是「下载」还是「开始」）。 */
     fun downloadedIds(context: Context): Set<String> = runCatching {
-        dir(context).listFiles()?.filter { it.isFile && it.name.endsWith(".book") && it.length() > 0 }
-            ?.map { it.name.removeSuffix(".book") }?.toSet().orEmpty()
-    }.getOrDefault(emptySet())
+        bookFiles(context).filter { it.length() > 0 }.map { it.nameWithoutExtension }.toSet()
+    }.onFailure { Log.w(TAG, "已下载词库读取失败", it) }.getOrDefault(emptySet())
+
+    /** 只读取清单，避免进存储页就触发随包词库落盘。 */
+    internal fun storedBooks(context: Context): List<StoredDownload> {
+        val files = bookFiles(context)
+        if (files.isEmpty()) return emptyList()
+        val names = (bundled(context) + validBundledBooks(bundledManifest(context)?.books) + cached(context).orEmpty())
+            .associate { it.id to it.name }
+        return files.sortedBy { it.name }.map {
+            val id = it.nameWithoutExtension
+            StoredDownload(id, names[id] ?: id, it.length())
+        }
+    }
 
     /**
      * 取词库清单。
@@ -176,7 +194,9 @@ object EnglishBookStore {
                     throw IOException("随包词库大小对不上：应 ${book.bytes} 字节，实到 $total 字节")
                 }
                 if (sha256Of(temp) != book.sha256.lowercase()) throw IOException("随包词库校验不通过")
-                if (!temp.renameTo(target)) throw IOException("随包词库无法写入本机")
+                synchronized(filesLock) {
+                    if (!temp.renameTo(target)) throw IOException("随包词库无法写入本机")
+                }
             } catch (error: Exception) {
                 // 落盘失败不挡词书列表（书不会出现在列表里），但要留痕，便于排查磁盘/打包问题。
                 Log.w(TAG, "随包词库 ${book.id} 写入失败：${error.message}")
@@ -226,7 +246,9 @@ object EnglishBookStore {
                 throw IOException("词库校验不通过，请重新下载")
             }
             val final = file(context, book)
-            if (!temp.renameTo(final)) throw IOException("词库无法写入本机")
+            synchronized(filesLock) {
+                if (!temp.renameTo(final)) throw IOException("词库无法写入本机")
+            }
             onProgress(100)
             final
         } finally {
@@ -235,8 +257,12 @@ object EnglishBookStore {
     }
 
     /** 删掉本机的一本词库（学习进度不动，重新下载后接着背）。 */
-    fun remove(context: Context, book: EnglishBook) {
-        runCatching { file(context, book).delete() }
+    fun remove(context: Context, book: EnglishBook) = removeStoredBook(context, book.id)
+
+    internal fun removeStoredBook(context: Context, id: String) {
+        synchronized(filesLock) {
+            bookFiles(context).firstOrNull { it.nameWithoutExtension == id }?.let(::deleteStorageFile)
+        }
     }
 
     private fun saveCatalog(context: Context, books: List<EnglishBook>) {
@@ -250,7 +276,7 @@ object EnglishBookStore {
         val file = File(dir(context), CATALOG_FILE)
         if (!file.exists()) return null
         Gson().fromJson<List<EnglishBook>>(file.readText(), object : TypeToken<List<EnglishBook>>() {}.type)
-    }.getOrNull()
+    }.onFailure { Log.w(TAG, "词库清单缓存读取失败", it) }.getOrNull()
 
     /** 出厂清单：只有 id/名称/分类/词数，没有大小与指纹 —— 走这条路时下载后不校验指纹。 */
     private fun bundled(context: Context): List<EnglishBook> = runCatching {

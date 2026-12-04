@@ -17,6 +17,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.*
+import cn.tonglu.app.data.campus.ChsiPageReader
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
@@ -39,12 +40,17 @@ internal fun ColumnScope.StaffCampusQueue(
     var rows by remember(sessionId) { mutableStateOf<List<StaffCampusApplicationDto>?>(null) }
     var failure by remember(sessionId) { mutableStateOf<String?>(null) }
     var attempt by remember(sessionId) { mutableIntStateOf(0) }
-    LaunchedEffect(sessionId, revision, refresh, attempt) {
+    var filter by remember(sessionId) { mutableStateOf("PENDING") }
+    LaunchedEffect(sessionId, revision, refresh, attempt, filter) {
         rows = null
         failure = null
-        staffResult { viewModel.communityAuthorized(sessionId) { staffCampusApplications(it) } }
+        staffResult { viewModel.communityAuthorized(sessionId) { staffCampusApplications(it, filter) } }
             .onSuccess { rows = it }
             .onFailure { failure = it.staffMessage() }
+    }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(selected = filter == "PENDING", onClick = { filter = "PENDING" }, label = { Text("待审核 / 复核") })
+        FilterChip(selected = filter == "AUTO_APPROVED", onClick = { filter = "AUTO_APPROVED" }, label = { Text("已自动通过") })
     }
     LazyColumn(
         Modifier.fillMaxWidth().weight(1f),
@@ -57,11 +63,14 @@ internal fun ColumnScope.StaffCampusQueue(
         when {
             error != null -> item { StaffLoadError(error) { attempt++ } }
             applications == null -> item { CircularProgressIndicator(Modifier.size(24.dp), color = AppColors.Accent) }
-            applications.isEmpty() -> item { Text("暂无待审校园身份申请", color = AppColors.TextSecondary) }
+            applications.isEmpty() -> item {
+                Text(if (filter == "PENDING") "暂无待审校园身份申请" else "暂无自动通过的申请", color = AppColors.TextSecondary)
+            }
             else -> items(applications, key = { it.id }) { row ->
                 MiuixCard(insideMargin = PaddingValues(12.dp), modifier = Modifier.fillMaxWidth()) {
                     Text(row.user.displayName ?: row.user.username, style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
                     Text("${row.schoolName} · ${campusMethodLabel(row.method)}", color = AppColors.TextSecondary)
+                    if (row.sampled) Text("抽查待复核", color = AppColors.TextSecondary)
                     Text(relativeIsoTime(row.createdAt), style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                     TextButton(onClick = { onSelect(row) }) { Text("查看申请", color = AppColors.AccentInk) }
                 }
@@ -103,13 +112,19 @@ private fun StaffCampusDetails(
     var decision by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf<String?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
+    val approved = application.status == "APPROVED"
+    val canConfirm = !approved || application.sampled
     fun review(status: String, selfConfirmed: Boolean) {
         onBusyChange(true)
         failure = null
         val request = CampusReviewRequest(status, decision.trim(), checked.takeIf { status == "APPROVED" }, true.takeIf { selfConfirmed })
         scope.launch {
             staffResult { viewModel.communityAuthorized(sessionId) { staffCampusReview(it, application.id, request) } }
-                .onSuccess { onReviewed(if (status == "APPROVED") "已通过在读核验" else "已拒绝本次申请") }
+                .onSuccess { onReviewed(when (status) {
+                    "APPROVED" -> if (application.sampled) "已确认抽查结果" else "已通过在读核验"
+                    "REVOKED" -> "已撤销校园身份认证"
+                    else -> "已拒绝本次申请"
+                }) }
                 .onFailure {
                     failure = it.staffMessage()
                     onBusyChange(false)
@@ -149,8 +164,16 @@ private fun StaffCampusDetails(
                     }
                     application.note?.takeIf(String::isNotBlank)?.let { Text("补充说明 · $it", color = AppColors.TextPrimary) }
                     if (application.method == "CHSI") {
+                        if (application.sampled) Text("抽查待复核", color = AppColors.TextSecondary)
                         val screen = application.autoScreen
                         screen?.summary()?.let { Text(it, color = AppColors.TextSecondary) }
+                        application.clientExtract?.let { extract ->
+                            ChsiPageReader.displayLabels.forEach { (key, label) ->
+                                Text("$label · ${extract.fields[key] ?: "未读取"}", color = AppColors.TextPrimary)
+                            }
+                            Text("读取时间 · ${extract.readAt.replace('T', ' ').removeSuffix("Z")} UTC", color = AppColors.TextSecondary)
+                            Text("App 版本 · ${extract.appVersion}", color = AppColors.TextSecondary)
+                        }
                         screen?.fields?.let { fields ->
                             val details = listOfNotNull(
                                 fields.name?.let { "姓名 $it" }, fields.school?.let { "学校 $it" },
@@ -164,7 +187,7 @@ private fun StaffCampusDetails(
             if (application.materialCount > 0) item { StaffCampusPhotos(viewModel, sessionId, application) }
             item {
                 if (application.canReview) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (canConfirm) Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked, onCheckedChange = { checked = it }, enabled = !busy)
                         Text("已核对学校、当前在读状态、材料有效性及与申请人的关联", color = AppColors.TextPrimary)
                     }
@@ -181,22 +204,30 @@ private fun StaffCampusDetails(
             Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.End) {
                 val canAct = !busy && decision.trim().length >= 2
                 TextButton(
-                    onClick = { if (application.selfApplication) confirmation = "REJECTED" else review("REJECTED", false) },
+                    onClick = {
+                        if (approved) confirmation = "REVOKED"
+                        else if (application.selfApplication) confirmation = "REJECTED"
+                        else review("REJECTED", false)
+                    },
                     enabled = canAct,
-                ) { Text("拒绝") }
-                Button(
+                ) { Text(if (approved) "撤销认证" else "拒绝") }
+                if (canConfirm) Button(
                     onClick = { if (application.selfApplication) confirmation = "APPROVED" else review("APPROVED", false) },
                     enabled = canAct && checked,
-                ) { Text(if (busy) "处理中…" else "通过在读核验") }
+                ) { Text(if (busy) "处理中…" else if (application.sampled) "确认复核通过" else "通过在读核验") }
             }
         }
     }
     confirmation?.let { status ->
         OriginAlertDialog(
             onDismissRequest = { confirmation = null },
-            title = { Text("你正在审核自己的申请") },
-            text = { Text(if (status == "APPROVED") "确认通过本次在读身份核验？" else "确认拒绝本次申请？") },
-            confirmButton = { TextButton(onClick = { closeWith { confirmation = null; review(status, true) } }) { Text("确认") } },
+            title = { Text(if (application.selfApplication) "你正在审核自己的申请" else "撤销校园身份认证？") },
+            text = { Text(when (status) {
+                "APPROVED" -> "确认通过本次在读身份核验？"
+                "REVOKED" -> "撤销后会向申请人发送站内通知。"
+                else -> "确认拒绝本次申请？"
+            }) },
+            confirmButton = { TextButton(onClick = { closeWith { confirmation = null; review(status, application.selfApplication) } }) { Text("确认") } },
             dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } },
         )
     }
@@ -238,7 +269,7 @@ private fun StaffCampusPhotos(viewModel: AppViewModel, sessionId: String, applic
         repeat(application.materialCount) { index ->
             val label = if (application.method == "STUDENT_CARD") {
                 if (index == 0) "证件正面" else "证件反面"
-            } else "证明照片"
+            } else if (application.chsiClient) "学信网报告截图" else "证明照片"
             Text(label, color = AppColors.TextPrimary)
             val result = photos[index]
             when {

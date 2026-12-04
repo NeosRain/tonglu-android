@@ -17,24 +17,40 @@ class PublicProfileTextTest {
     private val privacy = ProfilePrivacyDto("PRIVATE", true, false, true, false)
 
     @Test
-    fun `request normalizes bio, strips blank tags and keeps privacy flags`() {
-        val input = buildPublicProfileRequest(" 林间 ", " 第一行\r\n第二行 ", listOf(" 读书 ", "", " 跑步"), privacy)
-        assertEquals(UpdatePublicProfileRequest("林间", "第一行\n第二行", listOf("读书", "跑步"),
-            "PRIVATE", true, false, true, false), input)
+    fun `name patch omits every unrelated field`() {
+        val input = profileNamePatch(" 林间 ")
+        assertEquals("""{"displayName":"林间"}""", Gson().toJson(input))
+    }
+
+    @Test
+    fun `bio patch normalizes line breaks`() {
+        assertEquals(UpdatePublicProfileRequest(bio = "第一行\n第二行"), profileBioPatch(" 第一行\r\n第二行 "))
+    }
+
+    @Test
+    fun `tags patch strips blank slots`() {
+        assertEquals(UpdatePublicProfileRequest(profileTags = listOf("读书", "跑步")),
+            profileTagsPatch(listOf(" 读书 ", "", " 跑步")))
+    }
+
+    @Test
+    fun `privacy patch keeps false values and omits unchanged flags`() {
+        val input = profilePrivacyPatch(privacy, privacy.copy(showFollows = false))
+        assertEquals("""{"showFollows":false}""", Gson().toJson(input))
     }
 
     @Test
     fun `blank bio is serialized to clear the saved bio`() {
-        val input = buildPublicProfileRequest("林间", " \n ", emptyList(), privacy)
+        val input = profileBioPatch(" \n ")
         assertEquals("", Gson().toJsonTree(input).asJsonObject.get("bio").asString)
     }
 
     @Test
     fun `bio limit counts emoji as one character and rejects overflow`() {
         val signature = "🌲".repeat(60)
-        assertEquals(signature, buildPublicProfileRequest("林间", signature, emptyList(), privacy).bio)
+        assertEquals(signature, profileBioPatch(signature).bio)
         val error = assertThrows(IllegalArgumentException::class.java) {
-            buildPublicProfileRequest("林间", "${signature}林", emptyList(), privacy)
+            profileBioPatch("${signature}林")
         }
         assertEquals("签名最多 60 字", error.message)
     }
@@ -42,7 +58,7 @@ class PublicProfileTextTest {
     @Test
     fun `Unicode line separators count toward the server line limit`() {
         val error = assertThrows(IllegalArgumentException::class.java) {
-            buildPublicProfileRequest("林间", "甲\r\n乙\u2028丙", emptyList(), privacy)
+            profileBioPatch("甲\r\n乙\u2028丙")
         }
         assertEquals("签名最多换行一次", error.message)
     }

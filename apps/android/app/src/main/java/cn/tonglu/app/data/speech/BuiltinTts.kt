@@ -417,6 +417,20 @@ object BuiltinTts {
         worker.execute { synchronized(this) { releaseEngine(); audioCache.evictAll() } }
     }
 
+    /** Wait on the IO caller while the engine's owning thread releases this model and removes its files. */
+    internal fun removeStoredModel(id: String, remove: () -> Unit) {
+        worker.submit {
+            synchronized(this) {
+                if (loadedId?.substringBefore(':') == id) {
+                    stop()
+                    releaseEngine()
+                }
+                audioCache.snapshot().keys.filter { it.startsWith("$id:") }.forEach { audioCache.remove(it) }
+                remove()
+            }
+        }.get()
+    }
+
     /** Clear disposable audio and idle native models on their owning thread, preserving active speech. */
     fun trimMemory(): java.util.concurrent.CompletableFuture<Boolean> {
         val result = java.util.concurrent.CompletableFuture<Boolean>()

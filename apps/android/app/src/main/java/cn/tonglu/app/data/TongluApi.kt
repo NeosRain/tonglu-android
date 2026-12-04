@@ -189,7 +189,9 @@ interface TongluApi : BooksApi {
     suspend fun deleteCampusVerification(@Header("Authorization") bearer: String)
 
     @GET("admin/verification")
-    suspend fun staffCampusApplications(@Header("Authorization") bearer: String): List<StaffCampusApplicationDto>
+    suspend fun staffCampusApplications(
+        @Header("Authorization") bearer: String, @Query("status") status: String? = null,
+    ): List<StaffCampusApplicationDto>
 
     @GET("admin/verification/{id}/materials")
     suspend fun staffCampusPreviews(@Header("Authorization") bearer: String, @Path("id") id: String): List<CampusPreviewDto>
@@ -599,6 +601,18 @@ interface TongluApi : BooksApi {
     /** 我发布的内容（含被隔离 / 被拒绝的 —— 作者始终能看到自己的） */
     @GET("posts/mine")
     suspend fun myPosts(@Header("Authorization") bearer: String): List<MyPostDto>
+
+    @GET("me/history/posts")
+    suspend fun postHistory(@Header("Authorization") bearer: String, @Query("cursor") cursor: String?): PostHistoryPageDto
+
+    @DELETE("me/history/posts/{postId}")
+    suspend fun removePostHistory(@Header("Authorization") bearer: String, @Path("postId") postId: String)
+
+    @DELETE("me/history/posts")
+    suspend fun clearPostHistory(@Header("Authorization") bearer: String)
+
+    @GET("me/likes/posts")
+    suspend fun myLikedPosts(@Header("Authorization") bearer: String): List<PersonalPostDto>
 
     // ---- 帖子级点赞 / 收藏（2026-10-13 全链路；与评论点赞同口径）----
 

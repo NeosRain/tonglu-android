@@ -49,22 +49,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal val LocalOpenPublicProfile = staticCompositionLocalOf<((String, Boolean) -> Unit)?> { null }
+internal val LocalOpenPublicProfile = staticCompositionLocalOf<((String) -> Unit)?> { null }
+internal val LocalOpenProfileEditor = staticCompositionLocalOf<((String, ((PublicProfileDto) -> Unit)?) -> Unit)?> { null }
 internal val LocalOpenProfileSection = staticCompositionLocalOf<((String, ProfileSection) -> Unit)?> { null }
 internal val LocalOwnPublicProfile = staticCompositionLocalOf<CommunityResource<PublicProfileDto>?> { null }
-private data class ProfileDestination(val id: String, val edit: Boolean, val section: ProfileSection? = null)
 
 @Composable
 internal fun Modifier.publicProfileLink(id: String?, corner: androidx.compose.ui.unit.Dp = 0.dp): Modifier {
     val open = LocalOpenPublicProfile.current
     return if (id.isNullOrBlank() || open == null) this
-    else launchClickable(id, corner) { open(id, false) }
+    else launchClickable(id, corner) { open(id) }
 }
 
 @Composable
 internal fun PublicProfileNavigation(viewModel: AppViewModel, session: LocalSession?, content: @Composable () -> Unit) {
     val sessionId = session?.sessionId
-    val pages = remember(sessionId) { mutableStateListOf<ProfileDestination>() }
+    val navigation = remember(sessionId) { ProfileBackStack() }
+    val pages = navigation.destinations
     val ownProfile = remember(sessionId) { session?.let { CommunityResource<PublicProfileDto>() } }
     if (session != null && ownProfile != null && ownProfile.attempt > 0) {
         LaunchedEffect(ownProfile, ownProfile.attempt) {
@@ -78,33 +79,100 @@ internal fun PublicProfileNavigation(viewModel: AppViewModel, session: LocalSess
             }
         }
     }
+    fun updateOwnProfile(updated: PublicProfileDto) {
+        if (updated.own && ownProfile != null) {
+            ownProfile.value = updated
+            ownProfile.error = null
+        }
+    }
     CompositionLocalProvider(
-        LocalOpenPublicProfile provides { id, edit ->
-            if (pages.lastOrNull()?.id != id) pages.add(ProfileDestination(id, edit))
-        },
-        LocalOpenProfileSection provides { id, section ->
-            if (pages.lastOrNull()?.id != id) pages.add(ProfileDestination(id, edit = false, section = section))
-        },
+        LocalOpenPublicProfile provides { id -> navigation.openProfile(id) },
+        LocalOpenProfileEditor provides navigation::openEditor,
+        LocalOpenProfileSection provides navigation::openProfile,
         LocalOwnPublicProfile provides ownProfile,
     ) {
         Box(Modifier.fillMaxSize()) {
             content()
             pages.forEachIndexed { index, page -> key(index, page, sessionId) {
-                OverlayLayerHost(backEnabled = index == pages.lastIndex, onClose = {
+                val active = index == pages.lastIndex
+                val close = {
                     OverlayDismissGuard.arm()
-                    pages.removeAt(index)
-                }) { back ->
-                    PublicProfileRoute(page, sessionId, viewModel, back, index == pages.lastIndex) { updated ->
-                        if (updated.own && ownProfile != null) {
-                            ownProfile.value = updated
-                            ownProfile.error = null
+                    navigation.close(page)
+                }
+                when (page) {
+                    is ProfileDestination.Edit -> if (sessionId != null) {
+                        EditProfileRoute(page, sessionId, viewModel, active, close) { updated ->
+                            page.updateSource?.invoke(updated)
+                            updateOwnProfile(updated)
                         }
+                    }
+                    is ProfileDestination.Public -> OverlayLayerHost(backEnabled = active, onClose = close) { back ->
+                        PublicProfileRoute(page, sessionId, viewModel, back, active, ::updateOwnProfile)
                     }
                 }
             } }
         }
     }
 }
+
+@Composable
+private fun EditProfileRoute(
+    destination: ProfileDestination.Edit, sessionId: String, viewModel: AppViewModel,
+    active: Boolean, onClose: () -> Unit, onProfileChanged: (PublicProfileDto) -> Unit,
+) {
+    val resource = rememberCommunityResource("资料加载失败") {
+        viewModel.readPublicProfile(sessionId) { publicProfile(destination.id, it) }
+    }
+    var viewingLevel by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val motion = rememberOverlayMotionImpl(
+        onClose = onClose, predictive = OverlayMotion.enabledState, selfDrag = false,
+        backEnabled = active && !viewingLevel, container = false, takePending = false,
+        beforeClose = { !saving },
+    )
+    Box(Modifier.fillMaxSize().overlayMotion(motion, fade = false).background(AppColors.CanvasOpaque)) {
+        val profile = resource.value
+        if (profile?.own == true && profile.privacy != null) {
+            val cover = rememberProfileCover(profile, sessionId, viewModel)
+            EditPublicProfileScreen(profile, cover?.value, cover?.error, sessionId, viewModel,
+                back = motion::requestClose, onOpenMyLevel = { viewingLevel = true },
+                onSaving = { saving = it }, onProfileChanged = { updated ->
+                    resource.value = updated
+                    onProfileChanged(updated)
+                })
+        } else {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                CommunityPageHeader("编辑资料", motion::requestClose)
+                CommunityStatus(busy = profile == null && resource.error == null,
+                    error = resource.error ?: "只能编辑自己的资料".takeIf { profile != null }) {
+                    resource.attempt++
+                }
+            }
+        }
+    }
+    if (viewingLevel) {
+        OverlayLayerHost(backEnabled = active, onClose = { OverlayDismissGuard.arm(); viewingLevel = false }) { close ->
+            MyLevelScreen(
+                load = { viewModel.loadMyLevel() },
+                onToggleGrowth = { viewModel.setGrowthOptOut(it) },
+                onClose = close,
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberProfileCover(profile: PublicProfileDto, sessionId: String?, viewModel: AppViewModel) =
+    key(profile.coverUrl) {
+        profile.coverUrl?.let { path ->
+            rememberCommunityResource("背景图加载失败") {
+                val bytes = viewModel.readPublicProfile(sessionId) { profileCover(profile.id, path.substringAfterLast('/'), it) }
+                withContext(Dispatchers.IO) {
+                    bytes.use { BitmapFactory.decodeStream(it.byteStream())?.asImageBitmap() ?: error("背景图无法读取") }
+                }
+            }
+        }
+    }
 
 internal enum class ProfileSection(val path: String, val title: String) {
     Posts("posts", "帖子"), Likes("liked-posts", "获得点赞的帖子"), Following("following", "关注的人"),
@@ -120,15 +188,14 @@ private sealed interface ProfileEntry {
 
 @Composable
 private fun PublicProfileRoute(
-    destination: ProfileDestination, sessionId: String?, viewModel: AppViewModel, back: () -> Unit,
+    destination: ProfileDestination.Public, sessionId: String?, viewModel: AppViewModel, back: () -> Unit,
     active: Boolean, onProfileChanged: (PublicProfileDto) -> Unit,
 ) {
     val id = destination.id
     val resource = rememberCommunityResource("主页加载失败") { viewModel.readPublicProfile(sessionId) { publicProfile(id, it) } }
     val profile = resource.value
     val scope = rememberCoroutineScope()
-    var editing by remember { mutableStateOf(destination.edit) }
-    var viewingLevel by remember { mutableStateOf(false) }
+    val openEditor = LocalOpenProfileEditor.current
     var reporting by remember { mutableStateOf(false) }
     var posted by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
@@ -163,16 +230,7 @@ private fun PublicProfileRoute(
         }
         return
     }
-    val cover = key(profile.coverUrl) {
-        profile.coverUrl?.let { path ->
-            rememberCommunityResource("背景图加载失败") {
-                val bytes = viewModel.readPublicProfile(sessionId) { profileCover(profile.id, path.substringAfterLast('/'), it) }
-                withContext(Dispatchers.IO) {
-                    bytes.use { BitmapFactory.decodeStream(it.byteStream())?.asImageBitmap() ?: error("背景图无法读取") }
-                }
-            }
-        }
-    }
+    val cover = rememberProfileCover(profile, sessionId, viewModel)
     LaunchedEffect(profile) { onProfileChanged(profile) }
     val followsHidden = (section == ProfileSection.Following || section == ProfileSection.Followers) &&
         profile.privacy?.showFollows == false
@@ -182,9 +240,8 @@ private fun PublicProfileRoute(
 
     PublicProfilePage(profile, back, cover = cover?.value, startAtSection = destination.section != null, actions = {
         if (profile.own) {
-            val origin = rememberLaunchSource("edit-public-profile", 20.dp)
-            ProfileAction("编辑资料", enabled = active, modifier = Modifier.launchOrigin(origin)) {
-                origin.launch { editing = true }
+            ProfileAction("编辑资料", enabled = active && openEditor != null) {
+                openEditor?.invoke(profile.id, ::showSavedProfile)
             }
         }
         else if (sessionId == null) ProfileAction("登录后关注或举报", onClick = viewModel::openLogin)
@@ -246,29 +303,6 @@ private fun PublicProfileRoute(
         }
     }
 
-    if (editing && sessionId != null && profile.privacy != null) {
-        OverlayLayerHost(backEnabled = active && !viewingLevel, onClose = { OverlayDismissGuard.arm(); editing = false }) { close ->
-            EditPublicProfileScreen(profile, cover?.value, sessionId, viewModel, close,
-                onOpenMyLevel = { viewingLevel = true },
-                onProfileChanged = ::showSavedProfile,
-                onSaved = { updated ->
-                    showSavedProfile(updated)
-                    section = ProfileSection.Posts
-                    listRevision++
-                    close()
-                },
-            )
-        }
-        if (viewingLevel) {
-            OverlayLayerHost(backEnabled = active, onClose = { OverlayDismissGuard.arm(); viewingLevel = false }) { close ->
-                MyLevelScreen(
-                    load = { viewModel.loadMyLevel() },
-                    onToggleGrowth = { viewModel.setGrowthOptOut(it) },
-                    onClose = close,
-                )
-            }
-        }
-    }
     if (reporting && sessionId != null) {
         CommunityReportDialog(profile.id, "举报主页", profile.displayName, onDismiss = { reporting = false }) { category, details, done ->
             scope.launch {
@@ -345,11 +379,8 @@ private fun ProfileListEntry(row: ProfileEntry, openPost: (String) -> Unit) {
                 }
                 is ProfileEntry.Post -> {
                     val post = row.value
-                    Column(Modifier.fillMaxWidth().launchClickable(post.id, 8.dp) { openPost(post.id) }.padding(vertical = 12.dp)) {
-                        post.title?.let { Text(it, fontWeight = FontWeight.SemiBold) }
-                        Text(post.body, color = AppColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        post.likes?.let { Text("$it 赞", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall) }
-                    }
+                    ProfilePostEntry(post.title, post.body, post.likes?.let { "$it 赞" },
+                        Modifier.launchClickable(post.id, 8.dp) { openPost(post.id) })
                 }
                 is ProfileEntry.Board -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                     Text(row.value.name, fontWeight = FontWeight.SemiBold)
@@ -357,6 +388,15 @@ private fun ProfileListEntry(row: ProfileEntry, openPost: (String) -> Unit) {
                 }
         }
         HorizontalDivider(color = AppColors.Divider)
+    }
+}
+
+@Composable
+internal fun ProfilePostEntry(title: String?, body: String?, metadata: String?, modifier: Modifier, titleMaxLines: Int = Int.MAX_VALUE) {
+    Column(Modifier.fillMaxWidth().then(modifier).padding(vertical = 12.dp)) {
+        title?.let { Text(it, fontWeight = FontWeight.SemiBold, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis) }
+        body?.let { Text(it, color = AppColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        metadata?.let { Text(it, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall) }
     }
 }
 

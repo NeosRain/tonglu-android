@@ -37,7 +37,12 @@ import cn.tonglu.app.ui.rememberLaunchSource
 
 /** Uses the timetable's actual course key and original store, including legacy per-cell notes. */
 @Composable
-internal fun CourseNotesPicker(courses: List<CourseDto>, onOpenTimetable: () -> Unit, onClose: () -> Unit) {
+internal fun CourseNotesPicker(
+    courses: List<CourseDto>,
+    onOpenTimetable: () -> Unit,
+    onClose: () -> Unit,
+    backLabel: String = "返回学习页",
+) {
     val subjects = remember(courses) {
         courses.filter { it.source != "demo" }.distinctBy(::classNoteCourseKey).sortedBy { it.name }
     }
@@ -100,7 +105,7 @@ internal fun CourseNotesPicker(courses: List<CourseDto>, onOpenTimetable: () -> 
                 }
                 GlassTopBar(backdrop, Modifier.align(Alignment.TopCenter), scrollOffsetPx = { listState.topBarScrollPx() }) {
                     IconButton(onClick = { motion.requestClose() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回学习页", tint = AppColors.TextPrimary)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, backLabel, tint = AppColors.TextPrimary)
                     }
                     Text("课堂笔记", modifier = Modifier.weight(1f), color = AppColors.TextPrimary)
                     TextButton(onClick = { openTimetableAfterClose = true; motion.requestClose() }) {
