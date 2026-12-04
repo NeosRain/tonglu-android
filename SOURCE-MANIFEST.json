@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "8c77095f811741c8d23d66d8ef3475c152ca979c",
+  "sourceCommit": "d89fd2333e2078e2cb77109b6affd5ac81811937",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 21924,
-      "sha256": "1677d7fb1715a4980ec4b08c1e3bec95e0fc6eb48d2e289a610840a67a213499"
+      "sha256": "9cde9cc09bde6194f7ab54d2ed84757845b56f46c89503f90f2dd4a04d8f1776"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
@@ -4018,6 +4018,21 @@
       "path": "docs/BRAND.md",
       "bytes": 2623,
       "sha256": "ab0a6ed2f9603a181f4c1c39188f6be7da98d94887cd87fc791bf2909c4cbc66"
+    },
+    {
+      "path": "docs/legal/community-guidelines.md",
+      "bytes": 6241,
+      "sha256": "dea44d4c1d26eabfcaa718c63eaefeaf7e830b11045f8d57138278915ae78825"
+    },
+    {
+      "path": "docs/legal/privacy-policy.md",
+      "bytes": 20894,
+      "sha256": "2d5e8e7a49f810bc1d7d4f3677dbd032fcf25688b323f5e95d7f68afe61d4baf"
+    },
+    {
+      "path": "docs/legal/user-agreement.md",
+      "bytes": 12014,
+      "sha256": "43143089b1b59751eed917eb519c05c54616cf8d471a6a4caba4db57c64287ec"
     },
     {
       "path": "LICENSE",
