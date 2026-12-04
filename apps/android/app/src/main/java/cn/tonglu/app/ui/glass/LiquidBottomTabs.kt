@@ -230,7 +230,7 @@ fun LiquidBottomTabs(
         }
 
         val darkHighlightAnimation = if (isLightTheme) null else dampedDragAnimation
-        val interactiveHighlight = remember(animationScope, darkHighlightAnimation) {
+        val interactiveHighlight = remember(animationScope, dampedDragAnimation, isLightTheme) {
             InteractiveHighlight(
                 animationScope = animationScope,
                 position = { size, _ ->

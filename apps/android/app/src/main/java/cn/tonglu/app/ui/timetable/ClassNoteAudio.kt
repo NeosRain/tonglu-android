@@ -5,7 +5,7 @@ import android.media.MediaPlayer
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.*
@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -103,7 +104,8 @@ internal class NoteAudioController {
 }
 
 @Composable
-internal fun NoteAudioCard(file: File, label: String, controller: NoteAudioController, modifier: Modifier = Modifier) {
+internal fun NoteAudioCard(file: File, label: String, controller: NoteAudioController, onMore: () -> Unit,
+                           leading: @Composable () -> Unit, modifier: Modifier = Modifier) {
     var metadataDuration by remember(file.absolutePath, file.lastModified()) { mutableIntStateOf(0) }
     var metadataError by remember(file.absolutePath) { mutableStateOf(false) }
     LaunchedEffect(file.absolutePath) {
@@ -113,16 +115,17 @@ internal fun NoteAudioCard(file: File, label: String, controller: NoteAudioContr
                 try { reader.setDataSource(file.absolutePath); reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: 0 }
                 finally { reader.release() }
             }
-        } catch (e: Exception) { android.util.Log.w("NoteAudio", "读取录音时长失败", e); metadataError = true }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (e: Exception) { android.util.Log.w("NoteAudio", "读取录音时长失败", e); metadataError = true }
     }
     val selected = controller.selectedPath == file.absolutePath
     val total = if (selected && controller.duration > 0) controller.duration else metadataDuration
     val position = if (selected) controller.position.coerceIn(0, total.coerceAtLeast(0)) else 0
     var drag by remember(file.absolutePath) { mutableStateOf<Float?>(null) }
-    var speedMenu by remember { mutableStateOf(false) }
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = AppColors.ChipIdle, contentColor = AppColors.TextPrimary) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                leading()
                 IconButton(enabled = !(selected && controller.loading), onClick = { controller.toggle(file) }) {
                     if (selected && controller.loading) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                     else Icon(if (selected && controller.playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
@@ -132,15 +135,7 @@ internal fun NoteAudioCard(file: File, label: String, controller: NoteAudioContr
                     Text(label, fontSize = 14.sp)
                     Text("${noteDuration(position.toLong())} / ${noteDuration(total.toLong())}", color = AppColors.TextSecondary, fontSize = 12.sp)
                 }
-                Box {
-                    TextButton(onClick = { speedMenu = true }) { Text("${String.format(Locale.ROOT, "%.2f", controller.speed).trimEnd('0').trimEnd('.')}×", color = AppColors.TextPrimary) }
-                    DropdownMenu(speedMenu, onDismissRequest = { speedMenu = false }, containerColor = AppColors.SurfaceOpaque) {
-                        listOf(.5f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
-                            DropdownMenuItem(text = { Text("${speed.toString().removeSuffix(".0")} 倍速") }, onClick = { controller.changeSpeed(speed); speedMenu = false },
-                                trailingIcon = { if (speed == controller.speed) Icon(Icons.Outlined.Check, null) })
-                        }
-                    }
-                }
+                NoteToolButton(Icons.Outlined.MoreVert, "录音操作", onClick = onMore)
             }
             Slider(value = drag ?: if (total > 0) position.toFloat() / total else 0f,
                 onValueChange = { drag = it }, onValueChangeFinished = { drag?.let { controller.seek(file, (it * total).toInt()) }; drag = null },
@@ -161,6 +156,7 @@ internal class NoteRecorder(private val context: android.content.Context, privat
     private var native: android.media.MediaRecorder? = null
     private var file: File? = null
     private var target: String? = null
+    private var insertAfter: String? = null
     private var accumulated = 0L
     private var started = 0L
     private var recoveryFailed = false
@@ -171,9 +167,10 @@ internal class NoteRecorder(private val context: android.content.Context, privat
             require(candidate.name == row.getString("file") && candidate.canonicalFile.parentFile == recoveryFile.parentFile?.canonicalFile) { "录音恢复路径无效" }
             require(candidate.isFile && candidate.length() > 0) { "待保存的录音文件不存在" }
             file = candidate; target = row.getString("note"); pending = true; elapsed = row.optLong("elapsed")
+            insertAfter = row.optString("after").takeIf { !row.isNull("after") }
         } catch (e: Exception) { recoveryFailed = true; error = "读取录音恢复信息失败：${e.localizedMessage}" }
     }
-    fun start(output: File, noteId: String) {
+    fun start(output: File, noteId: String, after: String?) {
         if (active || pending || recoveryFailed) { error = error ?: "请先保存当前录音"; return }
         val recorder = if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(context)
             else @Suppress("DEPRECATION") android.media.MediaRecorder()
@@ -186,7 +183,8 @@ internal class NoteRecorder(private val context: android.content.Context, privat
                 if (native === mr) { native = null; active = false; paused = false; mr.release(); output.delete(); file = null; error = "录音中断：$what/$extra" }
             }
             recorder.prepare(); recorder.start()
-            native = recorder; file = output; target = noteId; active = true; paused = false; pending = false; error = null
+            native = recorder; file = output; target = noteId; insertAfter = after
+            active = true; paused = false; pending = false; error = null
             accumulated = 0; elapsed = 0; started = android.os.SystemClock.elapsedRealtime()
         } catch (e: Exception) {
             recorder.release(); output.delete(); error = "录音失败：${e.localizedMessage}"; android.util.Log.w("NoteRecorder", "启动录音失败", e)
@@ -200,7 +198,7 @@ internal class NoteRecorder(private val context: android.content.Context, privat
             else { recorder.pause(); accumulated += android.os.SystemClock.elapsedRealtime() - started; paused = true; elapsed = accumulated }
         } catch (e: Exception) { error = "暂停/继续失败：${e.localizedMessage}"; android.util.Log.w("NoteRecorder", "暂停或继续录音失败", e) }
     }
-    fun finish(save: (File, String) -> Boolean): Boolean {
+    fun finish(save: (File, String, String?) -> Boolean): Boolean {
         val recorder = native
         if (recorder != null) {
             tick(); native = null; active = false; paused = false
@@ -214,10 +212,11 @@ internal class NoteRecorder(private val context: android.content.Context, privat
         return try {
             val atomic = android.util.AtomicFile(recoveryFile); val stream = atomic.startWrite()
             try {
-                stream.write(org.json.JSONObject().put("file", output.name).put("note", noteId).put("elapsed", elapsed).toString().toByteArray())
+                stream.write(org.json.JSONObject().put("file", output.name).put("note", noteId)
+                    .put("elapsed", elapsed).putOpt("after", insertAfter).toString().toByteArray())
                 atomic.finishWrite(stream)
             } catch (e: Exception) { atomic.failWrite(stream); throw e }
-            if (!save(output, noteId)) { error = "录音已保留，保存失败，请重试"; false }
+            if (!save(output, noteId, insertAfter)) { error = "录音已保留，保存失败，请重试"; false }
             else {
                 atomic.delete(); check(!recoveryFile.exists()) { "无法清理录音恢复信息" }
                 pending = false; file = null; target = null; error = null; true

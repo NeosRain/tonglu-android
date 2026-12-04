@@ -1,212 +1,68 @@
 package cn.tonglu.app.ui
 
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.hideFromAccessibility
 import android.Manifest
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
-import android.media.MediaRecorder
-import android.media.MediaPlayer
-import android.os.Build
-import android.net.Uri
 import android.media.MediaMetadataRetriever
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.CancellationException
-import androidx.compose.material.icons.outlined.AttachFile
-import androidx.compose.material.icons.outlined.Edit
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import cn.tonglu.app.ui.glass.GlassTopBar
-import cn.tonglu.app.ui.glass.GlassActionPanel
-import cn.tonglu.app.ui.glass.GlassBottomActionPanel
-import cn.tonglu.app.ui.glass.GlassPanelStyle
-import cn.tonglu.app.ui.glass.GlassTokens
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import androidx.compose.ui.Alignment
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.data.notes.ClassNoteExport
 import cn.tonglu.app.data.notes.ClassNoteExportData
 import cn.tonglu.app.data.notes.ClassNoteExportFormat
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.distinctUntilChanged
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import org.json.JSONArray
-import org.json.JSONObject
+import cn.tonglu.app.ui.glass.GlassActionPanel
+import cn.tonglu.app.ui.glass.GlassBottomActionPanel
+import cn.tonglu.app.ui.glass.GlassPanelStyle
+import cn.tonglu.app.ui.glass.GlassTokens
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private data class ClassNote(val id: String, val time: Long, val text: String, val image: String?, val audio: String?,
-    val extraImages: List<String> = emptyList(), val extraAudio: List<String> = emptyList(),
-    val html: String? = null, val markdown: String? = null, val title: String = "") {
-    val images get() = listOfNotNull(image) + extraImages
-    val recordings get() = listOfNotNull(audio) + extraAudio
-    val document get() = NoteDocument(text, html, markdown, title)
-}
-private fun ClassNote.toJson() = JSONObject().put("id", id).put("time", time).put("text", text)
-    .put("image", image ?: "").put("audio", audio ?: "").put("extraImages", JSONArray(extraImages))
-    .put("extraAudio", JSONArray(extraAudio)).putOpt("html", html).putOpt("markdown", markdown).put("title", title)
-private fun JSONObject.mediaNames(key: String): List<String> = optJSONArray(key)?.let { array ->
-    (0 until array.length()).map { array.getString(it) }
-}.orEmpty()
-
-private fun scaledPhoto(file: File, maxSide: Int): android.graphics.Bitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.path, bounds)
-    var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > maxSide) sample *= 2
-    return BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
-}
-
-/** Same subject/teacher can occupy several timetable cells with different imported IDs. */
-internal fun classNoteCourseKey(course: CourseDto): String =
-    "${course.name.trim().lowercase(Locale.ROOT)}\u0000${course.teacher.orEmpty().trim().lowercase(Locale.ROOT)}"
-
-private fun noteHash(value: String): String = java.security.MessageDigest.getInstance("SHA-256")
-    .digest(value.toByteArray(Charsets.UTF_8)).take(12).joinToString("") { "%02x".format(it) }
-
-private class ClassNoteStore(context: Context, course: CourseDto, relatedCourses: List<CourseDto>) {
-    private val root = File(context.filesDir, "class-notes").apply { mkdirs() }
-    private val prefix = noteHash("course:${classNoteCourseKey(course)}")
-    // Read old per-cell files in place. Keeping originals avoids losing media or partial migration data.
-    private val legacyPrefixes = (relatedCourses.filter { classNoteCourseKey(it) == classNoteCourseKey(course) } + course)
-        .map { noteHash(it.id) }.toSet()
-    private val readablePrefixes = legacyPrefixes + prefix
-    private val key = "$prefix-${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}"
-    private val file = File(root, "$key.json")
-    private val draftFile = File(root, "$key.draft")
-    private val resumeFile = File(root, "$prefix.resume")
-    fun takeResumeId(): String? = if (resumeFile.exists()) resumeFile.readText().also { check(resumeFile.delete()) } else null
-    fun checkpoint(id: String?) {
-        if (id == null) { check(!resumeFile.exists() || resumeFile.delete()); return }
-        val atomic = android.util.AtomicFile(resumeFile)
-        val output = atomic.startWrite()
-        try { output.write(id.toByteArray(Charsets.UTF_8)); atomic.finishWrite(output) }
-        catch (e: Exception) { atomic.failWrite(output); throw e }
-    }
-    private val legacyDraftFiles = legacyPrefixes.map { File(root, "$it-${SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())}.draft") }
-    fun media(ext: String) = File(root, "$key-${UUID.randomUUID()}.$ext")
-    fun recordingRecoveryFile() = File(root, "$prefix.recording-ready")
-    fun mediaFile(name: String): File = File(root, name)
-    fun exportMedia(name: String): File = mediaFile(name).also {
-        require(name == it.name && !name.contains('\\') && it.canonicalFile.parentFile == root.canonicalFile) { "附件路径不属于此笔记目录" }
-    }
-    fun readDraft(): String = if (draftFile.exists()) draftFile.readText() else
-        legacyDraftFiles.firstOrNull { it.exists() }?.readText().orEmpty()
-    fun saveDraft(value: String) {
-        if (value.isBlank()) {
-            check(!draftFile.exists() || draftFile.delete())
-            legacyDraftFiles.forEach { check(!it.exists() || it.delete()) }
-        } else draftFile.writeText(value)
-    }
-    private fun read(file: File): List<ClassNote> {
-        if (!file.exists()) return emptyList()
-        val rows = JSONArray(file.readText())
-        return (0 until rows.length()).map { i -> rows.getJSONObject(i).let {
-            ClassNote(it.getString("id"), it.getLong("time"), it.optString("text"),
-                it.optString("image").takeIf(String::isNotBlank), it.optString("audio").takeIf(String::isNotBlank), it.mediaNames("extraImages"), it.mediaNames("extraAudio"),
-                it.optString("html", "").takeIf(String::isNotBlank), it.optString("markdown", "").takeIf(String::isNotBlank), it.optString("title", ""))
-        } }
-    }
-    fun readAll(): List<ClassNote> = root.listFiles().orEmpty()
-        .filter { candidate -> candidate.extension == "json" && readablePrefixes.any { candidate.name.startsWith("$it-") } }
-        .flatMap(::read).distinctBy { it.id }.sortedByDescending { it.time }
-    fun append(item: ClassNote) {
-        val array = JSONArray()
-        (listOf(item) + read(file)).forEach { row -> array.put(row.toJson()) }
-        val pending = File(root, "$key.pending")
-        pending.writeText(array.toString())
-        if (!pending.renameTo(file)) {
-            pending.copyTo(file, overwrite = true)
-            check(pending.delete())
-        }
-    }
-    fun replaceDocument(id: String, value: NoteDocument) = update(id) { it.copy(text = value.text, html = value.html, markdown = value.markdown, title = value.title) }
-    fun attach(id: String, name: String, image: Boolean) = update(id) {
-        if (image) {
-            if (name in it.images) it else if (it.image == null) it.copy(image = name) else it.copy(extraImages = it.extraImages + name)
-        } else {
-            if (name in it.recordings) it else if (it.audio == null) it.copy(audio = name) else it.copy(extraAudio = it.extraAudio + name)
-        }
-    }
-    private fun update(id: String, transform: (ClassNote) -> ClassNote) {
-        val target = root.listFiles().orEmpty().firstOrNull { candidate ->
-            candidate.extension == "json" && readablePrefixes.any { candidate.name.startsWith("$it-") } &&
-                read(candidate).any { it.id == id }
-        } ?: error("找不到原笔记，请返回后重试")
-        val rows = read(target).map { if (it.id == id) transform(it) else it }
-        val array = JSONArray()
-        rows.forEach { row -> array.put(row.toJson()) }
-        val pending = File(root, "${target.name}.pending")
-        pending.writeText(array.toString())
-        if (!pending.renameTo(target)) {
-            pending.copyTo(target, overwrite = true)
-            check(pending.delete())
-        }
-    }
-}
+private enum class ClassNotePanelType { NoteActions, AudioActions, RenameAudio, Export, License, ExportResult, Purge }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -214,184 +70,281 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
     val context = LocalContext.current
     val relatedIds = relatedCourses.map { it.id }.sorted()
     val store = remember(classNoteCourseKey(course), relatedIds) { ClassNoteStore(context, course, relatedCourses) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var notes by remember(store) { mutableStateOf(runCatching { store.readAll() }.getOrElse { error = "读取笔记失败，请勿继续写入：${it.localizedMessage}"; emptyList() }) }
-    val resumedId = remember(store) {
-        runCatching { store.takeResumeId() }.onFailure { error = "恢复编辑位置失败：${it.localizedMessage}" }.getOrNull()
-            ?.takeIf { id -> notes.any { it.id == id } }
+    var error by remember(store) { mutableStateOf<String?>(null) }
+    val loaded = remember(store) {
+        runCatching { store.cleanExpired(System.currentTimeMillis()) }
+            .onFailure { error = "读取笔记失败：${it.localizedMessage}" }.getOrNull()
     }
-    var draft by remember(store) { mutableStateOf(runCatching { store.readDraft().ifBlank { notes.firstOrNull { it.id == resumedId }?.text.orEmpty() } }.getOrElse { error = "读取草稿失败：${it.localizedMessage}"; "" }) }
+    var collection by remember(store) { mutableStateOf(loaded ?: ClassNoteCollection()) }
+    val notes = collection.notes
+    val legacyDraft = remember(store) {
+        runCatching { store.readDraft() }.onFailure { error = "读取草稿失败：${it.localizedMessage}" }.getOrDefault("")
+    }
+    val resumed = remember(store) {
+        runCatching { store.takeResumeId() }.onFailure { error = "恢复编辑位置失败：${it.localizedMessage}" }.getOrNull()
+    }
+    val initialNote = remember(store) {
+        notes.firstOrNull { it.id == resumed } ?: notes.firstOrNull { legacyDraft.isNotBlank() && it.text.trim() == legacyDraft.trim() }
+    }
+    var editingNoteId by rememberSaveable(store) { mutableStateOf(initialNote?.id) }
+    var editorOpen by rememberSaveable(store) { mutableStateOf(initialNote != null || legacyDraft.isNotBlank()) }
+    var editing by remember(store) {
+        val note = notes.firstOrNull { it.id == editingNoteId }
+        val draft = legacyDraft.takeUnless { it.trim() == note?.text?.trim() }.orEmpty()
+        mutableStateOf(ClassNoteEditing(note, draft))
+    }
+    var activeTextId by remember(editing) { mutableStateOf(editing.blocks.filterIsInstance<ClassNoteBlock.Text>().firstOrNull()?.id) }
+    var selectedImage by remember(editing) { mutableStateOf<String?>(null) }
+    var lastInsertedBlock by remember(editing) { mutableStateOf<String?>(null) }
+    var writing by remember(store) { mutableStateOf(true) }
+    var savedNotice by remember(store) { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var mediaFilter by remember { mutableIntStateOf(0) }
-    var attachmentMenu by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    var trashOpen by remember { mutableStateOf(false) }
+    var panel by remember { mutableStateOf<ClassNotePanelType?>(null) }
+    var audioActionId by remember { mutableStateOf<String?>(null) }
+    var rename by remember { mutableStateOf("") }
+    var purgeId by remember { mutableStateOf<String?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    var enlargedPhoto by remember { mutableStateOf<String?>(null) }
     var importing by remember { mutableStateOf(false) }
-    var exportMenu by remember { mutableStateOf(false) }
-    var exportPicker by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var exportNotice by remember { mutableStateOf<String?>(null) }
     var pendingExportPath by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExportWarnings by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    val visibleNotes = notes.filter { note ->
-        (query.isBlank() || note.title.contains(query.trim(), ignoreCase = true) || note.text.contains(query.trim(), ignoreCase = true)) && when (mediaFilter) {
-            1 -> note.images.isNotEmpty()
-            2 -> note.recordings.isNotEmpty()
-            3 -> note.text.isNotBlank() || note.title.isNotBlank()
-            else -> true
-        }
-    }
+    val scope = rememberCoroutineScope()
     val recorder = remember(store) { NoteRecorder(context, store.recordingRecoveryFile()) }
     val audioPlayer = remember(store) { NoteAudioController() }
-    var pendingPhoto by remember { mutableStateOf<File?>(null) }
-    var enlargedPhoto by remember { mutableStateOf<String?>(null) }
-    var editingNoteId by remember(store) {
-        mutableStateOf(resumedId ?: notes.firstOrNull { draft.isNotBlank() && it.text.trim() == draft.trim() }?.id)
+    val visibleNotes = notes.filter { note ->
+        (query.isBlank() || note.title.contains(query.trim(), ignoreCase = true) || note.text.contains(query.trim(), ignoreCase = true)) &&
+            when (mediaFilter) {
+                1 -> note.images.isNotEmpty()
+                2 -> note.recordings.isNotEmpty()
+                3 -> note.text.isNotBlank() || note.title.isNotBlank()
+                else -> true
+            }
+    }.sortedByDescending { it.time }
+
+    fun update(label: String, transform: (ClassNoteCollection) -> ClassNoteCollection): Boolean {
+        if (loaded == null) return false
+        return runCatching { collection = store.update(transform); error = null }
+            .onFailure { error = "$label：${it.localizedMessage}" }.isSuccess
     }
-    var editorOpen by remember(store) { mutableStateOf(draft.isNotBlank() || resumedId != null) }
-    var editorOrigin by remember(store) { mutableStateOf<ContainerOrigin?>(null) }
-    var editorSession by remember(store) { mutableStateOf(NoteEditorSession(
-        notes.firstOrNull { it.id == editingNoteId && it.text == draft }?.document ?: NoteDocument(draft))) }
-    var writing by remember(store) { mutableStateOf(true) }
-    var documentRevision by remember(store) { mutableIntStateOf(0) }
-    var keyboardRequest by remember(store) { mutableIntStateOf(0) }
-    var keyboardForTitle by remember(store) { mutableStateOf(false) }
-    var savedNotice by remember(store) { mutableStateOf<String?>(null) }
-    var editorLicense by remember { mutableStateOf(false) }
-    val gridState = rememberLazyStaggeredGridState()
-    var headerHeight by remember { mutableIntStateOf(0) }
-    var listHeaderHeight by remember { mutableIntStateOf(0) }
-    var footerHeight by remember { mutableIntStateOf(0) }
-    val headerInset = with(LocalDensity.current) { headerHeight.toDp() }
-    val listHeaderInset = with(LocalDensity.current) { listHeaderHeight.toDp() }
-    val footerInset = with(LocalDensity.current) { footerHeight.toDp() }
-    val backdrop = rememberLayerBackdrop()
-    val editorFocus = remember { FocusRequester() }
-    val titleFocus = remember { FocusRequester() }
-    fun append(note: ClassNote): Boolean {
-        if (error?.startsWith("读取笔记失败") == true) return false
-        return runCatching { store.append(note); notes = store.readAll(); error = null }
-            .onFailure { error = "保存失败：${it.localizedMessage}" }.isSuccess
-    }
+
     fun saveDraft(): Boolean {
-        val document = if (editorOpen) editorSession.document() else NoteDocument(draft)
-        val content = document.text
-        draft = content
-        val existing = notes.any { it.id == editingNoteId }
-        if ((content.isNotBlank() || document.title.isNotBlank() || existing) && error?.startsWith("读取笔记失败") != true) {
-            if (notes.any { it.id == editingNoteId && it.document == document }) {
-                return runCatching { store.saveDraft(""); error = null }
-                    .onFailure { error = "清理草稿失败：${it.localizedMessage}" }.isSuccess
+        if (!editorOpen) return true
+        val blocks = editing.snapshot()
+        val title = editing.titleSession.title
+        val existing = collection.notes.firstOrNull { it.id == editingNoteId }
+        if (existing == null && title.isBlank() && blocks.none {
+                it !is ClassNoteBlock.Text || it.document.text.isNotBlank() || it.document.html != null
+            }) return true
+        val id = editingNoteId ?: UUID.randomUUID().toString()
+        val note = ClassNote(id, existing?.time ?: System.currentTimeMillis(), title, blocks)
+        if (note != existing && !update("保存笔记失败") { it.save(note) }) return false
+        editingNoteId = id
+        return runCatching { store.clearDraft(legacyDraft) }
+            .onFailure { error = "清理草稿失败：${it.localizedMessage}" }.isSuccess
+    }
+
+    fun syncEditor() {
+        collection.notes.firstOrNull { it.id == editingNoteId }?.let { note ->
+            editing.updateBlocks(note.blocks)
+            if (note.blocks.none { it.id == activeTextId }) {
+                activeTextId = note.blocks.filterIsInstance<ClassNoteBlock.Text>().firstOrNull()?.id
             }
-            val targetId = editingNoteId ?: UUID.randomUUID().toString()
-            val saved = if (existing) {
-                runCatching { store.replaceDocument(targetId, document); notes = store.readAll(); error = null }
-                    .onFailure { error = "更新失败：${it.localizedMessage}" }.isSuccess
-            } else append(ClassNote(targetId, System.currentTimeMillis(), content, null, null, html = document.html, markdown = document.markdown, title = document.title))
-            if (saved) {
-                editingNoteId = targetId
-                runCatching { store.saveDraft("") }.onFailure { error = "清理草稿失败：${it.localizedMessage}" }
+            if (note.blocks.none { it.id == selectedImage }) selectedImage = null
+        }
+    }
+
+    fun restore(entryId: String) {
+        if (!saveDraft()) return
+        if (update("恢复失败") { it.restore(entryId) }) syncEditor()
+    }
+
+    fun notifyDeleted(entryId: String) {
+        snackbar.currentSnackbarData?.dismiss()
+        scope.launch {
+            if (snackbar.showSnackbar("已移到回收站", actionLabel = "撤销") == SnackbarResult.ActionPerformed) restore(entryId)
+        }
+    }
+
+    fun deleteBlock(blockId: String) {
+        if (importing || !saveDraft()) return
+        val noteId = editingNoteId ?: return
+        if (update("删除块失败") { it.deleteBlock(noteId, blockId, System.currentTimeMillis()) }) {
+            val deleted = collection.trash.first()
+            val deletedAudio = deleted.block as? ClassNoteBlock.Audio
+            if (deletedAudio != null && store.mediaFile(deletedAudio.file).absolutePath == audioPlayer.selectedPath) audioPlayer.release()
+            syncEditor()
+            notifyDeleted(deleted.id)
+        }
+    }
+
+    fun refreshTrash() {
+        if (loaded == null) return
+        runCatching { collection = store.cleanExpired(System.currentTimeMillis()) }
+            .onFailure { error = "清理回收站失败：${it.localizedMessage}" }
+    }
+
+    fun mediaTarget(): String {
+        check(saveDraft()) { error ?: "请先保存当前笔记" }
+        if (!editorOpen) return UUID.randomUUID().toString()
+        return editingNoteId ?: UUID.randomUUID().toString().also { editingNoteId = it }
+    }
+
+    fun saveMedia(file: File, image: Boolean, target: String, after: String? = null, replacement: String? = null): Boolean {
+        if (editorOpen && target == editingNoteId && !saveDraft()) return false
+        val newId = UUID.randomUUID().toString()
+        val changed = update("附件保存失败") { current ->
+            val note = current.notes.firstOrNull { it.id == target }
+                ?: ClassNote(target, System.currentTimeMillis(), "", emptyList())
+            if (note.blocks.any { it.mediaName == file.name }) return@update current
+            val blocks = note.blocks.toMutableList()
+            if (replacement != null) {
+                val index = blocks.indexOfFirst { it.id == replacement && it is ClassNoteBlock.Image }
+                check(index >= 0) { "找不到要替换的图片" }
+                val removed = current.deleteBlock(target, replacement, System.currentTimeMillis())
+                blocks[index] = ClassNoteBlock.Image(newId, file.name)
+                removed.save(note.copy(blocks = blocks))
+            } else {
+                val active = blocks.indexOfFirst { it.id == after }
+                val index = if (active >= 0) active + 1 else blocks.size
+                blocks.add(index, if (image) ClassNoteBlock.Image(newId, file.name) else ClassNoteBlock.Audio(newId, file.name))
+                current.save(note.copy(blocks = blocks))
             }
-            return saved
         }
-        return content.isBlank() && document.title.isBlank()
-    }
-    var cameraTarget by remember { mutableStateOf<String?>(null) }
-    fun mediaTarget(): String? {
-        if (!editorOpen) return null
-        if (!saveDraft()) throw IllegalStateException(error ?: "请先保存当前笔记")
-        if (editingNoteId == null) {
-            // Reserve an identity, not a row. Cancelling a camera/import or a failed recording
-            // must not leave a blank note; typing during a recording still uses this identity.
-            editingNoteId = UUID.randomUUID().toString()
+        if (changed && target == editingNoteId) {
+            syncEditor()
+            if (editing.blocks.any { it.id == newId }) lastInsertedBlock = newId
+            if (replacement != null) selectedImage = newId
         }
-        return editingNoteId
+        return changed
     }
-    fun saveMedia(file: File, image: Boolean, target: String?): Boolean {
-        if (target == null || notes.none { it.id == target }) {
-            val id = target ?: UUID.randomUUID().toString()
-            return append(ClassNote(id, System.currentTimeMillis(), "",
-                if (image) file.name else null, if (image) null else file.name))
-        }
-        return runCatching { store.attach(target, file.name, image); notes = store.readAll(); error = null }
-            .onFailure { error = "附件保存失败：${it.localizedMessage}" }.isSuccess
+
+    fun deleteTemp(file: File) {
+        if (file.exists() && !file.delete()) android.util.Log.w("ClassNotes", "未保存的附件无法清理")
     }
+
+    var pickerTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickerAfter by rememberSaveable { mutableStateOf<String?>(null) }
+    var replaceImageId by rememberSaveable { mutableStateOf<String?>(null) }
+    fun insertionAnchor() = lastInsertedBlock ?: selectedImage ?: activeTextId
+
     fun importAttachment(uri: Uri?, image: Boolean) {
-        if (uri == null || importing || !saveDraft()) return
-        val target = runCatching { mediaTarget() }.getOrElse { error = "导入失败：${it.localizedMessage}"; return }
+        val target = pickerTarget
+        val after = pickerAfter
+        val replacement = replaceImageId.takeIf { image }
+        pickerTarget = null; pickerAfter = null; replaceImageId = null
+        if (uri == null || target == null || importing) return
         importing = true
         scope.launch {
+            val file = store.media(if (image) "image" else "audio")
+            var saved = false
             try {
-                val file = withContext(Dispatchers.IO) {
-                    val target = store.media(if (image) "image" else "audio")
-                    try {
-                        checkNotNull(context.contentResolver.openInputStream(uri)) { "无法读取所选文件" }.use { input ->
-                            target.outputStream().use { input.copyTo(it) }
-                        }
-                        if (image) {
-                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                            BitmapFactory.decodeFile(target.path, bounds)
-                            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "所选文件不是可读取的图片" }
-                        } else {
-                            val metadata = MediaMetadataRetriever()
-                            try {
-                                metadata.setDataSource(target.path)
-                                require(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes") { "所选文件没有音轨" }
-                            } finally { metadata.release() }
-                        }
-                        target
-                    } catch (failure: Exception) { target.delete(); throw failure }
+                withContext(Dispatchers.IO) {
+                    checkNotNull(context.contentResolver.openInputStream(uri)) { "无法读取所选文件" }.use { input ->
+                        file.outputStream().use { input.copyTo(it) }
+                    }
+                    if (image) {
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(file.path, bounds)
+                        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "所选文件不是可读取的图片" }
+                    } else {
+                        val metadata = MediaMetadataRetriever()
+                        try {
+                            metadata.setDataSource(file.path)
+                            require(metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes") { "所选文件没有音轨" }
+                        } finally { metadata.release() }
+                    }
                 }
-                if (!saveMedia(file, image, target)) file.delete()
+                saved = saveMedia(file, image, target, after, replacement)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = "导入失败：${failure.localizedMessage}" }
-            finally { importing = false }
+            finally {
+                if (!saved) deleteTemp(file)
+                importing = false
+            }
         }
     }
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importAttachment(it, true) }
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { importAttachment(it, true) }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { importAttachment(it, false) }
+    fun openPicker(image: Boolean, replacement: String? = null) {
+        runCatching {
+            pickerTarget = mediaTarget(); pickerAfter = insertionAnchor(); replaceImageId = replacement
+            if (image) imagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            else audioPicker.launch(arrayOf("audio/*"))
+        }.onFailure { error = "无法打开文件选择：${it.localizedMessage}" }
+    }
+
+    var pendingPhoto by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var cameraAfter by rememberSaveable { mutableStateOf<String?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { captured ->
-        val file = pendingPhoto
-        pendingPhoto = null
-        if (captured && file != null && file.length() > 0) {
-            if (!saveMedia(file, true, cameraTarget)) file.delete()
-        } else file?.delete()
+        val file = pendingPhoto?.let(store::mediaFile)
+        val target = cameraTarget
+        pendingPhoto = null; cameraTarget = null
+        if (file != null && !(captured && file.length() > 0 && target != null && saveMedia(file, true, target, cameraAfter))) deleteTemp(file)
+        cameraAfter = null
     }
     fun openCamera() {
         runCatching {
-            cameraTarget = mediaTarget()
+            cameraTarget = mediaTarget(); cameraAfter = insertionAnchor()
             val file = store.media("jpg")
-            pendingPhoto = file
+            pendingPhoto = file.name
             camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.updates", file))
-        }.onFailure { pendingPhoto?.delete(); pendingPhoto = null; error = "无法打开相机：${it.localizedMessage}" }
+        }.onFailure {
+            pendingPhoto?.let { deleteTemp(store.mediaFile(it)) }; pendingPhoto = null; cameraTarget = null
+            error = "无法打开相机：${it.localizedMessage}"
+        }
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) openCamera()
-        else error = "需要相机权限才能拍照"
+        if (granted) openCamera() else error = "需要相机权限才能拍照"
     }
+    fun takePhoto() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera()
+        else cameraPermission.launch(Manifest.permission.CAMERA)
+    }
+
     fun startRecording() {
         runCatching {
-            val target = mediaTarget() ?: UUID.randomUUID().toString()
+            val target = mediaTarget()
             audioPlayer.pause()
-            recorder.start(store.media("m4a"), target)
+            recorder.start(store.media("m4a"), target, insertionAnchor())
         }.onFailure { error = "录音失败：${it.localizedMessage}" }
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startRecording() else error = "需要麦克风权限才能录音"
     }
-    fun stopRecording(): Boolean = recorder.finish { file, id -> saveMedia(file, false, id) }
-    fun beginNote(note: ClassNote?, origin: ContainerOrigin? = null) {
-        if (!stopRecording() || !saveDraft()) return
-        runCatching { NoteEditorSession(note?.document ?: NoteDocument("")) }
-            .onSuccess { session ->
-                editorSession = session; draft = note?.text.orEmpty(); editingNoteId = note?.id
-                editorOrigin = origin; writing = true; savedNotice = null; keyboardForTitle = note == null; keyboardRequest = 0; editorOpen = true
-            }.onFailure { error = "无法打开笔记格式：${it.localizedMessage}" }
+    fun stopRecording(): Boolean = recorder.finish { file, id, after -> saveMedia(file, false, id, after) }
+    fun toggleRecording() {
+        if (recorder.active || recorder.pending) stopRecording()
+        else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRecording()
+        else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
-    LaunchedEffect(editorSession) {
-        snapshotFlow { editorSession.state.annotatedString to editorSession.title }.map { editorSession.document() }
-            .distinctUntilChanged().drop(1).collect { document ->
-                draft = document.text; documentRevision++; savedNotice = null
-            }
+
+    var requestTitleFocus by remember { mutableStateOf(false) }
+    var textFocusRequest by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    fun focusText(id: String) {
+        activeTextId = id; selectedImage = null; lastInsertedBlock = null; writing = true
+        textFocusRequest = id to ((textFocusRequest?.second ?: 0) + 1)
+    }
+
+    fun beginNote(note: ClassNote?) {
+        if (!stopRecording() || !saveDraft()) return
+        runCatching { ClassNoteEditing(note) }.onSuccess { session ->
+            editing = session; editingNoteId = note?.id; writing = true; savedNotice = false
+            requestTitleFocus = note == null; textFocusRequest = null; editorOpen = true
+        }.onFailure { error = "无法打开笔记格式：${it.localizedMessage}" }
+    }
+
+    LaunchedEffect(editing, editorOpen) {
+        if (editorOpen) snapshotFlow { editing.snapshot() to editing.titleSession.title }.drop(1).collectLatest {
+            savedNotice = false
+            delay(700)
+            saveDraft()
+        }
     }
     LaunchedEffect(recorder.active, recorder.paused) {
         while (recorder.active && !recorder.paused) { recorder.tick(); delay(200) }
@@ -399,16 +352,19 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
     LaunchedEffect(audioPlayer.playing) {
         while (audioPlayer.playing) { audioPlayer.tick(); delay(200) }
     }
+    LaunchedEffect(collection.trash) {
+        val earliest = collection.trash.minOfOrNull { it.deletedAt } ?: return@LaunchedEffect
+        delay((earliest + classNoteTrashRetention - System.currentTimeMillis()).coerceAtLeast(1L))
+        refreshTrash()
+    }
     val memoryHandler = rememberUpdatedState<(Boolean) -> Boolean> { kill ->
-        if (!kill) true
-        else {
+        if (!kill) true else {
             val recordingSaved = stopRecording()
             audioPlayer.release()
             val textSaved = saveDraft()
-            val checkpointSaved = runCatching { store.checkpoint(if (editorOpen) editingNoteId else null) }
+            val checkpointSaved = runCatching { store.checkpoint(editingNoteId.takeIf { editorOpen }) }
                 .onFailure { error = "保存编辑位置失败：${it.localizedMessage}" }.isSuccess
-            recordingSaved && textSaved && checkpointSaved && !importing &&
-                error?.startsWith("读取笔记失败") != true
+            recordingSaved && textSaved && checkpointSaved && !importing && loaded != null
         }
     }
     DisposableEffect(store) {
@@ -422,27 +378,46 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(draft, documentRevision, editorOpen) {
-        delay(700)
-        if (editorOpen && (draft.isNotBlank() || editorSession.title.isNotBlank() || notes.any { it.id == editingNoteId })) runCatching { store.saveDraft(draft); saveDraft() }
-            .onFailure { error = "自动保存失败：${it.localizedMessage}" }
-    }
-    val outerBackEnabled = !editorOpen && !recorder.active && !recorder.pending && !importing && draft.isBlank() && enlargedPhoto == null
-    val outerMotion = rememberOverlayMotion(
-        onClose = { OverlayDismissGuard.arm(); onDismiss() },
-        predictive = OverlayMotion.enabledState, selfDrag = true,
-        backEnabled = outerBackEnabled, container = true,
-    )
-    val editorMotion = if (editorOpen) rememberOverlayMotionImpl(
-        onClose = { editorOpen = false; editingNoteId = null; draft = ""; editorOrigin = null },
-        predictive = OverlayMotion.enabledState, selfDrag = true,
-        origin = editorOrigin, takePending = false,
-        beforeClose = { !importing && stopRecording() && saveDraft() },
-    ) else null
+
+    val outerBackEnabled = !editorOpen && !trashOpen && panel == null && !recorder.active && !recorder.pending && !importing
+    val outerMotion = rememberOverlayMotion(onClose = { OverlayDismissGuard.arm(); onDismiss() },
+        predictive = OverlayMotion.enabledState, selfDrag = true, backEnabled = outerBackEnabled, container = true)
     fun requestBack() {
-        if (editorMotion != null) editorMotion.requestClose()
-        else if (stopRecording() && saveDraft()) outerMotion.requestClose()
+        when {
+            enlargedPhoto != null -> enlargedPhoto = null
+            panel != null -> panel = null
+            trashOpen -> trashOpen = false
+            importing -> Unit
+            editorOpen -> if (stopRecording() && saveDraft()) {
+                editorOpen = false; audioPlayer.release(); savedNotice = false
+                editingNoteId = null
+            }
+            stopRecording() -> outerMotion.requestClose()
+        }
     }
+
+    var pendingAudioExport by rememberSaveable { mutableStateOf<String?>(null) }
+    val exportAudio = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = result.data?.data.takeIf { result.resultCode == android.app.Activity.RESULT_OK }
+        val name = pendingAudioExport
+        pendingAudioExport = null
+        if (id != null && name != null) scope.launch {
+            exporting = true
+            try {
+                withContext(Dispatchers.IO) {
+                    store.mediaFile(name).inputStream().use { input ->
+                        checkNotNull(context.contentResolver.openOutputStream(id, "w")) { "无法写入所选位置" }
+                            .use { output -> input.copyTo(output) }
+                    }
+                }
+                android.widget.Toast.makeText(context, "录音已导出", android.widget.Toast.LENGTH_SHORT).show()
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (cause: Exception) { error = "导出录音失败：${cause.localizedMessage}" }
+            finally { exporting = false }
+        }
+    }
+
+
     val saveExport = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val path = pendingExportPath
         val uri = result.data?.data.takeIf { result.resultCode == android.app.Activity.RESULT_OK }
@@ -461,7 +436,7 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
                         }
                     }
                     if (pendingExportWarnings.isEmpty()) android.widget.Toast.makeText(context, "笔记已导出", android.widget.Toast.LENGTH_SHORT).show()
-                    else exportNotice = "文件已导出。\n" + pendingExportWarnings.joinToString("\n")
+                    else { exportNotice = "文件已导出。\n" + pendingExportWarnings.joinToString("\n"); panel = ClassNotePanelType.ExportResult }
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (cause: Exception) { error = "导出未完成，请重试：${cause.localizedMessage}" }
                 finally {
@@ -472,12 +447,12 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
         } else if (uri != null) error = "导出内容未能恢复，请重新导出。笔记正文仍保存在本机。"
     }
     fun prepareExport(format: ClassNoteExportFormat) {
-        exportPicker = false
+        panel = null
         if (exporting || importing || !stopRecording() || !saveDraft()) return
-        val note = notes.firstOrNull { it.id == editingNoteId } ?: return
+        val note = collection.notes.firstOrNull { it.id == editingNoteId } ?: return
         val warnings = mutableListOf<String>()
         fun media(names: List<String>, label: String) = names.mapIndexedNotNull { index, name ->
-            try { store.exportMedia(name) }
+            try { store.mediaFile(name) }
             catch (cause: Exception) {
                 android.util.Log.w("ClassNotes", "导出附件路径无效", cause)
                 warnings += "$label${index + 1}路径无效，未导出"; null
@@ -507,20 +482,23 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
             }
         }
     }
+
     Dialog(onDismissRequest = { requestBack() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val dialogView = LocalView.current
         val focusManager = LocalFocusManager.current
         val keyboard = LocalSoftwareKeyboardController.current
-        LaunchedEffect(editorOpen, writing, keyboardRequest) {
-            if (editorOpen && writing && (editingNoteId == null || keyboardRequest > 0)) {
-                withFrameNanos { }; (if (keyboardForTitle) titleFocus else editorFocus).requestFocus(); keyboard?.show()
-            } else if (!editorOpen || !writing) {
-                focusManager.clearFocus()
-                keyboard?.hide()
-            }
-        }
         val imeShowing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+        val backdrop = rememberLayerBackdrop()
+        val titleFocus = remember { FocusRequester() }
+        var headerHeight by remember { mutableIntStateOf(0) }
+        var listHeaderHeight by remember { mutableIntStateOf(0) }
+        var footerHeight by remember { mutableIntStateOf(0) }
+        val headerInset = with(LocalDensity.current) { headerHeight.toDp() }
+        val listHeaderInset = with(LocalDensity.current) { listHeaderHeight.toDp() }
+        val footerInset = with(LocalDensity.current) { footerHeight.toDp() }
+        fun hideKeyboard() { focusManager.clearFocus(); keyboard?.hide() }
+
         DisposableEffect(dialogView, AppTheme.darkState) {
             val window = (dialogView.parent as? DialogWindowProvider)?.window
             val controller = window?.let { WindowCompat.getInsetsController(it, dialogView) }
@@ -533,305 +511,243 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
                 if (oldNavigation != null) controller.isAppearanceLightNavigationBars = oldNavigation
             }
         }
+
         Surface(Modifier.fillMaxSize().overlayMotion(outerMotion, fade = false,
             onBack = if (outerBackEnabled && !imeShowing) null else {
-                {
-                    if (imeShowing) { focusManager.clearFocus(); keyboard?.hide() }
-                    else requestBack()
-                }
-            }, backEnabled = !importing && enlargedPhoto == null,
-            gestureWithoutPreview = true, containerColor = AppColors.CanvasOpaque,
-            handleGestures = editorMotion == null), color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
+                { if (imeShowing) hideKeyboard() else requestBack() }
+            }, backEnabled = !importing, gestureWithoutPreview = true, containerColor = AppColors.CanvasOpaque),
+            color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding()) {
-                val editorSidePadding = maxOf(24.dp, (maxWidth - 800.dp) / 2)
+                val sidePadding = maxOf(16.dp, (maxWidth - 800.dp) / 2)
                 val noteColumns = if (maxWidth >= 1100.dp) 4 else if (maxWidth >= 700.dp) 3 else 2
+                val busy = importing || exporting
                 Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-                    LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Fixed(noteColumns), state = gridState,
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp)
-                            .then(if (editorOpen) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier),
-                        contentPadding = PaddingValues(top = listHeaderInset + 12.dp, bottom = footerInset + 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalItemSpacing = 12.dp) {
-                        if (visibleNotes.isEmpty()) item(key = "notes-empty", span = StaggeredGridItemSpan.FullLine) {
-                            Column(Modifier.fillMaxWidth().animateItem().padding(horizontal = 20.dp, vertical = 40.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text(if (notes.isEmpty()) "还没有笔记" else "没有匹配的笔记",
-                                    style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
-                                Text(if (notes.isEmpty()) "记录课堂上的文字、图片或录音。" else "换个关键词，或清除筛选查看全部笔记。",
-                                    color = AppColors.TextSecondary)
-                                if (notes.isEmpty()) TextButton(enabled = !importing && error?.startsWith("读取笔记失败") != true,
-                                    onClick = { beginNote(null) }, colors = ButtonDefaults.textButtonColors(contentColor = AppColors.TextPrimary)) { Text("开始记录") }
-                                else TextButton(onClick = { query = ""; mediaFilter = 0 },
-                                    colors = ButtonDefaults.textButtonColors(contentColor = AppColors.TextPrimary)) { Text("清除筛选") }
-                            }
-                        }
-                        items(visibleNotes, key = { it.id }) { note ->
-                            val origin = rememberLaunchSource(note.id, 20.dp)
-                            Surface(shape = RoundedCornerShape(20.dp), color = AppColors.SurfaceOpaque,
-                                modifier = Modifier.animateItem().launchOrigin(origin)
-                                    .clickable(enabled = !editorOpen) { beginNote(note, origin.capture()) },
-                                contentColor = AppColors.TextPrimary) {
-                                Column(Modifier.fillMaxWidth().padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                    Text(SimpleDateFormat("MM月dd日 HH:mm", Locale.getDefault()).format(Date(note.time)),
-                                        fontSize = 11.sp, color = AppColors.TextSecondary)
-                                    if (note.title.isNotBlank()) Text(note.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
-                                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    if (note.text.isNotEmpty()) Text(note.text, fontSize = 16.sp, lineHeight = 24.sp,
-                                        maxLines = if (note.images.isNotEmpty()) 3 else 6, overflow = TextOverflow.Ellipsis)
-                                    note.images.take(1).forEach { name ->
-                                        val bitmap = remember(name) { scaledPhoto(store.mediaFile(name), 700) }
-                                        if (bitmap != null) Image(bitmap.asImageBitmap(), "课堂照片",
-                                            Modifier.fillMaxWidth().height(112.dp),
-                                            contentScale = ContentScale.Crop)
-                                    }
-                                    if (note.recordings.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(Icons.Outlined.Mic, null, Modifier.size(16.dp), tint = AppColors.TextSecondary)
-                                        Text("${note.recordings.size} 段录音", fontSize = 12.sp, color = AppColors.TextSecondary,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                    }
-                                }
-                            }
-                        }
+                    ClassNoteGrid(
+                        notes = visibleNotes, empty = notes.isEmpty(), columns = noteColumns,
+                        insets = PaddingValues(start = 16.dp, end = 16.dp, top = listHeaderInset + 12.dp, bottom = footerInset + 12.dp),
+                        hidden = editorOpen || trashOpen, enabled = loaded != null && !busy,
+                        onNote = { beginNote(it) }, onNew = { beginNote(null) },
+                        onClear = { query = ""; mediaFilter = 0 }, mediaFile = store::mediaFile,
+                    )
+                    AnimatedVisibility(editorOpen, enter = classNoteEnter, exit = classNoteExit) {
+                        key(editing) { ClassNoteEditorPage(
+                            editing = editing, saved = collection.notes.firstOrNull { it.id == editingNoteId },
+                            modifier = Modifier.fillMaxSize().background(AppColors.CanvasOpaque),
+                            contentPadding = PaddingValues(start = sidePadding, end = sidePadding,
+                                top = headerInset + 16.dp, bottom = footerInset + 24.dp),
+                            enabled = editorOpen && !busy && panel == null && enlargedPhoto == null,
+                            writing = writing, selectedImage = selectedImage, activeText = activeTextId,
+                            textFocusRequest = textFocusRequest, titleFocus = titleFocus, requestTitleFocus = requestTitleFocus,
+                            onTextRequestHandled = { textFocusRequest = null },
+                            onTitleFocused = { requestTitleFocus = false },
+                            audioPlayer = audioPlayer, mediaFile = store::mediaFile,
+                            onTextFocus = { id -> activeTextId = id; selectedImage = null; lastInsertedBlock = null },
+                            onEditText = ::focusText, onEditTitle = { writing = true; requestTitleFocus = true; textFocusRequest = null },
+                            onSelectImage = { id -> hideKeyboard(); lastInsertedBlock = null; selectedImage = if (selectedImage == id) null else id },
+                            onViewImage = { name -> enlargedPhoto = name },
+                            onReplaceImage = { id -> openPicker(true, id) },
+                            onAudioActions = { id -> hideKeyboard(); audioActionId = id; panel = ClassNotePanelType.AudioActions },
+                            onDelete = { hideKeyboard(); deleteBlock(it) }, onMove = { id, to -> editing.move(id, to) },
+                            onSplit = { id -> focusText(editing.splitText(id)) },
+                            onAddText = { focusText(editing.addText()) },
+                        ) }
                     }
-                    if (editorMotion != null) {
-                        Column(Modifier.fillMaxSize()
-                            .overlayMotion(editorMotion, fade = false, containerColor = AppColors.CanvasOpaque,
-                                backEnabled = !importing && enlargedPhoto == null, gestureWithoutPreview = true,
-                                onBack = if (imeShowing) {
-                                    { focusManager.clearFocus(); keyboard?.hide() }
-                                } else null)
-                            .background(AppColors.CanvasOpaque)
-                            // Keep document pixels out of the chrome, including while the IME resizes it.
-                            .padding(top = headerInset, bottom = footerInset + 24.dp)
-                            .clipToBounds().padding(horizontal = editorSidePadding)
-                            .verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                val current = notes.firstOrNull { it.id == editingNoteId }
-                                current?.let { Text(SimpleDateFormat("yyyy年MM月dd日 HH:mm", Locale.getDefault()).format(Date(it.time)),
-                                    color = AppColors.TextSecondary, fontSize = 12.sp) }
-                                Box(Modifier.fillMaxWidth()) {
-                                    NoteTitleEditor(editorSession, Modifier.fillMaxWidth().padding(vertical = 8.dp)
-                                        .focusRequester(titleFocus), readOnly = !writing || !editorOpen)
-                                    if (editorOpen && !writing) Box(Modifier.matchParentSize().semantics { contentDescription = "编辑标题" }.clickable {
-                                        keyboardForTitle = true; writing = true; keyboardRequest++
-                                    })
-                                }
-                                Box(Modifier.fillMaxWidth()) {
-                                    NoteTextEditor(editorSession, Modifier.fillMaxWidth().heightIn(min = 160.dp)
-                                        .focusRequester(editorFocus), readOnly = !writing || !editorOpen)
-                                    if (editorOpen && !writing) Box(Modifier.matchParentSize().semantics { contentDescription = "编辑正文" }.clickable {
-                                        keyboardForTitle = false; writing = true; keyboardRequest++
-                                    })
-                                }
-                                current?.images?.forEach { name ->
-                                    val bitmap = remember(name) { scaledPhoto(store.mediaFile(name), 1000) }
-                                      if (bitmap != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                          Image(bitmap.asImageBitmap(), "笔记图片",
-                                              Modifier.heightIn(max = 360.dp).widthIn(max = 800.dp)
-                                                  .aspectRatio(bitmap.width.toFloat() / bitmap.height, matchHeightConstraintsFirst = true)
-                                                  .clickable { enlargedPhoto = name }, contentScale = ContentScale.Fit)
-                                      }
-                                }
-                                current?.recordings?.forEachIndexed { index, name ->
-                                    NoteAudioCard(store.mediaFile(name), "录音 ${index + 1}", audioPlayer)
-                                }
-                            }
-                        }
+                    AnimatedVisibility(trashOpen, enter = classNoteEnter, exit = classNoteExit) {
+                        ClassNoteTrashPage(collection.trash, Modifier.fillMaxSize().background(AppColors.CanvasOpaque),
+                            PaddingValues(start = sidePadding, end = sidePadding, top = headerInset + 16.dp, bottom = 16.dp),
+                            restore = ::restore, purge = { id -> purgeId = id; panel = ClassNotePanelType.Purge })
                     }
                 }
-                GlassActionPanel(backdrop, modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { headerHeight = it.height; if (!editorOpen) listHeaderHeight = it.height },
+                GlassActionPanel(backdrop, modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth()
+                    .onSizeChanged { headerHeight = it.height; if (!editorOpen && !trashOpen) listHeaderHeight = it.height },
                     shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
                     style = GlassPanelStyle.Default.copy(highlightAlpha = 0f, innerShadowAlpha = 0f)) {
-                Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    IconButton(onClick = { requestBack() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(if (editorOpen) "笔记" else "课堂笔记", color = AppColors.TextPrimary,
-                            fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (!editorOpen) Text(course.name, color = AppColors.TextSecondary, fontSize = 11.sp,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        AnimatedVisibility(editorOpen && savedNotice != null) { Text(savedNotice.orEmpty(), color = AppColors.TextSecondary, fontSize = 11.sp) }
-                    }
-                    if (editorOpen) Box {
-                        IconButton(enabled = !exporting, onClick = { exportMenu = true; focusManager.clearFocus(); keyboard?.hide() }) {
-                            Icon(Icons.Outlined.MoreVert, "更多笔记操作")
-                        }
-                        DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }, containerColor = AppColors.SurfaceOpaque) {
-                            DropdownMenuItem(text = { Text("导出笔记") }, onClick = { exportMenu = false; exportPicker = true },
-                                enabled = draft.isNotBlank() || editorSession.title.isNotBlank() || notes.any { it.id == editingNoteId })
-                            DropdownMenuItem(text = { Text("开源许可") }, onClick = { exportMenu = false; editorLicense = true })
-                        }
-                    }
-                }
-                if (!editorOpen) {
-                    GlassActionPanel(backdrop, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                        style = GlassPanelStyle.Default.copy(surfaceAlpha = GlassTokens.SearchSurfaceAlpha)) {
-                    TextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                        placeholder = { Text("搜索笔记") }, shape = RoundedCornerShape(20.dp),
-                        colors = TextFieldDefaults.colors(focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
-                            focusedTextColor = AppColors.TextPrimary, unfocusedTextColor = AppColors.TextPrimary,
-                            cursorColor = GlassTokens.AccentOnGlass,
-                            focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                            unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
-                    }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("全部", "图片", "录音", "文字").forEachIndexed { index, label ->
-                            FilterChip(selected = mediaFilter == index, onClick = { mediaFilter = index }, label = { Text(label) },
-                                shape = RoundedCornerShape(20.dp), border = null,
-                                colors = FilterChipDefaults.filterChipColors(containerColor = AppColors.ChipIdle,
-                                    labelColor = AppColors.TextSecondary, selectedContainerColor = AppColors.Accent, selectedLabelColor = AppColors.OnAccent))
-                        }
-                    }
-                }
-                if (importing || exporting) LinearProgressIndicator(Modifier.fillMaxWidth())
-                error?.let { Text(it, color = AppColors.Danger, fontSize = 13.sp) }
-                }
-                }
-                val footerWidth = if (editorOpen) Modifier.widthIn(max = 520.dp).fillMaxWidth() else Modifier.widthIn(max = 340.dp)
-                GlassBottomActionPanel(backdrop,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).then(footerWidth)
-                        .onSizeChanged { footerHeight = it.height },
-                    shape = RoundedCornerShape(28.dp), style = GlassPanelStyle.Bottom) {
-                    Column {
-                        NoteRecordingPanel(recorder, finish = { stopRecording() })
-                        AnimatedVisibility(editorOpen && writing) {
-                            NoteFormattingToolbar(editorSession, Modifier.padding(horizontal = 8.dp)) { keyboardForTitle = false; writing = true; keyboardRequest++ }
-                        }
-                        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Box {
-                                TextButton(enabled = !importing, onClick = { attachmentMenu = true }) {
-                                    Icon(Icons.Outlined.AttachFile, "添加附件"); Spacer(Modifier.width(4.dp)); Text("附件", color = AppColors.TextPrimary)
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { if (imeShowing) hideKeyboard() else requestBack() }) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(when {
+                                    trashOpen -> "回收站"
+                                    editorOpen -> if (writing) "编辑笔记" else "课堂笔记"
+                                    else -> "课堂笔记"
+                                }, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (!editorOpen && !trashOpen) Text(course.name, color = AppColors.TextSecondary, fontSize = 11.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (editorOpen && savedNotice) Text("已保存", color = AppColors.TextSecondary, fontSize = 11.sp)
+                            }
+                            if (editorOpen) {
+                                if (writing) NoteToolButton(Icons.Outlined.Check, "完成并保存", enabled = !busy) {
+                                    if (stopRecording() && saveDraft()) {
+                                        hideKeyboard()
+                                        if (collection.notes.none { it.id == editingNoteId }) requestBack()
+                                        else { writing = false; savedNotice = true; textFocusRequest = null }
+                                    }
                                 }
-                                DropdownMenu(expanded = attachmentMenu, onDismissRequest = { attachmentMenu = false }, containerColor = AppColors.SurfaceOpaque) {
-                                    DropdownMenuItem(text = { Text("导入图片") }, onClick = { attachmentMenu = false; imagePicker.launch(arrayOf("image/*")) })
-                                    DropdownMenuItem(text = { Text("导入音频") }, onClick = { attachmentMenu = false; audioPicker.launch(arrayOf("audio/*")) })
-                                    DropdownMenuItem(text = { Text("拍照") }, onClick = {
-                                        attachmentMenu = false
-                                        if (saveDraft()) {
-                                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) openCamera()
-                                            else cameraPermission.launch(Manifest.permission.CAMERA)
-                                        }
-                                    })
+                                else NoteToolButton(Icons.Outlined.Edit, "继续编辑") {
+                                    val id = activeTextId ?: editing.addText()
+                                    focusText(id)
+                                }
+                                NoteToolButton(Icons.Outlined.MoreVert, "更多笔记操作", enabled = !busy) {
+                                    hideKeyboard(); panel = ClassNotePanelType.NoteActions
+                                }
+                            } else if (!trashOpen) NoteToolButton(Icons.Outlined.DeleteOutline, "回收站", enabled = loaded != null && !busy) {
+                                hideKeyboard()
+                                if (stopRecording()) { refreshTrash(); trashOpen = true }
+                            }
+                        }
+                        if (!editorOpen && !trashOpen) {
+                            GlassActionPanel(backdrop, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                                style = GlassPanelStyle.Default.copy(surfaceAlpha = GlassTokens.SearchSurfaceAlpha)) {
+                                TextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                                    placeholder = { Text("搜索笔记") }, shape = RoundedCornerShape(20.dp),
+                                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                                        focusedTextColor = AppColors.TextPrimary, unfocusedTextColor = AppColors.TextPrimary,
+                                        cursorColor = GlassTokens.AccentOnGlass, focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent))
+                            }
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("全部", "图片", "录音", "文字").forEachIndexed { index, label ->
+                                    FilterChip(selected = mediaFilter == index, onClick = { mediaFilter = index }, label = { Text(label) },
+                                        shape = RoundedCornerShape(20.dp), border = null,
+                                        colors = FilterChipDefaults.filterChipColors(containerColor = AppColors.ChipIdle,
+                                            labelColor = AppColors.TextSecondary, selectedContainerColor = AppColors.Accent, selectedLabelColor = AppColors.OnAccent))
                                 }
                             }
-                            TextButton(onClick = {
-                                if (recorder.active || recorder.pending) stopRecording()
-                                else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRecording()
-                                else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }) {
-                                Icon(if (recorder.active || recorder.pending) Icons.Outlined.Stop else Icons.Outlined.Mic,
-                                    if (recorder.active || recorder.pending) "结束并保存录音" else "开始录音", tint = AppColors.Danger)
-                                Spacer(Modifier.width(4.dp)); Text(if (recorder.active) "结束" else if (recorder.pending) "重试保存" else "录音", color = AppColors.TextPrimary)
+                        }
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        error?.let { Text(it, color = AppColors.Danger, fontSize = 13.sp) }
+                    }
+                }
+                if (!trashOpen) {
+                    val footerWidth = if (editorOpen) Modifier.widthIn(max = 620.dp).fillMaxWidth() else Modifier.widthIn(max = 340.dp)
+                    GlassBottomActionPanel(backdrop,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).then(footerWidth)
+                            .onSizeChanged { footerHeight = it.height },
+                        shape = RoundedCornerShape(28.dp), style = GlassPanelStyle.Bottom) {
+                        Column {
+                            NoteRecordingPanel(recorder, finish = { stopRecording() })
+                            if (editorOpen) {
+                                val textId = activeTextId
+                                NoteFormattingToolbar(
+                                    textId?.takeIf { id -> editing.blocks.any { it.id == id } }?.let(editing::textEditor),
+                                    Modifier.padding(horizontal = 8.dp),
+                                    focusEditor = { if (textId != null) focusText(textId) },
+                                    onImage = { openPicker(true) }, onCamera = ::takePhoto, onRecord = ::toggleRecording,
+                                    onAudio = { openPicker(false) }, recording = recorder.active || recorder.pending,
+                                    mediaEnabled = !busy && loaded != null,
+                                )
+                            } else Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                NoteToolButton(Icons.Outlined.Image, "图片", enabled = !busy && loaded != null) { openPicker(true) }
+                                NoteToolButton(Icons.Outlined.CameraAlt, "拍照", enabled = !busy && loaded != null, onClick = ::takePhoto)
+                                NoteToolButton(if (recorder.active || recorder.pending) Icons.Outlined.Stop else Icons.Outlined.Mic,
+                                    if (recorder.active || recorder.pending) "结束并保存录音" else "开始录音",
+                                    enabled = !busy && loaded != null, onClick = ::toggleRecording)
+                                NoteToolButton(Icons.Outlined.AudioFile, "导入音频", enabled = !busy && loaded != null) { openPicker(false) }
+                                TextButton(onClick = { beginNote(null) }, enabled = !busy && loaded != null) {
+                                    Icon(Icons.Outlined.Add, "新建笔记"); Text("新建")
+                                }
                             }
-                            if (!editorOpen) TextButton(enabled = !importing, onClick = { beginNote(null) }) {
-                                Icon(Icons.Outlined.Add, "新建笔记"); Spacer(Modifier.width(4.dp)); Text("新建", color = AppColors.TextPrimary)
-                            }
-                            else if (!writing) TextButton(onClick = { keyboardForTitle = false; writing = true; keyboardRequest++ }) {
-                                Icon(Icons.Outlined.Edit, "继续编辑"); Spacer(Modifier.width(4.dp)); Text("编辑", color = GlassTokens.AccentOnGlass)
-                            }
-                            else FilledTonalButton(enabled = !importing && !exporting, onClick = {
+                        }
+                    }
+                }
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = if (trashOpen) 16.dp else footerInset + 16.dp))
+                ClassNotePhotoPreview(enlargedPhoto, store::mediaFile) { enlargedPhoto = null }
+                ClassNotePanel(panel, dismiss = { panel = null }) { current ->
+                    val audio = editing.blocks.filterIsInstance<ClassNoteBlock.Audio>().firstOrNull { it.id == audioActionId }
+                    when (current) {
+                        ClassNotePanelType.NoteActions -> {
+                            Text("笔记操作", style = MaterialTheme.typography.titleLarge)
+                            TextButton(enabled = editingNoteId != null || editing.titleSession.title.isNotBlank() ||
+                                editing.snapshot().any { it !is ClassNoteBlock.Text || it.document.text.isNotBlank() },
+                                onClick = { panel = ClassNotePanelType.Export }) { Text("导出笔记") }
+                            TextButton(onClick = { panel = ClassNotePanelType.License }) { Text("开源许可") }
+                            TextButton(enabled = editingNoteId != null || editing.snapshot().any {
+                                it !is ClassNoteBlock.Text || it.document.text.isNotBlank()
+                            } || editing.titleSession.title.isNotBlank(), onClick = {
                                 if (stopRecording() && saveDraft()) {
-                                    focusManager.clearFocus(); keyboard?.hide()
-                                    if (notes.none { it.id == editingNoteId }) editorMotion?.requestClose()
-                                    else { writing = false; savedNotice = "已保存" }
+                                    val id = editingNoteId
+                                    if (id != null && update("删除笔记失败") { it.deleteNote(id, System.currentTimeMillis()) }) {
+                                        panel = null; editorOpen = false; editingNoteId = null; audioPlayer.release()
+                                        notifyDeleted(collection.trash.first().id)
+                                    }
                                 }
-                            }, colors = ButtonDefaults.filledTonalButtonColors(containerColor = GlassTokens.AccentOnGlass.copy(alpha = .14f), contentColor = GlassTokens.AccentOnGlass)) {
-                                Icon(Icons.Outlined.Check, "完成并保存"); Spacer(Modifier.width(4.dp)); Text("完成")
+                            }) { Text("移到回收站", color = AppColors.Danger) }
+                        }
+                        ClassNotePanelType.AudioActions -> if (audio != null) {
+                            Text(audio.label.ifBlank { "录音操作" }, style = MaterialTheme.typography.titleLarge)
+                            TextButton(onClick = { rename = audio.label; panel = ClassNotePanelType.RenameAudio }) { Text("重命名") }
+                            TextButton(onClick = {
+                                panel = null
+                                runCatching {
+                                    pendingAudioExport = audio.file
+                                    val file = store.mediaFile(audio.file)
+                                    val mime = if (file.extension == "m4a") "audio/mp4" else MediaMetadataRetriever().let { reader ->
+                                        try { reader.setDataSource(file.path); reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE) ?: "audio/*" }
+                                        finally { reader.release() }
+                                    }
+                                    val ext = if (file.extension == "m4a") "m4a" else android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+                                    val filename = audio.label.ifBlank { "课堂录音" } + ext?.let { ".$it" }.orEmpty()
+                                    exportAudio.launch(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                                        .setType(mime).putExtra(Intent.EXTRA_TITLE, filename))
+                                }.onFailure { pendingAudioExport = null; error = "无法导出录音：${it.localizedMessage}" }
+                            }) { Text("导出") }
+                            TextButton(onClick = { panel = null; deleteBlock(audio.id) }) { Text("移到回收站", color = AppColors.Danger) }
+                            Text("播放速度", color = AppColors.TextSecondary)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(.5f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
+                                    FilterChip(selected = audioPlayer.speed == speed,
+                                        onClick = { audioPlayer.changeSpeed(speed) },
+                                        label = { Text("${speed.toString().removeSuffix(".0")}×") })
+                                }
                             }
                         }
-                    }
-                }
-            }
-        }
-    }
-    if (editorLicense) OriginAlertDialog(onDismissRequest = { editorLicense = false }, containerColor = AppColors.SurfaceOpaque,
-        title = { Text("开源许可") }, text = {
-            val license = remember { context.assets.open("licenses/compose-rich-editor.txt").bufferedReader().use { it.readText() } }
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text("Compose Rich Editor 1.1.0 · Mohamed Rejeb · Apache-2.0", fontSize = 13.sp)
-                Text(license, fontSize = 11.sp)
-            }
-        }, confirmButton = { TextButton(onClick = this::dismiss) { Text("关闭") } })
-    if (exportPicker) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var choosing by remember { mutableStateOf(false) }
-        ModalBottomSheet(onDismissRequest = { exportPicker = false }, sheetState = sheetState,
-            containerColor = AppColors.SurfaceOpaque, contentColor = AppColors.TextPrimary) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 680.dp).verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("导出笔记", style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
-                Text("TXT 和 Markdown 保存文字；Word、PDF 包含图片；录音请选完整资料包。",
-                    style = MaterialTheme.typography.bodyMedium, color = AppColors.TextSecondary)
-                ClassNoteExportFormat.entries.forEach { format ->
-                    Surface(onClick = {
-                        if (!choosing) {
-                            choosing = true
-                            scope.launch { sheetState.hide(); prepareExport(format) }
+                        ClassNotePanelType.RenameAudio -> if (audio != null) {
+                            Text("重命名录音", style = MaterialTheme.typography.titleLarge)
+                            TextField(rename, { rename = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("录音名称") })
+                            TextButton(enabled = rename.isNotBlank(), onClick = {
+                                if (saveDraft()) {
+                                    val id = requireNotNull(editingNoteId)
+                                    if (update("重命名失败") { state ->
+                                            val note = state.notes.first { it.id == id }
+                                            state.save(note.copy(blocks = note.blocks.map { if (it.id == audio.id) audio.copy(label = rename.trim()) else it }))
+                                        }) { syncEditor(); panel = null; hideKeyboard() }
+                                }
+                            }) { Text("保存名称") }
                         }
-                    }, enabled = !choosing, shape = RoundedCornerShape(18.dp), color = AppColors.ChipIdle,
-                        modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(format.label, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
-                            Text(format.detail, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-                        }
-                    }
-                }
-                TextButton(enabled = !choosing, onClick = {
-                    scope.launch { sheetState.hide(); exportPicker = false }
-                }, modifier = Modifier.align(Alignment.End), colors = ButtonDefaults.textButtonColors(contentColor = AppColors.TextPrimary)) { Text("取消") }
-            }
-        }
-    }
-    exportNotice?.let { notice -> OriginAlertDialog(containerColor = AppColors.SurfaceOpaque, onDismissRequest = { exportNotice = null },
-        title = { Text("导出结果") }, text = { Text(notice) }, confirmButton = { TextButton(onClick = this::dismiss) { Text("知道了") } }) }
-    enlargedPhoto?.let { name ->
-        val photoMotion = rememberOverlayMotion(
-            onClose = { enlargedPhoto = null }, predictive = false, selfDrag = true,
-        )
-        Dialog(onDismissRequest = { photoMotion.requestClose() },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-            var revision by remember(name) { mutableIntStateOf(0) }
-            var bitmap by remember(name) { mutableStateOf<android.graphics.Bitmap?>(null) }
-            var loading by remember(name) { mutableStateOf(true) }
-            var photoError by remember(name) { mutableStateOf<String?>(null) }
-            LaunchedEffect(name, revision) {
-                loading = true; photoError = null
-                try {
-                    bitmap = withContext(Dispatchers.IO) { scaledPhoto(store.mediaFile(name), 2200) }
-                    if (bitmap == null) photoError = "图片无法读取，文件可能已丢失或损坏。"
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (cause: Exception) { photoError = "图片读取失败：${cause.localizedMessage}" }
-                finally { loading = false }
-            }
-            val photoBackdrop = rememberLayerBackdrop()
-            Surface(Modifier.fillMaxSize().overlayMotion(photoMotion, fade = false, enter = OverlayEnter.Right, gestureWithoutPreview = true),
-                color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
-                val topInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() +
-                    GlassTokens.TopBarHeightDp.dp + GlassTokens.TopBarVerticalMarginDp.dp
-                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                    Box(Modifier.fillMaxSize().layerBackdrop(photoBackdrop).padding(top = topInset)
-                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), contentAlignment = Alignment.Center) {
-                        if (loading) CircularProgressIndicator()
-                        else photoError?.let { message ->
-                            Column(Modifier.widthIn(max = 480.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Text(message, color = AppColors.TextSecondary)
-                                OutlinedButton(onClick = { revision++ }, colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.TextPrimary)) { Text("重试图片") }
+                        ClassNotePanelType.Export -> {
+                            Text("导出笔记", style = MaterialTheme.typography.titleLarge)
+                            Text("TXT 和 Markdown 保存文字；Word、PDF 包含图片；录音请选完整资料包。", color = AppColors.TextSecondary)
+                            ClassNoteExportFormat.entries.forEach { format ->
+                                Surface(onClick = { prepareExport(format) }, shape = RoundedCornerShape(14.dp),
+                                    color = AppColors.ChipIdle, modifier = Modifier.fillMaxWidth()) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(format.label, fontWeight = FontWeight.SemiBold)
+                                        Text(format.detail, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                                    }
+                                }
                             }
-                        } ?: bitmap?.let { image ->
-                            Image(image.asImageBitmap(), "查看课堂照片", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                         }
-                    }
-                    GlassTopBar(photoBackdrop, Modifier.align(Alignment.TopCenter)) {
-                        IconButton(onClick = { photoMotion.requestClose() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回笔记", tint = AppColors.TextPrimary) }
-                        Text("照片", color = AppColors.TextPrimary)
+                        ClassNotePanelType.License -> {
+                            val license = remember { context.assets.open("licenses/compose-rich-editor.txt").bufferedReader().use { it.readText() } }
+                            Text("开源许可", style = MaterialTheme.typography.titleLarge)
+                            Text("Compose Rich Editor 1.1.0 · Mohamed Rejeb · Apache-2.0")
+                            Text(license, fontSize = 11.sp)
+                        }
+                        ClassNotePanelType.ExportResult -> {
+                            Text("导出结果", style = MaterialTheme.typography.titleLarge)
+                            Text(exportNotice.orEmpty())
+                        }
+                        ClassNotePanelType.Purge -> {
+                            Text("彻底删除？", style = MaterialTheme.typography.titleLarge)
+                            Text("彻底删除后无法恢复。", color = AppColors.TextSecondary)
+                            TextButton(onClick = {
+                                val id = requireNotNull(purgeId)
+                                if (update("彻底删除失败") { it.purge(id) }) { panel = null; refreshTrash() }
+                            }) { Text("彻底删除", color = AppColors.Danger) }
+                        }
                     }
                 }
             }

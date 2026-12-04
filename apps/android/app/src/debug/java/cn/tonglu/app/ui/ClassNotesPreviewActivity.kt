@@ -38,7 +38,7 @@ class ClassNotesPreviewActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = if (AppTheme.darkState) darkColorScheme() else lightColorScheme()) {
                 CompositionLocalProvider(LocalContentColor provides AppColors.TextPrimary, LocalContext provides previewContext) {
-                    ClassNotesDialog(course, onDismiss={ finish() })
+                    ClassNotesDialog(course = course, relatedCourses = listOf(course), onDismiss = ::finish)
                 }
             }
         }

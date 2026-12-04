@@ -16,14 +16,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.*
-import cn.tonglu.app.data.diary.DiaryData
 import cn.tonglu.app.ui.*
+import cn.tonglu.app.ui.tools.HomeToolShortcuts
+import cn.tonglu.app.ui.tools.ToolEntry
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.Text
 
 // 主页配色统一放 HomeCards.kt（HomeAccent / HomeMuted），这里不再重复声明。
@@ -34,7 +37,8 @@ internal fun HomeScreen(
     search: String,
     onAdd: () -> Unit,
     onEditCourse: (CourseDto)->Unit,
-    onDeleteCourse: (String) -> Unit,
+    courseEditor: @Composable () -> Unit,
+    onDeleteCourse: (CourseDeletion, (Result<() -> Unit>) -> Unit) -> Unit,
     onRescheduleCourse: (CourseDto, CourseDto, (Boolean, String) -> Unit) -> Unit,
     onImport: () -> Unit,
     showImportPrompt: Boolean,
@@ -42,24 +46,17 @@ internal fun HomeScreen(
     onImportBoth: () -> Unit,
     onSetTermStart: (String?) -> Unit,
     onEditPeriods: () -> Unit,
-    onOpenService: (cn.tonglu.app.data.CampusService) -> Unit,
+    shortcuts: List<ToolEntry>,
+    onOpenTool: (ToolEntry) -> Unit,
     openingServiceId: String? = null,
     topInset: Dp = 0.dp,
-    // 考试倒计时（`docs/plan/54` M1）：放在课表卡**上方**（M1 明确要求）。
-    // 开关关掉时组件内部第一行就 return，首页连占位都不留（M2 硬约束 1）。
-    // 日历页入口不在这里 —— 在学习页（M2 硬约束 3）。
     examStore: cn.tonglu.app.data.exam.ExamStore,
     onOpenExamCalendar: () -> Unit,
     onOpenExam: (cn.tonglu.app.data.exam.ExamEvent) -> Unit,
-    diaryData: DiaryData?,
-    diaryNow: Long,
-    onOpenDiary: (String) -> Unit,
     // 成绩入口从学习页搬到首页（用户要求：成绩属于首页）；plan/56 §2.4 再降为周课表标题旁的「成绩 ›」。
     scoreDemo: Boolean = false,
     onOpenScores: () -> Unit = {},
-    // 校园地图 v1（2026-10-10）：与 [CampusServicesSections] 平行的一张独立入口卡，
-    // 因为它跳的是**第三方高德搜索**而不是 App 内浏览器，混进校园服务表会被「入口管理」误关。
-    onOpenCampusMap: () -> Unit = {},
+    onTimetableAppearance: (() -> Unit)? = null,
 ) {
     // 今天周几、放假横幅都得跟着跨天刷新 —— 写死成 remember{} 的话，
     // 进程活到第二天，「今天」这一列和假期横幅都还停在昨天（与周次不自动切换同源）。
@@ -77,8 +74,25 @@ internal fun HomeScreen(
     var fullscreenTimetable by rememberSaveable { mutableStateOf(false) }
     var timetableOrigin by remember { mutableStateOf(Rect.Zero) }
     var timetableBounds by remember { mutableStateOf(Rect.Zero) }
-    // 长按课表里的课 → 确认后删除（长按比单击安全：格子小，误触代价大）
-    var pendingDelete by remember { mutableStateOf<CourseDto?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    var deleteMessage by remember { mutableStateOf<Job?>(null) }
+    val deleteCourse: (CourseDeletion) -> Unit = { deletion ->
+        onDeleteCourse(deletion) { result ->
+            deleteMessage?.cancel()
+            deleteMessage = scope.launch {
+                result.fold(
+                    onSuccess = { undo ->
+                        val action = withTimeoutOrNull(5_000L) {
+                            snackbar.showSnackbar("已删除", actionLabel = "撤销", duration = SnackbarDuration.Indefinite)
+                        }
+                        if (action == SnackbarResult.ActionPerformed) undo()
+                    },
+                    onFailure = { snackbar.showSnackbar(it.toFriendlyMessage()) },
+                )
+            }
+        }
+    }
     // 分钟心跳由今日卡片和时间线自行持有；首页只在日期变化时更新。
     val nowMinutes = remember(epochDay) { ScheduleText.nowMinutes() }
     LaunchedEffect(Unit) {
@@ -135,27 +149,6 @@ internal fun HomeScreen(
         )
     }
 
-    pendingDelete?.let { course ->
-        OriginAlertDialog(
-            onDismissRequest = { OverlayDismissGuard.arm(); pendingDelete = null },
-            title = { Text("删除课程") },
-            text = {
-                Text(
-                    "删除「${course.name}」？\n" +
-                        "${ScheduleText.shortWeekday(course.weekday)} ${course.startPeriod}-${course.endPeriod} 节" +
-                        listOfNotNull(course.location?.takeIf { it.isNotBlank() }).joinToString("", prefix = " · ") +
-                        "\n\n只删除本机这一条记录，不影响教务系统。",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { closeWith { OverlayDismissGuard.arm(); onDeleteCourse(course.id); pendingDelete = null } }) {
-                    Text("删除", color = cn.tonglu.app.ui.themeColor(Color(0xFFD9480F), cn.tonglu.app.ui.AppColors.Danger))
-                }
-            },
-            dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } },
-        )
-    }
-
     if (fullscreenTimetable) {
         FullscreenTimetableDialog(
             originBounds = timetableOrigin,
@@ -175,13 +168,15 @@ internal fun HomeScreen(
             onAdd = onAdd,
             onImport = onImport,
             onEditCourse = onEditCourse,
+            courseEditor = courseEditor,
             onRescheduleCourse = onRescheduleCourse,
             // AnimatedTimetableWindow.close 内部已 arm（BACK / 下拉 / 关闭按钮共用），
             // 这里再包一层防御未来新增的关闭路径 —— 重复 arm 无害（只是重置冷却起点）。
             onDismiss = { OverlayDismissGuard.arm(); fullscreenTimetable = false },
-            onLongPressCourse = { pendingDelete = it },
+            onDeleteCourse = deleteCourse,
+            snackbar = snackbar,
         )
-    }
+    } else courseEditor()
 
     // 一级页面仅广场有下拉刷新；首页和学习使用本地状态，社团频道后续接入实时更新。
     val listState = rememberLazyListState()
@@ -194,33 +189,23 @@ internal fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             holidayToday?.let { span -> item { HolidayBanner(span) } }
-            if (diaryData?.settings?.showHomeCard == true) item(key = "goal_diary") {
-                DiaryHomeCard(diaryData, diaryNow, onOpenDiary)
+            if (showImportPrompt) item(key = "academic_import_prompt") {
+                ImportPromptCard(onImportBoth, onDismissImportPrompt)
             }
-            item {
+            item(key = "today") {
                 TodayClassesCard(
                     courses = state.courses,
                     semesterFinished = state.currentWeek != null && lastCourseWeek != null && state.currentWeek > lastCourseWeek,
-                    week = state.currentWeek,
-                    nowMinutes = nowMinutes,
+                    termStart = state.termStart,
                     busy = state.busy,
                     onImport = onImport,
                     onAdd = onAdd,
                     onEditCourse = onEditCourse,
-                    onLongPressCourse = { pendingDelete = it },
-                )
-            }
-            // 考试倒计时（plan/56 §2.4：压成**单行**，排在课程摘要下面、导入提示上面）。
-            // 开关关掉、或没有可显示的节点时组件内部直接 return，首页不留空卡。
-            item(key = "exam_countdown") {
-                ExamCountdownSection(
-                    store = examStore,
-                    onOpenCalendar = onOpenExamCalendar,
-                    onOpenExam = onOpenExam,
-                )
-            }
-            if (showImportPrompt) item(key = "academic_import_prompt") {
-                ImportPromptCard(onImportBoth, onDismissImportPrompt)
+                    deletionWeek = state.currentWeek,
+                    onDeleteCourse = deleteCourse,
+                ) {
+                    ExamCountdownSection(examStore, onOpenExamCalendar, onOpenExam)
+                }
             }
             item {
                 TimetableCard(
@@ -242,22 +227,20 @@ internal fun HomeScreen(
                     today = todayForGrid,
                     weekStartMillis = gridWeekStart,
                     onEditPeriods = onEditPeriods,
-                    onLongPressCourse = { pendingDelete = it },
+                    onDeleteCourse = deleteCourse,
                     // 成绩入口：§2.4 从首页独立卡片降为「周课表」标题旁的「成绩 ›」（功能保留）。
                     onOpenScores = onOpenScores,
                     scoreDemo = scoreDemo,
+                    onAppearance = onTimetableAppearance,
                 )
             }
-            // 校园地图 v1（2026-10-10）：单独的「跳第三方」入口，不并入下面那张校园服务卡。
-            item(key = "campus_map") {
-                CampusMapEntryCard(onClick = onOpenCampusMap)
+            item(key = "tools") {
+                HomeToolShortcuts(shortcuts, onOpenTool, openingServiceId)
             }
-            // 入口按分区渲染：常用工具 / 生活服务 / 校园入口。
-            // 不再套一个「校园服务 · 数字平台」总括标题 —— 那个标题把文件互传和生活缴费
-            // 也算成了校园网站，用户明确指出过。分区标题由组件自己带。
-            item(key = "services") {
-                CampusServicesSections(onImport, onOpenService, openingServiceId)
-            }
+        }
+        if (!fullscreenTimetable) {
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
+                .padding(bottom = LocalMainNavigationBottomPadding.current))
         }
     }
 }

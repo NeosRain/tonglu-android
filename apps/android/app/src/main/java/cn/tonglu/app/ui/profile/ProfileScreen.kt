@@ -15,7 +15,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -29,6 +28,9 @@ import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotionImpl
 
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
+import cn.tonglu.app.ui.MainHeaderRowHeight
+import androidx.compose.ui.draw.clipToBounds
+import cn.tonglu.app.ui.statusBarScrim
 
 import android.os.Build
 import androidx.compose.foundation.clickable
@@ -74,16 +76,8 @@ private val Danger get() = AppColors.Danger
 private val ProfileGreen = Color(0xFF2F9E8F)
 private val ProfileOrange = Color(0xFFD46F1F)
 private val ProfileBlue = Color(0xFF3578C8)
-private val ProfilePurple = Color(0xFF7956B5)
+internal val ProfilePurple = Color(0xFF7956B5)
 private val ProfileGray = Color(0xFF667085)
-
-private data class ProfileFeature(
-    val title: String,
-    val icon: ImageVector,
-    val color: Color,
-    val unread: Int = 0,
-    val onClick: () -> Unit,
-)
 
 @Composable
 private fun ProfileIcon(icon: ImageVector, color: Color, modifier: Modifier = Modifier) {
@@ -95,58 +89,28 @@ private fun ProfileIcon(icon: ImageVector, color: Color, modifier: Modifier = Mo
 }
 
 @Composable
-private fun ProfileFeatureGrid(features: List<ProfileFeature>) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = if (maxWidth < 600.dp) 4 else maxOf(4, (maxWidth / 96.dp).toInt())
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            features.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth()) {
-                    row.forEach { feature ->
-                        Column(
-                            Modifier.weight(1f).launchClickable(feature.title, onClick = feature.onClick)
-                                .padding(vertical = 12.dp, horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box {
-                                ProfileIcon(feature.icon, feature.color)
-                                if (feature.unread > 0) {
-                                    Surface(Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp),
-                                        shape = RoundedCornerShape(12.dp), color = AppColors.Accent,
-                                        contentColor = AppColors.OnAccent) {
-                                        Text(feature.unread.toString(), color = AppColors.OnAccent,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp))
-                                    }
-                                }
-                            }
-                            Text(feature.title, style = MaterialTheme.typography.labelMedium,
-                                color = AppColors.TextPrimary, textAlign = TextAlign.Center)
-                        }
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun ProfileCategoryRow(
     title: String,
-    summary: String,
+    summary: String?,
     icon: ImageVector,
     color: Color,
+    unread: Int = 0,
     onOpen: (String, ContainerOrigin?) -> Unit,
 ) {
-    val origin = rememberLaunchSource(title, surfaceColor = AppColors.SurfaceOpaque)
-    Row(Modifier.fillMaxWidth().launchOrigin(origin).clickable { onOpen(title, origin.capture()) }.padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    val origin = rememberLaunchSource(title, 12.dp, surfaceColor = AppColors.SurfaceOpaque)
+    Row(Modifier.fillMaxWidth().launchOrigin(origin).clickable { onOpen(title, origin.capture()) }
+        .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ProfileIcon(icon, color)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
-            Text(summary, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary) }
+        }
+        if (unread > 0) {
+            Surface(shape = RoundedCornerShape(12.dp), color = AppColors.Accent, contentColor = AppColors.OnAccent) {
+                Text(unread.toString(), color = AppColors.OnAccent, style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+            }
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
             tint = AppColors.TextSecondary, modifier = Modifier.size(22.dp))
@@ -154,8 +118,29 @@ private fun ProfileCategoryRow(
 }
 
 @Composable
+private fun ProfileLinkRow(
+    title: String, icon: ImageVector, color: Color, summary: String? = null, unread: Int = 0,
+    onOpen: () -> Unit,
+) {
+    ProfileCategoryRow(title, summary, icon, color, unread) { _, origin ->
+        origin?.let(LaunchOrigin::arm)
+        onOpen()
+    }
+}
+
+@Composable
+private fun ProfileSectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    ProfileGroup {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp))
+        Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
+    }
+}
+
+@Composable
 private fun ProfileCategoryPage(
-    title: String, origin: ContainerOrigin?, onClose: () -> Unit, content: LazyListScope.() -> Unit,
+    title: String, origin: ContainerOrigin?, onClose: () -> Unit,
+    foreground: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit,
 ) {
     val motion = rememberOverlayMotionImpl(
         onClose = { OverlayDismissGuard.arm(); onClose() },
@@ -163,7 +148,8 @@ private fun ProfileCategoryPage(
     )
     Dialog(onDismissRequest = { motion.requestClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, containerColor = AppColors.CanvasOpaque),
+        Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, containerColor = AppColors.CanvasOpaque,
+            handleGestures = foreground == null),
             color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
             val dark = GlassTokens.DarkGlass
             val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
@@ -206,12 +192,14 @@ private fun ProfileCategoryPage(
                 }
             }
         }
+        if (foreground != null) cn.tonglu.app.ui.TimetableAppearanceInDialogWindow(foreground)
     }
 }
 
 @Composable
 internal fun ProfileScreen(
     state: AppUiState,
+    active: Boolean,
     onLogin: () -> Unit,
     onChangePassword: suspend (String, String, String) -> Unit,
     onAvatar: (android.net.Uri) -> Unit,
@@ -231,6 +219,9 @@ internal fun ProfileScreen(
     onOpenTrustLevel: () -> Unit,
     /** 「我的消息」全屏层：信任等级变动、被处理内容、规则更新都走这里。 */
     onOpenNotices: () -> Unit,
+    onOpenMyPosts: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenStaffReview: (() -> Unit)? = null,
     onOpenLaboratory: () -> Unit,
     /** 「扫一扫登录电脑」全屏层（PC 扫码登录）。**登录后才显示** —— 扫码确认的是自己的账号。 */
     onOpenQrLogin: () -> Unit,
@@ -269,6 +260,11 @@ internal fun ProfileScreen(
         settingsPage = title
     }
     val session = state.session
+    val ownProfile = LocalOwnPublicProfile.current
+    val openSection = LocalOpenProfileSection.current
+    LaunchedEffect(active, ownProfile) {
+        if (active && ownProfile != null) ownProfile.attempt++
+    }
     LaunchedEffect(session?.sessionId) {
         if (session != null && state.myLevel == null) onLoadMyLevel()
     }
@@ -278,6 +274,25 @@ internal fun ProfileScreen(
     // 这个 Composable 是独立函数（不在外层那个 scope 的作用域里），导出/导入要用自己的。
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val timetableAppearance = cn.tonglu.app.ui.timetable.LocalTimetableAppearance.current
+    var timetableAppearanceOpen by rememberSaveable { mutableStateOf(false) }
+    val timetableAppearancePage: (@Composable () -> Unit)? = if (timetableAppearanceOpen && timetableAppearance != null) {
+        {
+            val courseColors = remember(state.courses) { cn.tonglu.app.ui.buildCourseColors(state.courses) }
+            androidx.compose.runtime.CompositionLocalProvider(cn.tonglu.app.ui.LocalCourseColors provides courseColors) {
+                cn.tonglu.app.ui.timetable.TimetableAppearanceScreen(
+                    timetableAppearance, state.courses, state.termStart, state.currentWeek,
+                    onClose = { timetableAppearanceOpen = false },
+                )
+            }
+        }
+    } else null
+    // 从系统选图返回时，外观设置的懒列表项可能已经重建。
+    val wallpaperPicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) cn.tonglu.app.ui.theme.ThemeWallpaper.save(context, uri)
+    }
     var avatarCropUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val avatarPicker = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.GetContent(),
@@ -358,77 +373,117 @@ internal fun ProfileScreen(
                     PersonalBackup.decode(text)
                 }.getOrNull()
             }
-            if (parsed == null) backupNotice = "这个文件读不懂，可能不是苔米林导出的备份。"
+            if (parsed == null) backupNotice = "这个文件读不懂，可能不是瓶盖校区导出的备份。"
             else pendingRestore = parsed
         }
     }
     val listState = rememberLazyListState()
     BindMainTopBarScroll { listState.topBarScrollPx() }
-    LazyColumn(Modifier.fillMaxSize(), state = listState,
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = topInset + 18.dp, bottom = LocalMainNavigationBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val flatHeader = !LocalGlassNavigationEnabled.current
+    val header: @Composable (Modifier) -> Unit = { modifier ->
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("我的", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f), color = if (flatHeader) AppColors.OnHeader else AppColors.TextPrimary)
+            val origin = rememberLaunchSource("扫一扫登录电脑", 20.dp)
+            TextButton(modifier = Modifier.launchOrigin(origin), onClick = {
+                origin.launch { if (session == null) onLogin() else onOpenQrLogin() }
+            }) {
+                Text("扫一扫登录电脑", color = if (flatHeader) AppColors.OnHeader else AppColors.AccentInk)
+            }
+        }
+    }
+    Column {
+    if (flatHeader) header(Modifier.background(AppColors.Header).heightIn(min = MainHeaderRowHeight).padding(horizontal = 18.dp))
+    // 玻璃导航下本页没有顶栏，列表会滑到状态栏图标底下；裁出状态栏高度，
+    // 让页面底色自己当遮罩（非玻璃模式 topInset=0，外层已让出状态栏）。
+    LazyColumn(Modifier.fillMaxSize().then(
+        if (flatHeader) Modifier.clipToBounds() else Modifier.statusBarScrim(topInset),
+    ),
+        state = listState,
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (flatHeader) 8.dp else topInset + 18.dp, bottom = LocalMainNavigationBottomPadding.current),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("我的", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f))
-                TextButton(onClick = { if (session == null) onLogin() else onOpenQrLogin() }) {
-                    Text("扫一扫登录电脑", color = Accent)
-                }
-            }
-            ProfileHeader(state, onLogin, onOpenAccountSettings)
+                if (!flatHeader) header(Modifier)
+                ProfileHeader(
+                    state, onLogin = onLogin, onEdit = onOpenAccountSettings,
+                    profile = ownProfile?.value, onOpenMyLevel = onOpenMyLevel,
+                )
             }
         }
-        item { Text("常用功能", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-        item {
-            ProfileCard(insideMargin = PaddingValues(12.dp)) {
-                val features = buildList {
-                    add(ProfileFeature("我的成绩", Icons.Rounded.Assessment, ProfileBlue, onClick = onOpenScores))
-                    add(ProfileFeature("校园认证", Icons.Rounded.VerifiedUser, ProfileGreen, onClick = onCampusVerification))
-                    add(ProfileFeature("实验室", Icons.Rounded.Science, ProfilePurple, onClick = onOpenLaboratory))
-                    add(ProfileFeature("反馈建议", Icons.Rounded.Feedback, ProfileOrange, onClick = { showFeedback = true }))
-                    if (session != null) {
-                        add(ProfileFeature("我的等级", Icons.Rounded.EmojiEvents, ProfileOrange, onClick = onOpenMyLevel))
-                        add(ProfileFeature("我的消息", Icons.Rounded.Notifications, ProfileBlue, state.noticeUnread, onOpenNotices))
+        if (session != null) {
+            item(key = "profile-counts") {
+                val profile = ownProfile?.value
+                val id = profile?.id ?: session.userId.ifBlank { session.username }
+                val stats = profile?.ownStats ?: profile?.stats
+                ProfileGroup {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        ProfileCount("动态", stats?.posts, Modifier.weight(1f), openSection?.let { { it(id, ProfileSection.Posts) } })
+                        ProfileCount("关注", stats?.following, Modifier.weight(1f), openSection?.let { { it(id, ProfileSection.Following) } })
+                        ProfileCount("粉丝", stats?.followers, Modifier.weight(1f), openSection?.let { { it(id, ProfileSection.Followers) } })
+                    }
+                    if (ownProfile?.error != null) {
+                        TextButton(onClick = { ownProfile.attempt++ }, modifier = Modifier.padding(horizontal = 8.dp)) {
+                            Text("${ownProfile.error}，重试")
+                        }
                     }
                 }
-                ProfileFeatureGrid(features)
             }
         }
-        item(key = "community-trust-level") {
-            ProfileCard(insideMargin = PaddingValues(0.dp)) {
-                ProfileCategoryRow("我的信任等级", "社区准则与晋升条件", Icons.Rounded.VerifiedUser, ProfileGreen) { _, origin ->
-                    origin?.let(LaunchOrigin::arm)
-                    onOpenTrustLevel()
+        item(key = "content") {
+            ProfileSectionCard("内容") {
+                ProfileLinkRow("我的成绩", Icons.Rounded.Assessment, ProfileBlue, onOpen = onOpenScores)
+                if (session != null) {
+                    ProfileLinkRow("我的消息", Icons.Rounded.Notifications, ProfileBlue,
+                        unread = state.noticeUnread, onOpen = onOpenNotices)
+                    ProfileLinkRow("我的内容", Icons.Rounded.Article, ProfileBlue, onOpen = onOpenMyPosts)
+                    ProfileLinkRow("我的收藏", Icons.Rounded.BookmarkBorder, ProfileBlue, onOpen = onOpenFavorites)
+                    onOpenStaffReview?.let {
+                        ProfileLinkRow("审核中心", Icons.Rounded.VerifiedUser, ProfileGreen,
+                            unread = state.staffCounts?.total ?: 0, onOpen = it)
+                    }
                 }
             }
         }
-        item { Text("设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-        item(key = "settings-categories") {
-            ProfileCard(insideMargin = PaddingValues(0.dp)) {
+        item(key = "account") {
+            ProfileSectionCard("账号与安全") {
+                ProfileCategoryRow("账号与数据", session?.let { "已登录 @${it.username}" } ?: "未登录",
+                    Icons.Rounded.ManageAccounts, ProfileBlue, onOpen = ::openSettings)
+                ProfileLinkRow("校园认证", Icons.Rounded.VerifiedUser, ProfileGreen,
+                    summary = session?.let { state.campusIdentity?.summary() ?: "校园身份待查询" },
+                    onOpen = onCampusVerification)
+                ProfileLinkRow("我的信任等级", Icons.Rounded.VerifiedUser, ProfileGreen, "社区准则与晋升条件",
+                    onOpen = onOpenTrustLevel)
+            }
+        }
+        item(key = "general") {
+            ProfileSectionCard("通用") {
                 ProfileCategoryRow("课表与提醒",
                     if (remindEnabled) "课前提醒已开启 · 提前 $remindLead 分钟" else "课前提醒已关闭",
-                    Icons.Rounded.EventNote, ProfileGreen, ::openSettings)
-                HorizontalDivider(color = AppColors.Divider, modifier = Modifier.padding(start = 76.dp, end = 16.dp))
+                    Icons.Rounded.EventNote, ProfileGreen, onOpen = ::openSettings)
                 ProfileCategoryRow("外观与动画",
                     if (glassNav) "液态玻璃已开启" else "液态玻璃已关闭",
-                    Icons.Rounded.Palette, ProfilePurple, ::openSettings)
-                HorizontalDivider(color = AppColors.Divider, modifier = Modifier.padding(start = 76.dp, end = 16.dp))
-                ProfileCategoryRow("账号与数据",
-                    session?.let { "已登录 @${it.username}" } ?: "未登录",
-                    Icons.Rounded.ManageAccounts, ProfileBlue, ::openSettings)
-                HorizontalDivider(color = AppColors.Divider, modifier = Modifier.padding(start = 76.dp, end = 16.dp))
+                    Icons.Rounded.Palette, ProfilePurple, onOpen = ::openSettings)
+                ProfileLinkRow("实验室", Icons.Rounded.Science, ProfilePurple, onOpen = onOpenLaboratory)
+            }
+        }
+        item(key = "about") {
+            ProfileSectionCard("关于与反馈") {
                 ProfileCategoryRow("应用更新", "当前版本 ${cn.tonglu.app.BuildConfig.VERSION_NAME}",
-                    Icons.Rounded.SystemUpdate, ProfileGray, ::openSettings)
+                    Icons.Rounded.SystemUpdate, ProfileGray, onOpen = ::openSettings)
+                ProfileLinkRow("反馈建议", Icons.Rounded.Feedback, ProfileOrange) { showFeedback = true }
             }
         }
         item {
-            Text("苔米林为非官方项目，与辽东学院及学校平台无隶属关系。", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text("瓶盖校区为非官方项目，与辽东学院及学校平台无隶属关系。", color = Muted, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
         }
+    }
     }
 
     settingsPage?.let { page ->
-        ProfileCategoryPage(page, settingsOrigin, onClose = { settingsPage = null; settingsOrigin = null }) {
+        ProfileCategoryPage(page, settingsOrigin, onClose = { settingsPage = null; settingsOrigin = null },
+            foreground = timetableAppearancePage) {
             when (page) {
                 "课表与提醒" -> {
                     item {
@@ -606,7 +661,7 @@ internal fun ProfileScreen(
                         ProfileCard(insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)) {
                             ProfileSwitchRow(
                                 title = "液态玻璃界面",
-                                summary = "顶栏与底栏统一玻璃效果 · 上滑自动收起底栏",
+                                summary = "顶栏与底栏统一玻璃效果 · 上滑自动收起底栏。开启后弹出界面背景虚化",
                                 checked = glassNav,
                                 onCheckedChange = onGlassNavChange,
                                 modifier = Modifier.padding(top = 10.dp),
@@ -621,9 +676,12 @@ internal fun ProfileScreen(
                             Spacer(Modifier.height(10.dp))
                             ThemeModePicker()
                             ProfileSettingsDetail("主题与壁纸", "主题色、背景与透明度") {
-                                cn.tonglu.app.ui.theme.ThemeSettingsCard()
+                                cn.tonglu.app.ui.theme.ThemeSettingsCard(
+                                    onPickWallpaper = { wallpaperPicker.launch("image/*") },
+                                    onOpenTimetableAppearance = { timetableAppearanceOpen = true },
+                                )
                             }
-                            ProfileSettingsDetail("启动与动画", "开屏外观与播放方式") {
+                            ProfileSettingsDetail("启动与动画", "开屏预览与播放开关") {
                             cn.tonglu.app.ui.startup.StartupSettingsCard(
                                 session?.userId?.takeIf { it.isNotBlank() }
                                     ?: session?.username?.takeIf { it.isNotBlank() }
@@ -754,7 +812,7 @@ internal fun ProfileScreen(
         onSuccess = { passwordChanged = true },
         onClose = { showPasswordChange = false; passwordOrigin = null },
     )
-    if (showFeedback) FeedbackDialog(onClose = { showFeedback = false })
+    if (showFeedback) FeedbackDialog(onClose = { OverlayDismissGuard.arm(); showFeedback = false })
     avatarCropUri?.let { uri -> AvatarCropDialog(uri, onClose = { OverlayDismissGuard.arm(); avatarCropUri = null },
         onConfirm = { cropped -> OverlayDismissGuard.arm(); avatarCropUri = null; onAvatar(cropped) }) }
     if (confirmAcademicSync) OriginAlertDialog(onDismissRequest = { OverlayDismissGuard.arm(); confirmAcademicSync = false },

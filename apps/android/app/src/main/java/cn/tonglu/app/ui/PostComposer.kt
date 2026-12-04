@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import cn.tonglu.app.ui.glass.blurredScrim
 import cn.tonglu.app.data.POST_BODY_MAX
 import cn.tonglu.app.data.PostBodyLimit
 import cn.tonglu.app.ui.glass.GlassBottomActionPanel
@@ -104,6 +105,7 @@ internal fun PostComposerDialog(
     publishError: String? = null,
     onSaveDraft: ((category: String, title: String, body: String) -> Unit)? = null,
     overlay: (@Composable () -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     var category by remember { mutableStateOf(initialCategory) }
     var title by remember { mutableStateOf(initialTitle) }
@@ -139,8 +141,10 @@ internal fun PostComposerDialog(
                 clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             }
         }
-        Box(Modifier.fillMaxSize()) {
-        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().overlayMotion(motion, fade = false)) {
+        Box(Modifier.fillMaxSize().blurredScrim(.12f, view.dialogWindow()) { motion.shadeOpacity(includeReduced = true) }) {
+        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().overlayMotion(
+            motion, fade = false, dimBehind = false,
+        )) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 6.dp),
@@ -310,6 +314,7 @@ internal fun PostComposerDialog(
                     }
                 }
                 }
+                if (!submitting) footer?.invoke()
             }
         }
         overlay?.invoke()
@@ -334,19 +339,17 @@ private fun LinearProgressRow(text: String) {
 // ---------------------------------------------------------------------------
 // 插入算子
 //
-// 和 NoteEditor 里那套逻辑一样，但作用在「发布编辑器自己的」TextFieldValue 上。
-// 没有把它们提到公共文件是因为每个编辑器的状态本来就在各自 composable 里，
-// 硬抽一层只会多一层间接。
+// 作用在发布编辑器自己的 TextFieldValue 上，社区和社团发帖共用。
 // ---------------------------------------------------------------------------
 
-private fun TextFieldValue.appendText(text: String): TextFieldValue {
+internal fun TextFieldValue.appendText(text: String): TextFieldValue {
     val start = selection.min.coerceIn(0, this.text.length)
     val end = selection.max.coerceIn(0, this.text.length)
     val next = this.text.substring(0, start) + text + this.text.substring(end)
     return TextFieldValue(next, TextRange(start + text.length))
 }
 
-private fun TextFieldValue.appendWrap(prefix: String, suffix: String, hint: String): TextFieldValue {
+internal fun TextFieldValue.appendWrap(prefix: String, suffix: String, hint: String): TextFieldValue {
     val start = selection.min.coerceIn(0, text.length)
     val end = selection.max.coerceIn(0, text.length)
     return if (start == end) {
@@ -359,7 +362,7 @@ private fun TextFieldValue.appendWrap(prefix: String, suffix: String, hint: Stri
     }
 }
 
-private fun TextFieldValue.appendBlock(prefix: String, suffix: String, hint: String): TextFieldValue {
+internal fun TextFieldValue.appendBlock(prefix: String, suffix: String, hint: String): TextFieldValue {
     val start = selection.min.coerceIn(0, text.length)
     val end = selection.max.coerceIn(0, text.length)
     val picked = text.substring(start, end).ifEmpty { hint }
@@ -368,7 +371,7 @@ private fun TextFieldValue.appendBlock(prefix: String, suffix: String, hint: Str
     return TextFieldValue(next, TextRange(caret, caret + picked.length))
 }
 
-private fun TextFieldValue.appendFormula(tex: String, block: Boolean): TextFieldValue {
+internal fun TextFieldValue.appendFormula(tex: String, block: Boolean): TextFieldValue {
     val start = selection.min.coerceIn(0, text.length)
     val end = selection.max.coerceIn(0, text.length)
     if (block) {
@@ -383,7 +386,7 @@ private fun TextFieldValue.appendFormula(tex: String, block: Boolean): TextField
     return TextFieldValue(next, TextRange(caret, caret + tex.length))
 }
 
-private fun TextFieldValue.appendLinePrefix(marker: String): TextFieldValue {
+internal fun TextFieldValue.appendLinePrefix(marker: String): TextFieldValue {
     val caret = selection.min.coerceIn(0, text.length)
     val lineStart = text.lastIndexOf('\n', caret - 1).let { if (it < 0) 0 else it + 1 }
     val lineEnd = text.indexOf('\n', caret).let { if (it < 0) text.length else it }

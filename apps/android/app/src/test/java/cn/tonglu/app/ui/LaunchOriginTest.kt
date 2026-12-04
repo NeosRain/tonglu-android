@@ -5,7 +5,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -58,7 +57,7 @@ class LaunchOriginTest {
         var previous = start
         for (index in 1..100) {
             val time = index / 100f
-            val next = containerExit(start, row, 30f, EmphasizedAccelerate.transform(time), time,
+            val next = containerExit(start, row, 30f, ContainerExitEasing.transform(time), time,
                 reduced = false, hasSnapshot = true)
             assertTrue(next.bounds.left >= previous.bounds.left)
             assertTrue(next.bounds.top >= previous.bounds.top)
@@ -82,7 +81,7 @@ class LaunchOriginTest {
         val remaining = FloatArray(4) { 1f }
         for (index in 0..100) {
             val time = index / 100f
-            val progress = EmphasizedAccelerate.transform(time)
+            val progress = ContainerExitEasing.transform(time)
             val linear = interpolateBounds(start, target, time).edges()
             val frame = containerExit(ContainerFrame(start, 0f), target, 0f, progress, time, reduced = false)
             frame.bounds.edges().forEachIndexed { edge, value ->
@@ -111,47 +110,21 @@ class LaunchOriginTest {
         }
     }
 
-    @Test fun `container fill stays opaque while taking on the source color in the second half`() {
-        val page = Color.White.copy(alpha = .45f)
-        val source = Color.Blue.copy(alpha = .6f)
-        val start = ContainerFrame(full, 0f)
-        fun fill(time: Float): Color {
-            val frame = containerExit(start, row, 0f, time, time, reduced = false, hasSnapshot = true)
-            return originFillColor(page, source, frame.surfaceBlend)
-        }
-        assertEquals(Color.White, fill(.5f))
-        val middle = fill(.75f)
-        val end = fill(1f)
-        assertEquals(1f, middle.alpha, 0f)
-        assertEquals(source.compositeOver(Color.White), end)
-        assertTrue(middle.red in end.red..Color.White.red)
+    @Test fun `the real source reappears only at handoff even without a snapshot`() {
+        assertEquals(0f, originSourceOpacity(false, false, 0f), 0f)
+        assertEquals(0f, originSourceOpacity(false, true, .999f), 0f)
+        assertEquals(1f, originSourceOpacity(false, true, 1f), 0f)
     }
 
-    @Test fun `snapshot replaces the detail then the source takes over at the endpoint`() {
+    @Test fun `missing return target shrinks in place with an opaque fill`() {
         val start = ContainerFrame(full, 0f)
-        val overlapping = containerExit(start, row, 30f, .2f, .34f, reduced = false, hasSnapshot = true)
-        assertTrue(overlapping.detailAlpha > 0f && overlapping.snapshotAlpha > 0f)
-        val last = containerExit(start, row, 30f, .99f, .999f, reduced = false, hasSnapshot = true)
-        assertEquals(0f, last.detailAlpha, 0f)
-        assertTrue(last.snapshotAlpha > .99f)
-        assertEquals(1f, last.containerAlpha, 0f)
-        assertEquals(0f, originSourceOpacity(false, true, true, .999f), 0f)
-        val endpoint = containerExit(start, row, 30f, 1f, 1f, reduced = false, hasSnapshot = true)
-        assertEquals(row, endpoint.bounds)
-        assertEquals(0f, endpoint.containerAlpha, 0f)
-        assertEquals(1f, originSourceOpacity(false, true, true, 1f), 0f)
-    }
-
-    @Test fun `missing return target fades and shrinks in place`() {
-        val middle = containerExit(ContainerFrame(full, 0f), null, 0f, geometry = .5f, time = .5f, reduced = false)
-        assertEquals(.5f, middle.containerAlpha, 0f)
-        assertEquals(1f, middle.detailAlpha, 0f)
+        val middle = containerExit(start, null, 0f, geometry = .5f, time = .5f, reduced = false)
+        assertEquals(1f, middle.containerAlpha, 0f)
         assertEquals(0f, middle.snapshotAlpha, 0f)
-        assertEquals(1f, originSourceOpacity(false, true, false, .5f), 0f)
-        val end = containerExit(ContainerFrame(full, 0f), null, 0f, geometry = 1f, time = 1f, reduced = false)
+        val end = containerExit(start, null, 0f, geometry = 1f, time = 1f, reduced = false)
         assertEquals(full.center, end.bounds.center)
-        assertEquals(960f, end.bounds.width, .01f)
-        assertEquals(0f, end.containerAlpha, .01f)
+        assertTrue(end.bounds.width < middle.bounds.width)
+        assertEquals(0f, end.containerAlpha, 0f)
     }
 
     @Test fun `reduced motion only changes opacity`() {
@@ -162,7 +135,7 @@ class LaunchOriginTest {
         assertEquals(0f, start.radius, .01f)
         assertEquals(.25f, start.containerAlpha, .01f)
         assertEquals(.25f, end.containerAlpha, .01f)
-        assertEquals(1f, originSourceOpacity(true, true, true, .75f), 0f)
+        assertEquals(1f, originSourceOpacity(true, true, .75f), 0f)
     }
 
     @Test fun `predictive commit starts at the preview and ends at the current row`() {
@@ -185,11 +158,13 @@ class LaunchOriginTest {
         val remaining = 1f - ORIGIN_PREVIEW_FRACTION * gesture.raw
         val velocity = gesture.releaseVelocity * ORIGIN_PREVIEW_FRACTION / remaining
         val duration = releaseDurationMillis(remaining, velocity)
-        val time = 1f / duration
+        // 检查曲线在松手时的导数。较长的采样区间会混入退出曲线本身的加速度。
+        val sampleMs = .1f
+        val time = sampleMs / duration
         val next = containerExit(preview, row, 30f, releaseProgress(time, velocity * duration / 1000f),
             time, reduced = false)
-        val expectedTopDelta = row.top * ORIGIN_PREVIEW_FRACTION * gesture.releaseVelocity / 1000f
-        assertEquals(expectedTopDelta, next.bounds.top - preview.bounds.top, .02f)
+        val expectedTopDelta = row.top * ORIGIN_PREVIEW_FRACTION * gesture.releaseVelocity * sampleMs / 1000f
+        assertEquals(expectedTopDelta, next.bounds.top - preview.bounds.top, .0005f)
     }
 
     @Test fun `fast release still reaches the endpoint monotonically`() {
@@ -245,7 +220,7 @@ class LaunchOriginTest {
             val firstExitFrame = motion.containerFrame(Size(900f, 1600f), after, 0f, 48f)
             assertEquals(displayed.bounds.translate(before - after), firstExitFrame.bounds)
             assertEquals(displayed.radius, firstExitFrame.radius, .01f)
-            assertEquals(displayed.detailAlpha, firstExitFrame.detailAlpha, .01f)
+            assertEquals(displayed.contentAlpha, firstExitFrame.contentAlpha, .01f)
         } finally {
             scope.cancel()
         }

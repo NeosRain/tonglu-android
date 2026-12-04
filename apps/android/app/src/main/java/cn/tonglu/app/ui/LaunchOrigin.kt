@@ -32,7 +32,6 @@ import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -312,19 +311,13 @@ internal fun fitOriginSnapshot(source: Rect, recordingPosition: Offset, containe
     return OriginSnapshotPlacement(scale, container.center + (recordingPosition - source.center) * scale)
 }
 
-/** 容器填色与内容分别处理。半透明来源色先合成到实色画布。 */
-internal fun originFillColor(page: Color, source: Color, pageFraction: Float): Color {
-    val opaquePage = page.copy(alpha = 1f)
-    return lerp(source.compositeOver(opaquePage), opaquePage, pageFraction)
-}
-
 internal data class ContainerFrame(
     val bounds: Rect,
     val radius: Float,
+    // 只有减少动画模式使用整层淡入淡出。
     val containerAlpha: Float = 1f,
-    val detailAlpha: Float = 1f,
+    val contentAlpha: Float = 1f,
     val snapshotAlpha: Float = 0f,
-    val surfaceBlend: Float = 1f,
     val scrim: Float = 1f,
 )
 
@@ -333,21 +326,24 @@ internal fun interpolateBounds(from: Rect, to: Rect, progress: Float): Rect = Re
     lerp(from.right, to.right, progress), lerp(from.bottom, to.bottom, progress),
 )
 
+internal fun containerEnterProgress(time: Float): Float = ContainerEnterEasing.transform(time)
+
+private const val SOURCE_FADE_LENGTH = .35f
+private const val DETAIL_FADE_LENGTH = 1f - SOURCE_FADE_LENGTH
+private fun fadeSegment(progress: Float, length: Float): Float = (progress / length).coerceIn(0f, 1f)
+
 internal fun containerEnter(
     source: Rect?, full: Rect, sourceCorner: Float, fullCorner: Float,
     geometry: Float, time: Float, reduced: Boolean, hasSnapshot: Boolean = false,
 ): ContainerFrame {
-    if (source == null || reduced) {
-        return ContainerFrame(full, fullCorner, containerAlpha = time, scrim = time)
-    }
+    if (reduced) return ContainerFrame(full, fullCorner, containerAlpha = time, scrim = time)
+    val initial = source ?: shrinkBounds(full, .49f)
     return ContainerFrame(
-        interpolateBounds(source, full, geometry),
-        lerp(originRadius(source, sourceCorner), originRadius(full, fullCorner), geometry),
-        containerAlpha = if (hasSnapshot) 1f else (time / .35f).coerceAtMost(1f),
-        detailAlpha = if (hasSnapshot) (time / .35f).coerceAtMost(1f) else 1f,
-        snapshotAlpha = if (hasSnapshot) (1f - time / .65f).coerceAtLeast(0f) else 0f,
-        surfaceBlend = geometry,
-        scrim = time,
+        interpolateBounds(initial, full, geometry),
+        lerp(originRadius(initial, sourceCorner), originRadius(full, fullCorner), geometry),
+        contentAlpha = fadeSegment(time - SOURCE_FADE_LENGTH, DETAIL_FADE_LENGTH),
+        snapshotAlpha = if (hasSnapshot) 1f - fadeSegment(time, SOURCE_FADE_LENGTH) else 0f,
+        scrim = geometry,
     )
 }
 
@@ -382,28 +378,30 @@ internal fun containerExit(
     val bounds = when {
         reduced -> start.bounds
         target != null -> interpolateBounds(start.bounds, target, geometry)
-        else -> shrinkBounds(start.bounds, .02f * geometry)
+        else -> shrinkBounds(start.bounds, .49f * geometry)
     }
     val showSnapshot = hasSnapshot && target != null && !reduced
-    val snapshot = ((time - .32f) / .68f).coerceIn(0f, 1f)
+    val snapshot = if (start.snapshotAlpha > 0f) lerp(start.snapshotAlpha, 1f, time)
+        else fadeSegment(time - DETAIL_FADE_LENGTH, SOURCE_FADE_LENGTH)
     return start.copy(
         bounds = bounds,
         radius = if (target != null && !reduced) lerp(start.radius, originRadius(target, targetCorner), geometry)
             else start.radius,
-        containerAlpha = if (showSnapshot && !originHandoff(time)) lerp(start.containerAlpha, 1f, snapshot)
-            else start.containerAlpha * (1f - time),
-        detailAlpha = if (showSnapshot) start.detailAlpha * (1f - (time / .35f).coerceAtMost(1f))
-            else start.detailAlpha,
-        snapshotAlpha = if (showSnapshot) lerp(start.snapshotAlpha, 1f, snapshot) else 0f,
-        surfaceBlend = lerp(start.surfaceBlend, 0f, ((time - .5f) * 2f).coerceIn(0f, 1f)),
+        containerAlpha = when {
+            reduced -> start.containerAlpha * (1f - time)
+            originHandoff(time) -> 0f
+            else -> 1f
+        },
+        contentAlpha = if (reduced) start.contentAlpha else start.contentAlpha * (1f - fadeSegment(time, DETAIL_FADE_LENGTH)),
+        snapshotAlpha = if (showSnapshot && !originHandoff(time)) snapshot else 0f,
         scrim = start.scrim * (1f - geometry),
     )
 }
 
 internal fun originHandoff(exitTime: Float): Boolean = exitTime >= 1f
 
-internal fun originSourceOpacity(reduced: Boolean, closing: Boolean, hasSnapshot: Boolean, exitTime: Float): Float =
-    if (reduced || (closing && (!hasSnapshot || originHandoff(exitTime)))) 1f else 0f
+internal fun originSourceOpacity(reduced: Boolean, closing: Boolean, exitTime: Float): Float =
+    if (reduced || (closing && originHandoff(exitTime))) 1f else 0f
 
 private fun shrinkBounds(bounds: Rect, insetFraction: Float): Rect {
     val dx = bounds.width * insetFraction

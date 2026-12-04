@@ -13,4 +13,5 @@
 -->
 <resources>
     <color name="tonglu_canvas">#FF15171C</color>
+    <color name="pinggai_splash_background">#FF40805C</color>
 </resources>

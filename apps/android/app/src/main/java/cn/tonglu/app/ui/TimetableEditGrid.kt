@@ -15,7 +15,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -40,7 +39,7 @@ import kotlinx.coroutines.delay
 internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<CourseDto>, modifier: Modifier = Modifier,
     weekStartMillis: Long? = null, today: Int? = null,
     onTapCourse: (CourseDto, ContainerOrigin?) -> Unit = { _, _ -> }, onDragging: (Boolean) -> Unit = {},
-    onSave: (CourseDto, CourseDto, (Boolean, String) -> Unit) -> Unit) {
+    onSave: (CourseDto, CourseDto, (Boolean, String) -> Unit) -> Unit, trackHeader: Boolean = true) {
     var active by remember { mutableStateOf<CourseDto?>(null) }
     var proposed by remember { mutableStateOf<CourseDto?>(null) }
     var mode by remember { mutableStateOf(CourseDragMode.Move) }
@@ -103,21 +102,28 @@ internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<Course
             }
         }
         Column(Modifier.fillMaxHeight().horizontalScroll(horizontal, enabled = active == null).width(timeWidth + dayWidth * 7)) {
+            val helperInk = timetableInk(AppColors.TextSecondary)
             Text("点按查看 · 长按拖动 · 拖上下边缘改节次 · " + if (overflows) "左右滑动看全周" else "点上方周次换周",
-                style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
-            Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+                style = MaterialTheme.typography.bodySmall, color = helperInk.color,
+                modifier = helperInk.label(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)))
+            Row(Modifier.fillMaxWidth().timetableWeekdayEnd(trackHeader).heightIn(min = 46.dp),
+                verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(timeWidth))
                 (1..7).forEach { day ->
-                    Column(Modifier.width(dayWidth).background(if (day == today) AppColors.Accent.copy(alpha = .06f) else Color.Transparent), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(listOf("一", "二", "三", "四", "五", "六", "日")[day - 1], fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1,
-                            fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
-                            color = if (day == today) AppColors.Accent else AppColors.TextSecondary)
+                    val marker = if (day == today && LocalTimetablePaint.current?.legacyBackdrop != false)
+                        AppColors.Accent.copy(alpha = .06f) else Color.Transparent
+                    val dayInk = timetableAxisInk(if (day == today) AppColors.Accent else AppColors.TextSecondary, marker, underScrim = true)
+                    val dateInk = timetableAxisInk(if (day == today) AppColors.Accent else AppColors.TextMuted, marker, underScrim = true)
+                    Column(Modifier.width(dayWidth).background(marker), horizontalAlignment = Alignment.CenterHorizontally) {
+                        TimetableLabel(listOf("一", "二", "三", "四", "五", "六", "日")[day - 1], dayInk,
+                            fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1,
+                            style = LocalTextStyle.current,
+                            fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal)
                         weekStartMillis?.let {
-                            Text(ScheduleText.dateLabelAt(ScheduleText.plusDays(it, day - 1)).removeSuffix("日").replace("月", "/"),
+                            TimetableLabel(ScheduleText.dateLabelAt(ScheduleText.plusDays(it, day - 1)).removeSuffix("日").replace("月", "/"), dateInk,
                                 fontSize = 9.sp, lineHeight = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
-                                color = if (day == today) AppColors.Accent else AppColors.TextMuted)
+                                style = LocalTextStyle.current,
+                                fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
                 }
@@ -126,25 +132,23 @@ internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<Course
                 viewportTop = it.positionInRoot().y; viewportBottom = viewportTop + it.size.height
             }.verticalScroll(scroll)) {
                 Box(Modifier.fillMaxWidth().height(courseGridHeight(1, rows, rowHeight.value, breaks, 22f).dp)) {
+                    val timeInk = timetableAxisInk(AppColors.TextSecondary)
+                    val endInk = timetableAxisInk(AppColors.TextMuted)
                     if (today != null) Box(Modifier.offset(x = timeWidth + dayWidth * (today - 1))
                         .width(dayWidth).fillMaxHeight().background(AppColors.Accent.copy(alpha = .06f)))
+                    TimetableGridLines(timeWidth, dayWidth, rows, rowHeight, breaks)
                     (1..rows).forEach { period ->
-                            val slot = PeriodTable.slot(period)
-                            Row(Modifier.offset(y = periodTop(period, rowHeight.value, breaks, 22f).dp).height(rowHeight)) {
-                                Column(Modifier.width(timeWidth).fillMaxHeight(),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center) {
-                                    Text("$period", fontSize = 11.sp, lineHeight = 13.sp, color = AppColors.TextSecondary)
-                                    if (slot != null) {
-                                        Text(slot.start, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, color = AppColors.TextSecondary)
-                                        Text(slot.end, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, color = AppColors.TextMuted)
-                                    }
-                                }
-                                (1..7).forEach {
-                                    Box(Modifier.width(dayWidth).fillMaxHeight().padding(2.dp)
-                                        .clip(RoundedCornerShape(14.dp)).background(AppColors.Canvas.copy(alpha = .35f)))
-                                }
+                        val slot = PeriodTable.slot(period)
+                        Column(Modifier.offset(y = periodTop(period, rowHeight.value, breaks, 22f).dp)
+                            .width(timeWidth).height(rowHeight),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center) {
+                            TimetableLabel("$period", timeInk, fontSize = 11.sp, lineHeight = 13.sp, style = LocalTextStyle.current)
+                            if (slot != null) {
+                                TimetableLabel(slot.start, timeInk, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, style = LocalTextStyle.current)
+                                TimetableLabel(slot.end, endInk, fontSize = 9.sp, lineHeight = 11.sp, maxLines = 1, style = LocalTextStyle.current)
                             }
+                        }
                     }
                     breaks.forEach { rest ->
                         val covered = (1..7).filter { day ->
@@ -165,7 +169,8 @@ internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<Course
                                 y = periodTop(segment.startPeriod, rowHeight.value, breaks, 22f).dp).width(dayWidth)
                                 .padding(horizontal = courseColumnInsetDp.dp)) { course, cell, hiddenCount ->
                                 val origin = rememberLaunchSource(course.id, courseTileCorner)
-                                val glass = glassColors(courseColor(course.name))
+                                val fill = timetableCourseFill(course.name)
+                                val gripInk = timetableInk(AppColors.OnAccent, fill).color
                                 val showStart = segment.startPeriod == course.startPeriod
                                 val showEnd = segment.endPeriod == course.endPeriod
                                 var rootY by remember { mutableFloatStateOf(0f) }
@@ -177,7 +182,7 @@ internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<Course
                                 Box(cell.height(height).padding(vertical = 2.dp)
                                     .onGloballyPositioned { rootY = it.positionInRoot().y }
                                     .launchOrigin(origin).alpha(if (active?.id == course.id && proposed != course) .35f else 1f)
-                                    .courseTile(glass)
+                                    .courseTile(fill)
                                     .semantics {
                                         contentDescription = "${course.name}，${ScheduleText.weekdayLabel(day)}，${segment.startPeriod}–${segment.endPeriod}节"
                                         if (!busy) onClick(if (hiddenCount > 0) "查看全部 ${hiddenCount + 1} 门重叠课程" else "查看课程") {
@@ -214,29 +219,30 @@ internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<Course
                                                     change.consume(); dx += amount.x; dy += amount.y; fingerY += amount.y; updateProposal()
                                                 })
                                     }) {
-                                    if (segment.courses.size > 1) OverlapCardContent(course, glass.ink, hiddenCount > 0)
-                                    else CourseCardContent(course, foreground = glass.ink, singlePeriod = segment.startPeriod == segment.endPeriod)
+                                    if (segment.courses.size > 1) OverlapCardContent(course, hiddenCount > 0)
+                                    else CourseCardContent(course, singlePeriod = segment.startPeriod == segment.endPeriod)
                                     if (hiddenCount > 0) CourseOverlapBadge(hiddenCount,
                                         Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp))
-                                    if (showStart && hiddenCount == 0) CourseGrip(glass.ink,
+                                    if (showStart && hiddenCount == 0) CourseGrip(gripInk,
                                         Modifier.align(Alignment.TopCenter).padding(top = 3.dp))
-                                    if (showEnd) CourseGrip(glass.ink, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp))
+                                    if (showEnd) CourseGrip(gripInk, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp))
                                 }
                             }
                         }
                     }
                     proposed?.takeIf { it != active }?.let { course ->
-                        val glass = glassColors(courseColor(course.name))
+                        val fill = timetableCourseFill(course.name)
+                        val gripInk = timetableInk(AppColors.OnAccent, fill).color
                         Box(Modifier.offset(x = timeWidth + dayWidth * (course.weekday - 1),
                             y = periodTop(course.startPeriod, rowHeight.value, breaks, 22f).dp).width(dayWidth)
                             .height(courseGridHeight(course.startPeriod, course.endPeriod, rowHeight.value, breaks, 22f).dp)
-                            .padding(2.dp).zIndex(2f).shadow(8.dp, courseTileShape).courseTile(glass)) {
-                            CourseCardContent(course, glass.ink)
-                            CourseGrip(glass.ink, Modifier.align(Alignment.TopCenter).padding(top = 3.dp))
-                            CourseGrip(glass.ink, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp))
+                            .padding(2.dp).zIndex(2f).shadow(8.dp, courseTileShape).courseTile(fill)) {
+                            CourseCardContent(course)
+                            CourseGrip(gripInk, Modifier.align(Alignment.TopCenter).padding(top = 3.dp))
+                            CourseGrip(gripInk, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp))
                         }
                     }
-                    TimetableNowLine(slots, rowHeight, today, timeWidth, dayWidth)
+                    TimetableNowLine(slots.filter { it.period <= rows }, breaks, rowHeight, today, timeWidth, dayWidth)
                 }
             }
         }

@@ -28,7 +28,7 @@ internal object PostShareLinks {
     private const val FALLBACK_BODY_CHARS = 30
 
     /** 分享文案里固定出现的一行标题。 */
-    private const val SHARE_PREFIX = "【苔米林】"
+    private const val SHARE_PREFIX = "【瓶盖校区】"
 
     fun isValidPostId(value: String?): Boolean = value != null && POST_ID_RE.matches(value)
 
@@ -36,7 +36,7 @@ internal object PostShareLinks {
 
     /**
      * 系统分享面板要发的正文：
-     * `【苔米林】{标题，空则正文前 30 字}\nhttps://www.newrain.top/post/{id}`
+     * `【瓶盖校区】{标题，空则正文前 30 字}\nhttps://www.newrain.top/post/{id}`
      *
      * 标题 / 正文里的换行一律换成空格：分享目标（微信、QQ、短信）里多出来的换行
      * 会把链接挤到看不见的位置，也会让「一行标题」这个格式失效。

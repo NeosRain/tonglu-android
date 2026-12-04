@@ -68,6 +68,9 @@ interface TongluApi : BooksApi {
     @DELETE("users/{id}/profile/follow")
     suspend fun unfollowProfile(@Header("Authorization") bearer: String, @Path("id") id: String): CommunityFollowDto
 
+    @GET("follows/users/{id}")
+    suspend fun profileFollowState(@Header("Authorization") bearer: String, @Path("id") id: String): CommunityFollowDto
+
     @POST("users/{id}/profile/reports")
     suspend fun reportProfile(@Header("Authorization") bearer: String, @Path("id") id: String, @Body input: CreateReportRequest)
 
@@ -176,11 +179,34 @@ interface TongluApi : BooksApi {
     suspend fun submitVerification(
         @Header("Authorization") bearer: String,
         @retrofit2.http.PartMap fields: Map<String, @JvmSuppressWildcards okhttp3.RequestBody>,
-        @retrofit2.http.Part material: okhttp3.MultipartBody.Part?,
+        @retrofit2.http.Part materials: List<okhttp3.MultipartBody.Part>,
     ): CampusApplicationDto
 
     @DELETE("verification/requests/{id}")
     suspend fun withdrawVerification(@Header("Authorization") bearer: String, @Path("id") id: String)
+
+    @DELETE("verification/me")
+    suspend fun deleteCampusVerification(@Header("Authorization") bearer: String)
+
+    @GET("admin/verification")
+    suspend fun staffCampusApplications(@Header("Authorization") bearer: String): List<StaffCampusApplicationDto>
+
+    @GET("admin/verification/{id}/materials")
+    suspend fun staffCampusPreviews(@Header("Authorization") bearer: String, @Path("id") id: String): List<CampusPreviewDto>
+
+    @retrofit2.http.Streaming
+    @GET("admin/verification/{id}/materials/{index}")
+    suspend fun staffCampusMaterial(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+        @Path("index") index: Int,
+        @Header("X-Material-Preview") previewToken: String,
+    ): okhttp3.ResponseBody
+
+    @PATCH("admin/verification/{id}")
+    suspend fun staffCampusReview(
+        @Header("Authorization") bearer: String, @Path("id") id: String, @Body review: CampusReviewRequest,
+    )
 
     // `auth/register`（纯用户名注册）**客户端已不再调用**：注册改成邮箱验证码
     // （docs/plan/18），声明与 DTO 一并删除，免得后人误以为还有这条路。后端接口保留未动。
@@ -381,7 +407,10 @@ interface TongluApi : BooksApi {
      * 所以客户端**不可能**拿一个待核实的日期去做倒计时。
      */
     @GET("competitions")
-    suspend fun competitions(@Query("schoolId") schoolId: String? = null): RemoteCompetitionCatalog
+    suspend fun competitions(
+        @Query("schoolId") schoolId: String? = null,
+        @Query("group") group: String = "year",
+    ): RemoteCompetitionCatalog
 
     /** 我的竞赛订阅（按登录用户隔离）。 */
     @GET("competitions/subscriptions/mine")
@@ -482,6 +511,54 @@ interface TongluApi : BooksApi {
         @Query("version") version: Int? = null,
     ): okhttp3.ResponseBody
 
+    @GET("auth/me")
+    suspend fun staffAccess(@Header("Authorization") bearer: String): StaffAccessDto
+
+    @GET("admin/competitions/review")
+    suspend fun staffCompetitionQueue(
+        @Header("Authorization") bearer: String,
+        @Query("group") group: String = "year",
+    ): StaffCompetitionPage
+
+    @POST("admin/competitions/review/{id}")
+    suspend fun staffCompetitionDecision(
+        @Header("Authorization") bearer: String,
+        @Path("id") id: String,
+        @Body request: StaffCompetitionDecision,
+    ): StaffCompetitionResult
+
+    @GET("moderation/counts")
+    suspend fun staffCounts(@Header("Authorization") bearer: String): StaffCountsDto
+
+    @GET("moderation/queue?scope=PENDING&limit=100")
+    suspend fun staffPosts(@Header("Authorization") bearer: String): StaffQueueDto<StaffPostDto>
+
+    @GET("moderation/comments?scope=PENDING")
+    suspend fun staffComments(@Header("Authorization") bearer: String): StaffQueueDto<StaffCommentDto>
+
+    @GET("moderation/appeals?status=OPEN")
+    suspend fun staffAppeals(@Header("Authorization") bearer: String): StaffQueueDto<StaffAppealDto>
+
+    @GET("moderation/{kind}/{id}/history")
+    suspend fun staffHistory(@Header("Authorization") bearer: String, @Path("kind") kind: String,
+        @Path("id") id: String): List<StaffLogDto>
+
+    @POST("moderation/posts/{id}/decision")
+    suspend fun staffPostDecision(@Header("Authorization") bearer: String, @Path("id") id: String,
+        @Body request: StaffDecisionRequest): StaffPostResultDto
+
+    @POST("moderation/comments/{id}/decision")
+    suspend fun staffCommentDecision(@Header("Authorization") bearer: String, @Path("id") id: String,
+        @Body request: StaffDecisionRequest): StaffCommentResultDto
+
+    @POST("moderation/appeals/{id}/decision")
+    suspend fun staffAppealDecision(@Header("Authorization") bearer: String, @Path("id") id: String,
+        @Body request: StaffAppealRequest): StaffAppealResultDto
+
+    @PATCH("admin/users/{id}/mute")
+    suspend fun staffMute(@Header("Authorization") bearer: String, @Path("id") id: String,
+        @Body request: StaffMuteRequest)
+
     @GET("posts")
     suspend fun posts(@Query("category") category: String? = null): List<PostDto>
 
@@ -528,6 +605,7 @@ interface TongluApi : BooksApi {
     @GET("posts/{id}/like") suspend fun postLikeState(@Header("Authorization") bearer: String, @Path("id") id: String): PostLikeState
     @retrofit2.http.PUT("posts/{id}/like") suspend fun likePost(@Header("Authorization") bearer: String, @Path("id") id: String): LikeResponse
     @DELETE("posts/{id}/like") suspend fun unlikePost(@Header("Authorization") bearer: String, @Path("id") id: String): LikeResponse
+    @POST("posts/{id}/share") suspend fun sharePost(@Header("Authorization") bearer: String, @Path("id") id: String): PostShareDto
     @GET("posts/{id}/favorite") suspend fun postFavoriteState(@Header("Authorization") bearer: String, @Path("id") id: String): FavoriteState
     @retrofit2.http.PUT("posts/{id}/favorite") suspend fun favoritePost(@Header("Authorization") bearer: String, @Path("id") id: String): FavoriteState
     @DELETE("posts/{id}/favorite") suspend fun unfavoritePost(@Header("Authorization") bearer: String, @Path("id") id: String): FavoriteState
@@ -949,6 +1027,10 @@ data class LocalSession(
     /** 每次登录重新生成；令牌轮换不改变它，用于隔离换账号前尚未完成的请求。 */
     val sessionId: String = UUID.randomUUID().toString(),
     val avatarUrl: String? = null,
+    /** 管理员重置密码后为 true；改密成功或后端清除标记后变 false。旧 session 缺失视为 false。 */
+    val mustChangePassword: Boolean = false,
+    val role: String? = null,
+    val staffRole: String? = null,
 )
 
 class SessionStore(context: Context) {
@@ -979,6 +1061,9 @@ class SessionStore(context: Context) {
             refreshToken = preferences.getString("refreshToken", null)?.takeIf { it.isNotBlank() },
             sessionId = preferences.getString("sessionId", null)?.takeIf { it.isNotBlank() }
                 ?: UUID.randomUUID().toString(),
+            mustChangePassword = preferences.getBoolean("mustChangePassword", false),
+            role = preferences.getString("role", null),
+            staffRole = preferences.getString("staffRole", null),
         )
     }
 
@@ -1012,6 +1097,9 @@ class SessionStore(context: Context) {
             .putString("avatarUrl", session.avatarUrl)
             .putString("refreshToken", session.refreshToken)
             .putString("sessionId", session.sessionId)
+            .putBoolean("mustChangePassword", session.mustChangePassword)
+            .putString("role", session.role)
+            .putString("staffRole", session.staffRole)
             .commit()
         if (!saved) throw IOException("登录凭据未能保存，请检查设备存储空间")
     }

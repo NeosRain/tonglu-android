@@ -20,7 +20,7 @@ import java.io.File
  * （服务端 → 上次成功的本地缓存 → 空）。**不自动下载**（不替用户花流量），
  * 由 App 在联网时顺带同步一次。
  *
- * 缓存文件里存的是**净化后的** [Competition] 列表，不是原始 JSON ——
+ * 缓存文件里存的是**净化后的** [CompetitionDirectory]，包括服务端的年份分组 ——
  * 这样即使服务端后来换了字段名，本地这份也是上次读得懂的形态，
  * 不会出现「断网时界面空白」。
  */
@@ -28,28 +28,28 @@ object CompetitionCatalog {
 
     private const val TAG = "CompetitionCatalog"
 
-    private val _catalog = MutableStateFlow<List<Competition>?>(null)
-    val catalog: StateFlow<List<Competition>?> = _catalog
+    private val _catalog = MutableStateFlow<CompetitionDirectory?>(null)
+    val catalog: StateFlow<CompetitionDirectory?> = _catalog
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
     fun current(context: Context): List<Competition> =
-        _catalog.value ?: readLocal(context) ?: emptyList()
+        (_catalog.value ?: readLocal(context))?.items.orEmpty()
 
     /** 同步一次。失败**不抛**，只是这轮没拿到 —— 上层继续用本地那份。 */
     suspend fun sync(context: Context, api: TongluApi): Boolean = withContext(Dispatchers.IO) {
         _error.value = null
         try {
             val remote = api.competitions()
-            require(remote.items != null) { "竞赛目录缺少 items 字段" }
-            val items = remote.toCatalog()
+            require(remote.items != null || (remote.active != null && remote.expiredByYear != null)) { "竞赛目录缺少列表字段" }
+            val directory = remote.toDirectory()
             val revision = remote.revision.orEmpty()
             // 成功返回的空目录也是有效快照，允许后台撤下全部赛事。
-            val changed = revision != readRevision(context) || _catalog.value != items
-            writeLocal(context, revision, items)
-            _catalog.value = items
-            Log.i(TAG, "竞赛目录同步成功：${items.size} 场，revision=$revision")
+            val changed = revision != readRevision(context) || _catalog.value != directory
+            writeLocal(context, revision, directory)
+            _catalog.value = directory
+            Log.i(TAG, "竞赛目录同步成功：${directory.items.size} 场，revision=$revision")
             changed
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (cause: Exception) {
@@ -77,7 +77,11 @@ object CompetitionCatalog {
 
     private fun file(context: Context) = File(dir(context), "catalog.json")
 
-    private data class Cached(val revision: String? = null, val items: List<Competition>? = null)
+    private data class Cached(
+        val revision: String? = null,
+        val items: List<Competition>? = null,
+        val directory: CompetitionDirectory? = null,
+    )
 
     private fun readCached(context: Context): Cached? {
         val source = file(context)
@@ -90,15 +94,17 @@ object CompetitionCatalog {
         }
     }
 
-    private fun readLocal(context: Context): List<Competition>? = readCached(context)?.items
+    private fun readLocal(context: Context): CompetitionDirectory? = readCached(context)?.let { cached ->
+        cached.directory ?: cached.items?.let { CompetitionDirectory(it, emptyList()) }
+    }
 
     private fun readRevision(context: Context): String? = readCached(context)?.revision
 
-    private fun writeLocal(context: Context, revision: String, items: List<Competition>) {
+    private fun writeLocal(context: Context, revision: String, directory: CompetitionDirectory) {
         runCatching {
             dir(context)
             val tmp = File(dir(context), "catalog.json.tmp")
-            tmp.writeText(Gson().toJson(Cached(revision = revision, items = items)))
+            tmp.writeText(Gson().toJson(Cached(revision = revision, directory = directory)))
             val dest = file(context)
             if (tmp.renameTo(dest)) Unit else dest.writeText(tmp.readText())
             tmp.delete()

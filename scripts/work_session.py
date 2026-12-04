@@ -74,15 +74,29 @@ def source_snapshot(root):
     }
 
 
+def build_receipt_directory(root, env):
+    if env.get('RUNNER_ENVIRONMENT') == 'self-hosted':
+        return Path(env['RUNNER_TEMP']) / 'taimi-ci-builds'
+    return root / '.workbuddy/ai/runtime/builds'
+
+
 def run_android_build(root, tasks, java_home):
     if any(t.split(':')[-1] == 'clean' for t in tasks) and len(tasks) > 1:
         raise ValueError('clean 必须单独运行，不能和其他构建任务混在同一次调用')
     shared = common_root(root)
     android = root / 'apps/android'
     with resource_lock(shared, 'android-build:' + str(android.resolve()).lower()):
+        priority = 0
+        if os.environ.get('RUNNER_ENVIRONMENT') == 'self-hosted':
+            from ai.common import LOW_PRIORITY
+            priority = LOW_PRIORITY
+            # Keep incremental compilation state, but require a newly produced APK for the receipt.
+            for kind in ('debug', 'release'):
+                if 'assemble' + kind.capitalize() in tasks:
+                    (android / f'app/build/outputs/apk/{kind}/app-{kind}.apk').unlink(missing_ok=True)
         start = time.time_ns()
         run_id = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S') + f'-{os.getpid()}-{start}'
-        run_dir = root / '.workbuddy/ai/runtime/builds' / run_id
+        run_dir = build_receipt_directory(root, os.environ) / run_id
         run_dir.mkdir(parents=True)
         before = source_snapshot(root)
         env = dict(os.environ, JAVA_HOME=java_home, GRADLE_OPTS='-Dfile.encoding=UTF-8')
@@ -95,7 +109,8 @@ def run_android_build(root, tasks, java_home):
             result = subprocess.run([str(wrapper), '--no-daemon', '--console=plain',
                                      *([] if hosted else ['-q']), *tasks],
                                     cwd=android, env=env, stdout=None if hosted else subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, timeout=60 * (45 if hosted else 25))
+                                    stderr=subprocess.STDOUT, timeout=60 * (45 if hosted else 25),
+                                    creationflags=priority)
             code = result.returncode
             output = ('Gradle task log streamed to the GitHub Actions console (secret masking enabled).'
                       if hosted else result.stdout.decode('utf-8', 'replace'))

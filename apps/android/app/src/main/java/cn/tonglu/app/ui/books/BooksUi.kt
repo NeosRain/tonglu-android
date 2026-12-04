@@ -14,11 +14,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.books.*
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.MainHeaderRowHeight
+import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
@@ -26,22 +29,39 @@ import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 @Composable
 internal fun BooksPage(
     title: String,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     example: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
+    headerContent: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding().imePadding()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
-            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            actions()
+    val band = onBack == null && !LocalGlassNavigationEnabled.current
+    Column(Modifier.fillMaxSize().background(if (onBack == null) AppColors.Canvas else AppColors.CanvasOpaque)
+        .safeDrawingPadding().imePadding()) {
+        Column(Modifier.fillMaxWidth().then(if (band) Modifier.background(AppColors.Header) else Modifier)) {
+            Row(
+                Modifier.fillMaxWidth()
+                    // 一级页的色带行与首页搜索行同高；二级页保持原来的 48dp。
+                    .heightIn(min = if (band) MainHeaderRowHeight else 48.dp)
+                    .padding(start = if (onBack == null) 16.dp else 4.dp, end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                    color = if (band) AppColors.OnHeader else AppColors.TextPrimary)
+                actions()
+            }
+            if (band) headerContent?.invoke(this)
         }
-        if (example) Text("示例数据 · 界面预览", Modifier.padding(16.dp, 4.dp), color = AppColors.TextSecondary)
-        content()
+        if (band) {
+            Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                if (example) Text("示例数据 · 界面预览", Modifier.padding(16.dp, 4.dp), color = AppColors.TextPrimary)
+                content()
+            }
+        } else {
+            if (example) Text("示例数据 · 界面预览", Modifier.padding(16.dp, 4.dp), color = AppColors.TextSecondary)
+            content()
+        }
     }
 }
 

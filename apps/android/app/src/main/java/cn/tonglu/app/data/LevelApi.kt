@@ -18,6 +18,7 @@ data class TrustConditionDto(
     val current: Int,
     val required: Int,
     val met: Boolean,
+    val description: String? = null,
 )
 
 data class MyLevelDto(

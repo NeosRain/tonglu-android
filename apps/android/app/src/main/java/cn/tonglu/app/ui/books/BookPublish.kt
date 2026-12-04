@@ -1,10 +1,8 @@
 package cn.tonglu.app.ui.books
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -28,13 +26,22 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayLayerHost
 import cn.tonglu.app.ui.launchOrigin
+import cn.tonglu.app.ui.media.DraftImageFiles
+import cn.tonglu.app.ui.media.SelectedImage
+import cn.tonglu.app.ui.media.SelectedImagePreview
+import cn.tonglu.app.ui.media.moveSelectedImage
+import cn.tonglu.app.ui.media.rememberImagePickerLauncher
 import cn.tonglu.app.ui.rememberLaunchSource
 import kotlinx.coroutines.launch
 import java.io.IOException
+import java.util.UUID
 
 private const val MAX_BOOK_PHOTOS = 6
 private const val MAX_BOOK_COURSES = 3
-private data class BookDraftPhoto(val uri: Uri, val media: BookPhoto? = null, val error: BookError? = null)
+private data class BookDraftPhoto(
+    val uri: Uri, val media: BookPhoto? = null, val error: BookError? = null, val id: String = UUID.randomUUID().toString(),
+    val pickerUri: Uri = uri,
+)
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -72,19 +79,17 @@ internal fun BookPublish(
     var courseNames by remember { mutableStateOf(listOfNotNull(course)) }
     var customCourse by remember { mutableStateOf("") }
     var photos by remember { mutableStateOf(emptyList<BookDraftPhoto>()) }
+    var previewImageId by remember { mutableStateOf<String?>(null) }
+    val imageFiles = remember { DraftImageFiles(context.applicationContext, UUID.randomUUID().toString()) }
+    DisposableEffect(imageFiles) { onDispose { imageFiles.prune(emptySet()) } }
     var scanning by remember { mutableStateOf(false) }
 
-    fun addPhotos(result: List<Uri>) {
-        val selection = (photos + result.map { BookDraftPhoto(it) }).distinctBy(BookDraftPhoto::uri)
-        photos = selection.take(MAX_BOOK_PHOTOS)
-        if (selection.size > MAX_BOOK_PHOTOS) operation.error = "最多添加 6 张照片，已保留前 6 张"
-    }
     val available = MAX_BOOK_PHOTOS - photos.size
-    val multiPickerContract = remember(available) { ActivityResultContracts.PickMultipleVisualMedia(maxOf(2, available)) }
-    val photoPicker = rememberLauncherForActivityResult(multiPickerContract, ::addPhotos)
-    val singlePhotoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        uri?.let { addPhotos(listOf(it)) }
-    }
+    val photoPicker = rememberImagePickerLauncher(
+        maxImages = available,
+        excludedImages = photos.map(BookDraftPhoto::pickerUri).toSet(),
+        onOverflow = { operation.error = "最多添加 6 张照片，已保留前 6 张" },
+    ) { result -> photos = photos + result.map { BookDraftPhoto(it) } }
 
     fun lookup(input: String) {
         val normalized = normalizeBookIsbn(input)
@@ -200,7 +205,10 @@ internal fun BookPublish(
                         Text("照片（${photos.size}/$MAX_BOOK_PHOTOS）", fontWeight = FontWeight.SemiBold)
                         photos.forEachIndexed { index, photo ->
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                BookImage(photo.uri, "第 ${index + 1} 张照片", Modifier.size(56.dp))
+                                BookImage(photo.uri, "第 ${index + 1} 张照片", Modifier.size(56.dp)
+                                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = "预览照片") {
+                                        previewImageId = photo.id
+                                    })
                                 Column(Modifier.weight(1f)) {
                                     Text(if (photo.media != null) "已上传" else "照片 ${index + 1}", color = AppColors.TextSecondary)
                                     BookErrorText(photo.error?.message)
@@ -210,12 +218,12 @@ internal fun BookPublish(
                                 }
                             }
                         }
+                        if (photos.isNotEmpty()) TextButton(enabled = enabled, onClick = { previewImageId = photos.first().id }) {
+                            Text("预览")
+                        }
                         if (available > 0) {
                             Surface(
-                                onClick = {
-                                    val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    if (available == 1) singlePhotoPicker.launch(request) else photoPicker.launch(request)
-                                },
+                                onClick = photoPicker,
                                 enabled = enabled,
                                 modifier = Modifier.size(80.dp),
                                 shape = RoundedCornerShape(12.dp),
@@ -316,6 +324,17 @@ internal fun BookPublish(
                     }
                 },
             )
+        }
+    }
+
+    previewImageId?.let { id ->
+        SelectedImagePreview(
+            photos.map { SelectedImage(it.id, it.uri) }, id, imageFiles,
+            onClose = { previewImageId = null },
+            onRemove = { removed -> photos = photos.filterNot { it.id == removed } },
+            onMove = { from, to -> photos = moveSelectedImage(photos, from, to) },
+        ) { edited, uri ->
+            photos = photos.map { if (it.id == edited) it.copy(uri = uri, media = null, error = null) else it }
         }
     }
 

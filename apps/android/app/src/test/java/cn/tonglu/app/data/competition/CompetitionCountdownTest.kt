@@ -20,6 +20,23 @@ import org.junit.Test
  * 所有用例都用固定时刻当「现在」，不依赖跑测试的机器时间。
  */
 class CompetitionCountdownTest {
+    @Test
+    fun `竞赛目录沿用服务端年份与计数`() {
+        val directory = RemoteCompetitionCatalog(
+            active = listOf(RemoteCompetition(id = "active", title = "当前竞赛")),
+            expiredByYear = listOf(CompetitionYear(2025, 2, listOf(
+                RemoteCompetition(id = "archived", title = "往年竞赛"),
+                RemoteCompetition(title = "无 ID 的原始条目"),
+            ))),
+        ).toDirectory()
+
+        assertEquals("active", directory.active.single().id)
+        val group = directory.expiredByYear.single()
+        assertEquals(2025, group.year)
+        assertEquals(2, group.count)
+        assertEquals("archived", group.items.single().id)
+    }
+
 
     private fun at(zone: String, year: Int, month: Int, day: Int, hour: Int, minute: Int): Long =
         Calendar.getInstance(TimeZone.getTimeZone(zone)).apply {

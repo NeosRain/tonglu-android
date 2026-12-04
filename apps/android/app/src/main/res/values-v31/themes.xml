@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Tonglu.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/pinggai_splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_startup_system_wordmark</item>
+        <item name="postSplashScreenTheme">@style/Theme.Tonglu</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

@@ -34,7 +34,7 @@ import cn.tonglu.app.ui.glass.DarkTopBarBackground
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.overlayMotion
-import cn.tonglu.app.ui.rememberOverlayMotion
+import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import cn.tonglu.app.ui.launchClickable
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -50,6 +50,9 @@ internal fun AccountSettingsScreen(
     onChangePassword: suspend (String, String, String) -> Unit,
     onLogin: () -> Unit,
     onClose: () -> Unit,
+    /** 管理员重置密码后的强制改密：进页即打开改密弹窗，且不能跳过。 */
+    forcePasswordChange: Boolean = false,
+    onForcedBack: () -> Unit = {},
 ) {
     val session = state.session
 
@@ -69,7 +72,7 @@ internal fun AccountSettingsScreen(
     var name by rememberSaveable(session?.sessionId, session?.displayName) { mutableStateOf(session?.displayName ?: "") }
     var submittedName by remember(session?.sessionId) { mutableStateOf<String?>(null) }
     var nameFeedback by remember(session?.sessionId) { mutableStateOf<String?>(null) }
-    var showPassword by remember(session?.sessionId) { mutableStateOf(false) }
+    var showPassword by remember(session?.sessionId, forcePasswordChange) { mutableStateOf(forcePasswordChange) }
     var passwordOrigin by remember(session?.sessionId) { mutableStateOf<ContainerOrigin?>(null) }
     var passwordChanged by remember(session?.sessionId) { mutableStateOf(false) }
 
@@ -83,11 +86,16 @@ internal fun AccountSettingsScreen(
         if (nameFeedback != null) submittedName = null
     }
 
-    val motion = rememberOverlayMotion(
+    val motion = rememberOverlayMotionImpl(
         onClose = { OverlayDismissGuard.arm(); onClose() },
         predictive = OverlayMotion.enabledState,
         selfDrag = true,
         container = true,
+        beforeClose = {
+            // 强制改密期间返回键不退出，只提示「请先设置新密码」。
+            if (forcePasswordChange) onForcedBack()
+            !forcePasswordChange
+        },
     )
     androidx.compose.ui.window.Dialog(
         onDismissRequest = { motion.requestClose() },
@@ -130,8 +138,15 @@ internal fun AccountSettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             if (session == null) {
-                                ProfileHeader(state, onLogin, onClose)
+                                ProfileHeader(state, onLogin = onLogin, onEdit = onClose)
                             } else {
+                                if (forcePasswordChange) {
+                                    Text(
+                                        "管理员已重置你的密码，请先设置新密码。",
+                                        color = AppColors.Danger,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
                                 ProfileGroup {
                                     Column(
                                         Modifier.fillMaxWidth().clickable(enabled = !busy, role = Role.Button) {
@@ -224,6 +239,8 @@ internal fun AccountSettingsScreen(
                 onChangePassword = { old, new -> onChangePassword(session.sessionId, old, new) },
                 onSuccess = { passwordChanged = true },
                 onClose = { showPassword = false; passwordOrigin = null },
+                force = forcePasswordChange,
+                onBlocked = onForcedBack,
             )
         }
     }

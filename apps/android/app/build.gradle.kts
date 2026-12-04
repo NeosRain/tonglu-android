@@ -14,6 +14,14 @@ val configuredApiBaseUrl = providers.gradleProperty("API_BASE_URL")
     .get()
     .let { if (it.endsWith("/")) it else "$it/" }
 
+// Optional CI candidate suffix, e.g. `-PciVersionSuffix=ci.5d1667b`.
+// Only the CI candidate build passes it; release paths leave it unset so versionName is unchanged.
+val ciVersionSuffix = providers.gradleProperty("ciVersionSuffix").orNull
+if (ciVersionSuffix != null) {
+    require(ciVersionSuffix.matches(Regex("[0-9A-Za-z.]+"))) {
+        "ciVersionSuffix must match [0-9A-Za-z.]+: $ciVersionSuffix"
+    }
+}
 // Separate application/data/signing identity for real updater walks; never a release variant.
 val updateQa = providers.gradleProperty("updateQa").orNull == "true"
 // Isolated, non-debuggable UI timing fixture. Still debug-signed and never distributable.
@@ -70,12 +78,16 @@ android {
         //              今日/整周小组件裁切与清晰度；网盘容量口径与分享链。
         // M0 内测候选：Android 收口首页/学习/我的，社区入口隐藏，数据与后端保留。
         // 每日预览进preview、每周正式进stable；0.16起预览序号1–98、正式槽99。
-        versionCode = 1000099
-        versionName = "1.0.0"
+        versionCode = 1010002
+        versionName = "1.1.0-beta.2"
         if (updateQa) {
             applicationId = "cn.tonglu.app.updateqa"
             versionCode = providers.gradleProperty("updateQaCode").get().toInt().also { require(it in 1..2_100_000_000) }
             versionName = "${versionName}-updateqa"
+        }
+        // CI 候选包：只改 versionName，versionCode 保持源码值，避免影响正式发版口径。
+        if (ciVersionSuffix != null) {
+            versionName = "${versionName}-$ciVersionSuffix"
         }
         buildConfigField("String", "API_BASE_URL", "\"$configuredApiBaseUrl\"")
     }
@@ -193,7 +205,7 @@ android {
                 isDebuggable = false
             }
             manifestPlaceholders["usesCleartextTraffic"] = if (performanceQa) "false" else "true"
-            manifestPlaceholders["debugAppLabel"] = if (performanceQa) "苔米林·性能走查" else if (updateQa) "苔米林·更新走查" else "@string/app_name"
+            manifestPlaceholders["debugAppLabel"] = if (performanceQa) "瓶盖校区·性能走查" else if (updateQa) "瓶盖校区·更新走查" else "@string/app_name"
             ndk { abiFilters += targetAbis }
         }
         release {
@@ -258,6 +270,11 @@ dependencies {
     testImplementation("org.json:json:20240303")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
+    implementation(libs.ucrop)
+    implementation(libs.photoeditor)
+    implementation(libs.matisse)
+    implementation(libs.reorderable)
+    implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)

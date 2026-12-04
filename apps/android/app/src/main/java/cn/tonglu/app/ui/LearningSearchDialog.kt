@@ -69,7 +69,7 @@ internal fun LearningSearchDialog(catalog: LearningCatalog, initialQuery: String
                 val strategy = if (hits.all { it.article.id == "how-to-live-better" }) "life-decision-guide" else "general"
                 val result = onAsk(searched, hits.map { LearningExcerpt("${it.article.title} · ${it.heading}".take(180), it.excerpt) }, strategy)
                 if (result.state == "ANSWER") answer = result
-                else message = "还没有配置你自己的 AI 接口（学习 → 英语学习 → AI 设置）。配置后由你的接口生成回答、费用计入你的账户；下方原文检索不受影响。"
+                else message = "还没有配置你自己的 AI 接口（全部工具 → 英语 → AI 设置）。配置后由你的接口生成回答、费用计入你的账户；下方原文检索不受影响。"
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 Log.w("TongluLearnSearch", "AI 回答失败：${error::class.java.simpleName}: ${error.message}")

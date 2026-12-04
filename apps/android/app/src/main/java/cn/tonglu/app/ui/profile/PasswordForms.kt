@@ -204,6 +204,9 @@ internal fun ChangePasswordDialog(
     onChangePassword: suspend (String, String) -> Unit,
     onSuccess: () -> Unit,
     onClose: () -> Unit,
+    /** 管理员重置密码后的强制改密：返回键/下滑都不能跳过。 */
+    force: Boolean = false,
+    onBlocked: () -> Unit = {},
 ) {
     var oldPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
@@ -212,7 +215,15 @@ internal fun ChangePasswordDialog(
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
 
-    PasswordFormDialog("修改密码", origin, { !busy }, onClose) { close ->
+    PasswordFormDialog(
+        "修改密码", origin,
+        canClose = { !force && !busy },
+        onClose = onClose,
+        onBlocked = {
+            error = "请先设置新密码"
+            onBlocked()
+        },
+    ) { close ->
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("修改后，其他设备需要重新登录。", color = AppColors.TextSecondary)
             PasswordFormInput("旧密码", oldPassword, !busy, KeyboardType.Password) {
@@ -261,12 +272,14 @@ private fun PasswordFormDialog(
     origin: ContainerOrigin?,
     canClose: () -> Boolean,
     onClose: () -> Unit,
+    onBlocked: () -> Unit = {},
     content: @Composable ColumnScope.(() -> Unit) -> Unit,
 ) {
     val motion = rememberOverlayMotionImpl(
         onClose = { OverlayDismissGuard.arm(); onClose() },
         predictive = OverlayMotion.enabledState, selfDrag = true, origin = origin,
-        takePending = false, beforeClose = canClose,
+        takePending = false,
+        beforeClose = { if (canClose()) true else { onBlocked(); false } },
     )
     Dialog(onDismissRequest = { motion.requestClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -276,7 +289,7 @@ private fun PasswordFormDialog(
                 Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight().padding(horizontal = 24.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { motion.requestClose() }, enabled = canClose()) {
+                        IconButton(onClick = { if (canClose()) motion.requestClose() else onBlocked() }) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
                         }
                         Text(title, style = MaterialTheme.typography.headlineSmall)

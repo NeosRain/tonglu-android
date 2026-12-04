@@ -43,6 +43,14 @@ class SessionManager(
         session.copy(displayName = user.displayName, avatarUrl = user.avatarUrl).also { persist(it); onRefreshed(it) }
     }
 
+    suspend fun updateStaffAccess(sessionId: String, access: StaffAccessDto) = mutationMutex.withLock {
+        val session = requireSession(sessionId)
+        if (session.role == access.role && session.staffRole == access.staffRole) return@withLock
+        val updated = session.copy(role = access.role, staffRole = access.staffRole)
+        persist(updated)
+        onRefreshed(updated)
+    }
+
     /**
      * 改用户名后同步本地会话。
      *
@@ -55,6 +63,18 @@ class SessionManager(
         if (user.id != session.userId) throw SessionChangedException()
         session.copy(username = user.username, displayName = user.displayName, avatarUrl = user.avatarUrl)
             .also { persist(it); onRefreshed(it) }
+    }
+
+    /**
+     * 用户成功改密后清除本地的强制改密标记。
+     *
+     * 服务端改密接口会一并清 `mustChangePassword`；本地若不跟着清，界面会一直停在
+     * 「请先设置新密码」——用户明明已经改完了。
+     */
+    suspend fun markPasswordChanged(sessionId: String): LocalSession = mutationMutex.withLock {
+        val session = requireSession(sessionId)
+        if (!session.mustChangePassword) return@withLock session
+        session.copy(mustChangePassword = false).also { persist(it); onRefreshed(it) }
     }
 
     /** 存储写入和内存更新一起完成，避免取消发生在两者之间。IO 不阻塞 UI。 */
@@ -159,7 +179,8 @@ private fun AuthResponse.toSession(sessionId: String = java.util.UUID.randomUUID
         throw IOException("服务器返回的登录信息不完整")
     }
     return LocalSession(token, profile.username, (profile.displayName as String?) ?: "同学", profile.id,
-        refreshToken?.takeIf { it.isNotBlank() }, sessionId, profile.avatarUrl)
+        refreshToken?.takeIf { it.isNotBlank() }, sessionId, profile.avatarUrl,
+        mustChangePassword = mustChangePassword, role = profile.role, staffRole = profile.staffRole)
 }
 
 private fun LocalSession.expiresSoon(): Boolean = runCatching {

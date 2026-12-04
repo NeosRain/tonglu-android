@@ -1,10 +1,14 @@
-# Fixed launcher icon: Tomato mascot
+# Launcher artwork archive
+
+Android now ships the 瓶盖校区 v4 wordmark. Its source and exported resources are listed in `openspec/changes/brand-pinggai/report.md`. The material below records the previous mascot artwork and its generator.
+
+## Historical launcher icon: Tomato mascot
 
 User direction (2026-10-19): use the existing 番茄酱 character; a concrete, friendly flat portrait, independent of the provisional app name. The earlier abstract paths/book draft was rejected and is not shipped.
 
 `tomato-icon.png` was created with the built-in imagegen tool using this project's `tomato_idle.png` and `tomato_encourage.png` as identity references. It is the editable source artwork; Android does not package this artwork directory. `store-icon-512.png` is an opaque square export without a baked launcher mask.
 
-Production export: `scripts/gen_launcher_icons.py` (Pillow required). It normalizes the portrait into the centered 66dp safe circle of the 108dp adaptive layer, writes the foreground PNG and five legacy density pairs. The launcher supplies its own mask. The app never changes launcher components based on its light/dark setting. Legacy aliases have no launcher filter and only preserve old explicit shortcuts.
+Historical export: `scripts/gen_launcher_icons.py` (Pillow required). It normalizes the portrait into the centered 66dp safe circle of the 108dp adaptive layer, writes the foreground PNG and five legacy density pairs. The launcher supplies its own mask. The app never changes launcher components based on its light/dark setting. Legacy aliases have no launcher filter and only preserve old explicit shortcuts.
 
 ## Generation prompt (built-in imagegen)
 

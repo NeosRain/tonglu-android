@@ -152,7 +152,9 @@ private fun TimetableSamples(tablet: Boolean) {
             }
         }
     }
-    selected?.let { CourseDetailDialog(it, relatedCourses = sampleCourses, onDismiss = { selected = null }) }
+    selected?.let {
+        CourseDetailDialog(it, relatedCourses = sampleCourses, deletionWeek = null, onDelete = null) { selected = null }
+    }
 }
 
 /** 保留真实课表的列宽和字形，只裁掉截图未用的星期与节次。 */
@@ -180,7 +182,7 @@ private fun GridViewport(courses: List<CourseDto>, width: Dp, visiblePeriods: In
 
 @Composable
 private fun SampleProfile(signedIn: Boolean) {
-    ProfileHeader(if (signedIn) signedInSample else guestSample, onLogin = {}, onEdit = {})
+    ProfileHeader(state = if (signedIn) signedInSample else guestSample, onLogin = {}, onEdit = {})
 }
 
 private val guestSample = AppUiState(ready = true, previewMode = true)

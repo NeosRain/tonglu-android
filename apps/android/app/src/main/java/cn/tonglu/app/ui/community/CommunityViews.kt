@@ -2,14 +2,19 @@ package cn.tonglu.app.ui.community
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,6 +30,8 @@ import cn.tonglu.app.data.community.communityResult
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
 import cn.tonglu.app.ui.glass.topBarScrollPx
+import cn.tonglu.app.ui.launchOrigin
+import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.square.CategoryTab
 import kotlinx.coroutines.launch
 
@@ -138,26 +145,58 @@ internal fun <T> CommunityListStatus(list: CommunityList<T>, empty: String) {
 internal fun CommunityGrid(
     bottom: PaddingValues = PaddingValues(bottom = 16.dp),
     feedHeaderHeight: Dp = 0.dp,
+    gridState: LazyGridState = rememberLazyGridState(),
     content: LazyGridScope.() -> Unit,
 ) {
     val window = LocalConfiguration.current
     val wide = window.screenWidthDp >= 600 && window.screenHeightDp >= 480
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val columns = if (wide && maxWidth >= 520.dp) 2 else 1
-        val gridState = rememberLazyGridState()
         if (feedHeaderHeight > 0.dp) BindMainTopBarScroll { gridState.topBarScrollPx() }
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 14.dp, end = 14.dp, top = feedHeaderHeight + 8.dp, bottom = bottom.calculateBottomPadding(),
+                start = 14.dp, end = 14.dp, top = feedHeaderHeight + 8.dp,
+                bottom = bottom.calculateBottomPadding(),
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
         )
     }
+}
+
+// 给最后一条内容留出按钮、外边距和与正文之间的间隙。
+private val CommunityPostFabMargin = 16.dp
+internal val CommunityPostFabClearance = 56.dp + CommunityPostFabMargin * 2
+
+internal fun communityPostFabExpanded(canScrollBackward: Boolean, lastScrolledForward: Boolean): Boolean =
+    !canScrollBackward || !lastScrolledForward
+
+@Composable
+internal fun CommunityPostFab(
+    scrollState: ScrollableState,
+    bottomBarInset: Dp,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val expanded by remember(scrollState) {
+        derivedStateOf { communityPostFabExpanded(scrollState.canScrollBackward, scrollState.lastScrolledForward) }
+    }
+    val origin = rememberLaunchSource("community-post", 16.dp, AppColors.Accent)
+    ExtendedFloatingActionButton(
+        onClick = { origin.launch(onClick) },
+        modifier = modifier.padding(end = CommunityPostFabMargin, bottom = bottomBarInset + CommunityPostFabMargin)
+            .launchOrigin(origin),
+        expanded = expanded,
+        icon = { Icon(Icons.Rounded.Edit, contentDescription = if (expanded) null else "发帖") },
+        text = { Text("发帖") },
+        shape = if (expanded) RoundedCornerShape(16.dp) else CircleShape,
+        containerColor = AppColors.Accent,
+        contentColor = AppColors.OnAccent,
+    )
 }
 
 /** 固定控件留在原处，信息流的顶部留白随列表一起滚走。 */
@@ -183,9 +222,9 @@ internal fun CommunityFeedLayout(
     }
 }
 
-internal fun LazyGridScope.communityFullRow(content: @Composable () -> Unit) {
+internal fun LazyGridScope.communityFullRow(key: String? = null, content: @Composable () -> Unit) {
     // 一行里可能放多块（入口、话题、状态），用 Column 纵向排，避免叠在一起。
-    item(span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.fillMaxWidth()) { content() } }
+    item(key = key, span = { GridItemSpan(maxLineSpan) }) { Column(Modifier.fillMaxWidth()) { content() } }
 }
 
 @Composable

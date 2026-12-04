@@ -199,10 +199,7 @@ internal fun LearningScreen(
     openListeningMaterial: String? = null,
     /** 上面那个 id 已被消费，请求上层清空。 */
     onListeningMaterialOpened: () -> Unit = {},
-    /**
-     * 考试日历页入口（`docs/plan/54` M6）。**入口放在学习页而不是首页**：M2 的硬约束要求
-     * 「关掉倒计时开关后首页不留任何痕迹」，所以整页的入口也跟着挪到这里。
-     */
+    /** 学习页的考试日历入口。 */
     onOpenExamCalendar: () -> Unit = {},
     onOpenCompetitions: () -> Unit = {},
     /**
@@ -212,23 +209,39 @@ internal fun LearningScreen(
     examStudyRoute: String? = null,
     /** 上面那个 route 已被消费，请求上层清空。 */
     onExamStudyRouteOpened: () -> Unit = {},
+    /** 从全部工具直达时，关闭到来源页。 */
+    onCloseLibrary: (() -> Unit)? = null,
+    onCloseEnglish: (() -> Unit)? = null,
+    onClosePersonal: (() -> Unit)? = null,
+    onCloseAi: (() -> Unit)? = null,
+    resumeReading: Boolean = false,
 ) {
     val context = LocalContext.current
     val store = remember(owner) { ReadingStore(context, owner) }
     var catalog by remember { mutableStateOf<LearningCatalog?>(null) }
     var loadError by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
-    var libraryOpen by rememberSaveable(owner) { mutableStateOf(false) }
-    var personalOpen by rememberSaveable(owner) { mutableStateOf(false) }
+    var libraryOpen by rememberSaveable(owner) { mutableStateOf(onCloseLibrary != null) }
+    var personalOpen by rememberSaveable(owner) { mutableStateOf(onClosePersonal != null) }
     var courseNotesOpen by rememberSaveable(owner) { mutableStateOf(false) }
     if (courseNotesOpen) CourseNotesPicker(courses,
         onOpenTimetable = { courseNotesOpen = false; onOpenTimetable() },
         onClose = { courseNotesOpen = false })
     val homeListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
-    var dialog by rememberSaveable(stateSaver = LearningDialogSaver) { mutableStateOf<LearningDialog>(LearningDialog.None) }
+    var dialog by rememberSaveable(stateSaver = LearningDialogSaver) {
+        mutableStateOf<LearningDialog>(when {
+            onCloseEnglish != null -> LearningDialog.EnglishHub()
+            onCloseAi != null -> LearningDialog.Ai()
+            else -> LearningDialog.None
+        })
+    }
     // Every dismissal and replacement passes through this exit, including child layers.
-    val closeDialog: (LearningDialog) -> Unit = { next -> OverlayDismissGuard.arm(); dialog = next }
+    val closeDialog: (LearningDialog) -> Unit = { next ->
+        OverlayDismissGuard.arm()
+        val onClose = onCloseEnglish ?: onCloseAi
+        if (next == LearningDialog.None && onClose != null) onClose() else dialog = next
+    }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     /** 进入分类的路径（分类 id 栈）。空 = 目录根视图，显示根分类网格卡片。 */
     var focusPath by rememberSaveable { mutableStateOf(listOf<String>()) }
@@ -265,7 +278,8 @@ internal fun LearningScreen(
         }
     }
     val data = catalog ?: LearningCatalog.Empty
-    val catalogQuery = search
+    var libraryQuery by rememberSaveable { mutableStateOf("") }
+    val catalogQuery = if (onCloseLibrary != null) libraryQuery else search
     val focus = data.sections.firstOrNull { it.id == focusPath.lastOrNull() }
     val focusTrail = focusPath.mapNotNull { id -> data.sections.firstOrNull { it.id == id } }
     // 目录结构变了（比如换了个目录）就退回根视图，免得停在一个不存在的分类上
@@ -277,8 +291,8 @@ internal fun LearningScreen(
         else data.articles.filter { a -> (tab != 2 || a.id in favorites) &&
             // 「最近收录」是浏览列表 → 只列可读材料；「收藏」是用户自己存下来的（深链）→ 不过滤。
             (tab == 2 || isReadableMaterial(a)) &&
-            (search.isBlank() || listOf(a.title, a.summary, a.author, a.body.take(1500))
-                .any { it.contains(search.trim(), true) }) }
+            (catalogQuery.isBlank() || listOf(a.title, a.summary, a.author, a.body.take(1500))
+                .any { it.contains(catalogQuery.trim(), true) }) }
             .sortedByDescending { it.updatedAt }.map { DirectoryItem.Article(it) }
     }
     LaunchedEffect(focusPath, tab, catalogQuery) { libraryListState.scrollToItem(0) }
@@ -292,30 +306,54 @@ internal fun LearningScreen(
     val personalScope = rememberCoroutineScope()
     val myShelf by remember(owner) { personalRepository.observeMyShelf(owner) }.collectAsState(initial = emptyList())
     var personalLast by remember(owner, lastArticle) { mutableStateOf<LearningArticle?>(null) }
+    var personalLoading by remember(owner, lastArticle) { mutableStateOf(lastArticle.startsWith("my-")) }
     LaunchedEffect(owner, lastArticle, myShelf.firstOrNull { it.id == lastArticle }?.addedAt) {
         personalLast = null
         if (lastArticle.startsWith("my-")) {
+            personalLoading = true
             try { personalLast = personalRepository.myArticle(lastArticle, owner)?.let(personalRepository::toLearningArticle) }
             catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (cause: Exception) { android.widget.Toast.makeText(context, cause.message ?: "个人续读记录读取失败", android.widget.Toast.LENGTH_LONG).show() }
+            finally { personalLoading = false }
         }
     }
     val lastArticleObj = data.articles.firstOrNull { it.id == lastArticle } ?: personalLast
-    val browsing = libraryOpen || search.isNotBlank()
+    var libraryPage by rememberSaveable { mutableStateOf(LibraryPage.Catalog) }
+    val libraryPageState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var resumePending by rememberSaveable { mutableStateOf(resumeReading) }
+    LaunchedEffect(lastArticleObj) {
+        if (resumePending && lastArticleObj != null) {
+            resumePending = false
+            open(lastArticleObj)
+        }
+    }
+    val browsing = libraryOpen || catalogQuery.isNotBlank()
     BindMainTopBarScroll { (if (browsing) libraryListState else homeListState).topBarScrollPx() }
     fun closeLibrary() {
-        if (search.isNotBlank()) onClearSearch()
+        if (libraryPage != LibraryPage.Catalog) onCloseLibrary?.invoke()
+        else if (libraryQuery.isNotBlank()) libraryQuery = ""
+        else if (catalogQuery.isNotBlank()) onClearSearch()
         else if (tab == 0 && focusPath.isNotEmpty()) focusPath = focusPath.dropLast(1)
+        else if (onCloseLibrary != null) onCloseLibrary()
         else libraryOpen = false
     }
-    BackHandler(enabled = visible && browsing && dialog == LearningDialog.None && !personalOpen) { closeLibrary() }
+    val libraryHasHistory = libraryPage == LibraryPage.Catalog &&
+        (catalogQuery.isNotBlank() || (tab == 0 && focusPath.isNotEmpty()))
+    BackHandler(enabled = visible && browsing && dialog == LearningDialog.None && !personalOpen &&
+        (onCloseLibrary == null || libraryHasHistory)) { closeLibrary() }
     // 个人书架始终保留在阅读器下面。读完或返回只关闭正文，不跳进英语或重建书架。
     if (personalOpen) MyReadingScreen(
         owner = owner,
-        onClose = { OverlayDismissGuard.arm(); personalOpen = false },
+        onClose = { OverlayDismissGuard.arm(); if (onClosePersonal != null) onClosePersonal() else personalOpen = false },
         onOpen = open,
         onReadingHistory = { dialog = LearningDialog.Reading },
     )
+    if (onCloseAi != null && catalog == null && !loadError) {
+        cn.tonglu.app.ui.OverlayLayerHost(onClose = onCloseAi) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        }
+        return
+    }
     LearningDialogs(
         dialog = dialog,
         // 记录页只需要标题元数据；个人正文仍由阅读器按当前账号和章节单独读取。
@@ -347,6 +385,7 @@ internal fun LearningScreen(
         onReadingSeconds = onReadingSeconds,
         onWordLearned = onWordLearned,
     )
+    if (onCloseEnglish != null || onClosePersonal != null || onCloseAi != null) return
 
     if (!browsing) {
         val recentProgress = lastArticleObj?.let { store.library.articleProgress(it.id) }
@@ -365,93 +404,128 @@ internal fun LearningScreen(
         )
         return
     }
-    LazyColumn(
-        state = libraryListState,
-        modifier = Modifier.fillMaxSize().learningScrollViewport(topInset),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = topInset + 8.dp, bottom = LocalMainNavigationBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item(key = "library-heading") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { closeLibrary() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级") }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("书库", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text("让好内容，离你近一点", style = MaterialTheme.typography.bodyMedium, color = AppColors.TextSecondary)
-                }
-            }
-        }
-        if (catalogQuery.isBlank()) item(key = "tabs") {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("分类", "最近收录", "收藏").forEachIndexed { index, title ->
-                    FilterChip(selected = tab == index, onClick = { tab = index; focusPath = emptyList() }, label = { Text(title) })
-                }
-            }
-        }
-        item("results-heading") {
-            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (catalogQuery.isNotBlank()) "搜索结果" else focus?.title ?: listOf("按兴趣探索", "最近收录", "我的收藏")[tab],
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Text(if (catalogQuery.isNotBlank() || tab != 0) "${items.count { it is DirectoryItem.Article }} 篇"
-                    else "${focus?.let { countArticles(data, it.id) } ?: data.articles.count(::isReadableMaterial)} 篇资料",
-                    style = MaterialTheme.typography.labelMedium, color = AppColors.TextSecondary)
-            }
-        }
-        if (loadError) item("load-error") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (catalog == null) "书库暂时无法读取" else "在线更新失败，当前显示本机书库",
-                    Modifier.weight(1f), color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { reload++ }) { Text("重试") }
-            }
-        }
-        if (catalog == null) item(key = "load") {
-            if (!loadError) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
-        }
-        items(items, key = { it.key }, contentType = { it::class }) { item ->
-            when (item) {
-                is DirectoryItem.Crumb -> CrumbBar(
-                    trail = item.path,
-                    onJump = { depth -> focusPath = focusPath.take(depth) },
-                )
-                is DirectoryItem.CardRow -> Row(
-                    Modifier.fillMaxWidth().animateItem().height(IntrinsicSize.Min),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    item.cards.forEach { section ->
-                        SectionCard(
-                            section = section,
-                            articleCount = countArticles(data, section.id),
-                            childCount = data.sections.count { it.parentId == section.id },
-                            progress = sectionProgress(data, store.library, section.id),
-                            modifier = Modifier.weight(1f),
-                            onClick = { focusPath = focusPath + section.id },
+    val libraryViewport = if (onCloseLibrary == null) Modifier else Modifier.safeDrawingPadding()
+    Column(libraryViewport.fillMaxSize()) {
+        if (onCloseLibrary != null) {
+            LibraryPageHeader(libraryPage, onSelect = { libraryPage = it }, onBack = ::closeLibrary)
+            when (libraryPage) {
+                LibraryPage.Catalog -> Unit
+                LibraryPage.Personal -> {
+                    libraryPageState.SaveableStateProvider(LibraryPage.Personal.name) {
+                        MyReadingScreen(
+                            owner = owner, onClose = onCloseLibrary, onOpen = open,
+                            onReadingHistory = { dialog = LearningDialog.Reading },
+                            embedded = true, libraryRevision = libraryRevision,
                         )
                     }
-
+                    return
                 }
-                is DirectoryItem.Label -> Text(
-                    item.text,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
-                )
-                is DirectoryItem.Article -> ArticleRow(
-                    article = item.article,
-                    library = store.library,
-                    modifier = Modifier.animateItem(),
-                    onOpen = { open(item.article) },
-                    markAsRecentlyRead = item.article.id == lastArticleObj?.id,
-                )
+                LibraryPage.Continue -> {
+                    LibraryContinuePage(
+                        recent = lastArticleObj,
+                        loading = catalog == null && !loadError || personalLoading,
+                        onOpen = open,
+                        onHistory = { dialog = LearningDialog.Reading },
+                    )
+                    return
+                }
             }
         }
-        if (catalog != null && items.none { it is DirectoryItem.Article || it is DirectoryItem.CardRow }) item(key = "empty") {
-            LibraryEmpty(if (catalogQuery.isNotBlank()) "没有找到相关资料" else if (tab == 2) "把喜欢的内容留下来" else "这里还没有资料",
-                if (catalogQuery.isNotBlank()) "换个标题、作者或关键词试试" else if (tab == 2) "阅读时点收藏，下次就能在这里找到。" else "先看看其他分类吧。")
-        }
-        if (catalogQuery.isBlank() && focusPath.isEmpty()) item("library-tools") {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { dialog = LearningDialog.Updates }) { Text("资料更新") }
-                TextButton(onClick = { dialog = LearningDialog.Graph }) { Text("知识网络") }
+        LazyColumn(
+            state = libraryListState,
+            modifier = Modifier.fillMaxSize().learningScrollViewport(topInset),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = topInset + 8.dp,
+                bottom = if (onCloseLibrary == null) LocalMainNavigationBottomPadding.current else 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (onCloseLibrary == null) item(key = "library-heading") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { closeLibrary() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级") }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("书库", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                        Text("让好内容，离你近一点", style = MaterialTheme.typography.bodyMedium, color = AppColors.TextSecondary)
+                    }
+                }
+            }
+            if (onCloseLibrary != null) item("library-search") {
+                cn.tonglu.app.ui.SearchField(libraryQuery, { libraryQuery = it }, hint = "搜索书库")
+            }
+            if (resumePending && catalog != null && lastArticle.isBlank()) item("resume-empty") {
+                Text("还没有阅读记录，可以先从书库选一篇。", color = AppColors.TextSecondary)
+            }
+            if (catalogQuery.isBlank()) item(key = "tabs") {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("分类", "最近收录", "收藏").forEachIndexed { index, title ->
+                        FilterChip(selected = tab == index, onClick = { tab = index; focusPath = emptyList() }, label = { Text(title) })
+                    }
+                }
+            }
+            item("results-heading") {
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (catalogQuery.isNotBlank()) "搜索结果" else focus?.title ?: listOf("按兴趣探索", "最近收录", "我的收藏")[tab],
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    Text(if (catalogQuery.isNotBlank() || tab != 0) "${items.count { it is DirectoryItem.Article }} 篇"
+                        else "${focus?.let { countArticles(data, it.id) } ?: data.articles.count(::isReadableMaterial)} 篇资料",
+                        style = MaterialTheme.typography.labelMedium, color = AppColors.TextSecondary)
+                }
+            }
+            if (loadError) item("load-error") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (catalog == null) "书库暂时无法读取" else "在线更新失败，当前显示本机书库",
+                        Modifier.weight(1f), color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { reload++ }) { Text("重试") }
+                }
+            }
+            if (catalog == null) item(key = "load") {
+                if (!loadError) Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp)) }
+            }
+            items(items, key = { it.key }, contentType = { it::class }) { item ->
+                when (item) {
+                    is DirectoryItem.Crumb -> CrumbBar(
+                        trail = item.path,
+                        onJump = { depth -> focusPath = focusPath.take(depth) },
+                    )
+                    is DirectoryItem.CardRow -> Row(
+                        Modifier.fillMaxWidth().animateItem().height(IntrinsicSize.Min),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        item.cards.forEach { section ->
+                            SectionCard(
+                                section = section,
+                                articleCount = countArticles(data, section.id),
+                                childCount = data.sections.count { it.parentId == section.id },
+                                progress = sectionProgress(data, store.library, section.id),
+                                modifier = Modifier.weight(1f),
+                                onClick = { focusPath = focusPath + section.id },
+                            )
+                        }
+
+                    }
+                    is DirectoryItem.Label -> Text(
+                        item.text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                    )
+                    is DirectoryItem.Article -> ArticleRow(
+                        article = item.article,
+                        library = store.library,
+                        modifier = Modifier.animateItem(),
+                        onOpen = { open(item.article) },
+                        markAsRecentlyRead = item.article.id == lastArticleObj?.id,
+                    )
+                }
+            }
+            if (catalog != null && items.none { it is DirectoryItem.Article || it is DirectoryItem.CardRow }) item(key = "empty") {
+                LibraryEmpty(if (catalogQuery.isNotBlank()) "没有找到相关资料" else if (tab == 2) "把喜欢的内容留下来" else "这里还没有资料",
+                    if (catalogQuery.isNotBlank()) "换个标题、作者或关键词试试" else if (tab == 2) "阅读时点收藏，下次就能在这里找到。" else "先看看其他分类吧。")
+            }
+            if (catalogQuery.isBlank() && focusPath.isEmpty()) item("library-tools") {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { dialog = LearningDialog.Updates }) { Text("资料更新") }
+                    TextButton(onClick = { dialog = LearningDialog.Graph }) { Text("知识网络") }
+                }
             }
         }
     }

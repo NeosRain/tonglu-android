@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import cn.tonglu.app.ui.theme.ThemeAccent
 import cn.tonglu.app.ui.theme.ThemeCanvas
@@ -74,159 +75,98 @@ internal fun noticeBackground(light: Color, isDark: Boolean = AppTheme.darkState
 internal fun noticeForeground(light: Color, isDark: Boolean = AppTheme.darkState): Color =
     if (isDark) lerp(light, AppColors.OnAccent, 0.62f) else light
 
-/**
- * 深色主题的语义色值。抽成 internal 对象，是为了让 [ThemeColorTest] 能断言**真实使用值**的
- * WCAG 对比度 —— 色值抄进测试是钉不住的（改了源码测试照样绿），必须引用同一份。
- *
- * 2026-10-10 由 `work/sweep67/theme_contrast.py` 查出深色 `OnAccent/Accent = 2.76:1`（需 ≥4.5，
- * BUGS A31），修法 = 加深 [Accent]；深色强调色因此受**双向约束**：白字 ≥4.5 要求亮度 ≤0.183，
- * 压深底 ≥3.0 要求亮度 ≥0.135 —— 可行区间很窄，改值必须先跑 ThemeColorTest。
- */
+// 色带、强调文字、页面及卡片取自 apps/web/public/brand/theme.css。
+internal data class PaletteColors(
+    val canvas: Color,
+    val surface: Color,
+    val chipIdle: Color,
+    val divider: Color,
+    val accent: Color,
+    val accentInk: Color,
+    val header: Color,
+) {
+    val headerInk: Color get() = headerForeground(header)
+}
+
+internal enum class AppPalette(val label: String, private val light: PaletteColors, private val dark: PaletteColors) {
+    Moss("苔林绿",
+        PaletteColors(
+            canvas = Color(0xFFEEF2EC), surface = Color.White, chipIdle = Color(0xFFF4F6F2),
+            divider = Color(0xFFDFE5DC), accent = Color(0xFF2F7D5B),
+            accentInk = Color(0xFF27694D), header = Color(0xFF2F7D5B),
+        ),
+        PaletteColors(
+            canvas = Color(0xFF111713), surface = Color(0xFF18211B), chipIdle = Color(0xFF202A23),
+            divider = Color(0xFF2B372F), accent = Color(0xFF40805C),
+            // 深色色带用主色的暗调，和深色页面自然过渡；白字压上去仍 ≥12:1。
+            accentInk = Color(0xFF6CC39A), header = Color(0xFF1F3A2B),
+        ),
+    ),
+    Mist("雾蓝",
+        PaletteColors(
+            canvas = Color(0xFFEDF1F7), surface = Color.White, chipIdle = Color(0xFFF4F6FA),
+            divider = Color(0xFFE1E6EE), accent = Color(0xFF3A63C9),
+            accentInk = Color(0xFF345DBF), header = Color(0xFF3A63C9),
+        ),
+        PaletteColors(
+            canvas = Color(0xFF121722), surface = Color(0xFF1A2130), chipIdle = Color(0xFF222A3A),
+            divider = Color(0xFF2C3547), accent = Color(0xFF5472BB),
+            accentInk = Color(0xFF8AABFB), header = Color(0xFF22395A),
+        ),
+    ),
+    Ember("暖灰橙",
+        PaletteColors(
+            canvas = Color(0xFFF2F1EF), surface = Color.White, chipIdle = Color(0xFFF6F5F3),
+            divider = Color(0xFFE5E2DD), accent = Color(0xFFBD5122),
+            accentInk = Color(0xFFA84118), header = Color(0xFFD35F2A),
+        ),
+        PaletteColors(
+            canvas = Color(0xFF171512), surface = Color(0xFF211E1A), chipIdle = Color(0xFF2A2621),
+            divider = Color(0xFF38332C), accent = Color(0xFFB05E36),
+            accentInk = Color(0xFFF08A58), header = Color(0xFF3B2418),
+        ),
+    );
+
+    fun colors(isDark: Boolean): PaletteColors = if (isDark) dark else light
+}
+
+internal fun restoreAppPalette(stored: String?): AppPalette =
+    AppPalette.entries.firstOrNull { it.name == stored } ?: AppPalette.Moss
+
 internal object DarkPalette {
-    /** 整页底色。 */
-    val Canvas: Color = Color(0xFF15171C)
-
-    /** 卡片/面板底。 */
-    val Surface: Color = Color(0xFF1D2027)
-
-    /** 未选中态胶囊/标签的底。 */
-    val ChipIdle: Color = Color(0xFF272B33)
-
-    /**
-     * 深色强调色：`#6E9BF0`（白字仅 2.76:1）→ `#4173CC`。
-     * 现值对比度：白字 4.62 / Canvas 3.88 / Surface 3.53 / ChipIdle 3.07（ThemeColorTest 钉住）。
-     * 代价：Accent **当文字/图标**用时对比度从 6.5 降到 3.9 —— 仍过项目审计阈值 3.0；
-     * 若以后嫌深，正确方向是拆「容器 Accent / 内容 AccentInk」双槽，不是把这一个值再调浅。
-     */
-    val Accent: Color = Color(0xFF4173CC)
-
     val Danger: Color = Color(0xFFE06C6C)
     val TextPrimary: Color = Color(0xFFEDEFF3)
     val TextSecondary: Color = Color(0xFFA8AEBA)
     val TextMuted: Color = Color(0xFF8A919D)
     val NavInactive: Color = Color(0xFF9AA1AC)
-    val Divider: Color = Color(0xFF2A2F38)
 }
 
-/**
- * 语义色 —— **浅色/深色成对**，全 App 的背景与文字都从这里取。
- *
- * ## 为什么要这么一层（2026-10-08 上一轮翻车的教训）
- * 之前只把 `MainActivity` 的 colorScheme 切成 `darkColorScheme` 就上机了，结果：
- * **卡片黑了、页面底还是浅灰、标题在白底上几乎看不见**（证据
- * `work/regression/shots/2026-10-08/dark_3_home.png`）。
- * 真因是全 App 的配色是**写死的浅色**，其中最要命的是 `Scaffold(containerColor = Canvas)`。
- *
- * ## 一条铁律
- * `Color.White` 在本项目里**既当底色又当前景**（未选中的分类胶囊是白底，而压在 Accent 上的字也是白，
- * 课程块的节次数字压在深饱和课程色上也是白，扫码面板干脆拿它当整块白底）——
- * **同一个字面量多种语义** —— 所以按用途分成 [Surface]/[ChipIdle]（底色）与 [OnAccent]（前景），
- * **不许**再全局替换 `Color.White`。也因此 OnAccent 恒白是架构决定，深色下压不住 Accent 时
- * 要动的是 Accent（见 [DarkPalette.Accent]），不是 OnAccent。
- *
- * 这些是普通 `get()`（读的是 Compose 状态）：在 composable 里读会自动重组，
- * 不需要 `@Composable`，因此原来那些 `private val` 常量可以直接转发到它，改动面最小。
- */
+internal fun headerForeground(header: Color): Color =
+    if (header.luminance() > 0.179f) Color.Black else Color.White
+
+/** 全应用的语义色。强调色按钮上的 [OnAccent] 恒白，顶栏用独立前景保证可读。 */
 object AppColors {
-
     private val dark: Boolean get() = AppTheme.darkState
+    private val palette: PaletteColors get() = ThemeAccent.palette.colors(dark)
 
-    /**
-     * 默认色锚点。
-     *
-     * `scripts/audit_theme_contrast.py` 用正则从 `AppColors.kt` 解析**真实槽值**，
-     * 所以这里必须保留原来的 `if (dark) DarkPalette.X else Color(0x...)` 写法。
-     * 运行时暴露的 [Canvas]/[Accent] 在「用户没选自定义色 / 没设壁纸」时原样转发这里，
-     * 默认路径与改版前逐字节一致（审计与 ThemeColorTest 的默认值不变证明）。
-     */
-    internal object Defaults {
-        /** 整页底色默认值。 */
-        val Canvas: Color get() = if (dark) DarkPalette.Canvas else Color(0xFFF5F6F8)
+    val CanvasOpaque: Color get() = palette.canvas
+    val Canvas: Color get() = ThemeCanvas.resolve(CanvasOpaque)
 
-        /**
-         * 卡片/面板默认底（不透明）。
-         *
-         * 保留 `if (dark) DarkPalette.X else Color.White` 这个**字面形状**是硬要求：
-         * `scripts/audit_theme_contrast.py` 用正则从这里解析真实槽值，写成函数调用会
-         * 让审计「槽解析不全」直接报红（那不是在拦 bug，是在拦格式）。
-         */
-        val Surface: Color get() = if (dark) DarkPalette.Surface else Color.White
-
-        /** 默认品牌蓝：浅色 #2563EB / 深色 #4173CC。 */
-        val Accent: Color get() = if (dark) DarkPalette.Accent else Color(0xFF2563EB)
-    }
-
-    /** 不随壁纸透明化的页面底色：壁纸宿主垫底、预览面板回退用。 */
-    val CanvasOpaque: Color get() = Defaults.Canvas
-
-    /**
-     * 整页底色（= `Scaffold(containerColor)`）。上一轮就是漏了这个。
-     * 有壁纸时按 [ThemeCanvas] 留出半透明，根层壁纸才能透出来；没壁纸时原值不变。
-     */
-    val Canvas: Color get() = ThemeCanvas.resolve(Defaults.Canvas)
-
-    /**
-     * 卡片/面板底。
-     * - 没壁纸：与改版前**逐字节一致**（浅色纯白 / 深色 `#1D2027`）；
-     * - 有壁纸：降一点 alpha 变成磨砂玻璃（见 [ThemeCanvas.resolveCard]）。
-     *
-     * 🔴 **整屏容器不要用它**：全屏页/弹层/吸顶栏要 [SurfaceOpaque]，否则壁纸会透上来，
-     * 正文压在照片上（S175 的 MyReading 透底就是这一类）。卡片才是这里的目标。
-     */
-    val Surface: Color get() = ThemeCanvas.resolveCard(Defaults.Surface, dark)
-
-    /** 不透明卡片底：全屏页、弹层、顶栏/底栏、底部抽屉用，别让壁纸透上来。 */
-    val SurfaceOpaque: Color get() = Defaults.Surface
-
-    /** 未选中态胶囊/标签的底（浅色下是白，夜里必须变深，否则白底浅字）。 */
-    val ChipIdle: Color get() = if (dark) DarkPalette.ChipIdle else Color.White
-
-    /**
-     * 强调色（浅色）。
-     *
-     * 2026-10-11 从 `#3978E8` 加深到 `#2563EB`：**白字压在强调色上只有 4.18:1**
-     * （按钮 / 选中胶囊 / 徽章的 `OnAccent` 恒白），低于正文 4.5:1。深一档后
-     * 白字 5.17、当文字压在页面底 4.78、压在深色卡片 3.47 —— 三条都过。
-     * 判据见 `scripts/audit_theme_contrast.py`（浅色 OnAccent/Accent）；
-     * `ThemeColorTest` 也钉了同一个数。**改这一个值要跟着改全仓所有品牌蓝复制点**
-     * （`scripts/audit_brand_color.py` 会拦住漏改的）。
-     *
-     * 2026-10-18 起真正暴露的是**用户主题色**：没选自定义色时 [ThemeAccent.resolve]
-     * 原样返回 [Defaults.Accent]；选了才按白字 ≥4.5 / 深色底 ≥3.0 自动校正亮度。
-     */
-    val Accent: Color get() = ThemeAccent.resolve(Defaults.Accent, dark)
-
-    /**
-     * 开屏专用的品牌装饰色：**白天薄荷、晚上深海**（2026-10-16 用户「适配夜间模式」）。
-     *
-     * ## 为什么不直接改 [Accent]
-     * 用户要的「白天薄荷 / 晚上深海」如果落到 [Accent] 上，会同时踩两个雷：
-     * ① [OnAccent] 是**恒白**（架构决定，见上面那段铁律），而白字压在薄荷上只有
-     *    **1.47:1**（薄荷是亮色！实测 work/icon-recolor-20261016/），全站按钮、
-     *    选中胶囊、徽章上的文字会一起变得读不出来；
-     * ② [Accent] 被 `scripts/audit_brand_color.py` 的 16 处复制点钉住，改一处要改十六处。
-     * 这一条只服务开屏的玻璃墙底色、光晕与波峰描边（大面积装饰，不承载文字），
-     * 因此可以放心用亮色，也不必动品牌蓝。
-     *
-     * ## 取值依据（都按最不利端实测，不用平均值）
-     * 日 #4FCBA6 = 图标薄荷渐变的暗端（与图标同色系）；
-     * 夜 #3E8FC4 = 深海蓝，压在深色 Canvas `#15171C` 上 5.08:1 —— 深海底 `#061725`
-     * 那种深度在深色底上等于看不见，所以夜里取的是「深海里的亮档」而不是最深那档。
-     */
-    val StartupAccent: Color get() = if (dark) Color(0xFF3E8FC4) else Color(0xFF4FCBA6)
-
-    /** 压在 [Accent] 上的前景：**两套主题都要白**。 */
+    /** 卡片可透出用户自选壁纸；全屏容器和浮层使用 [SurfaceOpaque]。 */
+    val Surface: Color get() = ThemeCanvas.resolveCard(SurfaceOpaque, dark)
+    val SurfaceOpaque: Color get() = palette.surface
+    val ChipIdle: Color get() = palette.chipIdle
+    val Accent: Color get() = ThemeAccent.resolve(palette.accent, dark)
+    val AccentInk: Color get() = if (ThemeAccent.isCustom) {
+        if (dark) lerp(Accent, Color.White, .65f) else Accent
+    } else palette.accentInk
+    val Header: Color get() = if (ThemeAccent.isCustom) Accent else palette.header
+    val OnHeader: Color get() = headerForeground(Header)
     val OnAccent: Color get() = Color.White
-
     val Danger: Color get() = if (dark) DarkPalette.Danger else Color(0xFFD14343)
-
     val TextPrimary: Color get() = if (dark) DarkPalette.TextPrimary else Color(0xFF17181C)
-
     val TextSecondary: Color get() = if (dark) DarkPalette.TextSecondary else Color(0xFF3E4247)
-
     val TextMuted: Color get() = if (dark) DarkPalette.TextMuted else Color(0xFF858B96)
-
     val NavInactive: Color get() = if (dark) DarkPalette.NavInactive else Color(0xFF535B66)
-
-    val Divider: Color get() = if (dark) DarkPalette.Divider else Color(0xFFE6E8EC)
+    val Divider: Color get() = palette.divider
 }

@@ -1,6 +1,9 @@
 package cn.tonglu.app.ui
 
+import android.os.Build
 import android.view.WindowManager
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -9,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -19,9 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -31,6 +34,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import cn.tonglu.app.ui.glass.blurredScrim
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.launch
@@ -44,6 +48,7 @@ internal fun AnimatedTimetableWindow(
     originBounds: Rect,
     returnBounds: Rect = originBounds,
     onDismiss: () -> Unit,
+    foreground: (@Composable () -> Unit)? = null,
     content: @Composable (close: () -> Unit, dragHandle: Modifier) -> Unit,
 ) {
     val motion = remember { Animatable(0f) }
@@ -87,7 +92,9 @@ internal fun AnimatedTimetableWindow(
     LaunchedEffect(Unit) { edgeBack.onCommit = { latestClose() } }
 
     LaunchedEffect(Unit) {
-        motion.animateTo(1f, tween(360, easing = FastOutSlowInEasing))
+        // 与全屏层共用同一条打开时长上限（≤300ms）：这条窗口有自己的（无等待门）时间轴，
+        // 但同为「打开」，不能比别的入口更慢；曲线与几何/透明度写法保持不变。
+        motion.animateTo(1f, tween(OverlayMotion.CONTAINER_ENTER_MS, easing = FastOutSlowInEasing))
         opened = true
     }
 
@@ -149,11 +156,11 @@ internal fun AnimatedTimetableWindow(
         Box(
             Modifier.fillMaxSize()
                 .onSizeChanged { windowHeight = it.height.toFloat() }
-                .drawBehind { drawRect(Color.Black.copy(alpha = 0.10f * displayedProgress())) },
+                .blurredScrim(.10f, view.dialogWindow(), progress = ::displayedProgress),
         ) {
             Box(
                 Modifier.fillMaxSize()
-                    .edgeSwipeBack(edgeBack, enabled = predictiveBack)
+                    .edgeSwipeBack(edgeBack, enabled = predictiveBack && foreground == null)
                     .graphicsLayer {
                     val p = displayedProgress()
                     // 在全屏切换周次可能改变首页卡片高度，收起应回到此时的实际卡片。
@@ -167,14 +174,51 @@ internal fun AnimatedTimetableWindow(
                     translationY = start.top * (1f - p)
                     shape = RoundedCornerShape(24.dp * (1f - p))
                     clip = true
-                    // 开头/结尾只做短暂交接，让首页原卡片接住缩放后的课表。
-                    alpha = (p * 5f).coerceIn(0f, 1f)
-                    // 左滑跟手：位移/缩放/淡出叠加在卡片展开动画之上（不替换，理由同 ArticleReader）。
-                    applyEdgeBack(backProgress.value, edgeBack.fromLeft, fade = false)
+                    // 到端点再交还给首页原卡片，收拢中的课表保持实底。
+                    alpha = if (p == 0f) 0f else 1f
+                    // 左滑跟手的位移和缩放叠加在卡片展开动画之上。
+                    applyEdgeBack(backProgress.value, edgeBack.fromLeft)
                 },
             ) {
                 content(close, dragHandle)
             }
+            if (foreground != null) {
+                TimetableAppearanceInDialogWindow(foreground)
+            }
         }
     }
+}
+
+/** 从已有独立窗口进入设置页时，共用窗口并在退出后交还系统栏。 */
+@Suppress("DEPRECATION")
+@Composable
+internal fun TimetableAppearanceInDialogWindow(content: @Composable () -> Unit) {
+    val view = LocalView.current
+    val window = remember(view) { checkNotNull(view.dialogWindow()) }
+    DisposableEffect(window, view) {
+        val statusColor = window.statusBarColor
+        val navigationColor = window.navigationBarColor
+        val navigationContrast = Build.VERSION.SDK_INT >= 29 && window.isNavigationBarContrastEnforced
+        val statusContrast = Build.VERSION.SDK_INT >= 29 && window.isStatusBarContrastEnforced
+        val controller = WindowCompat.getInsetsController(window, view)
+        val lightNavigation = controller.isAppearanceLightNavigationBars
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isNavigationBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
+        }
+        onDispose {
+            window.statusBarColor = statusColor
+            window.navigationBarColor = navigationColor
+            if (Build.VERSION.SDK_INT >= 29) {
+                window.isNavigationBarContrastEnforced = navigationContrast
+                window.isStatusBarContrastEnforced = statusContrast
+            }
+            controller.isAppearanceLightNavigationBars = lightNavigation
+        }
+    }
+    ThemeSystemBars()
+    val backOwner = remember(view) { checkNotNull(view.findViewTreeOnBackPressedDispatcherOwner()) }
+    CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides backOwner, content = content)
 }

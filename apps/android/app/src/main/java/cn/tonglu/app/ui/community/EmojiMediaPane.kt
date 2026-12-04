@@ -1,7 +1,5 @@
 package cn.tonglu.app.ui.community
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -15,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.media.rememberImagePickerLauncher
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import kotlinx.coroutines.launch
@@ -34,11 +33,9 @@ internal fun EmojiMediaPane(gateway: EmojiGateway?, sessionId: String?, source: 
     var showAttribution by remember(source) { mutableStateOf(false) }
     var pendingPickerOwner by remember { mutableStateOf<String?>(null) }
     var deleting by remember(sessionId) { mutableStateOf<EmojiAsset?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            if (pendingPickerOwner != sessionId) controller.message("账号发生变化，请重新选择图片")
-            else scope.launch { controller.upload { readEmojiFile(context, uri) } }
-        }
+    val picker = rememberImagePickerLauncher(maxImages = 1) { uris ->
+        if (pendingPickerOwner != sessionId) controller.message("账号发生变化，请重新选择图片")
+        else scope.launch { controller.upload { readEmojiFile(context, uris.single()) } }
         pendingPickerOwner = null
     }
     LaunchedEffect(controller, source) { controller.load(source) }
@@ -50,7 +47,7 @@ internal fun EmojiMediaPane(gateway: EmojiGateway?, sessionId: String?, source: 
             Spacer(Modifier.weight(1f))
             TextButton(enabled = enabled && !state.busy && !state.loading, onClick = { scope.launch { controller.load(source) } }) { Text("重试") }
             if (source == EmojiSource.MINE) TextButton(enabled = enabled && state.capabilities?.canUploadImage == true && !state.busy && !state.loading,
-                onClick = { pendingPickerOwner = sessionId; picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "image/gif")) }) { Text("上传") }
+                onClick = { pendingPickerOwner = sessionId; picker() }) { Text("上传") }
         }
         if (state.capabilities?.canUploadImage == false) Text(state.capabilities?.reason ?: "等级超过3级或学生认证后可发图片", color = AppColors.TextSecondary, fontSize = 11.sp)
         state.error?.let { Text(it, color = AppColors.Danger, fontSize = 11.sp) }

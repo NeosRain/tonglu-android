@@ -28,14 +28,20 @@ internal fun DiarySettingsPage(state: DiaryState, settings: DiarySettings, close
     var hour by rememberSaveable { mutableIntStateOf(settings.surveyHour) }
     var minute by rememberSaveable { mutableIntStateOf(settings.surveyMinute) }
     var count by rememberSaveable { mutableIntStateOf(settings.surveyCount) }
-    var showCard by rememberSaveable { mutableStateOf(settings.showHomeCard) }
     val context = LocalContext.current
     val dark = AppTheme.darkState
 
     DiaryLayout(DiaryPage.SETTINGS.title, close, state, footer = {
         DiaryAction(state.saveLabel("保存设置"), {
-            val updated = DiarySettings(cycle, weekday, hour, minute, count, showCard)
-            state.save({ it.copy(settings = updated.copy(writeKind = it.settings.writeKind)) }, close)
+            val updated = settings.copy(
+                summaryCycle = cycle, surveyWeekday = weekday, surveyHour = hour,
+                surveyMinute = minute, surveyCount = count,
+            )
+            state.save({ data ->
+                data.copy(settings = updated.copy(
+                    showHomeCard = data.settings.showHomeCard, writeKind = data.settings.writeKind,
+                ))
+            }, close)
         }, enabled = !state.saving)
     }) {
         item("summary") {
@@ -65,14 +71,6 @@ internal fun DiarySettingsPage(state: DiaryState, settings: DiarySettings, close
                     TextButton(onClick = { count++ }, enabled = count < ProhibitionStats.MAX_QUESTIONS) { Text("加一") }
                 }
                 DiaryCaption("题量调整从下次生成问卷起生效。答题页可选择全部作答。")
-            }
-        }
-        item("home") {
-            DiaryGroup {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("显示首页小卡片", Modifier.weight(1f))
-                    Switch(checked = showCard, onCheckedChange = { showCard = it })
-                }
             }
         }
         item("system") {

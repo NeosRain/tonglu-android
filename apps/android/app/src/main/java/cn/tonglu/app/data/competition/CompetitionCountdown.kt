@@ -180,9 +180,18 @@ data class Competition(
  * 过滤点都是「留着会出事」的：id 为空会让订阅对不上；标题空、期限一条都没有的赛事
  * 在列表里只是个空壳。期限**只保留 VERIFIED 且有日期的** —— 未核实的日期不展示天数。
  */
-internal fun RemoteCompetitionCatalog.toCatalog(): List<Competition> {
-    val raw = items.orEmpty()
-    return raw.mapNotNull { item ->
+internal fun RemoteCompetitionCatalog.toCatalog(): List<Competition> = items.orEmpty().toCompetitions()
+
+internal fun RemoteCompetitionCatalog.toDirectory(): CompetitionDirectory =
+    CompetitionDirectory(
+        active = active?.toCompetitions() ?: toCatalog(),
+        expiredByYear = expiredByYear.orEmpty().map { group ->
+            CompetitionYear(group.year, group.count, group.items.toCompetitions())
+        },
+    )
+
+private fun List<RemoteCompetition>.toCompetitions(): List<Competition> =
+    mapNotNull { item ->
         val id = item.id?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         val title = item.title?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         val deadlines = item.deadlines.orEmpty().mapNotNull { it.toDeadline() }
@@ -200,8 +209,6 @@ internal fun RemoteCompetitionCatalog.toCatalog(): List<Competition> {
             ),
         )
     }
-}
-
 private fun RemoteCompetitionDeadline.toDeadline(): CompetitionDeadline? {
     val id = id?.takeIf { it.isNotBlank() } ?: return null
     val kind = kind?.takeIf { it.isNotBlank() } ?: CompetitionKind.REGISTRATION

@@ -8,30 +8,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
+import cn.tonglu.app.ui.AppPalette
+import cn.tonglu.app.ui.restoreAppPalette
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * 用户选择的主题色。
- *
- * 默认值路径**原样返回**（[AppColors] 的默认品牌蓝/深色蓝），所以审计与 ThemeColorTest
- * 看到的仍是原来的字面量；只有用户真的选过颜色时才走 [safeAccent]。
- *
- * 对比度安全的口径（WCAG 2.1）：
- * - [OnAccent] 恒白，按钮/选中胶囊上的白字要 ≥4.5 → 浅色主题色的相对亮度必须 ≤0.176；
- * - 深色主题下强调色还当文字/图标压在深色 Canvas 上，要 ≥3.0 → 亮度不能低于 ≈0.133。
- * 用户选到亮黄/荧光绿时，不是把白字换成黑字（那会破坏全 App 的 OnAccent 架构），
- * 而是**保持色相、把亮度夹进可读区间**。滑杆的明度上限也用同一判据算出来。
- */
+/** 主题配色和既有自定义强调色共用原来的本机外观偏好。 */
 internal object ThemeAccent {
-
+    private const val PREF_FILE = "tonglu_settings"
+    private const val PRESET_KEY = "theme_palette"
     private const val PREF_KEY = "theme_accent_argb"
+    private const val CUSTOM_KEY = "theme_custom_accent"
 
-    /** 浅色下白字压上去仍 ≥4.5 的最高亮度（留了一点余量，实测 5.17:1 的默认蓝是 0.153）。 */
+    var palette by mutableStateOf(AppPalette.Moss)
+        private set
+
+    /** 浅色下白字压上去仍 ≥4.5 的最高亮度（给色值量化留余量）。 */
     private const val MAX_LUMINANCE = 0.174f
 
-    /** 深色下强调色当文字压在 Canvas 上的最低亮度（≈3.0:1 的边界再留一点余量）。 */
-    private const val MIN_DARK_LUMINANCE = 0.135f
+    /** 深色强调色压在最亮的 ChipIdle 上需要至少 3:1。 */
+    private const val MIN_DARK_LUMINANCE = 0.17f
 
     /** 深色下白字压在强调色上的最高亮度。 */
     private const val MAX_DARK_LUMINANCE = 0.174f
@@ -39,39 +35,37 @@ internal object ThemeAccent {
     var rawArgb by mutableStateOf<Int?>(null)
         private set
 
-    val isCustom: Boolean get() = rawArgb != null
+    var isCustom by mutableStateOf(false)
+        private set
 
-    /** 启动 / 回到前台时读一次；损坏的记录按「默认品牌蓝」处理。 */
     fun load(context: Context) {
-        val stored = runCatching {
-            context.getSharedPreferences("tonglu_settings", Context.MODE_PRIVATE)
-                .getInt(PREF_KEY, 0)
-        }.getOrDefault(0)
-        rawArgb = stored.takeIf { it != 0 }
+        // 必须先于读取：老用户旧自定义色 / 玻璃开关在这里一次性迁到新外观，
+        // 之后由版本标记锁住，用户再改不会被覆盖（见 AppearanceMigration）。
+        AppearanceMigration.apply(context)
+        val prefs = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
+        palette = restoreAppPalette(prefs.getString(PRESET_KEY, null))
+        rawArgb = prefs.getInt(PREF_KEY, 0).takeIf { it != 0 }
+        isCustom = rawArgb != null && prefs.getBoolean(CUSTOM_KEY, true)
     }
 
-    /**
-     * 应用颜色。[immediate] = true 用于点预设（低频，commit 保证点完杀进程也在）；
-     * 拖动自定义滑杆用 false（apply，避免每帧一次同步写盘卡 UI）。
-     */
-    fun select(context: Context, color: Color, immediate: Boolean = true) {
+    fun selectPalette(context: Context, selected: AppPalette) {
+        context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE).edit()
+            .putString(PRESET_KEY, selected.name).putBoolean(CUSTOM_KEY, false).apply()
+        palette = selected
+        isCustom = false
+    }
+
+    /** 拖动自定义滑杆时异步写入，避免每帧阻塞 UI。 */
+    fun select(context: Context, color: Color) {
         val argb = color.toArgb()
+        context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE).edit()
+            .putInt(PREF_KEY, argb).putBoolean(CUSTOM_KEY, true).apply()
         rawArgb = argb
-        val editor = context.getSharedPreferences("tonglu_settings", Context.MODE_PRIVATE)
-            .edit().putInt(PREF_KEY, argb)
-        if (immediate) editor.commit() else editor.apply()
+        isCustom = true
     }
 
-    /** 恢复默认品牌蓝：删记录，[AppColors.Accent] 就会逐字节回到源码里的默认值。 */
-    fun clear(context: Context) {
-        rawArgb = null
-        context.getSharedPreferences("tonglu_settings", Context.MODE_PRIVATE)
-            .edit().remove(PREF_KEY).commit()
-    }
-
-    /** 默认值路径必须原样返回；只有自定义色才做亮度校正。 */
     fun resolve(defaultColor: Color, dark: Boolean): Color =
-        rawArgb?.let { safeAccent(Color(it), dark) } ?: defaultColor
+        rawArgb?.takeIf { isCustom }?.let { safeAccent(Color(it), dark) } ?: defaultColor
 
     /** 把任意颜色夹到「白字可读 / 深色底可见」的亮度区间，色相不变。 */
     fun safeAccent(raw: Color, dark: Boolean): Color {
@@ -136,20 +130,3 @@ internal object ThemeAccent {
 }
 
 internal data class Hsv(val hue: Float, val saturation: Float, val value: Float)
-
-internal data class ThemeAccentPreset(val label: String, val argb: Int)
-
-/**
- * 酷安/B站风格的预设色：八个色相都压在白字 ≥4.5、深色底 ≥3.0 的区间里。
- * 默认「苔米林蓝」就是 App 原来的品牌蓝，选中它不会改变默认观感。
- */
-internal val themeAccentPresets = listOf(
-    ThemeAccentPreset("苔米林蓝", 0xFF2563EB.toInt()),
-    ThemeAccentPreset("湖青", 0xFF0E7490.toInt()),
-    ThemeAccentPreset("松绿", 0xFF15803D.toInt()),
-    ThemeAccentPreset("鸢尾紫", 0xFF7C3AED.toInt()),
-    ThemeAccentPreset("樱粉", 0xFFD81B60.toInt()),
-    ThemeAccentPreset("落日橙", 0xFFC2410C.toInt()),
-    ThemeAccentPreset("赤红", 0xFFDC2626.toInt()),
-    ThemeAccentPreset("琥珀黄", 0xFFA16207.toInt()),
-)

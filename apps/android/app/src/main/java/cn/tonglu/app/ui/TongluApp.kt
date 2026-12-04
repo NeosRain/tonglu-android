@@ -4,8 +4,14 @@ import cn.tonglu.app.ui.profile.AccountSettingsScreen
 import cn.tonglu.app.ui.profile.MyLevelScreen
 import cn.tonglu.app.ui.profile.NoticesScreen
 import cn.tonglu.app.ui.profile.ProfileScreen
+import cn.tonglu.app.ui.profile.StaffReviewScreen
+import cn.tonglu.app.data.canReviewCommunity
 import cn.tonglu.app.ui.profile.PublicProfileNavigation
 import cn.tonglu.app.ui.home.HomeScreen
+import cn.tonglu.app.ui.learning.CourseNotesPicker
+import cn.tonglu.app.ui.nav.MainTab
+import cn.tonglu.app.ui.nav.mainTabs
+import cn.tonglu.app.ui.nav.restoreMainTab
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.diary.DiaryOpenRequest
 import cn.tonglu.app.data.diary.DiaryReminderKind
@@ -16,6 +22,11 @@ import cn.tonglu.app.ui.diary.DiaryPage
 import cn.tonglu.app.ui.diary.rememberDiaryState
 import cn.tonglu.app.ui.learning.LearningScreen
 import cn.tonglu.app.ui.map.CampusMapScreen
+import cn.tonglu.app.ui.focus.PomodoroUi
+import cn.tonglu.app.ui.tools.AllToolsScreen
+import cn.tonglu.app.ui.tools.CampusWebsitesScreen
+import cn.tonglu.app.ui.tools.ToolDestination
+import cn.tonglu.app.ui.tools.ToolEntry
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.WindowInsets
@@ -72,7 +83,6 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -121,6 +131,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
@@ -182,7 +193,9 @@ import cn.tonglu.app.data.WeekSpec
 import cn.tonglu.app.data.ScheduleText
 import cn.tonglu.app.ui.timetable.CourseRecognitionActions
 import cn.tonglu.app.ui.books.BooksAccess
+import cn.tonglu.app.ui.books.BooksAction
 import cn.tonglu.app.ui.books.BooksEntry
+import cn.tonglu.app.ui.books.BooksHome
 import cn.tonglu.app.ui.books.BooksHost
 import cn.tonglu.app.ui.books.LocalBooksAccess
 import cn.tonglu.app.ui.glass.GlassTopBar
@@ -192,6 +205,11 @@ import cn.tonglu.app.ui.glass.LiquidBottomTab
 import cn.tonglu.app.ui.glass.rememberBarAutoHide
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
+import cn.tonglu.app.ui.glass.LocalGlassScrimEnabled
+import cn.tonglu.app.ui.glass.LocalScrimUnderlay
+import cn.tonglu.app.ui.glass.LocalPopupScrimUnderlay
+import cn.tonglu.app.ui.glass.ScrimUnderlay
+import cn.tonglu.app.ui.glass.blurScrimUnderlay
 import cn.tonglu.app.ui.glass.LocalMainTopBarScroll
 import cn.tonglu.app.ui.glass.MainTopBarScroll
 import cn.tonglu.app.ui.glass.canUseNavigationGlass
@@ -225,16 +243,8 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 
-/**
- * 主 Pager **在视口外还保留几页不回收**（`docs/regression/U5.md` 方案 B）。
- *
- * 1 = 只保留左右各一页。于是从「首页」跳到「我的」（隔 4 页）时，目标页早被回收了，
- * 落地那一刻要**整页重新组合**，实测主线程 `measureAndLayout` 一次 45~55ms。
- * 4 = 五个页常驻，任何一次切换都只是滚动，不再有「重新组合」这一下。
- *
- * 代价是冷启动要多组合几页（实测见 U5 报告 §六），换来的是**每次切页都不再掉帧**。
- */
-private const val BEYOND_PAGES = 4
+/** 保留全部主标签页，跨标签切换时避免重建目标页（`docs/regression/U5.md`）。 */
+private const val BEYOND_PAGES = 3
 
 // 下面这几个原来都是**写死的浅色**，深色主题一开就割裂（卡片黑了、页面底还是浅灰）。
 // 现在统一转发到 AppColors 的语义色；`get()`（不是 `@Composable get()`）是刻意的 ——
@@ -259,14 +269,16 @@ internal fun TongluApp(
     postLinkId: String? = null,
     onPostLinkHandled: () -> Unit = {},
 ) {
-    ThemeSystemBars()
     val context = androidx.compose.ui.platform.LocalContext.current
     val settingsPrefs = remember { context.getSharedPreferences("tonglu_settings", android.content.Context.MODE_PRIVATE) }
-    var glassNavSetting by remember { mutableStateOf(settingsPrefs.getBoolean("glass_nav", true)) }
+    val timetableAppearance = remember(context) { cn.tonglu.app.ui.timetable.TimetableAppearanceState(context) }
+    timetableAppearance.LoadPhoto()
+    var glassNavSetting by remember { mutableStateOf(settingsPrefs.getBoolean("glass_nav", false)) }
     val useGlassNav = remember(glassNavSetting) {
         canUseNavigationGlass(glassNavSetting, Build.VERSION.SDK_INT) { isRuntimeShaderSupported() }
     }
     val startupState by viewModel.state.collectAsStateWithLifecycle()
+    val launchOwner by viewModel.launchOwner.collectAsStateWithLifecycle()
     val booksSession = startupState.session?.sessionId
     val booksRepository = remember(viewModel, booksSession) { booksSession?.let { BooksRepository(viewModel, it) } }
     var booksEntry by remember(booksSession) { mutableStateOf<BooksEntry?>(null) }
@@ -281,12 +293,16 @@ internal fun TongluApp(
     LaunchedEffect(startupOwner) {
         if (startupOwner != null) DiaryReminders.scheduleAsync(context)
     }
-    cn.tonglu.app.ui.startup.LaunchAnimationHost(ready = startupState.ready, owner = startupOwner) {
+    val scrimUnderlay = remember { ScrimUnderlay() }
+    cn.tonglu.app.ui.startup.LaunchAnimationHost(ready = startupState.ready, owner = launchOwner) {
         CompositionLocalProvider(
             LocalGlassNavigationEnabled provides useGlassNav,
+            LocalGlassScrimEnabled provides glassNavSetting,
+            LocalScrimUnderlay provides scrimUnderlay,
             LocalBooksAccess provides booksAccess,
+            cn.tonglu.app.ui.timetable.LocalTimetableAppearance provides timetableAppearance,
         ) {
-            PublicProfileNavigation(viewModel, startupState.session?.sessionId) {
+            PublicProfileNavigation(viewModel, startupState.session) {
                 TongluAppContent(
                     viewModel, glassNavSetting, diaryRequest, onDiaryRequestHandled, onDiaryWriteVisible,
                     postLinkId = postLinkId,
@@ -302,7 +318,9 @@ internal fun TongluApp(
             }
         }
     }
-    cn.tonglu.app.ui.focus.PomodoroHost(startupOwner)
+    CompositionLocalProvider(LocalGlassScrimEnabled provides glassNavSetting) {
+        cn.tonglu.app.ui.focus.PomodoroHost(startupOwner)
+    }
 }
 
 @Composable
@@ -332,11 +350,8 @@ private fun TongluAppContent(
         }
     }
 
-    if (!state.ready) {
-        StartupScreen()
-        return
-    }
     if (state.session == null && !state.previewMode) {
+        ThemeSystemBars()
         LaunchedEffect(Unit) { onDiaryWriteVisible(false) }
         EmailLoginScreen(
             state,
@@ -399,22 +414,22 @@ private fun TongluAppContent(
         deepLinkPostId = id
         onPostLinkHandled()
     }
-    val communityTabAvailable = labPrefs.communityEnabled() || communityForcedByLink
-    val tabs = remember(labRevision, communityTabAvailable) { buildList {
-        add("首页"); add("学习")
-        if (communityTabAvailable) add("社区")
-        add("我的")
-    } }
-    var selectedDestination by rememberSaveable { mutableStateOf(tabs.getOrElse(state.lastMainTab) { "首页" }) }
+    val communityTabAvailable = remember(labRevision, communityForcedByLink) {
+        labPrefs.communityEnabled() || communityForcedByLink
+    }
+    val tabs = remember(communityTabAvailable) { mainTabs(communityTabAvailable) }
+    var selectedDestination by rememberSaveable { mutableStateOf(state.lastMainTab) }
     val mainPager = androidx.compose.runtime.key(tabs) {
-        val destination = if (selectedDestination == "广场" || selectedDestination == "社团") "社区" else selectedDestination
-        rememberPagerState(initialPage = tabs.indexOf(destination).coerceAtLeast(0), pageCount = { tabs.size })
+        val destination = restoreMainTab(selectedDestination, communityTabAvailable)
+        rememberPagerState(initialPage = tabs.indexOf(destination), pageCount = { tabs.size })
     }
     val selectedTab = mainPager.currentPage
+    val currentTab = tabs[selectedTab]
     var communityLayerVisible by remember { mutableStateOf(false) }
-    val communityInDetail = tabs[selectedTab] == "社区" && communityLayerVisible
+    val communityInDetail = currentTab == MainTab.Community && communityLayerVisible
+    val showMainSearch = currentTab.hasSearch && !communityInDetail
     var search by rememberSaveable { mutableStateOf("") }
-    var aiRequest by rememberSaveable { mutableIntStateOf(0) }
+    var toolsAiQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var showCourseDialog by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<CourseDto?>(null) }
     var courseSaving by remember { mutableStateOf(false) }
@@ -422,20 +437,19 @@ private fun TongluAppContent(
     var showPeriodEditor by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val tabNavigator = remember(mainPager, scope) { MainTabNavigator(mainPager, scope) }
+    fun selectMainTab(tab: MainTab) = tabNavigator.select(tabs.indexOf(tab))
     // 深链到达后把底栏切到「社区」：详情页是社区页内的一层，不切过去就看不见。
     LaunchedEffect(deepLinkPostId, tabs) {
         if (deepLinkPostId == null) return@LaunchedEffect
-        val index = tabs.indexOf("社区")
-        if (index >= 0) {
-            selectedDestination = "社区"
-            tabNavigator.select(index)
-        }
+        if (communityTabAvailable) selectMainTab(MainTab.Community)
     }
-    val filledIcons = tabs.map { when(it) {
-        "首页" -> Icons.Filled.Home; "学习" -> Icons.Filled.MenuBook
-        "社区" -> Icons.Filled.Forum; else -> Icons.Filled.Person
+    val filledIcons = tabs.map { when (it) {
+        MainTab.Home -> Icons.Filled.Home
+        MainTab.Community -> Icons.Filled.Forum
+        MainTab.Books -> Icons.Filled.MenuBook
+        MainTab.Profile -> Icons.Filled.Person
     } }
-    val outlinedIcons = filledIcons
+    val tabTitles = tabs.map { it.title }
     val context = androidx.compose.ui.platform.LocalContext.current
     val diaryOwner = state.session?.userId?.takeIf { it.isNotBlank() }
         ?: state.session?.username?.takeIf { it.isNotBlank() } ?: SessionStore.LOCAL_OWNER
@@ -526,16 +540,28 @@ private fun TongluAppContent(
     var remindLead by remember { mutableIntStateOf(scheduleStore.remindLeadMinutes) }
     val useGlassNav = LocalGlassNavigationEnabled.current
     val darkGlassNav = useGlassNav && GlassTokens.DarkGlass
+    if (!useGlassNav) {
+        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+        LaunchedEffect(currentTab, communityInDetail) { focusManager.clearFocus() }
+    }
+    val statusBarTop = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val timetableAppearance = cn.tonglu.app.ui.timetable.LocalTimetableAppearance.current
+    var timetableAppearanceOpen by rememberSaveable { mutableStateOf(false) }
+    ThemeSystemBars(lightStatusIcons = if (timetableAppearanceOpen || useGlassNav) AppTheme.darkState else AppColors.OnHeader == Color.White)
     val topBarScroll = remember(tabs) { List(tabs.size) { MainTopBarScroll() } }
     // IME 缩小可用窗口时，全局导航不能被布局到底部键盘上方。
     val navigationImeVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
     val liquidBackdrop = rememberLiquidLayerBackdrop()
     val barAutoHide = rememberBarAutoHide()
-    // 玻璃和被采样的页面都延伸到屏幕顶端；列表只给控件与顶部安全区让出初始位置。
+    // 搜索顶栏占用的空间留在滚动视口之外。
     val glassTopInset = GlassTokens.TopBarInsetDp.dp +
         WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
-    // 换页时把底栏放出来：否则从"收起"状态切到新页面，看着像这页没有底栏
-    LaunchedEffect(selectedTab, tabs) { selectedDestination = tabs[selectedTab]; barAutoHide.show(); viewModel.rememberMainTab(selectedTab) }
+    LaunchedEffect(currentTab) { barAutoHide.show() }
+    val settledTab = tabs[mainPager.settledPage]
+    LaunchedEffect(settledTab) {
+        selectedDestination = settledTab.name
+        viewModel.rememberMainTab(settledTab.name)
+    }
     // 跨天 / 跨周后重算当前教学周。放在这里而不是首页：首页在 Pager 里离屏两页就被销毁，
     // 靠它兜不住（用户在其他页待到周一再回首页，正好躲过刷新）。
     // refreshWeek() 内部值没变就不写状态，所以这只是每 30 秒一次日历运算，不是持续开销。
@@ -583,6 +609,7 @@ private fun TongluAppContent(
                 showBankInstall = true
                 return@openService
             }
+            LaunchOrigin.takeContainer()
             openingServiceId = service.id
             scope.launch {
                 try {
@@ -628,30 +655,101 @@ private fun TongluAppContent(
     var showVerification by rememberSaveable { mutableStateOf(false) }
     var openVerificationEmail by rememberSaveable { mutableStateOf(false) }
     var showScoreImport by rememberSaveable { mutableStateOf(false) }
-    // 考试日历页（从学习页进，M2 硬约束 3）
     var showExamCalendar by rememberSaveable { mutableStateOf(false) }
-    // 竞赛与日程页（docs/plan/56 §2.3）。入口也在学习页 —— 它和考试日历是同一类东西。
     var showCompetitions by rememberSaveable { mutableStateOf(false) }
-    // 校园地图 v1（2026-10-10）：首页入口 → 全屏层；内部点地点调 onOpenUrl 落到 CampusBrowserScreen。
     var showCampusMap by rememberSaveable { mutableStateOf(false) }
+    var campusMapOrigin by remember { mutableStateOf<ContainerOrigin?>(null) }
+    val toolPreferences = rememberToolPreferences()
+    var showAllTools by rememberSaveable { mutableStateOf(false) }
+    var showCampusWebsites by rememberSaveable { mutableStateOf(false) }
+    val openTimetable: () -> Unit = {
+        showAllTools = false
+        selectMainTab(MainTab.Home)
+    }
+    var learningTool by rememberSaveable { mutableStateOf<ToolDestination.Page?>(null) }
+    var englishRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCourseNotes by rememberSaveable { mutableStateOf(false) }
+    val openBookPublish: () -> Unit = {
+        if (state.session == null) {
+            LaunchOrigin.takeContainer()
+            viewModel.openLogin()
+        } else booksAccess?.open(BooksEntry(action = BooksAction.Publish))
+    }
+    var importBoth by rememberSaveable { mutableStateOf(false) }
+    var jointScheduleSaved by rememberSaveable { mutableStateOf(false) }
+    val openScheduleImport: () -> Unit = {
+        importBoth = false
+        jointScheduleSaved = false
+        showScheduleImport = true
+    }
+    val openTool: (ToolEntry) -> Unit = { entry ->
+        when (val destination = entry.destination) {
+            is ToolDestination.Page -> when (destination) {
+                ToolDestination.Page.AllTools -> showAllTools = true
+                ToolDestination.Page.CampusWebsites -> showCampusWebsites = true
+                ToolDestination.Page.Exams -> showExamCalendar = true
+                ToolDestination.Page.Competitions -> showCompetitions = true
+                ToolDestination.Page.CampusMap -> {
+                    campusMapOrigin = LaunchOrigin.takeContainer()
+                    campusMapOrigin?.let(LaunchOrigin::arm)
+                    showCampusMap = true
+                }
+                ToolDestination.Page.Library, ToolDestination.Page.PersonalLibrary,
+                ToolDestination.Page.ResumeReading, ToolDestination.Page.English -> learningTool = destination
+                ToolDestination.Page.Questions, ToolDestination.Page.StudyPlan -> {
+                    englishRoute = if (destination == ToolDestination.Page.Questions) "questions" else "plan"
+                    learningTool = ToolDestination.Page.English
+                }
+                ToolDestination.Page.CourseNotes -> showCourseNotes = true
+                ToolDestination.Page.Timetable -> { LaunchOrigin.takeContainer(); openTimetable() }
+                ToolDestination.Page.Pomodoro -> PomodoroUi.openFromTool()
+            }
+            is ToolDestination.Service -> {
+                when (destination.service.id) {
+                    "jw" -> openScheduleImport()
+                    CampusServices.BOOKS -> {
+                        LaunchOrigin.takeContainer()
+                        showAllTools = false
+                        selectMainTab(MainTab.Books)
+                    }
+                    else -> openService(destination.service)
+                }
+            }
+        }
+    }
     // 「我的等级」与「我的消息」（docs/plan/66）。两个都是**登录后才可能出现**的全屏层 ——
     // 未登录时入口本身就不显示，所以这里不需要额外的守卫，但 load 仍要挡住未登录调用。
     var showMyLevel by rememberSaveable { mutableStateOf(false) }
     var showAccountSettings by rememberSaveable { mutableStateOf(false) }
+    /** 管理员重置密码后的强制改密（登录 / 续期响应里的 mustChangePassword）。 */
+    val mustChangePassword = state.session?.mustChangePassword == true
+    LaunchedEffect(state.session?.sessionId, mustChangePassword) {
+        if (mustChangePassword) showAccountSettings = true
+    }
     /** PC 扫码登录（扫网页二维码 → 本页确认）。 */
     var showQrLogin by rememberSaveable { mutableStateOf(false) }
     val openQrLogin: () -> Unit = {
         if (state.session == null) viewModel.openLogin() else showQrLogin = true
     }
+    var profileContent by remember(state.session?.sessionId) { mutableStateOf<ProfileCommunityContent?>(null) }
     var showLaboratory by rememberSaveable { mutableStateOf(false) }
     var labListeningMaterial by remember { mutableStateOf<String?>(null) }
     var showNotices by rememberSaveable { mutableStateOf(false) }
+    val staffSessionId = state.session?.takeIf { it.canReviewCommunity }?.sessionId
+    var staffReviewOpen by remember(staffSessionId) { mutableStateOf(false) }
+    val profileActive = settledTab == MainTab.Profile
+    LaunchedEffect(state.session?.sessionId, profileActive) {
+        state.session?.sessionId?.let { viewModel.refreshStaffAccess(it) }
+    }
+    LaunchedEffect(staffSessionId, state.staffRevision, profileActive, staffReviewOpen) {
+        if (profileActive) staffSessionId?.let { viewModel.refreshStaffCounts(it) }
+    }
     /** 首页倒计时条目 → 详情弹窗（存 id 而不是对象：store 里的数据可能已经被改过） */
     var examDetailId by remember { mutableStateOf<String?>(null) }
-    /** 从考试详情「去备考」过来时，让学习页打开英语中心的哪个 route */
-    var examStudyRoute by remember { mutableStateOf<String?>(null) }
-    var importBoth by rememberSaveable { mutableStateOf(false) }
-    var jointScheduleSaved by rememberSaveable { mutableStateOf(false) }
+    val openListeningMaterial: (String) -> Unit = {
+        labListeningMaterial = it
+        learningTool = ToolDestination.Page.English
+    }
 
     // 「课表成绩已默认开启同步」的一次性告知（0.6.47）。**放在所有全屏层的提前返回之后**
     // 才开始组合 —— 否则用户正走导入流程，这个弹窗会中途跳出来。
@@ -662,7 +760,7 @@ private fun TongluAppContent(
             settingsPrefs.edit().putBoolean("profile_sync_notice_shown", true).apply()
         },
         title = { Text("课表与成绩已默认开启同步") },
-        text = { Text("为了换机不丢数据，课表、成绩和学期设置会跟随苔米林账号保存在应用服务器，本机变更后自动上传。\n\n· 只同步这三样。校园登录信息（Cookie）只留在本机，从不上传；示例数据也不会上传。\n· 同一门课两边都改过时，保留本机记录。\n· 不想要的话，随时可以在「我的」里关掉。") },
+        text = { Text("为了换机不丢数据，课表、成绩和学期设置会跟随瓶盖校区账号保存在应用服务器，本机变更后自动上传。\n\n· 只同步这三样。校园登录信息（Cookie）只留在本机，从不上传；示例数据也不会上传。\n· 同一门课两边都改过时，保留本机记录。\n· 不想要的话，随时可以在「我的」里关掉。") },
         confirmButton = {
             TextButton(onClick = this::dismiss) { Text("知道了") }
         },
@@ -689,12 +787,72 @@ private fun TongluAppContent(
                     val route = ExamLink.resolve(target.subjectKey).route
                     OverlayDismissGuard.arm()
                     examDetailId = null
-                    if (route != null) { tabNavigator.select(1); examStudyRoute = route }
+                    if (route != null) { englishRoute = route; learningTool = ToolDestination.Page.English }
                 },
-                onOpenLibrary = { OverlayDismissGuard.arm(); examDetailId = null; tabNavigator.select(1) },
+                onOpenLibrary = { OverlayDismissGuard.arm(); examDetailId = null; learningTool = ToolDestination.Page.Library },
                 onTogglePin = { _, _ -> examStore.setPinned(id, false); examDetailId = null },
             )
         }
+    }
+
+    val courseEditor: @Composable () -> Unit = {
+        if (showCourseDialog) CourseDialog(
+            initial = editingCourse, saving = courseSaving, saveError = courseSaveError,
+            onDismiss = { if (!courseSaving) closeLayer { showCourseDialog = false } },
+            onSave = { course, onSaved ->
+                if (!courseSaving) {
+                    courseSaving = true
+                    courseSaveError = null
+                    val before = editingCourse
+                    if (before == null) viewModel.createCourse(course) { ok ->
+                        courseSaving = false
+                        if (ok) onSaved() else courseSaveError = "保存失败，请重试"
+                    } else viewModel.updateCourse(before, course) { ok, message ->
+                        courseSaving = false
+                        if (ok) onSaved() else courseSaveError = message
+                    }
+                }
+            },
+            onEditPeriods = { showPeriodEditor = true },
+        )
+    }
+    val learningScreen: @Composable (ToolDestination.Page?, () -> Unit) -> Unit = { destination, close ->
+        LearningScreen(
+            search = if (destination == null) toolsAiQuery.orEmpty() else "",
+            owner = state.session?.userId ?: state.session?.username ?: cn.tonglu.app.data.SessionStore.LOCAL_OWNER,
+            signedIn = state.session != null,
+            onAsk = viewModel::askLearning,
+            onTranslate = viewModel::translateLearningBlocks,
+            // 在线正文（服务端每天抓上游 README）与阅读数据的云端同步
+            onSyncFeed = viewModel::syncLearningFeed,
+            onReadingChanged = viewModel::scheduleReadingSync,
+            // 作答记录（题库题 / 材料题）变动 → 同一套防抖推云端（T5）
+            onPracticeChanged = viewModel::schedulePracticeSync,
+            // 学习线：阅读停留秒数（服务端按 300 秒 = 2 点、日上限 6 点截断）。
+            // 累计在本机，攒到 flush 时机再发 —— 断网时不会白读。
+            onReadingSeconds = { seconds ->
+                viewModel.recordLearning("read.seconds", seconds)
+                viewModel.flushLearnReport()
+            },
+            // 学习线：首次记住一个单词（服务端按 20 词 = 2 点、日上限 10 点截断）。
+            // 只在「第一次记住」时 +1，复习答对不算 —— 判据在 EnglishRepository 里。
+            onWordLearned = {
+                viewModel.recordLearning("words.learned", 1)
+                viewModel.flushLearnReport()
+            },
+            // 从考试详情「去备考」过来的：直接开英语中心的对应 route。
+            // 用完上层清回 null，
+            // 不清的话返回学习页会被立刻再拽进英语中心，出不去。
+            openListeningMaterial = labListeningMaterial.takeIf { destination == ToolDestination.Page.English },
+            onListeningMaterialOpened = { labListeningMaterial = null },
+            examStudyRoute = englishRoute.takeIf { destination == ToolDestination.Page.English },
+            onExamStudyRouteOpened = { englishRoute = null },
+            onCloseLibrary = close.takeIf { destination == ToolDestination.Page.Library || destination == ToolDestination.Page.ResumeReading },
+            onCloseEnglish = close.takeIf { destination == ToolDestination.Page.English },
+            onClosePersonal = close.takeIf { destination == ToolDestination.Page.PersonalLibrary },
+            onCloseAi = close.takeIf { destination == null },
+            resumeReading = destination == ToolDestination.Page.ResumeReading,
+        )
     }
 
     // 主内容：**永远组合、永远绘制** —— 全屏层就画在它上面（见函数末尾那一段说明）。
@@ -703,20 +861,44 @@ private fun TongluAppContent(
     // 观感上才是「上一层被推走、下一层被推上来」，而不是「上面那层独自飘走」。
     //
     // ⚠️ 它写在 `graphicsLayer { }` 的 lambda 里是有意的：那里只重跑位移，不触发重组。
-    // 主内容里有五个常驻页面，一帧重组一次是不可接受的。
+    // 主标签页常驻，每帧不必重组。
+    val scrimUnderlay = LocalScrimUnderlay.current
+    val popupUnderlay = remember { ScrimUnderlay() }
     Scaffold(
-        modifier = Modifier.graphicsLayer { underlayParallax() },
+        modifier = Modifier.graphicsLayer { underlayParallax() }
+            .blurScrimUnderlay(
+                { maxOf(scrimUnderlay?.progress() ?: 0f, popupUnderlay.progress()) },
+                tintProgress = popupUnderlay::progress,
+            ),
         // 有壁纸时这一层必须让出透明：壁纸画在 MainActivity 的根层宿主里，
         // 这里再铺一层不透明 Canvas 会把壁纸整块盖住。
         containerColor = if (cn.tonglu.app.ui.theme.ThemeCanvas.wallpaperActive) Color.Transparent else Canvas,
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
+        // 主内容内部的叠层不能把包含自己的 Scaffold 作为取样底层。
+        CompositionLocalProvider(LocalScrimUnderlay provides null, LocalPopupScrimUnderlay provides popupUnderlay) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val windowWidth = maxWidth
             // Use the actual window: split-screen and landscape phones must not be treated as tablets by model name.
             val useRail = maxWidth >= 600.dp && maxHeight >= 480.dp
             val railSpace = if (useRail) TabletRailWidth else 0.dp
+            val bottomBarHeight = (GlassTokens.BarPanelHeightDp + GlassTokens.BarVerticalMarginDp * 2).dp
+            val opaqueSearchHeader: (@Composable () -> Unit)? = if (useGlassNav) null else {
+                {
+                    TopActionRow(
+                        search = search,
+                        onSearchChange = { search = it },
+                        avatarName = state.session?.displayName,
+                        avatarPath = state.session?.avatarUrl,
+                        onOpenProfile = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
+                        enabled = !OverlayDismissGuard.cooling(),
+                    )
+                }
+            }
+            if (!useGlassNav) {
+                Box(Modifier.fillMaxWidth().height(statusBarTop).background(AppColors.Header))
+            }
             CompositionLocalProvider(LocalMainNavigationBottomPadding provides
                 if (useRail) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 20.dp else 116.dp) {
             Column(
@@ -733,108 +915,52 @@ private fun TongluAppContent(
                     )),
                 verticalArrangement = Arrangement.Top,
             ) {
-                // 非玻璃模式：顶栏还是老老实实占一行；玻璃模式下它是叠加层（见下），
-                // 页面内容靠 topInset 让位，才能从顶栏底下滚过去
-                val topActionHeight = 52.dp
-                if (!useGlassNav && !communityInDetail) {
-                    Box(Modifier.fillMaxWidth().height(topActionHeight)) {
-                    TopActionRow(
-                        search = search,
-                        onSearchChange = { search = it },
-                        onSubmit = if (selectedTab == 1) ({ aiRequest++ }) else null,
-                        avatarName = state.session?.displayName,
-                        avatarPath = state.session?.avatarUrl,
-                        onOpenProfile = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
-                        enabled = !OverlayDismissGuard.cooling(),
-                    )
-                    }
-                }
                 val topInset = if (useGlassNav) glassTopInset else 0.dp
                 androidx.compose.runtime.key(tabs) {
                 HorizontalPager(state = mainPager, modifier = Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !communityInDetail,
                     beyondViewportPageCount = BEYOND_PAGES, key = { tabs[it] }) { page ->
                 Box(Modifier.fillMaxSize().graphicsLayer(), contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = if (tabs[page] == "首页") windowWidth else 960.dp).fillMaxSize()) {
+                Box(Modifier.widthIn(max = if (tabs[page] == MainTab.Home) windowWidth else 960.dp).fillMaxSize()) {
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
                 when (tabs[page]) {
-                    "首页" -> CompositionLocalProvider(LocalCourseColors provides courseColors) { HomeScreen(
+                    MainTab.Home -> Column(Modifier.fillMaxSize().padding(top = topInset)) {
+                        opaqueSearchHeader?.invoke()
+                        Box(Modifier.weight(1f).fillMaxWidth().then(if (useGlassNav) Modifier else Modifier.clipToBounds())) {
+                        CompositionLocalProvider(
+                            LocalCourseColors provides courseColors, LocalCourseScrimUnderlay provides scrimUnderlay,
+                        ) { HomeScreen(
                         state = state,
                         search = search,
                         onAdd = { editingCourse=null;courseSaveError=null;showCourseDialog = true },
                         onEditCourse = { editingCourse=it;courseSaveError=null;showCourseDialog=true },
+                        courseEditor = courseEditor,
                         onDeleteCourse = viewModel::deleteCourse,
                         onRescheduleCourse = viewModel::rescheduleCourse,
-                        onImport = { importBoth = false; jointScheduleSaved = false; showScheduleImport = true },
+                        onImport = openScheduleImport,
                         showImportPrompt = showImportPrompt,
                         onDismissImportPrompt = dismissImportPrompt,
                         onImportBoth = { importBoth = true; jointScheduleSaved = false; showScheduleImport = true },
                         onSetTermStart = viewModel::setTermStart,
                         onEditPeriods = { showPeriodEditor = true },
-                        onOpenService = openService,
+                        shortcuts = toolPreferences.shortcuts,
+                        onOpenTool = openTool,
                         openingServiceId = openingServiceId,
-                        topInset = topInset,
                         scoreDemo = state.scoreSource == "demo",
                         onOpenScores = { showScores = true },
+                        onTimetableAppearance = timetableAppearance?.let { { timetableAppearanceOpen = true } },
                         examStore = examStore,
                         onOpenExamCalendar = { showExamCalendar = true },
                         onOpenExam = { examDetailId = it.id },
-                        diaryData = diaryData,
-                        diaryNow = diary.now,
-                        onOpenDiary = openDiary,
-                        onOpenCampusMap = { showCampusMap = true },
-                    ) }
-                    "学习" -> LearningScreen(
-                        search = search,
-                        courses = state.courses,
-                        onOpenTimetable = { scope.launch { mainPager.animateScrollToPage(0) } },
-                        onClearSearch = { search = "" },
-                        owner = state.session?.userId ?: state.session?.username ?: cn.tonglu.app.data.SessionStore.LOCAL_OWNER,
-                        topInset = topInset,
-                        visible = selectedTab == 1,
-                        aiRequest = aiRequest,
-                        signedIn = state.session != null,
-                        onAsk = viewModel::askLearning,
-                        onTranslate = viewModel::translateLearningBlocks,
-                        // 在线正文（服务端每天抓上游 README）与阅读数据的云端同步
-                        onSyncFeed = viewModel::syncLearningFeed,
-                        onReadingChanged = viewModel::scheduleReadingSync,
-                        // 作答记录（题库题 / 材料题）变动 → 同一套防抖推云端（T5）
-                        onPracticeChanged = viewModel::schedulePracticeSync,
-                        // 学习线：阅读停留秒数（服务端按 300 秒 = 2 点、日上限 6 点截断）。
-                        // 累计在本机，攒到 flush 时机再发 —— 断网时不会白读。
-                        onReadingSeconds = { seconds ->
-                            viewModel.recordLearning("read.seconds", seconds)
-                            viewModel.flushLearnReport()
-                        },
-                        // 学习线：首次记住一个单词（服务端按 20 词 = 2 点、日上限 10 点截断）。
-                        // 只在「第一次记住」时 +1，复习答对不算 —— 判据在 EnglishRepository 里。
-                        onWordLearned = {
-                            viewModel.recordLearning("words.learned", 1)
-                            viewModel.flushLearnReport()
-                        },
-                        // 考试日历页入口（M2 硬约束 3：不放首页）。
-                        onOpenExamCalendar = { showExamCalendar = true },
-                        // 竞赛与日程入口（plan 56 §2.3）。同样不放首页。
-                        onOpenCompetitions = { showCompetitions = true },
-                        // 从考试详情「去备考」过来的：直接开英语中心的对应 route。
-                        // 用完上层清回 null，
-                        // 不清的话返回学习页会被立刻再拽进英语中心，出不去。
-                        openListeningMaterial = labListeningMaterial,
-                        onListeningMaterialOpened = { labListeningMaterial = null },
-                        examStudyRoute = examStudyRoute,
-                        onExamStudyRouteOpened = { examStudyRoute = null },
-                    )
-                    "社区" -> LaboratoryCommunityScreen(
+                    ) } } }
+                    MainTab.Community -> LaboratoryCommunityScreen(
                         state = state, viewModel = viewModel,
-                        onClose = { tabNavigator.select(0) }, onOpenMaterial = { material ->
-                            labListeningMaterial = material; tabNavigator.select(1)
-                        },
-                        // 详情铺满 Pager；下层列表仍留出原来那行顶栏的高度，返回目标不会跟着上下跳。
-                        topInset = if (!useGlassNav && communityInDetail) topActionHeight else topInset,
+                        onClose = { selectMainTab(MainTab.Home) }, onOpenMaterial = openListeningMaterial,
+                        topInset = topInset,
                         mainSearch = search, visible = selectedTab == page,
-                        glassUnderlap = darkGlassNav,
+                        mainHeader = opaqueSearchHeader,
                         initialPostId = deepLinkPostId,
                         onInitialPostOpened = { deepLinkPostId = null },
+                        bottomBarInset = if (useRail) 0.dp else bottomBarHeight,
                         onLayerVisibilityChanged = { visible ->
                             communityLayerVisible = visible
                             // 详情真正出现过才允许收起临时社区入口，避免打开前的 `false`
@@ -845,8 +971,26 @@ private fun TongluAppContent(
                                 communityForcedByLink = false
                             }
                         })
-                    else -> ProfileScreen(
+                    MainTab.Books -> if (booksAccess != null) {
+                        // Pager 会预组合邻页，首次打开二手书标签时才加载市场。
+                        var visited by rememberSaveable { mutableStateOf(false) }
+                        LaunchedEffect(currentTab) { if (currentTab == MainTab.Books) visited = true }
+                        if (visited || currentTab == MainTab.Books) Box(
+                            Modifier.fillMaxSize().padding(bottom = if (useRail) 0.dp else bottomBarHeight),
+                        ) {
+                            BooksHome(
+                                booksAccess.repository, null, booksAccess.revision, onBack = null,
+                                onLogin = viewModel::openLogin,
+                                onPublish = openBookPublish,
+                                onMine = { booksAccess.open(BooksEntry(action = BooksAction.Mine)) },
+                                onDetail = { booksAccess.open(BooksEntry(id = it)) },
+                                onWanted = { seed, course -> booksAccess.open(BooksEntry(action = BooksAction.Wanted(seed, course))) },
+                            )
+                        }
+                    }
+                    MainTab.Profile -> ProfileScreen(
                         state = state,
+                        active = mainPager.settledPage == page,
                         onLogin = viewModel::openLogin,
                         onChangePassword = viewModel::changePassword,
                         onAvatar = viewModel::uploadAvatar,
@@ -871,6 +1015,9 @@ private fun TongluAppContent(
                         onLoadMyLevel = { viewModel.loadMyLevel() },
                         onOpenTrustLevel = { showTrustLevel = true },
                         onOpenNotices = { showNotices = true },
+                        onOpenMyPosts = { profileContent = ProfileCommunityContent.Posts },
+                        onOpenFavorites = { profileContent = ProfileCommunityContent.Favorites },
+                        onOpenStaffReview = if (staffSessionId != null) ({ staffReviewOpen = true }) else null,
                         onOpenLaboratory = { showLaboratory = true },
                         onOpenQrLogin = openQrLogin,
                         onLocalDataRestored = viewModel::reloadLocal,
@@ -911,7 +1058,7 @@ private fun TongluAppContent(
                                 )
                             }
                         },
-                        topInset = topInset,
+                        topInset = if (useGlassNav) WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() else 0.dp,
                     )
                 }
                 }
@@ -923,7 +1070,7 @@ private fun TongluAppContent(
             if (useGlassNav) {
                 // 顶栏玻璃条：必须做成叠加层。如果放在上面的 Column 里，它采样到的是自己所在的那层，
                 // 背景一片空白 —— 玻璃会变成一块实心板，就白做了。
-                if (!communityInDetail) GlassTopBar(
+                if (showMainSearch) GlassTopBar(
                     backdrop = liquidBackdrop,
                     // 平板：顶栏从侧栏右边开始，和侧栏拼成一整块「L」形磨砂外框。
                     modifier = Modifier
@@ -952,9 +1099,6 @@ private fun TongluAppContent(
                         onValueChange = { search = it },
                         onGlass = true,
                         backdrop = liquidBackdrop,
-                        // 学习页：**顶栏搜索即 AI 入口** —— 回车 / 点放大镜直接问 AI。
-                        // 不再单独放一个「AI」按钮：AI 就是搜索能力，不该另起一个入口。
-                        onSubmit = if (selectedTab == 1) ({ aiRequest++ }) else null,
                         enabled = !topBarCooling,
                         modifier = Modifier.weight(1f),
                     )
@@ -962,9 +1106,9 @@ private fun TongluAppContent(
                     }
                 }
                 if (!useRail && !navigationImeVisible && !communityInDetail) GlassBottomBar(
-                    tabs = tabs,
+                    tabs = tabTitles,
                     filledIcons = filledIcons,
-                    outlinedIcons = outlinedIcons,
+                    outlinedIcons = filledIcons,
                     selectedTab = mainPager.targetPage,
                     onSelect = tabNavigator::select,
                     backdrop = liquidBackdrop,
@@ -973,16 +1117,16 @@ private fun TongluAppContent(
                 )
             } else {
                 if (!useRail && !navigationImeVisible && !communityInDetail) CoolapkNavigationBar(
-                    tabs = tabs,
+                    tabs = tabTitles,
                     filledIcons = filledIcons,
-                    outlinedIcons = outlinedIcons,
+                    outlinedIcons = filledIcons,
                     selectedTab = if (GlassTokens.DarkGlass) mainPager.targetPage else selectedTab,
                     onSelect = tabNavigator::select,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
             if (useRail && !navigationImeVisible) TabletNavigationRail(
-                tabs, filledIcons, outlinedIcons, mainPager.targetPage,
+                tabTitles, filledIcons, filledIcons, mainPager.targetPage,
                 { if (!communityInDetail) tabNavigator.select(it) }, liquidBackdrop, useGlassNav,
                 Modifier.align(Alignment.TopStart),
                 header = {
@@ -998,25 +1142,8 @@ private fun TongluAppContent(
             }
         }
     }
+    }
 
-    if (showCourseDialog) CourseDialog(
-        initial=editingCourse,saving=courseSaving,saveError=courseSaveError,
-        onDismiss = { if(!courseSaving)closeLayer { showCourseDialog = false } },
-        onSave = { course, onSaved ->
-            if(!courseSaving) {
-                courseSaving=true;courseSaveError=null
-                val before=editingCourse
-                if(before==null) viewModel.createCourse(course) { ok ->
-                    courseSaving=false
-                    if(ok)onSaved() else courseSaveError="保存失败，请重试"
-                } else viewModel.updateCourse(before,course) { ok,message ->
-                    courseSaving=false
-                    if(ok)onSaved() else courseSaveError=message
-                }
-            }
-        },
-        onEditPeriods = { showPeriodEditor = true },
-    )
     if (showPeriodEditor) PeriodEditorDialog(
         onDismiss = { closeLayer { showPeriodEditor = false } },
         onSave = { slots ->
@@ -1042,6 +1169,38 @@ private fun TongluAppContent(
     // 它们是独立 Window，会画在全屏层上面。
     //
     // ⚠️ 别再把 return 加回来：一加回来下层就又空了，而且不会有任何编译错误。
+    if (timetableAppearanceOpen && timetableAppearance != null) {
+        CompositionLocalProvider(LocalCourseColors provides courseColors) {
+            cn.tonglu.app.ui.timetable.TimetableAppearanceScreen(
+                timetableAppearance, state.courses, state.termStart, state.currentWeek,
+                onClose = { timetableAppearanceOpen = false },
+            )
+        }
+    }
+    if (showAllTools) {
+        OverlayLayerHost(onClose = { closeLayer { showAllTools = false } }) { requestClose ->
+            AllToolsScreen(toolPreferences, openTool, requestClose, openingServiceId, onAiSearch = { toolsAiQuery = it })
+        }
+    }
+    if (showCampusWebsites) {
+        OverlayLayerHost(onClose = { closeLayer { showCampusWebsites = false } }) { requestClose ->
+            CampusWebsitesScreen(toolPreferences, openTool, requestClose)
+        }
+    }
+    val closeLearningTool: () -> Unit = { closeLayer { learningTool = null } }
+    when (val destination = learningTool) {
+        ToolDestination.Page.Library, ToolDestination.Page.ResumeReading -> OverlayLayerHost(onClose = closeLearningTool) { requestClose ->
+            learningScreen(destination, requestClose)
+        }
+        ToolDestination.Page.English, ToolDestination.Page.PersonalLibrary -> learningScreen(destination, closeLearningTool)
+        else -> Unit
+    }
+    if (toolsAiQuery != null) learningScreen(null) { closeLayer { toolsAiQuery = null } }
+    if (showCourseNotes) CourseNotesPicker(state.courses,
+        onOpenTimetable = { closeLayer { showCourseNotes = false; openTimetable() } },
+        onClose = { closeLayer { showCourseNotes = false } },
+    )
+
     if (showFileTransfer) {
         // 文件互传自带 Dialog 和返回动画，不能再套不透明宿主挡住首页。
         LocalSendScreen(onClose = { closeLayer { showFileTransfer = false } })
@@ -1133,29 +1292,27 @@ private fun TongluAppContent(
         }
     }
 
-    // 考试日历页（`docs/plan/54` M6）。入口在学习页，不在首页（M2 硬约束 3）。
+    // 考试日历与竞赛共用学习页和工具页入口。
     if (showExamCalendar) {
         OverlayLayerHost(onClose = { closeLayer { showExamCalendar = false } }) { requestClose ->
             ExamCalendarScreen(
                 store = examStore,
                 onClose = requestClose,
-                // 「去备考」：先关掉日历页，再把学习页切到前台并带上要开的 route。
-                // 顺序不能反 —— 学习页还没出来时给它的 pending 会被重组吃掉。
+                // 「去备考」携带对应的英语中心路由。
                 onOpenStudy = { event ->
                     val route = cn.tonglu.app.ui.exam.ExamLink.resolve(event.subjectKey).route
-                    closeLayer { showExamCalendar = false }
-                    if (route != null) {
-                        tabNavigator.select(1)
-                        examStudyRoute = route
+                    closeLayer {
+                        showExamCalendar = false
+                        if (route != null) { englishRoute = route; learningTool = ToolDestination.Page.English }
                     }
                 },
-                // 没有对应备考资料时的次级入口：回学习页自己找。
-                onOpenLibrary = { closeLayer { showExamCalendar = false }; tabNavigator.select(1) },
+                onOpenLibrary = {
+                    closeLayer { showExamCalendar = false; learningTool = ToolDestination.Page.Library }
+                },
             )
         }
     }
 
-    // 竞赛与日程页（docs/plan/56 §2.3）。和考试日历同一类，入口也在学习页。
     // api 为 null（未配置服务器）时不进这一层 —— 里面每个请求都要它。
     viewModel.apiOrNull()?.let { api ->
         if (showCompetitions) {
@@ -1188,12 +1345,14 @@ private fun TongluAppContent(
     // 🔴 必须包 OverlayLayerHost：不包的话系统返回键会一路 finish 掉 Activity（S57 同款），
     // 而且没有退场动画、没有穿透守卫 —— 项目里其余全屏层全都走这一套。
     if (showCampusMap) {
-        OverlayLayerHost(onClose = { closeLayer { showCampusMap = false } }) { requestClose ->
+        OverlayLayerHost(onClose = { closeLayer { showCampusMap = false; campusMapOrigin = null } }) { requestClose ->
             CampusMapScreen(
                 onClose = requestClose,
                 onOpenUrl = { url, title ->
                     OverlayDismissGuard.arm()
                     showCampusMap = false
+                    campusMapOrigin?.let(LaunchOrigin::arm)
+                    campusMapOrigin = null
                     browserUrl = url
                     browserTitle = title
                     browserDesktop = false
@@ -1206,7 +1365,7 @@ private fun TongluAppContent(
     //
     // 🔴 关层一律走 closeLayer：漏掉 OverlayDismissGuard.arm() 就会在关掉这一下的
     // 瞬间把点击穿透到刚露出来的顶栏（用户点名的「点返回时同时点到了搜索框」）。
-    if (showAccountSettings) {
+    if (showAccountSettings || mustChangePassword) {
         AccountSettingsScreen(
             state = state,
             onAvatar = viewModel::uploadAvatar,
@@ -1217,6 +1376,8 @@ private fun TongluAppContent(
             onChangePassword = viewModel::changePassword,
             onLogin = viewModel::openLogin,
             onClose = { closeLayer { showAccountSettings = false } },
+            forcePasswordChange = mustChangePassword,
+            onForcedBack = { viewModel.showNotice("请先设置新密码") },
         )
     }
     if (showMyLevel) {
@@ -1234,13 +1395,27 @@ private fun TongluAppContent(
             cn.tonglu.app.ui.community.CommunityRulesPage(viewModel, state.session?.sessionId, requestClose, showTrustFirst = true)
         }
     }
+    profileContent?.let { content ->
+        LaboratoryCommunityScreen(
+            state, viewModel, onClose = { profileContent = null }, onOpenMaterial = openListeningMaterial,
+            profileContent = content,
+        )
+    }
     if (showLaboratory) {
         OverlayLayerHost(onClose = { closeLayer { showLaboratory = false } }) { requestClose ->
             LaboratoryScreen(state, viewModel, requestClose, onOpenMaterial = { material ->
                 closeLayer { showLaboratory = false }
-                labListeningMaterial = material
-                tabNavigator.select(1)
+                openListeningMaterial(material)
             })
+        }
+    }
+    if (staffReviewOpen && staffSessionId != null) {
+        OverlayLayerHost(onClose = { closeLayer { staffReviewOpen = false } }) { requestClose ->
+            StaffReviewScreen(
+                viewModel, staffSessionId, state.staffRevision,
+                canReviewCompetitions = state.session?.staffRole == "SUPER_ADMIN",
+                onClose = requestClose,
+            )
         }
     }
     if (showNotices) {
@@ -1301,22 +1476,22 @@ private fun TopBarAvatar(name: String?, path: String?, enabled: Boolean, size: D
 private fun TopActionRow(
     search: String,
     onSearchChange: (String) -> Unit,
-    onSubmit: (() -> Unit)? = null,
     avatarName: String? = null,
     avatarPath: String? = null,
     onOpenProfile: () -> Unit = {},
     enabled: Boolean = true,
-    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (onSubmit == null) 6.dp else 1.dp),
+        Modifier.fillMaxWidth().background(AppColors.Header).heightIn(min = MainHeaderRowHeight)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 与玻璃模式保持同一套顺序：左头像、右搜索。
         TopBarAvatar(avatarName, avatarPath, enabled = enabled, size = 38.dp, onClick = onOpenProfile)
-        SearchField(value = search, onValueChange = onSearchChange, onSubmit = onSubmit,
-            enabled = enabled, modifier = Modifier.weight(1f))
+        SearchField(value = search, onValueChange = onSearchChange,
+            enabled = enabled, modifier = Modifier.weight(1f),
+            headerColors = headerSearchColors(AppColors.Header, AppTheme.darkState))
     }
 }
 
@@ -1483,7 +1658,7 @@ internal fun SearchField(
     modifier: Modifier = Modifier,
     onGlass: Boolean = false,
     backdrop: Backdrop? = null,
-    /** 回车 / 点搜索图标时的动作。学习页传它来打开 AI 检索 —— AI 不再单独占一个入口。 */
+    /** 回车或点搜索图标时提交，例如全部工具里的 AI 检索。 */
     onSubmit: (() -> Unit)? = null,
     /**
      * 是否响应触摸。顶栏处于「返回穿透」冷却期时传 false（见 [OverlayDismissGuard]）。
@@ -1491,6 +1666,7 @@ internal fun SearchField(
      */
     enabled: Boolean = true,
     hint: String = "搜索当前页面",
+    headerColors: HeaderSearchColors? = null,
 ) {
     // 聚焦时把占位文案收掉，否则光标会压在第一个字上
     var focused by remember { mutableStateOf(false) }
@@ -1498,13 +1674,13 @@ internal fun SearchField(
     val dark = GlassTokens.DarkGlass
     val flat = if (dark) Color(0xFF2A2C31) else Color(0xFFF0F1F4)
     val shape = RoundedCornerShape(GlassTokens.SearchCornerDp.dp)
-    val hintInk = if (onGlass) AppColors.TextSecondary else Muted
+    val hintInk = headerColors?.ink ?: if (onGlass) AppColors.TextSecondary else Muted
     val decor: Modifier = if (onGlass && backdrop != null) {
         // The outer bar supplies the frost; keep the field a quiet rounded inset.
         Modifier.clip(shape).background(if (dark) Color.White.copy(alpha = .08f) else GlassTokens.ContainerLight.copy(alpha = .46f))
     } else {
         // 非玻璃模式：老老实实一块实色方框
-        Modifier.clip(shape).background(fieldColor(onGlass, flat))
+        Modifier.clip(shape).background(headerColors?.fill ?: fieldColor(onGlass, flat))
     }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val canSubmit = onSubmit != null
@@ -1516,7 +1692,7 @@ internal fun SearchField(
                 .padding(start = if (canSubmit) 1.dp else 12.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 学习页的放大镜占独立点击区，背景仍保持 36dp 高。
+            // 提交按钮有独立点击区，背景仍保持 36dp 高。
             Box(
                 if (onSubmit != null) Modifier.size(48.dp).clip(CircleShape)
                     .clickable(enabled = enabled, role = Role.Button, onClick = onSubmit)
@@ -1541,8 +1717,8 @@ internal fun SearchField(
                         .onFocusChanged { focused = it.isFocused }
                         .semantics { if (value.isEmpty()) contentDescription = hint },
                     singleLine = true,
-                    textStyle = TextStyle(color = NavInk, fontSize = 13.sp),
-                    cursorBrush = SolidColor(if (onGlass) GlassTokens.AccentOnGlass else Accent),
+                    textStyle = TextStyle(color = headerColors?.ink ?: NavInk, fontSize = 13.sp),
+                    cursorBrush = SolidColor(headerColors?.ink ?: if (onGlass) GlassTokens.AccentOnGlass else Accent),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
                         onSubmit?.invoke(); focusManager.clearFocus()
@@ -1556,12 +1732,14 @@ internal fun SearchField(
                     Modifier
                         .size(GlassTokens.SearchClearSizeDp.dp)
                         .clip(CircleShape)
-                        .background(if (dark) Color(0xFF4A4E57) else Color(0xFF9AA1AC))
+                        .then(if (headerColors == null) Modifier.background(
+                            if (dark) Color(0xFF4A4E57) else Color(0xFF9AA1AC),
+                        ) else Modifier)
                         .clickable(enabled = enabled) { onValueChange("") },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = "清空",
-                        modifier = Modifier.size(GlassTokens.SearchClearIconDp.dp), tint = Color.White)
+                        modifier = Modifier.size(GlassTokens.SearchClearIconDp.dp), tint = headerColors?.ink ?: Color.White)
                 }
             }
         }

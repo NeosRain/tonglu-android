@@ -70,6 +70,7 @@ internal fun PersonalLibraryShelf(
     articles: List<MyReadingArticle>, owner: String, revision: Int, notice: String?, onClose: () -> Unit,
     onImport: () -> Unit, onAdd: () -> Unit, onHistory: (() -> Unit)?,
     onOpen: (MyReadingArticle) -> Unit, onDelete: (MyReadingArticle) -> Unit,
+    showHeading: Boolean = true,
 ) {
     var query by rememberSaveable(owner) { mutableStateOf("") }
     var tag by rememberSaveable(owner) { mutableStateOf<String?>(null) }
@@ -90,7 +91,7 @@ internal fun PersonalLibraryShelf(
     }
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item("heading") {
+        if (showHeading) item("heading") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级") }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

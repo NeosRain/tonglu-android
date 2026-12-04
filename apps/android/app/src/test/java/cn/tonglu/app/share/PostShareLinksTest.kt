@@ -21,7 +21,7 @@ class PostShareLinksTest {
     @Test
     fun `有标题时用标题，第二行是帖子链接`() {
         assertEquals(
-            "【苔米林】期末复习资料\nhttps://www.newrain.top/post/clx1234567",
+            "【瓶盖校区】期末复习资料\nhttps://www.newrain.top/post/clx1234567",
             PostShareLinks.buildPostShareText("期末复习资料", "正文不参与", id),
         )
     }
@@ -30,7 +30,7 @@ class PostShareLinksTest {
     fun `标题为空时用正文前 30 字`() {
         val body = "一".repeat(40)
         assertEquals(
-            "【苔米林】${"一".repeat(30)}\nhttps://www.newrain.top/post/clx1234567",
+            "【瓶盖校区】${"一".repeat(30)}\nhttps://www.newrain.top/post/clx1234567",
             PostShareLinks.buildPostShareText(null, body, id),
         )
     }
@@ -38,7 +38,7 @@ class PostShareLinksTest {
     @Test
     fun `标题只有空白也算空，仍然回退到正文`() {
         assertEquals(
-            "【苔米林】正文标题\nhttps://www.newrain.top/post/clx1234567",
+            "【瓶盖校区】正文标题\nhttps://www.newrain.top/post/clx1234567",
             PostShareLinks.buildPostShareText("  \n ", "正文标题", id),
         )
     }
@@ -47,14 +47,14 @@ class PostShareLinksTest {
     fun `标题超长不截断`() {
         val title = "长".repeat(100)
         val text = PostShareLinks.buildPostShareText(title, "正文", id)
-        assertTrue(text.startsWith("【苔米林】$title\n"))
+        assertTrue(text.startsWith("【瓶盖校区】$title\n"))
         assertTrue(text.endsWith("https://www.newrain.top/post/clx1234567"))
     }
 
     @Test
     fun `标题里的换行不会破坏格式`() {
         val text = PostShareLinks.buildPostShareText("第一行\n第二行", null, id)
-        assertEquals("【苔米林】第一行 第二行\nhttps://www.newrain.top/post/clx1234567", text)
+        assertEquals("【瓶盖校区】第一行 第二行\nhttps://www.newrain.top/post/clx1234567", text)
         // 只允许链接前那一个换行
         assertEquals(1, text.count { it == '\n' })
     }
@@ -64,7 +64,7 @@ class PostShareLinksTest {
         val body = "开头\n" + "二".repeat(40)
         val expected = "开头 " + "二".repeat(27)
         assertEquals(
-            "【苔米林】$expected\nhttps://www.newrain.top/post/clx1234567",
+            "【瓶盖校区】$expected\nhttps://www.newrain.top/post/clx1234567",
             PostShareLinks.buildPostShareText("", body, id),
         )
     }
@@ -72,7 +72,7 @@ class PostShareLinksTest {
     @Test
     fun `正文也没有时只有标题前缀和链接`() {
         assertEquals(
-            "【苔米林】\nhttps://www.newrain.top/post/clx1234567",
+            "【瓶盖校区】\nhttps://www.newrain.top/post/clx1234567",
             PostShareLinks.buildPostShareText(null, null, id),
         )
     }

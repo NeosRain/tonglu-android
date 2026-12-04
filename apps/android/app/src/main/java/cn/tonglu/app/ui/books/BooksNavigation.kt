@@ -24,7 +24,14 @@ internal data class BooksEntry(
     val course: String? = null,
     val id: String? = null,
     val requestWanted: Boolean = false,
+    val action: BooksAction? = null,
 )
+
+internal sealed interface BooksAction {
+    data object Mine : BooksAction
+    data object Publish : BooksAction
+    data class Wanted(val seed: String, val course: String?) : BooksAction
+}
 
 internal class BooksAccess(
     val repository: BooksRepository?,
@@ -82,7 +89,13 @@ internal fun BooksHost(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val layers = remember { mutableStateListOf<BooksRoute>() }
-    val initialRoute = entry.id?.let { BooksRoute.Detail(it) } ?: BooksRoute.Home
+    var rootRoute by remember(entry) {
+        mutableStateOf<BooksRoute?>(when (entry.action) {
+            null -> entry.id?.let { BooksRoute.Detail(it) } ?: BooksRoute.Home
+            BooksAction.Mine -> BooksRoute.Mine
+            else -> null
+        })
+    }
     val sessionUserId = state.session?.userId.orEmpty()
     var userAttempt by remember { mutableIntStateOf(0) }
     val user = if (repository != null && sessionUserId.isEmpty()) bookLoad(repository, userAttempt) {
@@ -95,19 +108,19 @@ internal fun BooksHost(
         if (layers.lastOrNull() != BooksRoute.Verify) layers.add(BooksRoute.Verify)
         Unit
     }
-    val verifiedAction: (() -> Unit) -> Unit = { action ->
+    val verify: (() -> Unit, () -> Unit, (String) -> Unit) -> Unit = { action, onUnverified, onError ->
         val identity = state.campusIdentity
         when {
             repository == null -> onLogin()
-            identity != null -> if (identity.studentVerified || identity.emailAssociated) action() else onCampus()
+            identity != null -> if (identity.studentVerified || identity.emailAssociated) action() else onUnverified()
             !checkingIdentity -> {
                 checkingIdentity = true
                 scope.launch {
                     try {
                         bookResult { repository.call { campusIdentity(it) } }.onSuccess {
-                            if (it.studentVerified || it.emailAssociated) action() else onCampus()
+                            if (it.studentVerified || it.emailAssociated) action() else onUnverified()
                         }.onFailure {
-                            Toast.makeText(context, it.toBookError().message, Toast.LENGTH_LONG).show()
+                            onError(it.toBookError().message)
                         }
                     } finally {
                         checkingIdentity = false
@@ -116,6 +129,23 @@ internal fun BooksHost(
             }
             else -> Unit
         }
+    }
+    val verifiedAction: (() -> Unit) -> Unit = { action ->
+        verify(action, onCampus) { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+    var actionAttempt by remember(entry) { mutableIntStateOf(0) }
+    var actionError by remember(entry) { mutableStateOf<String?>(null) }
+    LaunchedEffect(entry, actionAttempt) {
+        val route = when (val action = entry.action) {
+            BooksAction.Publish -> BooksRoute.Publish()
+            is BooksAction.Wanted -> BooksRoute.Wanted(action.seed, action.course)
+            else -> return@LaunchedEffect
+        }
+        actionError = null
+        verify({ rootRoute = route }, {
+            Toast.makeText(context, BOOK_CAMPUS_REQUIRED, Toast.LENGTH_SHORT).show()
+            rootRoute = BooksRoute.Verify
+        }, { actionError = it })
     }
     var autoWanted by remember(entry) { mutableStateOf(entry.requestWanted) }
     LaunchedEffect(repository, userId) {
@@ -166,7 +196,8 @@ internal fun BooksHost(
                     onChanged()
                     val id = it
                     if (id != null) {
-                        layers[layers.lastIndex] = BooksRoute.Detail(id)
+                        if (layers.isEmpty()) rootRoute = BooksRoute.Detail(id)
+                        else layers[layers.lastIndex] = BooksRoute.Detail(id)
                     } else {
                         back()
                     }
@@ -184,7 +215,16 @@ internal fun BooksHost(
     val rootOperation = remember { BookOperation() }
     OverlayLayerHost(onClose = onClose, backEnabled = !rootOperation.busy, dialog = entry.course != null) { closeRoot ->
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(LocalBookOperation provides rootOperation) { render(initialRoute, closeRoot) }
+            CompositionLocalProvider(LocalBookOperation provides rootOperation) {
+                val route = rootRoute
+                if (route != null) render(route, closeRoot)
+                else BooksPage("二手书", closeRoot) {
+                    Box(Modifier.padding(16.dp)) {
+                        val error = actionError
+                        if (error == null) BookLoading() else BookErrorText(error) { actionAttempt++ }
+                    }
+                }
+            }
             layers.forEachIndexed { index, layer ->
                 key(index, layer) {
                     val operation = remember { BookOperation() }

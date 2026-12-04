@@ -1,0 +1,240 @@
+package cn.tonglu.app.ui.timetable
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import cn.tonglu.app.data.theme.TimetableAppearance
+import cn.tonglu.app.data.theme.TimetableBackground
+import cn.tonglu.app.data.theme.TimetableTextColor
+import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.AppTheme
+import cn.tonglu.app.ui.courseColor
+import cn.tonglu.app.ui.theme.ThemeWallpaper
+import kotlin.math.pow
+
+internal val LocalTimetablePaint = staticCompositionLocalOf<TimetablePaint?> { null }
+
+@Composable
+internal fun timetableInk(original: Color, fill: Color = Color.Transparent): TimetableInk =
+    LocalTimetablePaint.current?.ink(original, fill) ?: TimetableInk(original)
+
+@Composable
+internal fun timetableCourseFill(name: String): Color {
+    val original = courseColor(name)
+    return LocalTimetablePaint.current?.fill(original) ?: original
+}
+
+internal data class TimetableInk(val color: Color, val backing: Color = Color.Transparent) {
+    fun label(modifier: Modifier = Modifier): Modifier =
+        if (backing.alpha == 0f) modifier else modifier.background(backing, RoundedCornerShape(3.dp))
+}
+
+internal class TimetablePaint(
+    private val appearance: TimetableAppearance,
+    private val background: Color,
+    private val darkest: Color = background,
+    private val lightest: Color = background,
+    private val legacy: Boolean = false,
+    headerSurface: Color = background,
+    private val themePhoto: Boolean = false,
+) {
+    val grid: Boolean get() = appearance.grid
+    val legacyTiles: Boolean get() = legacy && appearance.opacity == 100
+    val legacyBackdrop: Boolean get() = legacy
+    val headerTint: Color = headerSurface.copy(alpha = timetableHeaderScrimAlpha)
+    fun fill(original: Color): Color = original.copy(alpha = original.alpha * appearance.opacity / 100f)
+
+    fun headingInk(original: Color): TimetableLabelInk =
+        labelInk(original, Color.Transparent, scrimAlpha = headerTint.alpha)
+
+    fun axisInk(original: Color, marker: Color = Color.Transparent, underScrim: Boolean = false): TimetableLabelInk =
+        labelInk(original, marker, fading = underScrim, softShadow = true)
+
+    private fun labelInk(
+        original: Color, fill: Color, scrimAlpha: Float = 0f, fading: Boolean = false, softShadow: Boolean = false,
+    ): TimetableLabelInk {
+        fun composite(base: Color, alpha: Float): Color =
+            fill.compositeOver(headerTint.copy(alpha = alpha).compositeOver(base))
+        val average = composite(background, if (fading) headerTint.alpha / 2 else scrimAlpha)
+        val automatic = timetableAutoInk(average)
+        val useThemeInk = appearance.textColor == TimetableTextColor.Auto && legacy && !themePhoto &&
+            timetableContrast(original.compositeOver(average), average) >= 4.5f
+        val color = when (appearance.textColor) {
+            TimetableTextColor.Light -> Color.White
+            TimetableTextColor.Dark -> Color.Black
+            TimetableTextColor.Auto -> if (useThemeInk) original else automatic
+        }
+        val shadow = if (softShadow) {
+            val baseInk = if (useThemeInk) automatic else color
+            timetableOppositeInk(baseInk).copy(alpha = .35f)
+        } else {
+            Color.Transparent
+        }
+        if (useThemeInk) return TimetableLabelInk(color, shadow)
+        val extreme = if (color == Color.White) lightest else darkest
+        val base = composite(extreme, scrimAlpha)
+        val worst = if (fading) {
+            val tinted = composite(extreme, headerTint.alpha)
+            if ((tinted.luminance() > base.luminance()) == (color == Color.White)) tinted else base
+        } else {
+            base
+        }
+        val outline = timetableInkBacking(color, worst)
+        return TimetableLabelInk(color, shadow, outline)
+    }
+
+    fun ink(original: Color, fill: Color = Color.Transparent): TimetableInk = when (appearance.textColor) {
+        TimetableTextColor.Light -> TimetableInk(Color.White)
+        TimetableTextColor.Dark -> TimetableInk(Color.Black)
+        TimetableTextColor.Auto -> if (legacy && (fill.alpha == 0f || appearance.opacity == 100)) {
+            TimetableInk(original)
+        } else {
+            val color = timetableAutoInk(fill.compositeOver(background))
+            val worst = fill.compositeOver(if (color == Color.White) lightest else darkest)
+            TimetableInk(color, timetableInkBacking(color, worst))
+        }
+    }
+}
+
+internal fun timetableAutoInk(background: Color): Color =
+    if (background.luminance() >= 0.179129f) Color.Black else Color.White
+
+private fun timetableOppositeInk(ink: Color): Color = if (ink == Color.White) Color.Black else Color.White
+
+private fun timetableContrast(ink: Color, background: Color): Float {
+    val a = ink.luminance()
+    val b = background.luminance()
+    return (maxOf(a, b) + .05f) / (minOf(a, b) + .05f)
+}
+
+/** 在最亮或最暗的可能像素上不足 4.5:1 时，只给文字补一层底色。 */
+internal fun timetableInkBacking(ink: Color, background: Color): Color {
+    val whiteInk = ink == Color.White
+    fun readable(color: Color): Boolean {
+        val luminance = color.luminance()
+        return if (whiteInk) 1.05f / (luminance + .05f) >= 4.5f else (luminance + .05f) / .05f >= 4.5f
+    }
+    if (readable(background)) return Color.Transparent
+    val backing = if (whiteInk) Color.Black else Color.White
+    var low = 0f
+    var high = 1f
+    repeat(8) {
+        val middle = (low + high) / 2f
+        if (readable(backing.copy(alpha = middle).compositeOver(background))) high = middle else low = middle
+    }
+    return backing.copy(alpha = high)
+}
+
+@Composable
+internal fun timetableShades(): List<Color> {
+    val accent = AppColors.Accent
+    val hue = cn.tonglu.app.ui.theme.ThemeAccent.hsvOf(accent).hue
+    return listOf(-38f, -19f, 0f, 19f, 38f, 57f).mapIndexed { index, offset ->
+        Color.hsv((hue + offset + 360f) % 360f, .12f + (index % 3) * .05f, .98f - (index / 3) * .03f)
+    }
+}
+
+@Composable
+internal fun TimetableBackdrop(
+    settings: TimetableAppearance,
+    photo: TimetablePhoto?,
+    themeSurface: Color,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val canvas = AppColors.CanvasOpaque
+    val dim = settings.dimPercent(AppTheme.darkState) / 100f
+    val mask = Color.Black.copy(alpha = dim)
+    val solid = if (settings.background == TimetableBackground.Solid) {
+        settings.customArgb?.let { Color(it) } ?: timetableShades()[settings.shade]
+    } else null
+    val localPhoto = photo?.takeIf { settings.background == TimetableBackground.Photo }
+    val paint = timetablePaint(settings, themeSurface, solid, localPhoto, mask)
+    val header = rememberTimetableHeader()
+    Box(modifier.timetableHeaderRoot(header)) {
+        if (solid != null || localPhoto != null || dim > 0f) {
+            Box(Modifier.matchParentSize().background(solid ?: if (localPhoto != null) canvas else Color.Transparent)) {
+                if (localPhoto != null) {
+                    Image(localPhoto.image, null, Modifier.fillMaxSize().blur(settings.blur.dp), contentScale = ContentScale.Crop)
+                }
+                if (dim > 0f) Box(Modifier.matchParentSize().background(mask))
+            }
+        }
+        Box(Modifier.matchParentSize().drawTimetableHeader(header, paint.headerTint))
+        CompositionLocalProvider(LocalTimetablePaint provides paint, LocalTimetableHeader provides header) { content() }
+    }
+}
+
+/** 今日仅使用课程格子的绘制规则，背景由主题卡片提供。 */
+@Composable
+internal fun timetablePaint(
+    settings: TimetableAppearance,
+    themeSurface: Color,
+    solid: Color? = null,
+    localPhoto: TimetablePhoto? = null,
+    mask: Color = Color.Transparent,
+): TimetablePaint {
+    val dark = AppTheme.darkState
+    val canvas = AppColors.CanvasOpaque
+    val usesTheme = solid == null && localPhoto == null
+    val themePhoto = usesTheme && themeSurface.alpha < 1f && ThemeWallpaper.active && ThemeWallpaper.image != null
+    val themeVeil = canvas.copy(alpha = ThemeWallpaper.veilAlpha(dark))
+    val themeMask = Color.Black.copy(alpha = ThemeWallpaper.dimOverlayAlpha())
+    fun masked(color: Color): Color {
+        val base = when {
+            themePhoto -> themeSurface.compositeOver(themeMask.compositeOver(themeVeil.compositeOver(color)))
+            usesTheme -> themeSurface.compositeOver(canvas)
+            else -> color
+        }
+        return mask.compositeOver(base)
+    }
+    val luminance = localPhoto?.luminance ?: if (themePhoto) ThemeWallpaper.luminance else 0f
+    val gray = if (luminance <= .0031308f) 12.92f * luminance else 1.055f * luminance.pow(1f / 2.4f) - .055f
+    val sampled = localPhoto != null || themePhoto
+    val background = masked(solid ?: Color(gray, gray, gray))
+    return TimetablePaint(settings, background,
+        darkest = if (sampled) masked(Color.Black) else background,
+        lightest = if (sampled) masked(Color.White) else background,
+        legacy = settings.background == TimetableBackground.Theme && settings.dimPercent(dark) == 0,
+        headerSurface = AppColors.SurfaceOpaque,
+        themePhoto = themePhoto,
+    )
+
+}
+
+@Composable
+internal fun TimetableGridLines(timeWidth: Dp, dayWidth: Dp, rows: Int, rowHeight: Dp, breaks: List<TimetableBreak>) {
+    val paint = LocalTimetablePaint.current ?: return
+    if (!paint.grid) return
+    val ink = paint.ink(AppColors.TextSecondary).color.copy(alpha = .22f)
+    Canvas(Modifier.fillMaxSize()) {
+        for (day in 0..7) {
+            val x = (timeWidth + dayWidth * day).toPx()
+            drawLine(ink, Offset(x, 0f), Offset(x, size.height))
+        }
+        for (period in 1..rows) {
+            val top = periodTop(period, rowHeight.toPx(), breaks, 22.dp.toPx())
+            drawLine(ink, Offset(timeWidth.toPx(), top), Offset(size.width, top))
+            if (period == rows || breaks.any { it.afterPeriod == period }) {
+                val bottom = top + rowHeight.toPx()
+                drawLine(ink, Offset(timeWidth.toPx(), bottom), Offset(size.width, bottom))
+            }
+        }
+    }
+}

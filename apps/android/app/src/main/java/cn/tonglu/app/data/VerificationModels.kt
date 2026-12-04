@@ -13,7 +13,6 @@ data class CampusIdentityDto(
 ) {
     fun summary(): String = when {
         studentVerified -> "$schoolName · 在读身份已核验"
-        emailAssociated -> "$schoolName · 校园邮箱已验证"
         applications.any { it.status == "PENDING" } -> "校园身份审核中"
         else -> "校园身份尚未认证"
     }
@@ -38,6 +37,49 @@ data class CampusApplicationDto(
         else -> "状态待更新"
     }
 }
+
+fun campusMethodLabel(method: String): String = when (method) {
+    "CHSI" -> "学信网报告"
+    "STUDENT_CARD" -> "学生证 / 校园卡照片"
+    else -> "人工认证"
+}
+
+data class StaffCampusApplicationDto(
+    val id: String,
+    val schoolName: String,
+    val method: String,
+    val applicantName: String?,
+    val reportCode: String?,
+    val note: String?,
+    val autoScreen: CampusAutoScreenDto?,
+    val materialCount: Int,
+    val selfApplication: Boolean,
+    val canReview: Boolean,
+    val createdAt: String,
+    val user: Applicant,
+) {
+    data class Applicant(val username: String, val displayName: String?)
+}
+
+data class CampusAutoScreenDto(
+    val reason: String?,
+    val message: String?,
+    val notAutoReason: String?,
+    val verdict: String?,
+    val fields: Fields?,
+) {
+    data class Fields(val name: String?, val school: String?, val status: String?, val validUntil: String?)
+
+    fun summary() = reason ?: notAutoReason ?: message ?: verdict
+}
+
+data class CampusPreviewDto(val index: Int, val token: String)
+data class CampusReviewRequest(
+    val status: String,
+    val decision: String,
+    val evidenceChecked: Boolean? = null,
+    val selfReviewConfirmed: Boolean? = null,
+)
 
 data class EmailCodeRequest(val email: String, val purpose: String = "BIND_EMAIL")
 data class EmailCodeResponse(val sent: Boolean, val expiresInSeconds: Int)

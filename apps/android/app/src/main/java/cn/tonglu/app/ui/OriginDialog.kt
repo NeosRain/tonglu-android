@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -63,6 +62,7 @@ import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.ui.focus.updatePomodoroDialogContentSize
+import cn.tonglu.app.ui.glass.blurredScrim
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.isActive
 
@@ -141,10 +141,12 @@ internal fun OriginDialog(
     dismissEnabled: Boolean = true,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     containerCorner: CornerSize = CornerSize(0.dp),
+    alignment: Alignment = Alignment.Center,
+    panelModifier: Modifier = Modifier,
     content: @Composable OriginDialogScope.() -> Unit,
 ) {
     val actions = rememberOriginDialogScope(onDismissRequest, dismissEnabled)
-    OriginDialogWindow(actions, properties, dismissEnabled, containerColor, containerCorner) { actions.content() }
+    OriginDialogWindow(actions, properties, dismissEnabled, containerColor, containerCorner, alignment, panelModifier) { actions.content() }
 }
 
 @Composable
@@ -252,6 +254,8 @@ private fun OriginDialogWindow(
     dismissEnabled: Boolean,
     containerColor: Color,
     containerCorner: CornerSize,
+    alignment: Alignment = Alignment.Center,
+    panelModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
     val motion = actions.motion
@@ -301,7 +305,7 @@ private fun OriginDialogWindow(
                         motion.dialogOrigin = it.localToScreen(Offset(it.size.width / 2f, it.size.height / 2f))
                     }
                 }
-                .drawBehind { drawRect(Color.Black, alpha = dimAmount * motion.shadeOpacity(includeReduced = true)) }
+                .blurredScrim(dimAmount, window) { motion.shadeOpacity(includeReduced = true) }
                 .onPreviewKeyEvent { actions.isClosing }
                 .pointerInput(actions, properties.dismissOnClickOutside) {
                     awaitEachGesture {
@@ -319,10 +323,10 @@ private fun OriginDialogWindow(
                         }
                     }
                 },
-            contentAlignment = Alignment.Center,
+            contentAlignment = alignment,
         ) {
             Box(
-                Modifier.onGloballyPositioned {
+                panelModifier.onGloballyPositioned {
                     contentPosition = it.localToScreen(Offset.Zero)
                     contentSize = it.size.toSize()
                     motion.containerReady = contentPosition.isSpecified && contentSize != Size.Zero

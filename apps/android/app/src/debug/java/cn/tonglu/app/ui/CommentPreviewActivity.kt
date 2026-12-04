@@ -64,7 +64,7 @@ class CommentPreviewActivity : ComponentActivity() {
                         if (showPost) PostDetailScreen(sample, isLocalPreview = true, emojiGateway = sampleEmoji,
                             onBack = { showPost = false }, onRefresh = {}, onReport = {}, onMore = {},
                             onOrder = {}, onCommentAction = { _, _ -> },
-                            onReply = { _, _, done -> done(false) })
+                            onReply = { _, _, done -> done("本地预览不会发送") })
                     }
                 }
             }

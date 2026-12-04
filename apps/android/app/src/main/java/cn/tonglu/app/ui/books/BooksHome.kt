@@ -25,6 +25,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.books.*
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.AppTheme
+import cn.tonglu.app.ui.headerSearchColors
+import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.SearchField
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
@@ -35,7 +38,7 @@ internal fun BooksHome(
     repository: BooksRepository?,
     course: String?,
     revision: Int,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onLogin: () -> Unit,
     onPublish: () -> Unit,
     onMine: () -> Unit,
@@ -64,15 +67,31 @@ internal fun BooksHome(
     }
 
     val mineOrigin = rememberLaunchSource("books-mine", 20.dp)
+    val band = onBack == null && !LocalGlassNavigationEnabled.current
+    val hasBooksAccess = repository != null || examples != null
+    val search: @Composable (Modifier) -> Unit = { modifier ->
+        SearchField(
+            query, { if (it.length <= 200) query = it }, modifier = modifier,
+            hint = "搜索书名、作者或 ISBN",
+            headerColors = if (band) headerSearchColors(AppColors.Header, AppTheme.darkState) else null,
+        )
+    }
     BooksPage("二手书", onBack, example = examples != null, actions = {
-        if (repository != null || examples != null) {
-            TextButton(onClick = { mineOrigin.launch(onMine) }, modifier = Modifier.launchOrigin(mineOrigin)) { Text("我的") }
+        if (hasBooksAccess) {
+            TextButton(onClick = { mineOrigin.launch(onMine) }, modifier = Modifier.launchOrigin(mineOrigin)) {
+                Text("我的", color = if (band) AppColors.OnHeader else AppColors.AccentInk)
+            }
         }
+    }, headerContent = {
+        if (hasBooksAccess) search(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp))
     }) {
         if (repository == null && examples == null) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("登录苔米林账号后可浏览校内二手书", color = AppColors.TextSecondary)
-                BookActionButton("去登录", onLogin)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("登录瓶盖校区账号后可浏览校内二手书", color = AppColors.TextSecondary)
+                    BookActionButton("去登录", onLogin)
+                }
+                if (onBack == null) BookPublishFab(Modifier.align(Alignment.BottomEnd), onPublish)
             }
             return@BooksPage
         }
@@ -80,7 +99,7 @@ internal fun BooksHome(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SearchField(query, { if (it.length <= 200) query = it }, hint = "搜索书名、作者或 ISBN")
+            if (!band) search(Modifier.fillMaxWidth())
             BooksFilters(mine, { mine = it }, condition, { condition = it }, sort, { sort = it })
             activeCourse?.let { name ->
                 FilterChip(selected = true, onClick = { activeCourse = null }, label = { Text("$name  ×", maxLines = 1) },
@@ -125,17 +144,22 @@ internal fun BooksHome(
                     }
                 }
             }
-            val publishOrigin = rememberLaunchSource("books-publish", 18.dp, AppColors.Accent)
-            ExtendedFloatingActionButton(
-                onClick = { publishOrigin.launch(onPublish) },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp).launchOrigin(publishOrigin),
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text("发布") },
-                containerColor = AppColors.Accent,
-                contentColor = AppColors.OnAccent,
-            )
+            BookPublishFab(Modifier.align(Alignment.BottomEnd), onPublish)
         }
     }
+}
+
+@Composable
+private fun BookPublishFab(modifier: Modifier, onPublish: () -> Unit) {
+    val publishOrigin = rememberLaunchSource("books-publish", 18.dp, AppColors.Accent)
+    ExtendedFloatingActionButton(
+        onClick = { publishOrigin.launch(onPublish) },
+        modifier = modifier.padding(16.dp).launchOrigin(publishOrigin),
+        icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+        text = { Text("发布") },
+        containerColor = AppColors.Accent,
+        contentColor = AppColors.OnAccent,
+    )
 }
 
 @Composable

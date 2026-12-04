@@ -26,6 +26,23 @@ class UpdatePolicyTest {
         assertFalse(isNewerRelease(release(904, "0.9.4-rc.3"), 904, "0.9.4-rc.3"))
     }
 
+    /** 截图 01-home：CI 包 1.0.0-ci.d8c99c8 / 1000099 启动即提示装回线上 1.0.0。 */
+    @Test fun 本机是CI走查包时同号正式版不算更新() {
+        assertFalse(isNewerRelease(release(1000099, "1.0.0"), 1000099, "1.0.0-ci.d8c99c8"))
+    }
+
+    @Test fun CI走查包后续版本号更大仍算更新() {
+        assertTrue(isNewerRelease(release(1000199, "1.0.1"), 1000099, "1.0.0-ci.d8c99c8"))
+    }
+
+    @Test fun CI走查包远端号更小不降级() {
+        assertFalse(isNewerRelease(release(1000098, "1.0.0"), 1000099, "1.0.0-ci.d8c99c8"))
+    }
+
+    @Test fun 候选包同号且清单也是候选包名不重复提示() {
+        assertFalse(isNewerRelease(release(1000002, "1.0.0-beta.2"), 1000002, "1.0.0-beta.2"))
+    }
+
     @Test fun 线上号更小不降级() {
         assertFalse(isNewerRelease(release(903, "0.9.3"), 904, "0.9.4-rc.3"))
         assertFalse(isNewerRelease(release(903, "0.9.3"), 904, "0.9.4"))

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="taimi_matisse_moss_ink">#6CC39A</color>
+    <color name="taimi_matisse_mist_ink">#8AABFB</color>
+    <color name="taimi_matisse_ember_ink">#F08A58</color>
+    <item name="matisse_bottom_bar_confirm_text_color" type="color">@color/taimi_matisse_accent_ink</item>
+    <item name="matisse_checkbox_circle_fill_selected_color" type="color">@color/taimi_matisse_accent</item>
+    <item name="matisse_empty_retry_text_color" type="color">@color/taimi_matisse_accent_ink</item>
+    <item name="matisse_loading_indicator_color" type="color">@color/taimi_matisse_accent_ink</item>
+    <item name="matisse_preview_page_confirm_text_color" type="color">@color/taimi_matisse_preview_ink</item>
+</resources>

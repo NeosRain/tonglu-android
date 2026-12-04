@@ -66,6 +66,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import cn.tonglu.app.ui.glass.GlassModalBottomSheet
 import cn.tonglu.app.data.LearningArticle
 import cn.tonglu.app.data.LearningBlockTranslation
 import cn.tonglu.app.data.ReadingBookmarkRecord
@@ -893,7 +894,7 @@ private fun ArticleReaderPage(article: LearningArticle, store: ReadingStore, fav
                 },
             )
         }
-        if (sheet != 0) ModalBottomSheet(onDismissRequest = { sheet = 0 }, containerColor = background,
+        if (sheet != 0) GlassModalBottomSheet(onDismissRequest = { sheet = 0 }, containerColor = background,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = englishReading)) {
             if (sheet == 1) ReaderToc(headings, currentHeading?.index, paper.muted, paper.fg,
                 chapters = chapters, onChapter = { document -> sheet = 0; onChapter(document) },

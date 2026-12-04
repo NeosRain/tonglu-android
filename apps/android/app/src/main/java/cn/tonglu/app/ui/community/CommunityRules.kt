@@ -37,17 +37,22 @@ import kotlinx.coroutines.launch
 import retrofit2.HttpException
 
 @Composable
-internal fun CommunityRulesLink(onClick: () -> Unit) {
+internal fun CommunityRulesLink(
+    contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
+    onClick: () -> Unit,
+) {
     val origin = rememberLaunchSource("community-rules", 24.dp, AppColors.CanvasOpaque)
     TextButton(
         onClick = { origin.launch(onClick) },
         modifier = Modifier.heightIn(min = 48.dp).launchOrigin(origin),
+        contentPadding = contentPadding,
     ) { Text("社区准则") }
 }
 
 @Composable
 internal fun CommunityRulesPage(
     viewModel: AppViewModel, sessionId: String?, onBack: () -> Unit, showTrustFirst: Boolean = false,
+    hostedInDialog: Boolean = false,
 ) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (showTrustFirst) 1 else 0)
     var showQuiz by rememberSaveable(sessionId) { mutableStateOf(false) }
@@ -81,7 +86,7 @@ internal fun CommunityRulesPage(
             OverlayLayerHost(onClose = {
                 OverlayDismissGuard.arm()
                 showQuiz = false
-            }) { requestClose ->
+            }, dialog = hostedInDialog) { requestClose ->
                 TrustQuizPage(viewModel, sessionId, requestClose) { level?.let { it.attempt++ } }
             }
         }

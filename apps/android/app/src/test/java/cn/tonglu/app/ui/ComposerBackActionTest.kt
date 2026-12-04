@@ -12,11 +12,6 @@ import androidx.compose.ui.text.TextRange
  * 草稿在面板可见状态外保存，不以是否有草稿决定键盘/关层动作。
  */
 class ComposerBackActionTest {
-    @Test fun fullHeightAvoidsKeyboardOnce() { assertEquals(800, commentBottomInsetPx(2400, 2400, 800)) }
-    @Test fun alreadyResizedDoesNotAddSecondKeyboardGap() { assertEquals(0, commentBottomInsetPx(2400, 1600, 800)) }
-    @Test fun partiallyResizedOnlyAddsRemainingInset() { assertEquals(400, commentBottomInsetPx(2400, 2000, 800)) }
-    @Test fun insetCannotExceedAvailableHeight() { assertEquals(300, commentBottomInsetPx(800, 300, 2000)) }
-    @Test fun noInsetAddsNothing() { assertEquals(0, commentBottomInsetPx(2400, 2400, 0)) }
     @Test fun topicNameIsSelectedForReplacement() {
         val value = insertCommentTopic(TextFieldValue("ab", TextRange(1)))
         assertEquals("a#话题#b", value.text)

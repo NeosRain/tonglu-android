@@ -1,12 +1,10 @@
 package cn.tonglu.app.ui.timetable
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import cn.tonglu.app.data.PeriodSlot
 import cn.tonglu.app.data.PeriodTable
-import cn.tonglu.app.ui.DarkPalette
 import cn.tonglu.app.ui.courseFallbackColor
 import cn.tonglu.app.ui.coursePalette
+import cn.tonglu.app.ui.whiteContrastOf
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -42,32 +40,45 @@ class TimetableGlassTest {
         assertEquals(76f, courseGridHeight(4, 4, 76f, breaks, 22f), 0.001f)
     }
 
-    @Test fun `时间线覆盖铃声课间休息与范围边界`() {
+    private fun timeOffset(now: Int): Float? {
         val slots = PeriodTable.DEFAULT
-        assertNull(timetableTimeOffset(slots, 76f, 22f, 479))
-        assertEquals(0f, timetableTimeOffset(slots, 76f, 22f, 480)!!, 0.001f)
-        assertEquals(76f, timetableTimeOffset(slots, 76f, 22f, 530)!!, 0.001f)
-        assertEquals(315f, timetableTimeOffset(slots, 76f, 22f, 755)!!, 0.001f)
-        assertEquals(326f, timetableTimeOffset(slots, 76f, 22f, 800)!!, 0.001f)
-        assertEquals(782f, timetableTimeOffset(slots, 76f, 22f, 1150)!!, 0.001f)
-        assertNull(timetableTimeOffset(slots, 76f, 22f, 1151))
-        assertNull(timetableTimeOffset(emptyList(), 76f, 22f, 600))
+        return timetableTimeOffset(slots, 76f, timetableBreaks(slots), 22f, now)
     }
 
-    @Test fun `色板和所有兜底色相在浅深真实叠色上满足正文对比度`() {
-        // 兜底按黄金角产生连续色相，逐度并加上实际分配序列覆盖查表边界。
-        val colors = coursePalette + (0..359).map { Color.hsv(it.toFloat(), .72f, .68f) } +
-            (0..720).map { courseFallbackColor(it) }
-        listOf(false, true).forEach { dark ->
-            val canvas = if (dark) DarkPalette.Canvas else Color(0xFFF5F6F8)
-            val surface = if (dark) DarkPalette.Surface else Color.White
-            listOf(false, true).forEach { wallpaper ->
-                colors.forEach { color ->
-                    val glass = courseGlassColors(color, dark, canvas, surface, wallpaper)
-                    val background = glass.tint.compositeOver(glass.underlay.compositeOver(canvas))
-                    assertTrue("dark=$dark wallpaper=$wallpaper color=$color", contrastRatio(glass.ink, background) >= 4.5f)
-                }
-            }
+    @Test fun `节内插值从行顶开始并计入此前的午休高度`() {
+        assertEquals(0f, timeOffset(480)!!, .001f)
+        assertEquals(50.667f, timeOffset(510)!!, .001f)
+        assertEquals(326f, timeOffset(800)!!, .001f)
+        assertEquals(376.667f, timeOffset(830)!!, .001f)
+    }
+
+    @Test fun `课间与午休隐藏时间线`() {
+        assertNull(timeOffset(525))
+        assertNull(timeOffset(530))
+        assertNull(timeOffset(755))
+    }
+
+    @Test fun `首节前隐藏时间线`() {
+        assertNull(timeOffset(479))
+    }
+
+    @Test fun `末节下课时起隐藏时间线`() {
+        assertNull(timeOffset(1150))
+        assertNull(timeOffset(1151))
+    }
+
+    @Test fun `仅当周视图返回今天列`() {
+        assertEquals(4, timetableTodayColumn(8, 8, 4))
+        assertNull(timetableTodayColumn(7, 8, 4))
+        assertNull(timetableTodayColumn(0, 8, 4))
+        assertNull(timetableTodayColumn(0, null, 4))
+    }
+
+    @Test fun `不透明的课程序列色与兜底色均满足白字对比度`() {
+        val colors = coursePalette + (0..720).map { courseFallbackColor(it) }
+        colors.forEach { color ->
+            assertEquals(1f, color.alpha, 0f)
+            assertTrue("color=$color", whiteContrastOf(color) >= 4.5f)
         }
     }
 

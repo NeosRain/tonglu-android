@@ -360,7 +360,7 @@ internal fun LearningGraphScreen(
                 .graphicsLayer {
                     alpha = motion.value
                     translationY = (1f - motion.value) * 32.dp.toPx()
-                    applyEdgeBack(backProgress.value, edgeBack.fromLeft, fade = false)
+                    applyEdgeBack(backProgress.value, edgeBack.fromLeft)
                 },
         ) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {

@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,62 +36,79 @@ class ThemeColorTest {
         }
     }
 
-    // ============ 深色语义色槽的 WCAG 钉子（BUGS A31：深色 OnAccent/Accent 曾只有 2.76:1） ============
-    // 判据与 work/sweep67/theme_contrast.py 一致：正文/压在强调色上的字 ≥4.5，
-    // 强调色当文字或非文字元件 ≥3.0。断言引用 DarkPalette 真实值 —— 改值不过这关就红。
-
     private fun contrastOf(fg: Color, bg: Color): Float =
         (maxOf(fg.luminance(), bg.luminance()) + .05f) /
             (minOf(fg.luminance(), bg.luminance()) + .05f)
 
-    @Test fun darkOnAccentSitsReadableOnAccent() {
-        val c = contrastOf(AppColors.OnAccent, DarkPalette.Accent)
-        assertTrue("深色 OnAccent/Accent=$c（白字压在强调色上，需 ≥4.5；" +
-            "改浅 Accent 前先看 DarkPalette.Accent 注释里的双向约束）", c >= 4.5f)
-    }
-
-    @Test fun darkAccentStaysVisibleOnDarkSurfaces() {
-        listOf(
-            "Canvas" to DarkPalette.Canvas,
-            "Surface" to DarkPalette.Surface,
-            "ChipIdle" to DarkPalette.ChipIdle,
-        ).forEach { (name, bg) ->
-            val c = contrastOf(DarkPalette.Accent, bg)
-            assertTrue("深色 Accent/$name=$c（强调色当文字/图标，需 ≥3.0）", c >= 3f)
+    @Test fun accentFillMaintainsWhiteInkAndControlContrastInEveryPalette() {
+        AppPalette.entries.forEach { palette ->
+            listOf(false, true).forEach { dark ->
+                val colors = palette.colors(dark)
+                assertTrue("$palette dark=$dark 白字", contrastOf(AppColors.OnAccent, colors.accent) >= 4.5f)
+                listOf(colors.canvas, colors.surface, colors.chipIdle).forEach { background ->
+                    assertTrue("$palette dark=$dark 强调色", contrastOf(colors.accent, background) >= 3f)
+                }
+            }
         }
     }
 
-    @Test fun darkBodyTextStaysReadable() {
-        assertTrue(contrastOf(DarkPalette.TextPrimary, DarkPalette.Canvas) >= 4.5f)
-        assertTrue(contrastOf(DarkPalette.TextPrimary, DarkPalette.Surface) >= 4.5f)
-        assertTrue(contrastOf(DarkPalette.TextSecondary, DarkPalette.Canvas) >= 4.5f)
-        assertTrue(contrastOf(DarkPalette.TextSecondary, DarkPalette.Surface) >= 4.5f)
+    @Test fun headerInkIsReadableAgainstEveryBand() {
+        AppPalette.entries.forEach { palette ->
+            listOf(false, true).forEach { dark ->
+                val colors = palette.colors(dark)
+                assertTrue("$palette dark=$dark 色带", contrastOf(colors.headerInk, colors.header) >= 4.5f)
+            }
+        }
     }
 
-    @Test fun glassAccentDarkFollowsAppAccent() {
-        // 防止玻璃层与页面层各自维护一份深色强调色后悄悄分叉（出现「两种蓝」）。
-        assertEquals(DarkPalette.Accent, cn.tonglu.app.ui.glass.GlassTokens.AccentDark)
+    @Test fun headerForegroundUsesBlackOrWhiteAccordingToBackground() {
+        assertEquals(Color.Black, headerForeground(Color.White))
+        assertEquals(Color.White, headerForeground(Color.Black))
     }
 
-    // ============ 浅色侧的同一对钉子（2026-10-11 补） ============
-    // A31 只钉了**深色**，于是浅色 Accent 长期停在 4.18:1 没人拦 ——
-    // 「钉了一侧就以为两侧都钉住了」是这次的教训。下面两条对称补上。
-    // `AppTheme.darkState` 默认 false（单测里没人改过它），所以 AppColors.Accent
-    // 在这两条里取的就是**浅色**值。
-
-    @Test fun lightOnAccentSitsReadableOnAccent() {
-        val c = contrastOf(AppColors.OnAccent, AppColors.Accent)
-        assertTrue("浅色 OnAccent/Accent=$c（白字压在强调色上，需 ≥4.5；" +
-            "改浅色品牌蓝前先看 AppColors.Accent 的 KDoc）", c >= 4.5f)
+    @Test fun searchForegroundContrastsWithTheCompositedFill() {
+        AppPalette.entries.forEach { palette ->
+            listOf(false, true).forEach { dark ->
+                val colors = palette.colors(dark)
+                listOf(colors.header, colors.accent).forEach { header ->
+                    val search = headerSearchColors(header, dark)
+                    val tint = if (dark) Color.Black else Color.White
+                    assertEquals(tint, search.fill.copy(alpha = 1f))
+                    assertTrue(search.fill.alpha > 0f && search.fill.alpha < 1f)
+                    assertTrue("$palette dark=$dark", contrastOf(search.ink, search.fill.compositeOver(header)) >= 4.5f)
+                }
+            }
+        }
     }
 
-    @Test fun lightAccentStaysVisibleOnLightSurfaces() {
-        val c = contrastOf(AppColors.Accent, AppColors.Canvas)
-        assertTrue("浅色 Accent/Canvas=$c（强调色当文字/图标，需 ≥3.0）", c >= 3f)
+    @Test fun darkHeaderUsesToneOnToneBandWithWhiteInk() {
+        // 2026-12-03 真机走查：深色首页色带是亮薄荷绿，和深色页面极不协调。
+        // 深色色带必须是主色的暗调，且白字（状态栏图标与标题）仍可读。
+        AppPalette.entries.forEach { palette ->
+            val band = palette.colors(isDark = true).header
+            assertTrue("$palette 深色色带应保持暗调，实际 ${band.luminance()}", band.luminance() < 0.12f)
+            assertTrue("$palette 深色色带白字对比度不足", contrastOf(Color.White, band) >= 4.5f)
+        }
     }
 
-    @Test fun glassAccentLightFollowsAppAccent() {
-        // 与上面那条对称：浅色下玻璃层也不能自己留一份旧蓝。
-        assertEquals(AppColors.Accent, cn.tonglu.app.ui.glass.GlassTokens.AccentLight)
+    @Test fun lightHeaderValuesRemainUnchanged() {
+        // 浅色模式保持现状（proposal「不改色值本身（浅色）」）。
+        assertEquals(Color(0xFF2F7D5B), AppPalette.Moss.colors(isDark = false).header)
+        assertEquals(Color(0xFF3A63C9), AppPalette.Mist.colors(isDark = false).header)
+        assertEquals(Color(0xFFD35F2A), AppPalette.Ember.colors(isDark = false).header)
+    }
+
+    @Test fun installedPalettePreferenceRestoresAndFallsBackToMoss() {
+        assertEquals(AppPalette.Mist, restoreAppPalette(AppPalette.Mist.name))
+        assertEquals(AppPalette.Moss, restoreAppPalette(null))
+        assertEquals(AppPalette.Moss, restoreAppPalette("unknown"))
+    }
+
+    @Test fun toolIconsHaveWhiteInkContrastInBothModes() {
+        cn.tonglu.app.ui.tools.ToolTone.entries.forEach { tone ->
+            listOf(false, true).forEach { dark ->
+                assertTrue("$tone dark=$dark", contrastOf(Color.White, tone.color(dark)) >= 4.5f)
+            }
+        }
     }
 }

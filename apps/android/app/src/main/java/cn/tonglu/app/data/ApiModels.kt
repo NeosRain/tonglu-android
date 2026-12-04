@@ -10,6 +10,7 @@ data class UserDto(
     val displayName: String,
     val role: String = "USER",
     val avatarUrl: String? = null,
+    val staffRole: String? = null,
 )
 
 /** 修改昵称（账号设置页）。长度口径与后端 SetDisplayNameDto 一致（2~24）。 */
@@ -34,6 +35,7 @@ data class PublicProfileDto(
     val canSetCover: Boolean?,
     val ownGrowthLevel: Int?,
     val ownStats: ProfileStatsDto? = null,
+    val badges: List<String>? = emptyList(),
 )
 
 data class ProfileStatsDto(val posts: Int, val likes: Int?, val following: Int?, val followers: Int?)
@@ -88,6 +90,11 @@ data class AuthResponse(
     val suggestedUsername: String? = null,
     /** 改名前的那串派生 ID，用于提示「原 ID 仍然可以登录」。 */
     val legacyUsername: String? = null,
+    /**
+     * 管理员重置密码后为 true：登录/续期后必须先改密。
+     * **缺字段视为 false**（旧后端不带这个字段时照常进主界面）。
+     */
+    val mustChangePassword: Boolean = false,
 )
 
 /** `GET auth/username/available` 的响应。`code` 取值见 UsernamePolicy。 */
@@ -252,6 +259,7 @@ data class PostDto(
     val topics: List<PostTopicDto>? = null,
     val pinnedAt: String? = null,
     val featuredAt: String? = null,
+    val shares: Int? = null,
 )
 
 /**
@@ -272,7 +280,8 @@ data class CreatePostRequest(
 )
 
 /** `GET /posts/:id` 的 `_count` 字段（Prisma 的关联计数）。 */
-data class PostCountDto(val comments: Int = 0, val likes: Int = 0)
+data class PostCountDto(val comments: Int = 0, val likes: Int = 0, val favorites: Int? = null)
+data class PostShareDto(val shares: Int)
 
 /** `GET /posts/:id`：帖子详情。只有公开可见的内容能取到，否则服务端 404。 */
 /**
@@ -312,6 +321,10 @@ data class PostDetailDto(
     val channel: ClubPostChannelDto? = null,
     val boardId: String? = null,
     val topics: List<PostTopicDto>? = null,
+    val shares: Int? = null,
+    val featuredAt: String? = null,
+    val deletedAt: String? = null,
+    val updatedAt: String? = null,
 )
 
 /**
@@ -332,6 +345,7 @@ data class PostCommentDto(
     val hint: String? = null,
     val replies: List<PostCommentDto>? = null,
     val _count: CommentCountDto? = null,
+    val updatedAt: String? = null,
 )
 data class CommentCountDto(val likes: Int = 0)
 data class LikeResponse(val liked: Boolean, val count: Int)
@@ -340,7 +354,7 @@ data class LikeResponse(val liked: Boolean, val count: Int)
 data class PostLikeState(val liked: Boolean, val count: Int)
 
 /** 帖子收藏状态（GET /posts/:id/favorite）。 */
-data class FavoriteState(val favorited: Boolean)
+data class FavoriteState(val favorited: Boolean, val count: Int? = null)
 
 /**
  * 我的收藏列表条目（GET /posts/favorites）：帖子卡片 + 收藏时间。
@@ -356,6 +370,9 @@ data class FavoritePostDto(
     val _count: PostCountDto? = null,
     val linkedPack: LinkedPackDto? = null,
     val favoritedAt: String? = null,
+    val clubId: String? = null,
+    val channelId: String? = null,
+    val visibility: String? = null,
 )
 
 /** 编辑自己的帖子（PATCH /posts/:id；都可选，传了才改） */

@@ -61,7 +61,7 @@ internal fun TodayUpdatesScreen(catalog: LearningCatalog, recent: LearningArticl
             .edgeSwipeBack(edgeBack, enabled = predictiveBack)
             .graphicsLayer {
                 alpha = motion.value; translationY = (1f - motion.value) * 32.dp.toPx()
-                applyEdgeBack(backProgress.value, edgeBack.fromLeft, fade = false)
+                applyEdgeBack(backProgress.value, edgeBack.fromLeft)
             }) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {

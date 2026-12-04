@@ -1,9 +1,5 @@
 package cn.tonglu.app.ui.timetable
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import cn.tonglu.app.data.PeriodSlot
 import cn.tonglu.app.data.PeriodTable
 
@@ -25,48 +21,21 @@ internal fun periodTop(period: Int, rowHeight: Float, breaks: List<TimetableBrea
 internal fun courseGridHeight(start: Int, end: Int, rowHeight: Float, breaks: List<TimetableBreak>, breakHeight: Float): Float =
     (end - start + 1) * rowHeight + breaks.count { it.afterPeriod in start until end } * breakHeight
 
-/** 普通课间停在行边界，长休息在胶囊内部线性前进。单位由调用方决定。 */
-internal fun timetableTimeOffset(slots: List<PeriodSlot>, rowHeight: Float, breakHeight: Float, now: Int): Float? {
-    val sorted = slots.sortedBy { it.period }
-    if (sorted.isEmpty() || rowHeight <= 0f || breakHeight < 0f) return null
-    if (now < PeriodTable.parseMinutes(sorted.first().start) || now > PeriodTable.parseMinutes(sorted.last().end)) return null
-    val breaks = timetableBreaks(sorted)
-    sorted.forEachIndexed { index, slot ->
+internal fun timetableTodayColumn(displayedWeek: Int, currentWeek: Int?, weekday: Int): Int? =
+    weekday.takeIf { displayedWeek > 0 && displayedWeek == currentWeek }
+
+/** 只在节次的 `[开始, 结束)` 内插值；此前的休息条仍计入行顶坐标。 */
+internal fun timetableTimeOffset(slots: List<PeriodSlot>, rowHeight: Float, breaks: List<TimetableBreak>,
+    breakHeight: Float, now: Int): Float? {
+    for (slot in slots) {
         val start = PeriodTable.parseMinutes(slot.start)
         val end = PeriodTable.parseMinutes(slot.end)
-        val top = periodTop(slot.period, rowHeight, breaks, breakHeight)
-        if (now in start..end && end > start) return top + rowHeight * (now - start).toFloat() / (end - start)
-        val next = sorted.getOrNull(index + 1)
-        if (next != null && now > end && now < PeriodTable.parseMinutes(next.start)) {
-            val gapHeight = if (breaks.any { it.afterPeriod == slot.period }) breakHeight else 0f
-            return top + rowHeight + gapHeight * (now - end).toFloat() / (PeriodTable.parseMinutes(next.start) - end)
+        if (now in start until end) {
+            val top = periodTop(slot.period, rowHeight, breaks, breakHeight)
+            return top + rowHeight * (now - start) / (end - start)
         }
     }
     return null
-}
-
-internal fun contrastRatio(foreground: Color, background: Color): Float {
-    val ink = foreground.compositeOver(background)
-    val a = ink.luminance()
-    val b = background.luminance()
-    return (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
-}
-
-internal data class CourseGlassColors(val tint: Color, val border: Color, val ink: Color, val underlay: Color)
-
-/** 先取设计混色，再按实际叠色校正；不依赖固定色板，兜底色相同样可读。 */
-internal fun courseGlassColors(color: Color, dark: Boolean, canvas: Color, surface: Color, wallpaper: Boolean): CourseGlassColors {
-    val tint = color.copy(alpha = if (dark) 0.30f else 0.20f)
-    val underlay = surface.copy(alpha = if (wallpaper) 0.55f else 0f)
-    val background = tint.compositeOver(underlay.compositeOver(canvas))
-    val target = if (dark) Color.White else Color.Black
-    var amount = if (dark) 0.60f else 0.50f
-    var ink = lerp(color, target, amount)
-    while (contrastRatio(ink, background) < 4.5f && amount < 1f) {
-        amount = (amount + 0.01f).coerceAtMost(1f)
-        ink = lerp(color, target, amount)
-    }
-    return CourseGlassColors(tint, color.copy(alpha = if (dark) 0.45f else 0.35f), ink, underlay)
 }
 
 internal enum class TodayCourseState(val label: String) {

@@ -53,6 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -71,6 +72,9 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.PostPackCard
 import cn.tonglu.app.ui.SquarePullRefresh
 import cn.tonglu.app.ui.UserAvatar
+import cn.tonglu.app.ui.community.CommunityPostFab
+import cn.tonglu.app.ui.community.CommunityPostFabClearance
+import cn.tonglu.app.ui.community.decodeCommunityPostLayout
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import cn.tonglu.app.ui.markdownExcerpt
@@ -117,6 +121,11 @@ internal fun SquareScreen(
     onOpenPack: (LinkedPackDto) -> Unit = {},
     onPullRefresh: (String?) -> Unit = onRefresh,
     feedHeaderHeight: Dp = 0.dp,
+    banner: (@Composable () -> Unit)? = null,
+    bannerStatus: (@Composable () -> Unit)? = null,
+    bottomBarInset: Dp = 0.dp,
+    fixedTabs: Boolean = false,
+    onCompose: () -> Unit,
 ) {
     // 存标签而不是存整个对象：rememberSaveable 只能存 Bundle 认识的类型，
     // 而且分类表一旦改动，存下来的下标/枚举会错位。
@@ -144,20 +153,45 @@ internal fun SquareScreen(
     )
 
     val listState = rememberLazyListState()
+    val categories: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .background(if (fixedTabs) AppColors.Header else AppColors.Canvas)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(top = 10.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                SquareCategories.all.forEach { item ->
+                    CategoryTab(item.label, item.label == categoryLabel,
+                        headerInk = AppColors.OnHeader.takeIf { fixedTabs },
+                    ) {
+                        categoryLabel = item.label
+                        onRefresh(SquareCategories.serverQuery(item))
+                    }
+                }
+            }
+            if (!fixedTabs) Box(Modifier.fillMaxWidth().height(0.5.dp).background(AppColors.Divider))
+        }
+    }
     if (feedHeaderHeight > 0.dp) BindMainTopBarScroll { listState.topBarScrollPx() }
+    Column(Modifier.fillMaxSize()) {
+    if (fixedTabs) categories(Modifier)
     SquarePullRefresh(
         onRefresh = { onPullRefresh(SquareCategories.serverQuery(category)) },
         topInset = topInset + feedHeaderHeight,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.weight(1f).fillMaxWidth().then(if (fixedTabs) Modifier.clipToBounds() else Modifier),
     ) {
         LazyColumn(
             Modifier.fillMaxSize(),
             state = listState,
             // 卡与卡的间距也收一档（8 → 6dp）：录屏里信息流是「密」的，
             // 但**不留到 0** —— 卡是白底直铺浅灰底，间距归零就分不出卡边界了。
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = feedHeaderHeight, bottom = LocalMainNavigationBottomPadding.current),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = feedHeaderHeight,
+                bottom = maxOf(LocalMainNavigationBottomPadding.current, bottomBarInset + CommunityPostFabClearance)),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            item(key = "community-banner") { Box { banner?.invoke() } }
             if (search.isNotBlank()) item(key = "search-hint") {
                 Surface(color = AppColors.ChipIdle, shape = RoundedCornerShape(12.dp)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -176,38 +210,16 @@ internal fun SquareScreen(
             // 也就是玻璃顶栏底下，不加这一下就会被顶栏整条盖住。
             // 下划线那条带子**只铺在 Tab 行自己的高度上**，上面那段留透明 ——
             // 这样内容从顶栏底下滚过去仍然是「玻璃后面能看见内容」，不至于糊成一块实心板。
-            stickyHeader(key = "categories") {
+            if (!fixedTabs) stickyHeader(key = "categories") {
                 val pinBelowHeader = if (feedHeaderHeight > 0.dp) Modifier.offset {
                     // stickyHeader 的原点是列表顶部；把分类控件固定在社区页头下方。
                     val categoryTop = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "categories" }?.offset ?: 0
                     IntOffset(0, (-categoryTop).coerceIn(0, feedHeaderHeight.roundToPx()))
                 } else Modifier
-                Column(Modifier.fillMaxWidth().then(pinBelowHeader).padding(top = topInset)) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .background(AppColors.Canvas)
-                            .horizontalScroll(rememberScrollState())
-                            .padding(top = 10.dp, bottom = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(22.dp),
-                    ) {
-                        SquareCategories.all.forEach { item ->
-                            val selected = item.label == categoryLabel
-                            CategoryTab(
-                                label = item.label,
-                                selected = selected,
-                                onClick = {
-                                    categoryLabel = item.label
-                                    onRefresh(SquareCategories.serverQuery(item))
-                                },
-                            )
-                        }
-                    }
-                    // 细分割线：吸顶后把 Tab 行和滚过去的正文分开，避免文字贴在一起
-                    Box(Modifier.fillMaxWidth().height(0.5.dp).background(AppColors.Divider))
-                }
+                categories(pinBelowHeader.padding(top = topInset))
             }
 
+            if (bannerStatus != null) item(key = "banner-status") { bannerStatus() }
             if (search.isBlank()) item(key = "feature-banner") { SquareBanner { label ->
                 categoryLabel = label; onRefresh(SquareCategories.serverQuery(SquareCategories.byLabel(label)))
             } }
@@ -247,7 +259,7 @@ internal fun SquareScreen(
                 SquareListPhase.EMPTY_ALL -> item(key = "empty-all") {
                     MiuixCard(insideMargin = PaddingValues(20.dp), cornerRadius = CardCorner) {
                         Text("这里还没有内容", fontWeight = FontWeight.SemiBold)
-                        Text("点顶部 + 发布校园动态、求助或二手信息。", color = Muted)
+                        Text("点右下角「发帖」发布校园动态、求助或二手信息。", color = Muted)
                         TextButton(onClick = { onRefresh(null) }) { Text("刷新") }
                     }
                 }
@@ -278,6 +290,8 @@ internal fun SquareScreen(
                 }
             }
         }
+        CommunityPostFab(listState, bottomBarInset, Modifier.align(Alignment.BottomEnd), onCompose)
+    }
     }
 }
 
@@ -288,12 +302,13 @@ internal fun SquareScreen(
  * 用 0dp 宽会让整行高度跟着变，点一下就上下跳一格。
  */
 @Composable
-internal fun CategoryTab(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun CategoryTab(label: String, selected: Boolean, modifier: Modifier = Modifier,
+    headerInk: Color? = null, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom,
         modifier = Modifier.clickable(onClick = onClick).then(modifier)) {
         Text(
             label,
-            color = if (selected) AppColors.TextPrimary else Muted,
+            color = headerInk ?: if (selected) AppColors.TextPrimary else Muted,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
             fontSize = 15.sp,
         )
@@ -302,7 +317,7 @@ internal fun CategoryTab(label: String, selected: Boolean, modifier: Modifier = 
             Modifier
                 .width(18.dp)
                 .height(2.5.dp)
-                .background(if (selected) AppColors.TextPrimary else Color.Transparent, RoundedCornerShape(2.dp)),
+                .background(if (selected) headerInk ?: AppColors.TextPrimary else Color.Transparent, RoundedCornerShape(2.dp)),
         )
     }
 }
@@ -399,7 +414,8 @@ internal fun SquarePostCard(
                 )
             }
             // 图片：真实比例（单图限高、不缩成小色块），规格统一在 PostMediaGrid。
-            PostMediaGrid(post.body)
+            val content = remember(post.body) { decodeCommunityPostLayout(post.body) }
+            PostMediaGrid(content.markdown, layout = content.layout)
             // 贴附的资料包（47 §3 P4）。卡片自己吞掉点击，不会冒泡到「进详情」。
             if (post.linkedPack != null) {
                 Box(Modifier.padding(top = 8.dp).clickable { onOpenPack(post.linkedPack!!) }) {
@@ -481,14 +497,14 @@ private fun excerptWithTopics(text: String): AnnotatedString {
 /**
  * 系统分享面板。
  *
- * 文案统一由 `PostShareLinks` 生成：`【苔米林】标题或正文前 30 字` + 帖子链接。
+ * 文案统一由 `PostShareLinks` 生成：`【瓶盖校区】标题或正文前 30 字` + 帖子链接。
  * 链接规则与网页版、App Links 共用一套，分享出去的地址一定能回到 App。
  */
 private fun sharePost(
     context: android.content.Context,
     post: PostDto,
 ) {
-    val text = PostShareLinks.buildPostShareText(post.title, post.body, post.id)
+    val text = PostShareLinks.buildPostShareText(post.title, decodeCommunityPostLayout(post.body).markdown, post.id)
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)

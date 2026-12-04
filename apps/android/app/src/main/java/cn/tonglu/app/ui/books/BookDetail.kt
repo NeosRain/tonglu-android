@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cn.tonglu.app.ui.glass.GlassModalBottomSheet
 import cn.tonglu.app.data.books.*
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OriginAlertDialog
@@ -189,7 +190,7 @@ internal fun BookDetail(
             DetailForm.REPORT -> "举报二手书"
         }
         val sheet = rememberModalBottomSheetState(confirmValueChange = { it != SheetValue.Hidden || !operation.busy })
-        ModalBottomSheet(onDismissRequest = { if (!operation.busy) { closeForm(clearDraft = true); operation.error = null } },
+        GlassModalBottomSheet(onDismissRequest = { if (!operation.busy) { closeForm(clearDraft = true); operation.error = null } },
             sheetState = sheet,
             containerColor = AppColors.SurfaceOpaque) {
             Column(

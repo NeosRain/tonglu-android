@@ -97,7 +97,8 @@ internal fun CompetitionScreen(
     val subs by store.subscriptions.collectAsState()
     val message by store.message.collectAsState()
     var loading by remember { mutableStateOf(false) }
-    var subscribedOnly by remember { mutableStateOf(false) }
+    var registrationOnly by remember { mutableStateOf(false) }
+    var expandedYears by remember { mutableStateOf(emptySet<Int>()) }
 
     suspend fun refresh() {
         loading = true
@@ -111,7 +112,7 @@ internal fun CompetitionScreen(
         refresh()
     }
 
-    val items = catalog ?: emptyList()
+    val items = remember(catalog) { catalog?.items.orEmpty() }
     val mySubs = subs ?: emptyList()
     val todayMillis = remember { System.currentTimeMillis() }
     // 推测是纯函数（见文件末尾 CompetitionForecastRules），目录一变就重算一次。
@@ -186,33 +187,43 @@ internal fun CompetitionScreen(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Chip("全部", !subscribedOnly) { subscribedOnly = false }
-                    Chip("只看可报名的", subscribedOnly) { subscribedOnly = true }
+                    Chip("全部", !registrationOnly) { registrationOnly = false }
+                    Chip("只看可报名的", registrationOnly) { registrationOnly = true }
                 }
-                val shown = items.filter { competition ->
-                    !subscribedOnly || competitionOpenForRegistration(competition, todayMillis)
-                }
-                if (shown.isEmpty()) {
-                    HintCard("没有还在报名期内的赛事了。")
-                } else {
-                    shown.forEach { competition ->
-                        CompetitionCard(
-                            competition = competition,
-                            nowMillis = todayMillis,
-                            subscribedIds = subscribedIds,
-                            canSubscribe = bearer != null,
-                            onSubscribe = { deadline, enabled ->
-                                // canSubscribe=false 时按钮是「登录后可订阅」，点不到这里；
-                                // 但 bearer 是可空类型，这里必须显式收窄，不然编译不过。
-                                val token = bearer
-                                if (token != null) {
-                                    scope.launch {
-                                        store.setEnabled(api, token, competition.id, deadline.id, enabled)
-                                    }
+
+                val renderCompetition: @Composable (Competition) -> Unit = { competition ->
+                    CompetitionCard(
+                        competition = competition,
+                        nowMillis = todayMillis,
+                        subscribedIds = subscribedIds,
+                        canSubscribe = bearer != null,
+                        onSubscribe = { deadline, enabled ->
+                            if (bearer != null) {
+                                scope.launch {
+                                    store.setEnabled(api, bearer, competition.id, deadline.id, enabled)
                                 }
-                            },
-                            onOpenUrl = onOpenUrl,
-                        )
+                            }
+                        },
+                        onOpenUrl = onOpenUrl,
+                    )
+                }
+                val active = catalog?.active.orEmpty()
+                val shown = if (registrationOnly) active.filter { competitionOpenForRegistration(it, todayMillis) } else active
+                if (shown.isEmpty()) {
+                    HintCard(if (registrationOnly) "没有还在报名期内的赛事了。" else "暂无未过期赛事。")
+                }
+                shown.forEach { renderCompetition(it) }
+
+                if (!registrationOnly) {
+                    val expired = catalog?.expiredByYear.orEmpty()
+                    if (expired.isNotEmpty()) SectionTitle("已过期赛事")
+                    expired.forEach { group ->
+                        val expanded = group.year in expandedYears
+                        CompetitionYearHeader(group.year, group.count, expanded) {
+                            expandedYears = if (expanded) expandedYears - group.year else expandedYears + group.year
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        if (expanded) group.items.forEach { renderCompetition(it) }
                     }
                 }
             }

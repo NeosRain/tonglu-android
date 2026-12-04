@@ -1,185 +1,225 @@
 package cn.tonglu.app.ui.home
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.CourseDto
+import cn.tonglu.app.data.CourseDeletion
 import cn.tonglu.app.data.PeriodTable
+import cn.tonglu.app.data.ScheduleText
+import cn.tonglu.app.data.theme.TimetableAppearance
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.ClassNotesDialog
 import cn.tonglu.app.ui.ContainerOrigin
+import cn.tonglu.app.ui.CourseDetailDialog
 import cn.tonglu.app.ui.CourseOverlapDialog
 import cn.tonglu.app.ui.CourseOverlapSelection
+import cn.tonglu.app.ui.CourseSelection
+import cn.tonglu.app.ui.LaunchOrigin
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.shortPlace
-import cn.tonglu.app.ui.timetable.*
+import cn.tonglu.app.ui.timetable.LocalTimetableAppearance
+import cn.tonglu.app.ui.timetable.LocalTimetablePaint
+import cn.tonglu.app.ui.timetable.TodayCourseState
+import cn.tonglu.app.ui.timetable.timetableCourseFill
+import cn.tonglu.app.ui.timetable.timetableInk
+import cn.tonglu.app.ui.timetable.timetablePaint
+import kotlinx.coroutines.delay
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 
-internal fun courseTiming(course: CourseDto, now: Int): TodayCourseTiming = todayCourseTiming(
-    PeriodTable.slot(course.startPeriod)?.let { PeriodTable.parseMinutes(it.start) },
-    PeriodTable.slot(course.endPeriod)?.let { PeriodTable.parseMinutes(it.end) }, now,
-)
-
-/** 全天列表保持稳定，只有首课摘要和每行状态各自订阅分钟。 */
 @Composable
-internal fun TodayGlassCourses(courses: List<CourseDto>, onTap: (CourseDto, ContainerOrigin?) -> Unit,
-    onLongPress: (CourseDto) -> Unit, forceFinished: Boolean = false) {
-    val segments = remember(courses) { timetableSegments(courses) }
-    var overlapping by remember(courses) { mutableStateOf<CourseOverlapSelection?>(null) }
-    val onChoose: (CourseOverlapSelection) -> Unit = { overlapping = it }
-    if (!forceFinished) NextGlassCourse(courses, segments, onTap, onLongPress, onChoose)
-    val grouped = segments.groupBy { segment ->
-        val start = PeriodTable.slot(segment.startPeriod)?.let { PeriodTable.parseMinutes(it.start) }
-        todayCourseTiming(start, null, 0).group
+internal fun TodayClassesCard(
+    courses: List<CourseDto>,
+    termStart: String?,
+    semesterFinished: Boolean,
+    busy: Boolean,
+    onImport: () -> Unit,
+    onAdd: () -> Unit,
+    onEditCourse: (CourseDto) -> Unit,
+    deletionWeek: Int?,
+    onDeleteCourse: ((CourseDeletion) -> Unit)?,
+    footer: @Composable () -> Unit,
+) {
+    // 分钟刷新留在今日卡，课表网格继续使用自己的时间线。
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
+            value = System.currentTimeMillis()
+        }
     }
-    TodayCourseGroup.entries.forEach { group ->
-        val items = grouped[group].orEmpty()
-        if (items.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            Text(group.label, style = MaterialTheme.typography.labelSmall, color = AppColors.TextSecondary,
-                modifier = Modifier.background(AppColors.Accent.copy(alpha = .09f), RoundedCornerShape(50))
-                    .padding(horizontal = 10.dp, vertical = 4.dp))
-            items.forEach { segment -> key(segment.startPeriod) {
-                val course = segment.courses.singleOrNull()
-                if (course != null && course.startPeriod == segment.startPeriod && course.endPeriod == segment.endPeriod) {
-                    TodayGlassCourseRow(course, onTap, onLongPress, forceFinished)
-                } else {
-                    TodayCourseSegment(segment, onTap, onLongPress, onChoose, forceFinished)
+    val periods = PeriodTable.slots()
+    val schedule = remember(courses, periods, termStart, now) { todaySchedule(courses, periods, termStart, now) }
+    var finishedExpanded by rememberSaveable(ScheduleText.todayEpochDay()) { mutableStateOf(false) }
+    var detail by remember { mutableStateOf<CourseSelection?>(null) }
+    var notes by remember { mutableStateOf<CourseDto?>(null) }
+    var overlapping by remember { mutableStateOf<CourseOverlapSelection?>(null) }
+    val onLongPressCourse: (CourseDto) -> Unit = {
+        if (onDeleteCourse != null) detail = CourseSelection(it, startsWithDelete = true)
+    }
+    val openDetails: (CourseDto, ContainerOrigin?) -> Unit = { course, origin ->
+        detail = CourseSelection(course, origin)
+    }
+    val openToday: (CourseDto, ContainerOrigin?) -> Unit = { course, origin ->
+        val focus = schedule.focus as? TodayScheduleFocus.Today
+        if (focus?.timing?.state == TodayCourseState.Ongoing && course in focus.overlapping) {
+            origin?.let(LaunchOrigin::arm)
+            notes = course
+        } else openDetails(course, origin)
+    }
+
+    val appearance = LocalTimetableAppearance.current
+    MiuixCard(
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        colors = MiuixCardDefaults.defaultColors(color = AppColors.Surface, contentColor = AppColors.TextPrimary),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("今日", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(ScheduleText.todayLabel(), style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+        }
+        Spacer(Modifier.height(8.dp))
+        val paint = timetablePaint(appearance?.settings ?: TimetableAppearance(), AppColors.Surface)
+        CompositionLocalProvider(LocalTimetablePaint provides paint) {
+            Column(Modifier.fillMaxWidth()) {
+                val primary = AppColors.TextPrimary
+                val secondary = AppColors.TextSecondary
+                val holiday = schedule.holiday
+                if (holiday != null) {
+                    Text("今天放假 · ${holiday.name}，调课安排以学校通知为准", style = MaterialTheme.typography.bodySmall,
+                        color = secondary)
+                    Spacer(Modifier.height(6.dp))
                 }
-            } }
-        }
-    }
-    overlapping?.let { selection ->
-        CourseOverlapDialog(selection, onSelect = onTap, onDismiss = { overlapping = null })
-    }
-}
-
-@Composable
-private fun NextGlassCourse(courses: List<CourseDto>, segments: List<TimetableSegment>,
-    onTap: (CourseDto, ContainerOrigin?) -> Unit, onLongPress: (CourseDto) -> Unit,
-    onChoose: (CourseOverlapSelection) -> Unit) {
-    val now by rememberTimetableMinute()
-    val course = courses.sortedBy { it.startPeriod }.firstOrNull {
-        courseTiming(it, now).state == TodayCourseState.Ongoing
-    } ?: courses.sortedBy { it.startPeriod }.firstOrNull { courseTiming(it, now).state == TodayCourseState.Upcoming }
-    if (course == null) return
-    val timing = courseTiming(course, now)
-    val label = if (timing.state == TodayCourseState.Ongoing) "正在上课" else "下节课"
-    val currentSegment = segments.lastOrNull {
-        course in it.courses && PeriodTable.slot(it.startPeriod)?.let { slot -> PeriodTable.parseMinutes(slot.start) <= now } == true
-    } ?: segments.firstOrNull { course in it.courses }
-    if (currentSegment != null && currentSegment.courses.size > 1) {
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(label, color = AppColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
-            Text(timing.countdown, color = AppColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
-        }
-        TodayCourseSegment(currentSegment, onTap, onLongPress, onChoose, forceFinished = false)
-        return
-    }
-    val origin = rememberLaunchSource(course.id, 18.dp)
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp)
-        .background(AppColors.Accent.copy(alpha = .08f), RoundedCornerShape(18.dp))
-        .launchOrigin(origin)
-        .pointerInput(course) { detectTapGestures(onTap = { onTap(course, origin.capture()) }, onLongPress = { onLongPress(course) }) }
-        .padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text(label, color = AppColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
-            Text(course.name, color = AppColors.TextPrimary, style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(coursePeople(course), color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
-        }
-        Text(timing.countdown, color = AppColors.TextSecondary, style = MaterialTheme.typography.labelSmall,
-            textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 116.dp))
-    }
-}
-
-@Composable
-private fun TodayCourseSegment(segment: TimetableSegment, onTap: (CourseDto, ContainerOrigin?) -> Unit,
-    onLongPress: (CourseDto) -> Unit, onChoose: (CourseOverlapSelection) -> Unit, forceFinished: Boolean) {
-    val periods = if (segment.startPeriod == segment.endPeriod) "第 ${segment.startPeriod} 节"
-        else "第 ${segment.startPeriod}–${segment.endPeriod} 节"
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(periods, color = AppColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
-        val time = PeriodTable.timeText(segment.startPeriod, segment.endPeriod)
-        if (time.isNotBlank()) Text(time, color = AppColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
-    }
-    val height = (20f + 64f * LocalDensity.current.fontScale).dp
-    TimetableSegmentRow(segment, Modifier.fillMaxWidth().height(height)) { course, cell, hiddenCount ->
-        ReadOnlyCourseTile(course, hiddenCount, cell.fillMaxHeight(),
-            onTap = { origin ->
-                if (hiddenCount > 0) onChoose(CourseOverlapSelection(segment.courses, origin))
-                else onTap(course, origin)
-            },
-            onLongPress = if (hiddenCount == 0) ({ onLongPress(course) }) else null,
-        ) { ink ->
-            Column(
-                Modifier.fillMaxWidth().padding(
-                    start = 8.dp, end = 8.dp, top = if (hiddenCount > 0) 18.dp else 8.dp, bottom = 8.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(course.name, color = ink, fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                shortPlace(course.location)?.let {
-                    Text(it, color = ink, style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (courses.isEmpty()) {
+                    Text("还没有导入课表", color = primary, style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onImport) { Text("从教务导入") }
+                        OutlinedButton(onClick = onAdd) { Text("手动添加") }
+                    }
+                } else when (val focus = schedule.focus) {
+                    is TodayScheduleFocus.Today -> {
+                        val label = if (focus.timing.state == TodayCourseState.Ongoing) "正在上课" else "下一节"
+                        TodayCourseHighlight(focus.course, label, focus.timing.countdown, onTap = { origin ->
+                            if (focus.overlapping.size > 1) overlapping = CourseOverlapSelection(focus.overlapping, origin)
+                            else openToday(focus.course, origin)
+                        }, onLongPress = { onLongPressCourse(focus.course) }, overlappingCount = focus.overlapping.size)
+                    }
+                    is TodayScheduleFocus.Tomorrow -> {
+                        val first = focus.firstCourse
+                        if (first == null) Text("明天没有课", color = primary, style = MaterialTheme.typography.bodyMedium)
+                        else TodayCourseHighlight(first, "明天首节", first.timeText().ifBlank { "时间待定" },
+                            onTap = { openDetails(first, it) }, onLongPress = { onLongPressCourse(first) })
+                    }
+                    TodayScheduleFocus.NoCourseToday -> when {
+                        semesterFinished -> Text("本学期已上完", color = primary, style = MaterialTheme.typography.bodyMedium)
+                        holiday == null && schedule.untimed.isEmpty() -> Text("今天没有课", color = primary, style = MaterialTheme.typography.bodyMedium)
+                        else -> Unit
+                    }
                 }
-                TodayGlassStatus(course, forceFinished, color = ink)
+                TodayCourseRows(schedule.laterToday, openDetails, onLongPressCourse)
+                if (schedule.finished.isNotEmpty()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button, onClickLabel = if (finishedExpanded) "收起已上完课程" else "展开已上完课程") {
+                                finishedExpanded = !finishedExpanded
+                            },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("已上完 ${schedule.finished.size} 节", color = secondary, style = MaterialTheme.typography.bodySmall)
+                        val arrow = if (finishedExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown
+                        Icon(arrow, null, tint = secondary, modifier = Modifier.size(20.dp))
+                    }
+                    if (finishedExpanded) TodayCourseRows(schedule.finished, openDetails, onLongPressCourse)
+                }
+                if (schedule.untimed.isNotEmpty()) {
+                    Text("时间待定", color = secondary, style = MaterialTheme.typography.labelSmall)
+                    TodayCourseRows(schedule.untimed, openDetails, onLongPressCourse)
+                }
+                TodayCourseRows(schedule.holidayCourses, openDetails, onLongPressCourse)
+                if (busy) {
+                    Spacer(Modifier.height(6.dp))
+                    Text("正在同步课表…", color = secondary, style = MaterialTheme.typography.labelSmall)
+                }
             }
         }
+        footer()
+    }
+    overlapping?.let { selection ->
+        CourseOverlapDialog(selection, onSelect = openToday, onDismiss = { overlapping = null })
+    }
+    detail?.let {
+        CourseDetailDialog(it, courses, deletionWeek, onDeleteCourse, onEditCourse) { detail = null }
+    }
+    notes?.let { ClassNotesDialog(it, courses) { notes = null } }
+}
+
+@Composable
+private fun TodayCourseHighlight(
+    course: CourseDto,
+    label: String,
+    timing: String,
+    onTap: (ContainerOrigin?) -> Unit,
+    onLongPress: () -> Unit,
+    overlappingCount: Int = 1,
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val custom = LocalTimetablePaint.current?.legacyTiles == false
+    val fill = if (custom) timetableCourseFill(course.name) else AppColors.ChipIdle
+    val titleInk = timetableInk(if (custom) AppColors.OnAccent else AppColors.TextPrimary, fill)
+    val detailInk = timetableInk(if (custom) AppColors.OnAccent else AppColors.TextSecondary, fill)
+    val origin = rememberLaunchSource(course.id, 12.dp, fill)
+    Column(
+        Modifier.fillMaxWidth().launchOrigin(origin).clip(shape).background(fill)
+            .combinedClickable(role = Role.Button, onClick = { onTap(origin.capture()) }, onLongClick = onLongPress)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text("$label · $timing", modifier = detailInk.label(), style = MaterialTheme.typography.labelMedium, color = detailInk.color)
+        Text(course.name, modifier = titleInk.label(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = titleInk.color)
+        val location = shortPlace(course.location) ?: "教室待定"
+        Text(if (overlappingCount > 1) "$location · 另有 ${overlappingCount - 1} 节同时段课程" else location,
+            modifier = detailInk.label(), style = MaterialTheme.typography.bodySmall, color = detailInk.color)
     }
 }
 
-private fun coursePeople(course: CourseDto): String = listOfNotNull(shortPlace(course.location),
-    course.teacher?.takeIf { it.isNotBlank() }).joinToString(" · ").ifBlank { "教室与老师待补充" }
-
 @Composable
-private fun TodayGlassCourseRow(course: CourseDto, onTap: (CourseDto, ContainerOrigin?) -> Unit,
-    onLongPress: (CourseDto) -> Unit, forceFinished: Boolean) {
-    val origin = rememberLaunchSource(course.id)
-    Row(Modifier.fillMaxWidth()
-        .launchOrigin(origin)
-        .pointerInput(course) { detectTapGestures(onTap = { onTap(course, origin.capture()) }, onLongPress = { onLongPress(course) }) }
-        .padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        // 完成透明度在绘制层读取，正文不因分钟变化重新排版。
-        val now = rememberTimetableMinute()
-        Column(Modifier.weight(1f).graphicsFinished(course, now, forceFinished)) {
-            Text(course.name, color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text("第 ${course.startPeriod}–${course.endPeriod} 节 · ${coursePeople(course)}",
-                color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
-                maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun TodayCourseRows(courses: List<CourseDto>, onTap: (CourseDto, ContainerOrigin?) -> Unit, onLongPress: (CourseDto) -> Unit) {
+    val paint = LocalTimetablePaint.current
+    val custom = paint?.legacyTiles == false
+    courses.forEachIndexed { index, course -> key(course.id) {
+        if (index > 0 && paint?.grid == true) {
+            HorizontalDivider(color = timetableInk(AppColors.TextSecondary).color.copy(alpha = .22f))
         }
-        Column(Modifier.widthIn(max = 120.dp).graphicsFinished(course, now, forceFinished), horizontalAlignment = Alignment.End) {
-            Text(course.timeText().replace("-", " – ").ifBlank { "时间待定" }, color = AppColors.TextSecondary,
-                style = MaterialTheme.typography.bodySmall, maxLines = 1)
-            TodayGlassStatus(course, forceFinished)
+        val fill = if (custom) timetableCourseFill(course.name) else androidx.compose.ui.graphics.Color.Transparent
+        val titleInk = timetableInk(if (custom) AppColors.OnAccent else AppColors.TextPrimary, fill)
+        val detailInk = timetableInk(if (custom) AppColors.OnAccent else AppColors.TextSecondary, fill)
+        val origin = rememberLaunchSource(course.id)
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).launchOrigin(origin)
+                .combinedClickable(role = Role.Button, onClick = { onTap(course, origin.capture()) }, onLongClick = { onLongPress(course) })
+                .background(fill, RoundedCornerShape(10.dp))
+                .padding(horizontal = if (custom) 8.dp else 0.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(course.name, modifier = titleInk.label(), style = MaterialTheme.typography.bodyMedium, color = titleInk.color)
+            val metadata = listOfNotNull(course.timeText().takeIf { it.isNotBlank() }, shortPlace(course.location)).joinToString(" · ")
+            if (metadata.isNotEmpty()) Text(metadata, modifier = detailInk.label(), style = MaterialTheme.typography.bodySmall, color = detailInk.color)
         }
-    }
-}
-
-private fun Modifier.graphicsFinished(course: CourseDto, now: State<Int>, forceFinished: Boolean): Modifier =
-    this.then(Modifier.graphicsLayer {
-        alpha = if (forceFinished || courseTiming(course, now.value).state == TodayCourseState.Finished) .45f else 1f
-    })
-
-@Composable
-private fun TodayGlassStatus(course: CourseDto, forceFinished: Boolean, color: Color = AppColors.TextSecondary) {
-    val now by rememberTimetableMinute()
-    Text(if (forceFinished) TodayCourseState.Finished.label else courseTiming(course, now).state.label,
-        style = MaterialTheme.typography.labelSmall, color = color)
+    } }
 }

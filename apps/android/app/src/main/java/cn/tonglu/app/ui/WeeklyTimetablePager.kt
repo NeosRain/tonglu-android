@@ -15,6 +15,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.data.ScheduleText
+import cn.tonglu.app.ui.timetable.timetableInk
+import cn.tonglu.app.ui.timetable.timetableTodayColumn
+import cn.tonglu.app.ui.timetable.timetableWeekdayEnd
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -70,6 +73,7 @@ internal fun WeeklyTimetablePager(
         HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(),
             beyondViewportPageCount = 0, key = { it }, verticalAlignment = Alignment.Top, userScrollEnabled = !dragging && !(expanded && onRescheduleCourse != null)) { page ->
             val courses = remember(matching, page) { matching.filter { page == 0 || it.activeInWeek(page) } }
+            val todayColumn = timetableTodayColumn(page, currentWeek, today)
             val finished = page > 0 && courseEnd != null && page > courseEnd
             val message = when {
                 allCourses.isEmpty() -> "还没有导入课表"
@@ -83,10 +87,12 @@ internal fun WeeklyTimetablePager(
                 .padding(horizontal = if (expanded) 10.dp else 2.dp)
                 .padding(bottom = if (expanded && currentWeek != null && selectedWeek != currentWeek) 56.dp else 0.dp)) {
                 if (courses.isEmpty()) {
-                    Column(Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(vertical = 24.dp),
+                    Column(Modifier.fillMaxWidth().timetableWeekdayEnd(page == pager.currentPage, empty = true)
+                        .heightIn(min = 132.dp).padding(vertical = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center) {
-                        MiuixText(message, color = AppColors.TextMuted)
+                        val ink = timetableInk(AppColors.TextMuted)
+                        MiuixText(message, modifier = ink.label(), color = ink.color)
                         if (!finished && onImport != null) {
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = onImport, colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent)) {
@@ -97,14 +103,16 @@ internal fun WeeklyTimetablePager(
                 } else if (expanded && onRescheduleCourse != null) {
                     TimetableEditGrid(courses, allCourses, Modifier.fillMaxSize(),
                         weekStartMillis = if (page > 0) ScheduleText.weekStartOfTerm(termStart, page) else null,
-                        today = if (page > 0 && page == currentWeek) today else null,
-                        onTapCourse = onTapCourse, onDragging = { dragging = it }, onSave = onRescheduleCourse)
+                        today = todayColumn,
+                        onTapCourse = onTapCourse, onDragging = { dragging = it }, onSave = onRescheduleCourse,
+                        trackHeader = page == pager.currentPage)
                 } else {
                     TimetableGrid(courses = courses,
-                        today = if (page > 0 && page == currentWeek) today else null,
+                        today = todayColumn,
                         expanded = expanded, nowMinutes = nowMinutes,
                         weekStartMillis = if (page > 0) ScheduleText.weekStartOfTerm(termStart, page) else null,
-                        onLongPressCourse = onLongPressCourse, onTapCourse = onTapCourse)
+                        onLongPressCourse = onLongPressCourse, onTapCourse = onTapCourse,
+                        trackHeader = page == pager.currentPage)
                 }
             }
         }

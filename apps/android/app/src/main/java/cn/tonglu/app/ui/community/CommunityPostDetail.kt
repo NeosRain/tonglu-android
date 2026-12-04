@@ -1,12 +1,20 @@
 package cn.tonglu.app.ui.community
 
 import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,13 +36,42 @@ internal fun CommunityPostLabels(
 ) {
     val topics = post.topics.orEmpty()
     if (post.boardId == null && topics.isEmpty()) return
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(
+        Modifier.fillMaxWidth().padding(top = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         post.boardId?.let { id ->
-            TextButton(onClick = { onOpenBoard(id) }) { Text(boardName ?: "查看圈子") }
+            // 圈子和话题用同一种胶囊：圈子多一个图标，话题就是 # 开头。
+            CommunityLabelChip(label = boardName ?: "圈子", icon = Icons.Outlined.Groups) { onOpenBoard(id) }
         }
         topics.forEach { (topic) ->
-            TextButton(onClick = { onOpenTopic(topic.id) }) { Text("#" + topic.name) }
+            CommunityLabelChip(label = "#" + topic.name) { onOpenTopic(topic.id) }
         }
+    }
+}
+
+/** 详情正文下方的圈子 / 话题胶囊；颜色全部走语义色，跟随三套配色。 */
+@Composable
+private fun CommunityLabelChip(
+    label: String,
+    icon: ImageVector? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(50))
+            .background(AppColors.ChipIdle)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, Modifier.size(15.dp), tint = AppColors.TextSecondary)
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(label, fontSize = 12.sp, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

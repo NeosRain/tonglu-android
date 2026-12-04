@@ -3,6 +3,8 @@
         <activity android:name=".ui.UpdateQaActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.OriginDialogPreviewActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.OriginMotionPreviewActivity" android:exported="true" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.StartupPreviewActivity" android:exported="true"
+            android:process=":startup_preview" />
         <activity android:name=".ui.LearningMotionPreviewActivity" android:exported="true"
             android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".MemoryProtocolProbeActivity" android:exported="true" />
@@ -19,6 +21,8 @@
             android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.TimetableOverlapPreviewActivity" android:exported="true"
             android:process=":timetable_overlap_preview" />
+        <activity android:name=".ui.TimetableAppearancePreviewActivity" android:exported="true"
+            android:process=":timetable_appearance_preview" />
         <activity android:name=".ui.books.BooksPreviewActivity" android:exported="true"
             android:process=":books_preview" android:windowSoftInputMode="adjustResize" />
     </application>

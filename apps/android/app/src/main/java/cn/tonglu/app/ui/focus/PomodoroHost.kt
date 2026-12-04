@@ -49,6 +49,11 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import cn.tonglu.app.data.ai.AssistantPersona
 import cn.tonglu.app.data.focus.*
+import cn.tonglu.app.ui.ContainerOrigin
+import cn.tonglu.app.ui.LaunchOrigin
+import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.overlayMotion
+import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -64,6 +69,7 @@ import kotlin.math.roundToInt
  */
 object PomodoroUi {
     var requested by mutableStateOf(false)
+    internal var requestedOrigin: ContainerOrigin? = null
     internal var audioQuiet by mutableStateOf(false)
 
     /** Floating control card expanded, shared across page-sized windows. */
@@ -76,6 +82,10 @@ object PomodoroUi {
     /** Last controller sequence whose phase rule was applied (once, not per window). */
     internal var appliedSequence by mutableLongStateOf(-1L)
     fun open() { requested=true }
+    internal fun openFromTool() {
+        requestedOrigin=LaunchOrigin.takeContainer()
+        open()
+    }
 }
 
 private const val PANEL_WINDOW="tonglu-pomodoro-panel"
@@ -282,6 +292,7 @@ private fun PomodoroOverlay(controller: PomodoroController, focused: Boolean) {
     val options by controller.options.collectAsState()
     val scope=rememberCoroutineScope()
     var panel by remember { mutableStateOf(false) }
+    var panelOrigin by remember { mutableStateOf<ContainerOrigin?>(null) }
     var edgeRight by remember(options.edgeRight) { mutableStateOf(options.edgeRight) }
     var yFraction by remember(options.edgeY) { mutableFloatStateOf(options.edgeY) }
     var dragX by remember { mutableFloatStateOf(0f) }
@@ -297,7 +308,12 @@ private fun PomodoroOverlay(controller: PomodoroController, focused: Boolean) {
     val quiet=ime || PomodoroUi.audioQuiet
     LaunchedEffect(focused) { while(focused) { now=SystemClock.elapsedRealtime();delay(1000) } }
     LaunchedEffect(PomodoroUi.requested,focused) {
-        if(PomodoroUi.requested && focused) { PomodoroUi.requested=false;panel=true }
+        if(PomodoroUi.requested && focused) {
+            panelOrigin=PomodoroUi.requestedOrigin.takeUnless { options.reduceMotion }
+            PomodoroUi.requestedOrigin=null
+            PomodoroUi.requested=false
+            panel=true
+        }
     }
     // A window switch cancels detectDragGestures without a guaranteed onDragCancel; never leave the
     // shared drag flag stuck (that would pin the card open forever).
@@ -423,11 +439,21 @@ private fun PomodoroOverlay(controller: PomodoroController, focused: Boolean) {
                 }
             }
         }
-        BackHandler(enabled=focused && panel) { PomodoroUi.expanded=false;panel=false }
-        AnimatedVisibility(visible=panel,modifier=Modifier.fillMaxSize().zIndex(1f),
-            enter=slideInHorizontally(tween(if(options.reduceMotion) 0 else 280,easing=FastOutSlowInEasing)) { it },
-            exit=slideOutHorizontally(tween(if(options.reduceMotion) 0 else 240,easing=FastOutSlowInEasing)) { it }) {
-            PomodoroPanel(controller,onClose={ PomodoroUi.expanded=false;panel=false },onHide={ PomodoroUi.expanded=false;panel=false })
+        val closePanel = { PomodoroUi.expanded=false;panel=false;panelOrigin=null }
+        val origin = panelOrigin
+        if (origin != null) {
+            val motion = rememberOverlayMotionImpl(onClose = closePanel, predictive = OverlayMotion.enabledState,
+                selfDrag = false, backEnabled = focused, origin = origin, takePending = false)
+            Surface(Modifier.fillMaxSize().zIndex(1f).overlayMotion(motion, fade = false), color = MaterialTheme.colorScheme.background) {
+                PomodoroPanel(controller, onClose = motion::requestClose, onHide = motion::requestClose)
+            }
+        } else {
+            BackHandler(enabled=focused && panel, onBack=closePanel)
+            AnimatedVisibility(visible=panel,modifier=Modifier.fillMaxSize().zIndex(1f),
+                enter=slideInHorizontally(tween(if(options.reduceMotion) 0 else 280,easing=FastOutSlowInEasing)) { it },
+                exit=slideOutHorizontally(tween(if(options.reduceMotion) 0 else 240,easing=FastOutSlowInEasing)) { it }) {
+                PomodoroPanel(controller,onClose=closePanel,onHide=closePanel)
+            }
         }
     }
 }

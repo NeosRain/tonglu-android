@@ -265,7 +265,7 @@ private fun TrustCard(dto: MyLevelDto) {
         if (dto.muted) {
             Spacer(Modifier.height(10.dp))
             Text(
-                "禁言结束后会从 TL1重新开始爬。恢复途径与解禁时间会在消息里通知你。",
+                "禁言结束后可从 TL0 重新累积。恢复途径与解禁时间会在消息里通知你。",
                 color = AppColors.Danger,
                 style = MaterialTheme.typography.bodySmall,
             )
@@ -274,10 +274,16 @@ private fun TrustCard(dto: MyLevelDto) {
         if (conditions.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             Text(
-                if (dto.trustUpgradeReady) "已满足下一级的全部条件" else "升到下一级还差：",
+                if (dto.trustUpgradeReady) "已满足下一级的全部条件" else "升到下一级的条件",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = if (dto.trustUpgradeReady) AppColors.Accent else AppColors.TextPrimary,
+            )
+            Text(
+                "发帖、回复、点赞或上报阅读后会检查进度。条件达成且升级冷却结束后，通常几分钟内自动升级。",
+                color = AppColors.TextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp),
             )
             conditions.forEach { TrustConditionRow(it) }
         }
@@ -292,7 +298,7 @@ private fun TrustCard(dto: MyLevelDto) {
 
 @Composable
 private fun TrustConditionRow(condition: TrustConditionDto) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.Top) {
         Icon(
             if (condition.met) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
             contentDescription = if (condition.met) "已达成" else "未达成",
@@ -300,9 +306,20 @@ private fun TrustConditionRow(condition: TrustConditionDto) {
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(8.dp))
-        Text(condition.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(condition.label, style = MaterialTheme.typography.bodyMedium)
+            condition.description?.let {
+                Text(it, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        val unit = when {
+            condition.key.startsWith("readSeconds") -> " 秒"
+            condition.key == "quizPassed" -> " 分"
+            else -> ""
+        }
         Text(
-            "${condition.current}/${condition.required}",
+            "${condition.current} / ${condition.required}$unit",
             color = AppColors.TextSecondary,
             style = MaterialTheme.typography.bodySmall,
         )

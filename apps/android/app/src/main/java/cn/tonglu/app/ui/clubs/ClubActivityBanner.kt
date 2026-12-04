@@ -36,7 +36,7 @@ import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Text
 
 /** 横幅的固定比例（宽扁）。所有活动用同一个比例，切换时不跳高度。 */
-private const val BANNER_ASPECT = 16f / 6f
+internal const val BANNER_ASPECT = 16f / 6f
 
 /** 自动轮播间隔。 */
 private const val BANNER_INTERVAL_MS = 5_000L
@@ -77,29 +77,9 @@ internal fun ClubActivityBanner(
 
     val current = activities[index.coerceIn(0, activities.lastIndex)]
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-        // ---- 图位（固定比例；当前是主题色版式，不是假图）----
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(BANNER_ASPECT)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.linearGradient(listOf(AppColors.Accent.copy(alpha = .22f), AppColors.Surface)))
-                .clickable(interactionSource = interaction, indication = null) { onOpen(current) }
-                .padding(12.dp),
-            contentAlignment = Alignment.BottomStart,
-        ) {
-            Column {
-                Text(activityPhase(current.startAt, current.endAt, System.currentTimeMillis()).label,
-                    color = AppColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text("主办：${current.clubName ?: "社团"}", color = AppColors.TextMuted, fontSize = 11.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                // 如实说明：这里现在没有图，不是「图加载失败」。
-                Text("封面图待后端字段 · 当前为版式", color = AppColors.TextMuted, fontSize = 10.sp,
-                    modifier = Modifier.padding(top = 2.dp))
-            }
-        }
-        // ---- 标题独立区（不叠在图上）----
-        Text(current.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-        Text(activityTimeLabel(current.startAt, current.endAt), color = AppColors.TextMuted, fontSize = 12.sp)
+        ClubActivityBannerCard(current, coverModifier = Modifier.clickable(
+            interactionSource = interaction, indication = null,
+        ) { onOpen(current) })
         // ---- 指示器：多于一项才画（一项时画一个孤零零的点是噪音）----
         if (activities.size > 1) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.Center) {
@@ -112,6 +92,40 @@ internal fun ClubActivityBanner(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun ClubActivityBannerCard(
+    activity: ClubActivityDto,
+    modifier: Modifier = Modifier,
+    coverModifier: Modifier = Modifier,
+    titleMinLines: Int = 1,
+) {
+    Column(modifier.fillMaxWidth()) {
+        // ---- 图位（固定比例；当前是主题色版式，不是假图）----
+        Box(
+            Modifier.fillMaxWidth().aspectRatio(BANNER_ASPECT)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.linearGradient(listOf(AppColors.Accent.copy(alpha = .22f), AppColors.Surface)))
+                .then(coverModifier)
+                .padding(12.dp),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            Column {
+                Text(activityPhase(activity.startAt, activity.endAt, System.currentTimeMillis()).label,
+                    color = AppColors.Accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text("主办：${activity.clubName ?: "社团"}", color = AppColors.TextMuted, fontSize = 11.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                // 如实说明：这里现在没有图，不是「图加载失败」。
+                Text("封面图待后端字段 · 当前为版式", color = AppColors.TextMuted, fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        // ---- 标题独立区（不叠在图上）----
+        Text(activity.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+            minLines = titleMinLines, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+        Text(activityTimeLabel(activity.startAt, activity.endAt), color = AppColors.TextMuted, fontSize = 12.sp)
     }
 }
 

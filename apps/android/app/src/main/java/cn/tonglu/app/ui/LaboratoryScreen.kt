@@ -1,6 +1,8 @@
 package cn.tonglu.app.ui
 
 import android.content.SharedPreferences
+import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,14 +29,17 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Article
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import cn.tonglu.app.data.*
 import cn.tonglu.app.data.community.*
-import cn.tonglu.app.ui.books.CommunityBooksLink
+import cn.tonglu.app.ui.glass.LocalScrimUnderlay
+import cn.tonglu.app.ui.glass.ScrimUnderlay
+import cn.tonglu.app.ui.glass.blurScrimUnderlay
 import cn.tonglu.app.ui.clubs.*
+import cn.tonglu.app.ui.books.BooksAction
+import cn.tonglu.app.ui.books.BooksEntry
+import cn.tonglu.app.ui.books.LocalBooksAccess
 import cn.tonglu.app.ui.community.*
 import cn.tonglu.app.ui.square.*
 
@@ -68,8 +73,8 @@ private fun FeatureTile(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
 
 /** 页头：大标题 + 副标题，右侧一枚主操作胶囊。 */
 @Composable
-private fun CommunityHeader(title: String, subtitle: String, action: String, actionIcon: ImageVector?,
-    onBack: (() -> Unit)?, onAction: () -> Unit, actionEnabled: Boolean = true) {
+private fun CommunityHeader(title: String, subtitle: String, action: String?, actionIcon: ImageVector?,
+    onBack: (() -> Unit)?, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconButton(onClick = onBack) {
@@ -79,7 +84,7 @@ private fun CommunityHeader(title: String, subtitle: String, action: String, act
             Text(title, color = AppColors.TextPrimary, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = AppColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
         }
-        Button(onClick = onAction, enabled = actionEnabled, modifier = Modifier.launchOrigin(), shape = RoundedCornerShape(50),
+        if (action != null) Button(onClick = onAction, modifier = Modifier.launchOrigin(), shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent),
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) {
             if (actionIcon != null) { Icon(actionIcon, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
@@ -159,6 +164,8 @@ internal fun LaboratoryScreen(state: AppUiState, viewModel: AppViewModel,
     }
 }
 
+internal enum class ProfileCommunityContent { Posts, Favorites }
+
 @Composable
 internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewModel,
     onClose: () -> Unit, onOpenMaterial: (String) -> Unit, topInset: Dp = 0.dp, mainSearch: String? = null,
@@ -166,9 +173,12 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     onCommunityNavigate: ((CommunityDestination) -> Unit)? = null,
     onLayerVisibilityChanged: ((Boolean) -> Unit)? = null,
     glassUnderlap: Boolean = false,
+    mainHeader: (@Composable () -> Unit)? = null,
     /** App Links / taimilin:// 带进来的帖子 id；打开后回调 [onInitialPostOpened]。 */
     initialPostId: String? = null,
     onInitialPostOpened: () -> Unit = {},
+    bottomBarInset: Dp = 0.dp,
+    profileContent: ProfileCommunityContent? = null,
 ) {
     fun closeLayer(action: () -> Unit) { OverlayDismissGuard.arm(); action() }
     val sessionId = state.session?.sessionId
@@ -177,17 +187,44 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     val modernCommunity = legacy == false || communityClub
     var capabilityError by remember { mutableStateOf<String?>(null) }
     var capabilityAttempt by remember { mutableIntStateOf(0) }
-    var feedRevision by remember { mutableIntStateOf(0) }
+    var localFeedRevision by remember { mutableIntStateOf(0) }
+    val feedRevision = localFeedRevision + state.staffRevision
     var openedClubId by remember { mutableStateOf<String?>(null) }
     var showClubLayer by remember { mutableStateOf(false) }
     var pendingDestination by remember { mutableStateOf<CommunityDestination?>(null) }
     var detailPostId by remember { mutableStateOf<String?>(null) }
     var reportTarget by remember { mutableStateOf<PostDto?>(null) }
     var openedPack by remember { mutableStateOf<LinkedPackDto?>(null) }
-    var showMyPosts by remember { mutableStateOf(false) }
-    var showFavorites by remember { mutableStateOf(false) }
+    val showMyPosts = profileContent == ProfileCommunityContent.Posts
+    val showFavorites = profileContent == ProfileCommunityContent.Favorites
+    val context = LocalContext.current
+    val interactionScope = rememberCoroutineScope()
+    val interactions = remember(viewModel, sessionId, context) {
+        CommunityPostInteractions(viewModel, sessionId, interactionScope, context)
+    }
+    var hideOnClose by remember { mutableStateOf(false) }
+    var followChanged by remember { mutableStateOf(false) }
+    var followingRevision by remember { mutableIntStateOf(0) }
     var composeTarget by remember(sessionId) { mutableStateOf<CommunityComposeTarget?>(null) }
-    val drafts = remember(sessionId) { mutableStateMapOf<Pair<String?, String?>, CommunityDraft>() }
+    var composeOrigin by remember(sessionId) { mutableStateOf<ContainerOrigin?>(null) }
+    var editingDraft by remember(sessionId) { mutableStateOf<CommunityDraft?>(null) }
+    var showDraftList by remember(sessionId) { mutableStateOf(false) }
+    val username = state.session?.username
+    val draftStore = remember(username, context) {
+        username?.let { communityDraftStore(context, it) }
+    }
+    var drafts by remember(draftStore) { mutableStateOf(emptyList<CommunityDraft>()) }
+    fun updateDrafts(update: () -> List<CommunityDraft>): Boolean = try {
+        drafts = update()
+        true
+    } catch (error: Exception) {
+        Log.w("CommunityDraft", "本机草稿操作失败（${error.javaClass.simpleName}）")
+        Toast.makeText(context, "本机草稿读写失败", Toast.LENGTH_SHORT).show()
+        false
+    }
+    LaunchedEffect(draftStore) { if (draftStore != null) updateDrafts(draftStore::all) }
+    val booksAccess = LocalBooksAccess.current
+    val showingComposer = composeTarget != null || editingDraft != null || showDraftList
     var showClubCreate by remember { mutableStateOf(false) }
     var clubDraftName by rememberSaveable { mutableStateOf("") }
     var clubDraftCategory by rememberSaveable { mutableStateOf("") }
@@ -196,7 +233,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     var clubsRequested by remember(sessionId) { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     val showingOtherLayer = showClubLayer || showMyPosts || showFavorites || detailPostId != null ||
-        openedPack != null || showClubCreate
+        openedPack != null || showClubCreate || activeActivity != null
     if (onLayerVisibilityChanged != null) {
         val showingLayer = destinations.isNotEmpty() || showingOtherLayer
         SideEffect { onLayerVisibilityChanged(showingLayer) }
@@ -210,8 +247,8 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             loadMyRsvps = { viewModel.myClubRsvps() },
             rsvp = { id, status -> viewModel.rsvpClubActivity(id, status) })
     }
-    LaunchedEffect(clubsOnly, capabilityAttempt) {
-        if (clubsOnly) return@LaunchedEffect
+    LaunchedEffect(clubsOnly, capabilityAttempt, showMyPosts) {
+        if (clubsOnly || showMyPosts) return@LaunchedEffect
         capabilityError = null
         communityResult { viewModel.apiOrNull().supportsCommunity() }
             .onSuccess { legacy = !it }
@@ -222,7 +259,9 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             viewModel.refreshClubs()
             clubsRequested = true
         }
-        if (legacy == true) viewModel.refreshPosts()
+    }
+    LaunchedEffect(legacy, profileContent, state.staffRevision) {
+        if (!clubsOnly && legacy == true && profileContent == null) viewModel.refreshPosts()
     }
     var initialClubOpened by remember(initialClubId) { mutableStateOf(false) }
     LaunchedEffect(initialClubId, state.clubs, sessionId) {
@@ -250,12 +289,54 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         } else viewModel.openPost(post.id)
         detailPostId = post.id
     }
-    val actions = CommunityActions(::navigate, ::openPost, { reportTarget = it }, { openedPack = it },
-        compose = { if (sessionId == null) viewModel.openLogin() else composeTarget = it },
+    val actions = CommunityActions(::navigate, ::openPost, {
+        if (sessionId == null) viewModel.openLogin() else reportTarget = it
+    }, { openedPack = it },
+        compose = {
+            val origin = LaunchOrigin.takeContainer()
+            if (sessionId == null) viewModel.openLogin()
+            else {
+                composeOrigin = origin
+                composeTarget = it
+            }
+        },
         openClub = { openedClubId = it; showClubLayer = true },
         createClub = { showClubCreate = true },
-        refreshFeeds = { feedRevision++ },
+        refreshFeeds = { localFeedRevision++ },
+        interactions = interactions,
     )
+    val showFeed = !clubsOnly && profileContent == null && legacy != null
+    var bannerRequested by remember { mutableStateOf(false) }
+    LaunchedEffect(visible, showFeed) {
+        if (visible && showFeed) bannerRequested = true
+    }
+    val featured = if (bannerRequested && legacy == false) key(state.staffRevision) {
+        rememberCommunityResource("精选帖加载失败") {
+            communityFeaturedPosts(viewModel.apiOrNull().communityFeed("featured", null, null))
+        }
+    } else null
+    val activities = if (bannerRequested) rememberCommunityResource("近期活动加载失败") {
+        CommunityActivityBannerApi.service.upcoming()
+    } else null
+    val featuredPosts = featured?.value.orEmpty().filterNot { it.id in interactions.hidden }
+    val upcomingActivities = activities?.value.orEmpty()
+    val banner: (@Composable () -> Unit)? = if (featuredPosts.isEmpty() && upcomingActivities.isEmpty()) null else {
+        {
+            CommunityBanner(featuredPosts, upcomingActivities,
+                visible = visible && !showingOtherLayer && destinations.isEmpty() && !showingComposer && reportTarget == null,
+                onPost = actions.openPost, onActivity = { activeActivity = it })
+        }
+    }
+    val bannerStatus: (@Composable () -> Unit)? = if (featured?.error == null && activities?.error == null) null else {
+        {
+            featured?.error?.let { CommunityStatus(error = it) { featured.attempt++ } }
+            activities?.error?.let { CommunityStatus(error = it) { activities.attempt++ } }
+        }
+    }
+    val refreshBanner: () -> Unit = {
+        featured?.let { it.attempt++ }
+        activities?.let { it.attempt++ }
+    }
     // 深链打开帖子：和列表点击走**同一条** openPost + detailPostId 的路，
     // 详情页、返回、举报、点赞收藏都复用现有实现。
     LaunchedEffect(initialPostId) {
@@ -267,41 +348,43 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         onInitialPostOpened()
     }
     val header: @Composable () -> Unit = {
-        CommunityHeader(
+        if (clubsOnly || legacy == true && mainSearch == null) CommunityHeader(
             title = if (clubsOnly) "社团" else "社区",
             subtitle = if (clubsOnly) "找到同好，参加社团活动" else "校园动态、求助、二手与学习资源",
-            action = if (sessionId == null) "登录" else if (clubsOnly) "创建社团" else "发帖",
+            action = if (!clubsOnly) null else if (sessionId == null) "登录" else "创建社团",
             actionIcon = if (sessionId == null) Icons.AutoMirrored.Rounded.Login else Icons.Rounded.Add,
             onBack = if (mainSearch == null) onClose else null,
             onAction = {
                 if (sessionId == null) viewModel.openLogin()
-                else if (clubsOnly) showClubCreate = true else composeTarget = CommunityComposeTarget()
+                else showClubCreate = true
             },
-            actionEnabled = sessionId == null || clubsOnly || legacy != null,
         )
         if (clubsOnly && clubWorkspace.target != null) ClubWorkspaceHeader(
             clubWorkspace, state.session != null, viewModel::joinClub,
             membership = state.clubMembership().of(clubWorkspace.target!!.id))
+        if (mainSearch == null && !clubsOnly && legacy != true) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = AppColors.TextPrimary)
+            }
+        }
         if (mainSearch == null) TextField(value = search, onValueChange = { search = it },
             label = { Text(if (clubsOnly) "搜索社团" else "搜索帖子") },
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), singleLine = true,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
             colors = TextFieldDefaults.colors(focusedContainerColor = AppColors.ChipIdle, unfocusedContainerColor = AppColors.ChipIdle, focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent, unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent))
-        if (!clubsOnly && sessionId != null) Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ShortcutPill("我的内容", Icons.Rounded.Article) { showMyPosts = true }
-            ShortcutPill("我的收藏", Icons.Rounded.BookmarkBorder) { showFavorites = true }
-        }
-        if (!clubsOnly) CommunityBooksLink(state.courses.any { it.source != "demo" })
         if (legacy == true) Row(Modifier.padding(horizontal = 12.dp)) {
             TextButton(onClick = { openedClubId = null; showClubLayer = true }) { Text("社团") }
             CommunityRulesLink { navigate(CommunityDestination.Rules) }
         }
     }
     val overlayHeader = header.takeIf { glassUnderlap && legacy != null }
-    Column(Modifier.fillMaxSize().hideCoveredCommunityLayer(destinations.isNotEmpty() || showingOtherLayer)
-        .background(AppColors.CanvasOpaque).padding(top = if (overlayHeader == null) topInset else 0.dp)
+    val detailUnderlay = remember { ScrimUnderlay() }
+    if (profileContent == null) Column(Modifier.fillMaxSize().blurScrimUnderlay(detailUnderlay::progress)
+        .hideCoveredCommunityLayer(destinations.isNotEmpty() || showingOtherLayer || showingComposer)
+        .background(if (mainSearch != null) AppColors.Canvas else AppColors.CanvasOpaque)
+        .padding(top = if (overlayHeader == null) topInset else 0.dp)
         .then(if (mainSearch != null) Modifier.navigationBarsPadding() else Modifier.safeDrawingPadding())) {
+        mainHeader?.invoke()
         if (overlayHeader == null) header()
         Box(Modifier.weight(1f)) {
             if (!clubsOnly) when (legacy) {
@@ -310,15 +393,20 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                         SquareScreen(
                             state, effectiveSearch, onRefresh = viewModel::refreshPosts, onReport = { reportTarget = it },
                             onOpen = ::openPost, onOpenPack = { openedPack = it },
-                            onPullRefresh = { category -> viewModel.refreshPosts(category); capabilityAttempt++ },
+                            onPullRefresh = { category -> viewModel.refreshPosts(category); capabilityAttempt++; refreshBanner() },
                             feedHeaderHeight = headerHeight,
+                            banner = banner, bannerStatus = bannerStatus, bottomBarInset = bottomBarInset,
+                            fixedTabs = mainHeader != null,
+                            onCompose = { actions.compose(CommunityComposeTarget()) },
                         )
                     }
                     if (overlayHeader != null) CommunityFeedLayout(topInset, overlayHeader, feed) else feed(0.dp)
                 }
                 false -> Column(Modifier.fillMaxSize()) {
                     CommunityHome(viewModel, sessionId, effectiveSearch, feedRevision, actions,
-                        overlayHeader = overlayHeader, topInset = topInset)
+                        banner, bannerStatus, refreshBanner, bottomBarInset,
+                        overlayHeader = overlayHeader, topInset = topInset, followingRevision = followingRevision,
+                        fixedTabs = mainHeader != null)
                 }
                 null -> CommunityStatus(busy = capabilityError == null, error = capabilityError) { capabilityAttempt++ }
             }
@@ -386,7 +474,8 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         key(destination) {
             OverlayLayerHost(
                 onClose = { closeLayer { destinations.remove(destination) } },
-                modifier = Modifier.hideCoveredCommunityLayer(destination != destinations.lastOrNull() || showingOtherLayer),
+                modifier = Modifier.blurScrimUnderlay(detailUnderlay::progress)
+                    .hideCoveredCommunityLayer(destination != destinations.lastOrNull() || showingOtherLayer),
             ) { requestClose ->
                 CommunityPage(destination, viewModel, sessionId, state.session?.userId, feedRevision, actions, requestClose)
             }
@@ -404,9 +493,9 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             )
         }
     }
-    LaunchedEffect(showMyPosts) { if (showMyPosts) viewModel.loadMyPosts() }
+    LaunchedEffect(showMyPosts, state.staffRevision) { if (showMyPosts) viewModel.loadMyPosts() }
     if (showMyPosts) {
-        OverlayLayerHost(onClose = { closeLayer { showMyPosts = false } }) { requestClose ->
+        OverlayLayerHost(onClose = { closeLayer(onClose) }) { requestClose ->
             MyPostsScreen(
                 posts = state.myPosts,
                 loading = state.myPostsLoading,
@@ -419,10 +508,11 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         }
     }
 
-    LaunchedEffect(showFavorites) { if (showFavorites) viewModel.refreshFavorites() }
+    LaunchedEffect(showFavorites, state.staffRevision) { if (showFavorites) viewModel.refreshFavorites() }
     if (showFavorites) {
-        OverlayLayerHost(onClose = { closeLayer { showFavorites = false } },
-            modifier = Modifier.hideCoveredCommunityLayer(detailPostId != null)) { requestClose ->
+        OverlayLayerHost(onClose = { closeLayer(onClose) },
+            modifier = Modifier.blurScrimUnderlay(detailUnderlay::progress)
+                .hideCoveredCommunityLayer(detailPostId != null)) { requestClose ->
             FavoritesScreen(
                 posts = state.favorites,
                 loading = state.favoritesLoading,
@@ -430,8 +520,11 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                 onBack = requestClose,
                 onRefresh = { viewModel.refreshFavorites() },
                 onOpen = { postId ->
+                    val post = state.favorites.first { it.id == postId }
                     detailPostId = postId
-                    viewModel.openPost(postId)
+                    if (post.clubId != null && (post.visibility == "MEMBERS" || post.visibility == "COHORT")) {
+                        viewModel.openClubPost(post.clubId, post.channelId, postId)
+                    } else viewModel.openPost(postId)
                 },
             )
         }
@@ -439,25 +532,50 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
 
     val target = composeTarget
     if (target != null && sessionId != null) {
-        val draftKey = target.board?.id to target.topic?.id
-        CommunityComposer(
-            viewModel, sessionId, target, drafts[draftKey], legacy == true, onDismiss = {
-                drafts[draftKey] = it
-                closeLayer { composeTarget = null }
-            },
-            onPublished = {
-                drafts.remove(draftKey)
-                feedRevision++
-                closeLayer { composeTarget = null }
-            },
-        )
+        CommunityPublishMenu(composeOrigin, drafts.size) { action ->
+            composeTarget = null
+            composeOrigin = null
+            when (action) {
+                PublishMenuAction.Dynamic -> editingDraft = newCommunityDraft(target, CommunityPostKind.Dynamic)
+                PublishMenuAction.Article -> editingDraft = newCommunityDraft(target, CommunityPostKind.Article)
+                PublishMenuAction.Book -> booksAccess?.open?.invoke(BooksEntry(action = BooksAction.Publish))
+                PublishMenuAction.Drafts -> showDraftList = true
+                null -> Unit
+            }
+        }
+    }
+    if (sessionId != null && draftStore != null) {
+        val editor = editingDraft
+        if (editor != null) key(editor.id) {
+            CommunityComposer(
+                viewModel, sessionId, editor, legacy == true,
+                onDismiss = { closeLayer { editingDraft = null } },
+                onSaveDraft = { draft -> updateDrafts { draftStore.save(draft) } },
+                onPublished = {
+                    if (drafts.any { it.id == editor.id }) updateDrafts { draftStore.delete(editor.id) }
+                    localFeedRevision++
+                    showDraftList = false
+                },
+            )
+        } else if (showDraftList) {
+            CommunityDraftList(drafts, onEdit = { editingDraft = it },
+                onDelete = { id -> updateDrafts { draftStore.delete(id) } },
+                onClose = { closeLayer { showDraftList = false } })
+        }
     }
     val active = state.activePost?.takeIf { it.id == detailPostId }
     val boardId = active?.boardId
     val boardName = if (modernCommunity && boardId != null) key(boardId) {
         rememberCommunityResource("无法加载圈子名称") { viewModel.apiOrNull().communityBoard(boardId) }.value?.name
     } else null
-    if (detailPostId != null) PostDetailScreen(
+    LaunchedEffect(active?.id, active?._count?.favorites, state.postLiked, state.postLikeCount) {
+        if (active != null) {
+            interactions.likes[active.id] = PostLikeState(state.postLiked, state.postLikeCount)
+            active._count?.favorites?.let { interactions.favorites[active.id] = it }
+        }
+    }
+    if (detailPostId != null) CompositionLocalProvider(LocalScrimUnderlay provides detailUnderlay) {
+    PostDetailScreen(
         emojiGateway = viewModel.communityEmoji,
         state = state,
         onMore = viewModel::moreComments,
@@ -465,8 +583,16 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         onCommentAction = viewModel::commentAction,
         onBack = {
             closeLayer {
+                if (hideOnClose) {
+                    detailPostId?.let { interactions.hidden[it] = Unit }
+                    hideOnClose = false
+                }
                 viewModel.closePost()
                 detailPostId = null
+                if (followChanged) {
+                    followingRevision++
+                    followChanged = false
+                }
                 pendingDestination?.let { if (onCommunityNavigate != null) onCommunityNavigate(it) else navigate(it) }
                 pendingDestination = null
             }
@@ -482,7 +608,10 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         },
         onReply = { body, parentId, done ->
             val id = detailPostId
-            if (id != null) viewModel.createComment(id, body, parentId, done) else done(false)
+            if (id != null) viewModel.createComment(id, body, parentId, done) else done("帖子已关闭，请重新打开后再回复")
+        },
+        onStaffOperation = sessionId?.let { owner ->
+            { operation, reason, days -> viewModel.applyStaffOperation(owner, operation, reason, days) }
         },
         onEditPost = viewModel::editPost,
         onEditComment = viewModel::editComment,
@@ -495,7 +624,28 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         onOpenTopic = { pendingDestination = CommunityDestination.Topic(it) },
         onRead = if (modernCommunity && sessionId != null) viewModel::reportCommunityRead else null,
         readingVisible = visible && reportTarget == null && openedPack == null,
+        shareCount = active?.let { interactions.shares[it.id] ?: it.shares },
+        onShareOpened = { active?.let { interactions.recordShare(it.id, it.shares != null) } },
+        onNotInterested = if (profileContent == null && !clubsOnly && modernCommunity) ({ hideOnClose = true }) else null,
+        authorAction = { authorId ->
+            if (sessionId == null) {
+                TextButton(onClick = viewModel::openLogin) { Text("关注") }
+            } else key(authorId, sessionId) {
+                CommunityFollowButton(
+                    load = { viewModel.communityAuthorized(sessionId) { profileFollowState(it, authorId) } },
+                    setFollowing = { following ->
+                        viewModel.communityAuthorized(sessionId) {
+                            if (following) followProfile(it, authorId) else unfollowProfile(it, authorId)
+                        }
+                    },
+                    onChanged = { followChanged = true },
+                    compact = true,
+                )
+            }
+        },
     )
+    }
+
     openedPack?.let { pack ->
         PostPackInstallScreen(pack = pack,
             owner = state.session?.userId ?: state.session?.username ?: SessionStore.LOCAL_OWNER,
@@ -517,7 +667,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                 if (ok) {
                     // 成功才清稿（页面收到 ok 后自己播退出动画 → onClose → 这里已清）。
                     clubDraftName = ""; clubDraftCategory = ""; clubDraftDescription = ""
-                    feedRevision++
+                    localFeedRevision++
                 }
             }
         },

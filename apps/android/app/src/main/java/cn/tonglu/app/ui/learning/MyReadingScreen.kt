@@ -65,7 +65,10 @@ fun MyReadingScreen(owner: String, onClose: () -> Unit, onOpen: (LearningArticle
     /** 直接打开某本书/试卷（考试列表点「个人导入试卷」用）。 */
     initialDocumentId: String? = null,
     /** 学习页的个人书库可直接查看同账号的进度、书签与笔记。 */
-    onReadingHistory: (() -> Unit)? = null) {
+    onReadingHistory: (() -> Unit)? = null,
+    embedded: Boolean = false,
+    libraryRevision: Int = 0,
+) {
     val context = LocalContext.current
     val repository = remember(owner) { EnglishRepository(context) }
     val importer = remember(owner) { ReadingFileImport(context, repository) }
@@ -97,7 +100,7 @@ fun MyReadingScreen(owner: String, onClose: () -> Unit, onOpen: (LearningArticle
     val importing = progress != null
     val chapters = articles.filter { it.documentId == documentId && documentId != null }.sortedBy { it.chapterIndex }
     val book = chapters.firstOrNull()
-    val chapterProgress = remember(owner, chapters, readingRevision) {
+    val chapterProgress = remember(owner, chapters, readingRevision, libraryRevision) {
         val library = cn.tonglu.app.data.ReadingLibrary.of(context, owner)
         chapters.associate { it.id to library.articleProgress(it.id)?.copy() }
     }
@@ -133,9 +136,10 @@ fun MyReadingScreen(owner: String, onClose: () -> Unit, onOpen: (LearningArticle
     }
 
     // ---------- 层 1：书架 ----------
-    MyReadingLevelWindow(imeAwareBack = true, onResume = { readingRevision++ }, onClose = { OverlayDismissGuard.arm(); onClose() }) { requestClose ->
+    val shelf: @Composable (() -> Unit) -> Unit = { requestClose ->
         PersonalLibraryShelf(
-            articles = articles, owner = owner, revision = readingRevision, notice = notice, onClose = requestClose,
+            showHeading = !embedded, articles = articles, owner = owner, revision = readingRevision + libraryRevision,
+            notice = notice, onClose = requestClose,
             onImport = { importFiles.launch(arrayOf("text/plain", "text/markdown", "text/x-markdown", "application/pdf", "application/epub+zip")) },
             onAdd = { formOpen = true }, onHistory = onReadingHistory,
             onOpen = { row ->
@@ -146,6 +150,10 @@ fun MyReadingScreen(owner: String, onClose: () -> Unit, onOpen: (LearningArticle
             onDelete = { deleting = it },
         )
     }
+    if (embedded) shelf(onClose)
+    else MyReadingLevelWindow(imeAwareBack = true, onResume = { readingRevision++ }, onClose = {
+        OverlayDismissGuard.arm(); onClose()
+    }) { requestClose -> shelf(requestClose) }
 
     // ---------- 层 2：导入（选文件 → 填来源/版权 → 导入） ----------
     if (pendingUris.isNotEmpty() || importing) {

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.ui.*
+import cn.tonglu.app.ui.community.CommunityPostLayout
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
@@ -34,21 +35,26 @@ import coil3.request.ImageRequest
  * 多图仍是等分网格（1:1 裁切），这是九宫格的常规做法，且能一眼看全。
  */
 @Composable
-internal fun PostMediaGrid(body: String) {
-    val urls = remember(body) { postImageUrls(body) }
-    var selected by remember(body) { mutableStateOf<Int?>(null) }
+internal fun PostMediaGrid(
+    body: String, urls: List<String> = remember(body) { postImageUrls(body) }, layout: CommunityPostLayout? = null,
+) {
+    var selected by remember(urls) { mutableStateOf<Int?>(null) }
     if (urls.isEmpty()) return
-    val columns = when (urls.size) {
+    val cover = urls.first().takeIf { layout?.hasCover == true }
+    val images = if (cover == null) urls else urls.drop(1)
+    val columns = if (layout != null) 3 else when (images.size) {
         1 -> 1
         2, 4 -> 2
         else -> 3
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        urls.chunked(columns).forEach { row ->
+        if (cover != null) MediaImage(cover, ContentScale.Crop, Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(10.dp)).clickable { selected = 0 })
+        images.chunked(columns).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 row.forEach { url ->
                     val shape = RoundedCornerShape(10.dp)
-                    if (urls.size == 1) {
+                    if (layout == null && urls.size == 1) {
                         // 单图：真实比例 + 限高。`heightIn` 只封顶不指定高度，
                         // 实际高度由 Coil 解出的内在宽高比决定 —— 竖图能完整看全，
                         // 超长竖图才被 260dp 封住。

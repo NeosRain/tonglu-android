@@ -14,4 +14,9 @@
         <item name="android:windowLightNavigationBar">true</item>
         <item name="android:colorAccent">@color/tonglu_accent</item>
     </style>
+    <style name="Theme.Tonglu.Starting" parent="Theme.Tonglu">
+        <item name="android:windowBackground">@drawable/bg_startup_static</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
 </resources>

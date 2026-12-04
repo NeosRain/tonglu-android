@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -13,6 +14,12 @@
 
     <!-- 扫码登录：只用于取景解码二维码，不做任何拍摄/存储 -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- 应用内相册只读取照片；14+ 可仅授权用户选中的照片。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
     <!-- 保存登录二维码到相册（Android 10 起走 MediaStore 不再需要该权限） -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -49,6 +56,16 @@
         android:theme="@style/Theme.Tonglu"
         android:usesCleartextTraffic="${usesCleartextTraffic}"
         android:enableOnBackInvokedCallback="true">
+        <activity android:name="github.leavesczy.matisse.internal.MatisseActivity"
+            android:theme="@style/Theme.Tonglu.Matisse.Moss" tools:replace="android:theme" />
+        <!-- 允许支持的旧系统通过 Google Play 服务安装照片选择器。 -->
+        <service android:name="com.google.android.gms.metadata.ModuleDependencies"
+            android:enabled="false" android:exported="false" tools:ignore="MissingClass">
+            <intent-filter>
+                <action android:name="com.google.android.gms.metadata.MODULE_DEPENDENCIES" />
+            </intent-filter>
+            <meta-data android:name="photopicker_activity:0:required" android:value="" />
+        </service>
         <provider android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
@@ -67,6 +84,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:theme="@style/Theme.Tonglu.Starting"
             android:launchMode="singleTop"
             android:screenOrientation="fullUser"
             android:resizeableActivity="true"

@@ -38,6 +38,7 @@ import cn.tonglu.app.data.community.communityResult
 import cn.tonglu.app.ui.*
 import cn.tonglu.app.ui.community.CommunityPageHeader
 import cn.tonglu.app.ui.community.CommunityReportDialog
+import cn.tonglu.app.ui.community.CommunityResource
 import cn.tonglu.app.ui.community.CommunityStatus
 import cn.tonglu.app.ui.community.rememberCommunityResource
 import cn.tonglu.app.ui.glass.DarkTopBarBackground
@@ -49,7 +50,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal val LocalOpenPublicProfile = staticCompositionLocalOf<((String, Boolean) -> Unit)?> { null }
-private data class ProfileDestination(val id: String, val edit: Boolean)
+internal val LocalOpenProfileSection = staticCompositionLocalOf<((String, ProfileSection) -> Unit)?> { null }
+internal val LocalOwnPublicProfile = staticCompositionLocalOf<CommunityResource<PublicProfileDto>?> { null }
+private data class ProfileDestination(val id: String, val edit: Boolean, val section: ProfileSection? = null)
 
 @Composable
 internal fun Modifier.publicProfileLink(id: String?, corner: androidx.compose.ui.unit.Dp = 0.dp): Modifier {
@@ -59,24 +62,51 @@ internal fun Modifier.publicProfileLink(id: String?, corner: androidx.compose.ui
 }
 
 @Composable
-internal fun PublicProfileNavigation(viewModel: AppViewModel, sessionId: String?, content: @Composable () -> Unit) {
-    val pages = remember { mutableStateListOf<ProfileDestination>() }
-    CompositionLocalProvider(LocalOpenPublicProfile provides { id, edit ->
-        if (pages.lastOrNull()?.id != id) pages.add(ProfileDestination(id, edit))
-    }) {
+internal fun PublicProfileNavigation(viewModel: AppViewModel, session: LocalSession?, content: @Composable () -> Unit) {
+    val sessionId = session?.sessionId
+    val pages = remember(sessionId) { mutableStateListOf<ProfileDestination>() }
+    val ownProfile = remember(sessionId) { session?.let { CommunityResource<PublicProfileDto>() } }
+    if (session != null && ownProfile != null && ownProfile.attempt > 0) {
+        LaunchedEffect(ownProfile, ownProfile.attempt) {
+            val previous = ownProfile.value
+            ownProfile.error = null
+            val id = session.userId.ifBlank { session.username }
+            val result = communityResult { viewModel.readPublicProfile(session.sessionId) { publicProfile(id, it) } }
+            if (ownProfile.value === previous) {
+                result.onSuccess { ownProfile.value = it }
+                    .onFailure { ownProfile.error = communityErrorMessage(it, "资料和计数加载失败") }
+            }
+        }
+    }
+    CompositionLocalProvider(
+        LocalOpenPublicProfile provides { id, edit ->
+            if (pages.lastOrNull()?.id != id) pages.add(ProfileDestination(id, edit))
+        },
+        LocalOpenProfileSection provides { id, section ->
+            if (pages.lastOrNull()?.id != id) pages.add(ProfileDestination(id, edit = false, section = section))
+        },
+        LocalOwnPublicProfile provides ownProfile,
+    ) {
         Box(Modifier.fillMaxSize()) {
             content()
             pages.forEachIndexed { index, page -> key(index, page, sessionId) {
                 OverlayLayerHost(backEnabled = index == pages.lastIndex, onClose = {
                     OverlayDismissGuard.arm()
                     pages.removeAt(index)
-                }) { back -> PublicProfileRoute(page, sessionId, viewModel, back, index == pages.lastIndex) }
+                }) { back ->
+                    PublicProfileRoute(page, sessionId, viewModel, back, index == pages.lastIndex) { updated ->
+                        if (updated.own && ownProfile != null) {
+                            ownProfile.value = updated
+                            ownProfile.error = null
+                        }
+                    }
+                }
             } }
         }
     }
 }
 
-private enum class ProfileSection(val path: String, val title: String) {
+internal enum class ProfileSection(val path: String, val title: String) {
     Posts("posts", "帖子"), Likes("liked-posts", "获得点赞的帖子"), Following("following", "关注的人"),
     Followers("followers", "粉丝"), Boards("followed-boards", "关注的圈子"),
 }
@@ -89,19 +119,42 @@ private sealed interface ProfileEntry {
 }
 
 @Composable
-private fun PublicProfileRoute(destination: ProfileDestination, sessionId: String?, viewModel: AppViewModel, back: () -> Unit, active: Boolean) {
+private fun PublicProfileRoute(
+    destination: ProfileDestination, sessionId: String?, viewModel: AppViewModel, back: () -> Unit,
+    active: Boolean, onProfileChanged: (PublicProfileDto) -> Unit,
+) {
     val id = destination.id
     val resource = rememberCommunityResource("主页加载失败") { viewModel.readPublicProfile(sessionId) { publicProfile(id, it) } }
     val profile = resource.value
     val scope = rememberCoroutineScope()
     var editing by remember { mutableStateOf(destination.edit) }
+    var viewingLevel by remember { mutableStateOf(false) }
     var reporting by remember { mutableStateOf(false) }
     var posted by remember { mutableStateOf(false) }
     var following by remember { mutableStateOf(false) }
     var actionError by remember { mutableStateOf<String?>(null) }
     var openPost by remember { mutableStateOf<String?>(null) }
-    var section by remember { mutableStateOf(ProfileSection.Posts) }
+    var section by remember { mutableStateOf(destination.section ?: ProfileSection.Posts) }
     var listRevision by remember { mutableIntStateOf(0) }
+    fun showSavedProfile(updated: PublicProfileDto) {
+        val avatarChanged = resource.value?.avatarUrl != updated.avatarUrl
+        resource.value = updated
+        onProfileChanged(updated)
+        if (avatarChanged) scope.launch {
+            communityResult {
+                viewModel.readPublicProfile(sessionId) { publicProfile(updated.id, it) }
+            }.onSuccess { refreshed ->
+                val shown = resource.value
+                if (shown != null && shown.avatarUrl == refreshed.avatarUrl) {
+                    resource.value = shown.copy(avatarColor = refreshed.avatarColor)
+                }
+            }.onFailure {
+                if (resource.value?.avatarUrl == updated.avatarUrl) {
+                    resource.error = communityErrorMessage(it, "头像配色加载失败")
+                }
+            }
+        }
+    }
 
     if (profile == null) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -120,10 +173,20 @@ private fun PublicProfileRoute(destination: ProfileDestination, sessionId: Strin
             }
         }
     }
-    val list = key(profile.id, section, listRevision) { rememberProfileList(profile.id, section, sessionId, viewModel) }
+    LaunchedEffect(profile) { onProfileChanged(profile) }
+    val followsHidden = (section == ProfileSection.Following || section == ProfileSection.Followers) &&
+        profile.privacy?.showFollows == false
+    val list = if (followsHidden) null else key(profile.id, section, listRevision) {
+        rememberProfileList(profile.id, section, sessionId, viewModel)
+    }
 
-    PublicProfilePage(profile, back, cover = cover?.value, actions = {
-        if (profile.own) ProfileAction("编辑资料", enabled = active) { editing = true }
+    PublicProfilePage(profile, back, cover = cover?.value, startAtSection = destination.section != null, actions = {
+        if (profile.own) {
+            val origin = rememberLaunchSource("edit-public-profile", 20.dp)
+            ProfileAction("编辑资料", enabled = active, modifier = Modifier.launchOrigin(origin)) {
+                origin.launch { editing = true }
+            }
+        }
         else if (sessionId == null) ProfileAction("登录后关注或举报", onClick = viewModel::openLogin)
         else {
             ProfileAction(if (profile.viewerFollowing == true) "已关注" else "关注", enabled = !following) {
@@ -167,22 +230,42 @@ private fun PublicProfileRoute(destination: ProfileDestination, sessionId: Strin
                 HorizontalDivider(color = AppColors.Divider)
             }
         }
-        items(list.rows, key = { "${section.path}:${it.id}" }) { row ->
-            ProfileListEntry(row) { openPost = it }
-        }
-        item("list-status") {
-            CommunityStatus(busy = list.busy, error = list.error, more = list.more,
-                empty = "暂无内容".takeIf { list.rows.isEmpty() }) { list.request++ }
+        if (list != null) {
+            items(list.rows, key = { "${section.path}:${it.id}" }) { row ->
+                ProfileListEntry(row) { openPost = it }
+            }
+            item("list-status") {
+                CommunityStatus(busy = list.busy, error = list.error, more = list.more,
+                    empty = "暂无内容".takeIf { list.rows.isEmpty() }) { list.request++ }
+            }
+        } else {
+            item("follows-hidden") {
+                Text("你已在编辑资料中隐藏这个列表。", color = AppColors.TextSecondary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+            }
         }
     }
 
     if (editing && sessionId != null && profile.privacy != null) {
-        OverlayLayerHost(backEnabled = active, onClose = { OverlayDismissGuard.arm(); editing = false }) { close ->
-            EditPublicProfileScreen(profile, cover?.value, sessionId, viewModel, close) { updated ->
-                resource.value = updated
-                section = ProfileSection.Posts
-                listRevision++
-                close()
+        OverlayLayerHost(backEnabled = active && !viewingLevel, onClose = { OverlayDismissGuard.arm(); editing = false }) { close ->
+            EditPublicProfileScreen(profile, cover?.value, sessionId, viewModel, close,
+                onOpenMyLevel = { viewingLevel = true },
+                onProfileChanged = ::showSavedProfile,
+                onSaved = { updated ->
+                    showSavedProfile(updated)
+                    section = ProfileSection.Posts
+                    listRevision++
+                    close()
+                },
+            )
+        }
+        if (viewingLevel) {
+            OverlayLayerHost(backEnabled = active, onClose = { OverlayDismissGuard.arm(); viewingLevel = false }) { close ->
+                MyLevelScreen(
+                    load = { viewModel.loadMyLevel() },
+                    onToggleGrowth = { viewModel.setGrowthOptOut(it) },
+                    onClose = close,
+                )
             }
         }
     }
@@ -282,6 +365,7 @@ private fun <T> ProfilePageDto<T>.map(transform: (T) -> ProfileEntry) = ProfileP
 @Composable
 internal fun PublicProfilePage(
     profile: PublicProfileDto, back: () -> Unit, cover: ImageBitmap? = null, example: Boolean = false,
+    startAtSection: Boolean = false,
     actions: @Composable () -> Unit = {},
     onPosts: (() -> Unit)? = null, onLikes: (() -> Unit)? = null,
     onFollowing: (() -> Unit)? = null, onFollowers: (() -> Unit)? = null,
@@ -289,6 +373,11 @@ internal fun PublicProfilePage(
 ) {
     val list = rememberLazyListState()
     val density = LocalDensity.current
+    val statusBars = WindowInsets.statusBars
+    val topBarHeight = with(density) { 52.dp.roundToPx() } + statusBars.getTop(density)
+    LaunchedEffect(list, startAtSection) {
+        if (startAtSection) list.scrollToItem(1, -topBarHeight)
+    }
     val fadeDistance = with(density) { 60.dp.toPx() }
     val scope = rememberCoroutineScope()
     val motion = scope.coroutineContext[MotionDurationScale]
@@ -360,7 +449,8 @@ internal fun ProfileIdentity(profile: PublicProfileDto, localAvatar: Any? = null
         Text("@${profile.username}", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
         profile.bio?.takeIf { it.isNotBlank() }?.let { Text(it, modifier = Modifier.padding(top = 5.dp)) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (profile.verifiedStudent) ProfileBadge("校园认证", AppColors.Accent)
+            if (profile.verifiedStudent) VerifiedStudentBadge()
+            if ("developer" in profile.badges.orEmpty()) DeveloperBadge()
             profile.level?.let { ProfileBadge("Lv$it", AppColors.TextSecondary) }
             profile.profileTags.forEach { ProfileBadge(it, AppColors.TextSecondary) }
         }
@@ -368,14 +458,24 @@ internal fun ProfileIdentity(profile: PublicProfileDto, localAvatar: Any? = null
 }
 
 @Composable
-private fun ProfileBadge(label: String, color: Color) {
+internal fun VerifiedStudentBadge() {
+    ProfileBadge("在读已核验", noticeForeground(AppColors.Accent))
+}
+
+@Composable
+internal fun DeveloperBadge() {
+    ProfileBadge("开发者", noticeForeground(ProfilePurple))
+}
+
+@Composable
+internal fun ProfileBadge(label: String, color: Color) {
     Text(label, color = color, style = MaterialTheme.typography.labelSmall,
         modifier = Modifier.clip(CircleShape).background(AppColors.ChipIdle).padding(horizontal = 9.dp, vertical = 5.dp))
 }
 
 @Composable
-internal fun ProfileAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(onClick = onClick, enabled = enabled,
+internal fun ProfileAction(label: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(onClick = onClick, enabled = enabled, modifier = modifier,
         colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) { Text(label) }
 }
 

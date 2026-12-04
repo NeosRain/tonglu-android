@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.diary.DiaryOpenRequest
@@ -36,6 +37,7 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.appMaterialColors
 import androidx.compose.ui.graphics.compositeOver
 import cn.tonglu.app.ui.TongluApp
+import cn.tonglu.app.ui.startup.LocalStartupSplashHandoff
 import cn.tonglu.app.ui.theme.ThemeAccent
 import cn.tonglu.app.ui.theme.ThemeWallpaper
 import cn.tonglu.app.ui.theme.ThemeWallpaperHost
@@ -196,7 +198,14 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splash = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            installSplashScreen()
+        } else {
+            setTheme(R.style.Theme_Tonglu)
+            null
+        }
         super.onCreate(savedInstanceState)
+        splash?.setOnExitAnimationListener { it.remove() }
         if (savedInstanceState == null) readDiaryRequest(intent)
         if (savedInstanceState?.getBoolean("diary_write_pending") == true) diaryRequest = DiaryOpenRequest.Write
         // 冷启动从链接进来：解析失败/非帖子链接时 postLinkId 保持 null，照常进首页。
@@ -273,7 +282,10 @@ class MainActivity : ComponentActivity() {
                     //    接上语义色槽后两套主题同时正确（浅色 `#17181C` / 深色 `#EDEFF3`）。
                     //    ⚠️ 只在「定 colorScheme 的地方」提供 —— `ArticleReader` 有一层自己的
                     //    `MaterialTheme`（纸张可为墨黑而不随 App 深浅），它必须单独提供，见该文件。
-                    CompositionLocalProvider(LocalContentColor provides AppColors.TextPrimary) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides AppColors.TextPrimary,
+                        LocalStartupSplashHandoff provides (splash != null && savedInstanceState == null),
+                    ) {
                         // 根层壁纸宿主：不透明底色 + 可选壁纸（已模糊）+ 压暗/薄雾。
                         // 页面自己的 Scaffold 在 TongluApp 里会对壁纸让出透明，见那里的注释。
                         ThemeWallpaperHost(Modifier.fillMaxSize()) {

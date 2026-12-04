@@ -21,6 +21,9 @@ import androidx.compose.material.icons.outlined.StarBorder
 import cn.tonglu.app.data.english.*
 import cn.tonglu.app.data.english.books.PersonalBookWord
 import cn.tonglu.app.data.english.reading.StoredReadingHistory
+import androidx.compose.ui.platform.LocalView
+import cn.tonglu.app.ui.dialogWindow
+import cn.tonglu.app.ui.glass.blurredScrim
 import cn.tonglu.app.ui.EnglishAiSettingsDialog
 import cn.tonglu.app.ui.english.books.WordCollectionActions
 import androidx.compose.material3.*
@@ -296,7 +299,7 @@ internal fun IntensiveReader(article: IntensiveArticle, preferences: SharedPrefe
                 item { Text(if (entry.remote != null) "句法：GPU 预分析位置，默认分色；AI 使用你配置的接口。原卷与个人学习历史只保存在本机。"
                     else "句法：Stanza EWT；翻译：opus-mt-en-zh。电脑 GPU 预计算，手机离线查看。",
                     style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant) }
-                item { Text("AI 请求由手机直接发送到你配置的服务，不经苔米林中转。译文与点评按版本保存在本机；同源同配置同输入复用缓存。", style=MaterialTheme.typography.bodySmall) }
+                item { Text("AI 请求由手机直接发送到你配置的服务，不经瓶盖校区中转。译文与点评按版本保存在本机；同源同配置同输入复用缓存。", style=MaterialTheme.typography.bodySmall) }
             }
         }
     }
@@ -501,13 +504,19 @@ private fun SentenceDetails(entry: IntensiveEntry,sentence: IntensiveSentence,pr
 
 @Composable
 private fun ReadingDetailSheet(onClose: ()->Unit,content: @Composable ColumnScope.(requestClose: ()->Unit)->Unit) {
-    val motion=rememberOverlayMotion(onClose={OverlayDismissGuard.arm();onClose()},predictive=OverlayMotion.enabledState,selfDrag=true)
+    val motion = rememberOverlayMotion(onClose = { OverlayDismissGuard.arm(); onClose() },
+        predictive = OverlayMotion.enabledState, selfDrag = true, container = true)
     val maxHeight=LocalConfiguration.current.screenHeightDp.dp*.84f
     Dialog(onDismissRequest={motion.requestClose()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
-        Box(Modifier.fillMaxSize().overlayMotion(motion,fade=true).imePadding()) {
-            Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.scrim.copy(alpha=.32f)).clickable { motion.requestClose() })
-            Surface(onClick={},modifier=Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max=maxHeight),
-                shape=RoundedCornerShape(topStart=24.dp,topEnd=24.dp),color=MaterialTheme.colorScheme.surface) {
+        val panelColor = MaterialTheme.colorScheme.surface
+        Box(Modifier.fillMaxSize().imePadding()) {
+            Box(Modifier.matchParentSize().blurredScrim(.32f, LocalView.current.dialogWindow()) {
+                motion.shadeOpacity(includeReduced = true)
+            }.clickable(onClick = motion::requestClose))
+            val panel = Modifier.align(Alignment.BottomCenter).fillMaxWidth().heightIn(max = maxHeight)
+            Surface(onClick = {}, modifier = panel.overlayMotion(
+                motion, containerColor = panelColor, destinationCorner = 24.dp, dimBehind = false,
+            ), shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), color = panelColor) {
                 Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
                     Box(Modifier.padding(vertical=10.dp).width(36.dp).height(4.dp).align(Alignment.CenterHorizontally)
                         .background(MaterialTheme.colorScheme.outlineVariant,RoundedCornerShape(2.dp)))

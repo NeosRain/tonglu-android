@@ -28,7 +28,6 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -38,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import cn.tonglu.app.ui.dialogWindow
+import cn.tonglu.app.ui.glass.blurredScrim
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -710,15 +711,14 @@ private fun DeepDiveLayer(
         // 键盘可见性由宿主随窗口 insets 更新；返回顺序第一步（收键盘）消费它。
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         LaunchedEffect(imeVisible) { state.keyboardVisible = imeVisible }
-        Box(Modifier.fillMaxSize()
-            .graphicsLayer {
-                alpha = motion.value
-                translationY = (1f - motion.value) * 32.dp.toPx()
-            }) {
+        Box(Modifier.fillMaxSize()) {
             // 遮罩自己画，并且**吃掉**落在遮罩上的触摸 ——
             // 不消费的话手指会穿到下面正文上（划到一段就会弹出笔记或精读框）。
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)).pointerInput(Unit) {})
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            Box(Modifier.fillMaxSize().blurredScrim(.32f, view.dialogWindow()) { motion.value }.pointerInput(Unit) {})
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().graphicsLayer {
+                alpha = if (motion.value == 0f) 0f else 1f
+                translationY = (1f - motion.value) * size.height
+            }) {
                 ReadingDeepDiveContent(state = state, articleTitle = articleTitle,
                     onCollapseKeyboard = { keyboard?.hide() },
                     onOverlayDismissed = { exit() },

@@ -42,7 +42,7 @@ internal object GlassTokens {
     val ContainerDark = Color(0xFF34373E)
 
     /** A lifted smoke surface needs a lighter accent than the page canvas. */
-    val AccentOnGlass: Color get() = if (DarkGlass) lerp(AppColors.Accent, Color.White, .65f) else AppColors.Accent
+    val AccentOnGlass: Color get() = AppColors.AccentInk
 
     /** 更凝实面板沿用同一乳白底色，以不透明度和光影区分密度。 */
     val PanelSolidLight = Color(0xFFFFFFFF)
@@ -52,16 +52,6 @@ internal object GlassTokens {
 
     /** 深色更凝实，避免白色图片穿透后降低控件可读性。 */
     val ContainerAlpha: Float get() = if (DarkGlass) .88f else .78f
-
-    /** 主题色（浅色主题）：对齐 App 的 Accent。2026-10-11 随浅色 Accent 一起加深到 #2563EB。 */
-    val AccentLight = Color(0xFF2563EB)
-
-    /**
-     * 主题色（深色主题）：对齐 `AppColors` 的深色 Accent（ThemeColorTest 断言两处相等，防止悄悄分叉）。
-     * 2026-10-10 随深色 Accent 一起从 #6E9BF0 加深到 #4173CC —— 玻璃上的图标/文字 tint
-     * 对深色玻璃底仍有 ≥3.0:1（非文字 UI 元件阈值），换来的不是「两种蓝」。
-     */
-    val AccentDark = Color(0xFF4173CC)
 
     /** 以宽范围模糊和柔光形成磨砂，边缘保留轻折射。 */
     const val BlurDp = 28f

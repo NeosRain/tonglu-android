@@ -1,9 +1,8 @@
 package cn.tonglu.app.ui
 
 import cn.tonglu.app.ui.profile.publicProfileLink
-import cn.tonglu.app.share.PostShareLinks
 
-import android.content.Intent
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -24,11 +23,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,12 +38,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Send
-import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.MoreHoriz
@@ -61,11 +60,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.platform.LocalContext
@@ -73,7 +75,6 @@ import androidx.compose.ui.platform.LocalDensity
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.Backdrop
-import cn.tonglu.app.ui.glass.CommentGlassPill
 import cn.tonglu.app.ui.glass.GlassBottomActionPanel
 import cn.tonglu.app.ui.glass.GlassPanelStyle
 import cn.tonglu.app.ui.glass.GlassTokens
@@ -88,47 +89,56 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import android.os.Build
-import android.view.WindowManager
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import cn.tonglu.app.ui.glass.ComposerMotionState
+import cn.tonglu.app.ui.glass.LocalPopupScrimUnderlay
+import cn.tonglu.app.ui.glass.PopupScrim
+import cn.tonglu.app.ui.glass.ScrimUnderlay
+import cn.tonglu.app.ui.glass.blurScrimUnderlay
+import cn.tonglu.app.ui.glass.blurredScrim
 import cn.tonglu.app.ui.glass.rememberComposerMotion
-import androidx.compose.material.icons.outlined.Mood
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import cn.tonglu.app.data.AppUiState
 import cn.tonglu.app.data.LinkedPackDto
-import cn.tonglu.app.data.PostAuthorDto
 import cn.tonglu.app.data.PostCommentDto
+import cn.tonglu.app.data.StaffAction
+import cn.tonglu.app.data.StaffCommentResultDto
+import cn.tonglu.app.data.StaffOperation
+import cn.tonglu.app.data.StaffTarget
+import cn.tonglu.app.data.StaffTargetKind
+import cn.tonglu.app.data.canMuteCommunity
+import cn.tonglu.app.data.canReviewCommunity
+import cn.tonglu.app.ui.profile.StaffReasonDialog
 import cn.tonglu.app.data.PostDetailDto
 import cn.tonglu.app.data.community.CommunityRead
+import cn.tonglu.app.ui.community.CommunityMenuAction
 import cn.tonglu.app.ui.community.CommunityPostLabels
+import cn.tonglu.app.ui.community.CommunityPostMenu
+import cn.tonglu.app.ui.community.PostInteractionCount
+import cn.tonglu.app.ui.community.parseCommunityPostMedia
+import cn.tonglu.app.ui.community.parsePostMedia
+import cn.tonglu.app.ui.community.shareCommunityPost
 import cn.tonglu.app.ui.community.TrackCommunityRead
 import cn.tonglu.app.ui.square.PostMediaGrid
 import cn.tonglu.app.ui.square.toCategoryName
@@ -150,7 +160,7 @@ internal fun PostDetailScreen(
     onMore: () -> Unit,
     onOrder: (String) -> Unit,
         onCommentAction: (PostCommentDto, String) -> Unit,
-        onReply: (body: String, parentId: String?, done: (Boolean) -> Unit) -> Unit,
+        onReply: (body: String, parentId: String?, done: (String?) -> Unit) -> Unit,
         /** 编辑自己的帖子（title 传空串 = 不改标题） */
         onEditPost: (title: String, body: String, done: (Boolean) -> Unit) -> Unit = { _, _, done -> done(false) },
         /** 编辑自己的回复 */
@@ -168,9 +178,54 @@ internal fun PostDetailScreen(
         onOpenTopic: (String) -> Unit = {},
         onRead: ((String, String, CommunityRead, Int) -> Unit)? = null,
         readingVisible: Boolean = true,
+        shareCount: Int? = state.activePost?.shares,
+        onShareOpened: () -> Unit = {},
+        onNotInterested: (() -> Unit)? = null,
+        authorAction: @Composable (String) -> Unit = {},
+        onStaffOperation: (suspend (StaffOperation, String, Int) -> StaffCommentResultDto?)? = null,
 ) {
-    val accent = PostComposerAccent
-    val post = state.activePost
+    // 三套配色下统一取主题强调色：不再沿用发帖器写死的品牌蓝。
+    val accent = AppColors.Accent
+    val staff = state.session?.takeIf {
+        it.canReviewCommunity && !isLocalPreview && state.activePostClubRef == null && onStaffOperation != null
+    }
+    val staffWithheld = state.staffRetainedPostId?.let { it == state.activePost?.id } == true
+    val post = state.activePost.takeUnless { staffWithheld && staff == null }
+    val hiddenComments = remember(post?.id, staff?.sessionId) { mutableStateMapOf<String, PostCommentDto>() }
+    var staffOperation by remember(post?.id, staff?.sessionId) { mutableStateOf<StaffOperation?>(null) }
+    var staffComment by remember(post?.id, staff?.sessionId) { mutableStateOf<PostCommentDto?>(null) }
+    val selectCommentAction: ((PostCommentDto, StaffAction) -> Unit)? = if (staff != null && post != null) {
+        { comment, action ->
+            staffComment = comment
+            staffOperation = StaffOperation(StaffTarget(StaffTargetKind.Comment, comment.id, post.id, comment.updatedAt), action)
+        }
+    } else null
+    val staffPostActions = if (staff != null && post != null) buildList<CommunityMenuAction> {
+        fun addPost(action: StaffAction) {
+            add(CommunityMenuAction(action.label) {
+                staffComment = null
+                staffOperation = StaffOperation(StaffTarget(StaffTargetKind.Post, post.id, post.id, post.updatedAt), action)
+            })
+        }
+        if (post.deletedAt != null) {
+            addPost(StaffAction.RestoreDeleted)
+        } else {
+            if (post.moderationState != null && post.moderationState != "CLEAR") {
+                addPost(StaffAction.Restore)
+            } else {
+                addPost(StaffAction.Hide)
+                addPost(if (post.featuredAt == null) StaffAction.Feature else StaffAction.Unfeature)
+            }
+            addPost(StaffAction.Delete)
+        }
+        val authorId = post.author?.id
+        if (staff.canMuteCommunity && authorId != null && authorId != staff.userId) {
+            add(CommunityMenuAction(StaffAction.Mute.label) {
+                staffComment = null
+                staffOperation = StaffOperation(StaffTarget(StaffTargetKind.Author, authorId, post.id), StaffAction.Mute)
+            })
+        }
+    } else emptyList()
     // 「正在回复谁」的**唯一**来源：底部写评论条点开时是 null（发新楼层），
     // 楼层里的「回复」点开时是那一层。以前 `replyTo` 挂在旧的内联输入框上，
     // 现在输入升成底部面板，这个值就是它唯一的驱动源 —— 不再有第二个布尔量。
@@ -181,12 +236,40 @@ internal fun PostDetailScreen(
     var editCommentTarget by remember { mutableStateOf<PostCommentDto?>(null) }
     val readingSession = state.session?.sessionId
     if (post != null && onRead != null && readingSession != null) {
-        val visible = readingVisible && !editPostOpen && editCommentTarget == null && confirmDelete == null
+        val visible = readingVisible && !staffWithheld && staffOperation == null && !editPostOpen && editCommentTarget == null && confirmDelete == null
         TrackCommunityRead(post.id, readingSession, visible, onRead)
     }
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
+    val detailScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val share: (() -> Unit)? = if (post != null && state.activePostClubRef == null && !staffWithheld) {
+        { shareCommunityPost(context, post.id, post.title, post.body, onShareOpened) }
+    } else null
+    val contextPost = staffOperation
+    if (staff != null && contextPost != null && onStaffOperation != null) {
+        StaffReasonDialog(
+            contextPost,
+            onDismiss = { staffOperation = null },
+            onRefresh = if (staffWithheld) null else ({
+                staffOperation = null
+                hiddenComments.remove(contextPost.target.id)
+                onRefresh()
+            }),
+            onSubmit = { reason, days ->
+                val result = onStaffOperation(contextPost, reason, days)
+                staffComment?.let { comment ->
+                    if (contextPost.action == StaffAction.Hide && result != null) {
+                        hiddenComments[comment.id] = comment.copy(visible = false, updatedAt = result.updatedAt)
+                    } else hiddenComments.remove(comment.id)
+                }
+            },
+            onSuccess = {
+                android.widget.Toast.makeText(context, "已${contextPost.action.label}", android.widget.Toast.LENGTH_SHORT).show()
+                staffOperation = null
+            },
+        )
+    }
     fun action(comment: PostCommentDto, action: String) {
         if (action == "copy") {
             (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("评论", comment.body))
@@ -218,47 +301,41 @@ internal fun PostDetailScreen(
     // 它采样到的是一片空白，看上去就是一条实心板（GlassTopBar 注释里明确写过）。
     val density = LocalDensity.current
     val topSpace = with(density) { WindowInsets.statusBars.getTop(this).toDp() } + GlassTokens.TopBarInsetDp.dp
-    val windowManager = context.getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager
-    val windowHeight = if (Build.VERSION.SDK_INT >= 30) windowManager.currentWindowMetrics.bounds.height()
-    else android.util.DisplayMetrics().also {
-        @Suppress("DEPRECATION")
-        windowManager.defaultDisplay.getRealMetrics(it)
-    }.heightPixels
-    val bottomInset = maxOf(WindowInsets.ime.getBottom(density), WindowInsets.navigationBars.getBottom(density))
-    val keyboardOpen = WindowInsets.ime.getBottom(density) > 0
-
-    // 🔴 键盘避让**只做一次**（2026-10-13 真机实测，见 work/comment-glass/BASELINE.md）：
-    // 窗口原本是 ADJUST_PAN —— 系统把整窗上推 ~1171px，页面根的 [commentBottomInsetPx]
-    // 又按 IME inset 再垫 1171px，两次相加把评论面板抬到键盘上方 **334.6dp**
-    // （实测面板底 858px / 键盘顶 2029px）。
-    //
-    // 详情页**可见期间**切成 ADJUST_RESIZE 停掉系统 pan，避让全部交给本页的纯函数：
-    // 两种 ROM 行为都自洽 —— 真 resize 时 `alreadyAvoided` 把系统缩掉的抵扣掉，
-    // 只给 inset 时照补全额，结果都是「面板底 == 键盘顶」。
-    // 离开详情页还原原值：这是**局部**切换，不动 MainActivity 的全局窗口参数。
-    DisposableEffect(Unit) {
-        val window = (context as? android.app.Activity)?.window
-        val original = window?.attributes?.softInputMode
-        window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        onDispose {
-            if (original != null) window.setSoftInputMode(original)
+    val contentStartPx = with(density) { (topSpace + 8.dp).toPx() }
+    val titleRevealPx = with(density) { 44.dp.toPx() }
+    // 主楼滚到标题离开顶栏下缘之后，顶栏改为显示帖子标题缩略（首行），
+    // 第二行继续放来源和相对时间；还没滚到就维持作者昵称。
+    val showTitleInBar by remember(listState, contentStartPx, titleRevealPx) {
+        derivedStateOf {
+            // 首帧还没量出可见项时 topBarScrollPx 会返回 0，不先当成「已滚动」。
+            if (listState.layoutInfo.visibleItemsInfo.isEmpty()) false
+            else detailTitleInTopBar(
+                detailContentScrollPx(listState.topBarScrollPx(), contentStartPx),
+                titleRevealPx,
+            )
         }
     }
+    // 详情页默认就按「最热」排评论；ViewModel 的初始值仍是兼容旧口径的 oldest，
+    // 只在第一次进入这篇帖子时切一次，之后用户选「最新」不会被抢回去。
+    LaunchedEffect(post?.id) {
+        if (post != null && !staffWithheld && state.commentOrder == "oldest") onOrder("hot")
+    }
 
+    val popupUnderlay = remember { ScrimUnderlay() }
+    val composerUnderlay = remember { ScrimUnderlay() }
+    val composerMotion = if (composerOpen && !staffWithheld) rememberComposerMotion() else null
     Box(
         Modifier
             .fillMaxSize()
             .overlayMotion(motion, fade = false, containerColor = AppColors.Canvas)
             .background(AppColors.Canvas)
-            // 部分系统已经把内容高度缩到键盘上缘；只补尚未避让的覆盖量。
-            // 不再把safeDrawing的IME底部与imePadding混在一起，避免整块键盘高的空白。
-            .layout { measurable, constraints ->
-                val padding = commentBottomInsetPx(windowHeight, constraints.maxHeight, bottomInset)
-                val child = measurable.measure(constraints.offset(vertical = -padding))
-                layout(child.width, child.height + padding) { child.placeRelative(0, 0) }
-            }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
     ) {
+        CompositionLocalProvider(LocalPopupScrimUnderlay provides popupUnderlay) {
+        Box(Modifier.fillMaxSize().blurScrimUnderlay(
+            { maxOf(popupUnderlay.progress(), composerUnderlay.progress()) },
+            tintProgress = popupUnderlay::progress,
+        )) {
         // 画布层：顶栏与底部回复条的玻璃都采样它。
         // ⚠️ 两者必须是它的**兄弟**而不是包在它里面 —— 同父会循环绘制，直接 SIGSEGV。
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
@@ -275,41 +352,58 @@ internal fun PostDetailScreen(
                 else -> LazyColumn(
                     Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topSpace, bottom = 230.dp),
+                    // 底部给贴底操作栏留出空间：栏本体约 58dp + 手势导航内边距。
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topSpace + 8.dp, bottom = if (composerOpen) 230.dp else 104.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item(key = "main") {
-                        MainPostCard(post, accent, onOpenPack) {
-                            if (community) CommunityPostLabels(post, boardName,
-                                onOpenBoard = { onOpenBoard(it); motion.requestClose() },
-                                onOpenTopic = { onOpenTopic(it); motion.requestClose() },
-                            )
-                        }
-                    }
-                    item(key = "divider") {
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "回复 ${post._count?.comments ?: state.postComments.size}",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Spacer(Modifier.weight(1f))
-                            TextButton(onClick = { onOrder("oldest") }) { Text("正序", color = if (state.commentOrder == "oldest") accent else AppColors.TextMuted) }
-                            TextButton(onClick = { onOrder("latest") }) { Text("最新", color = if (state.commentOrder == "latest") accent else AppColors.TextMuted) }
-                        }
-                    }
-                    if (state.postComments.isEmpty()) item(key = "empty") {
-                        Text(
-                            "还没有人回复。抢个一楼？",
-                            fontSize = 12.sp,
-                            color = AppColors.TextMuted,
-                            modifier = Modifier.padding(vertical = 12.dp),
+                        MainPostCard(
+                            post = post,
+                            accent = accent,
+                            community = community,
+                            onOpenPack = onOpenPack,
+                            labels = {
+                                if (community) CommunityPostLabels(post, boardName,
+                                    onOpenBoard = { onOpenBoard(it); motion.requestClose() },
+                                    onOpenTopic = { onOpenTopic(it); motion.requestClose() },
+                                )
+                            },
                         )
                     }
-                    items(state.postComments, key = { it.id }) { comment ->
+                    if (staffWithheld) item(key = "staff-status") {
+                        Text(if (post.deletedAt != null) "帖子已删除" else "帖子已隐藏", color = AppColors.Danger)
+                    }
+                    if (!staffWithheld) item(key = "like") {
+                        PostLikeHero(
+                            liked = state.postLiked,
+                            count = state.postLikeCount,
+                            signedIn = state.session != null,
+                            accent = accent,
+                            onToggle = onToggleLike,
+                        )
+                    }
+                    if (!staffWithheld) item(key = "comments") {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "评论 ${post._count?.comments ?: state.postComments.size}",
+                                color = AppColors.TextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            CommentOrderSwitch(order = state.commentOrder, onOrder = onOrder)
+                        }
+                    }
+                    if (!staffWithheld && state.postComments.isEmpty()) item(key = "empty") {
+                        CommentEmptyState(accent = accent, signedIn = state.session != null) {
+                            composerTarget = null
+                            composerOpen = true
+                        }
+                    }
+                    if (!staffWithheld) items(state.postComments, key = { it.id }) { comment ->
                         FloorRow(
                             comment = comment,
+                            onStaffAction = selectCommentAction,
                             accent = accent,
                             onReply = { composerTarget = comment; composerOpen = true },
                             state = state,
@@ -318,51 +412,101 @@ internal fun PostDetailScreen(
                             postAuthorId = post.author?.id,
                         )
                     }
-                    if (state.commentsHasMore) item(key = "more") { TextButton(onClick = onMore, enabled = !state.commentsLoading, modifier = Modifier.fillMaxWidth()) { Text(if (state.commentsLoading) "加载中…" else "加载更多回复") } }
+                    // hot 排序由服务端按页码分页，当前客户端接口只带 cursor；先如实说明只显示首屏，
+                    // 不让「加载更多」按下去毫无反应。切到「最新」仍然沿用游标分页。
+                    if (!staffWithheld && selectCommentAction != null && hiddenComments.isNotEmpty()) {
+                        item(key = "staff-hidden-comments") {
+                            Text("已隐藏评论", color = AppColors.TextSecondary)
+                        }
+                        items(hiddenComments.values.toList(), key = { "hidden-${it.id}" }) { comment ->
+                            HiddenStaffComment(comment, state, ::action, selectCommentAction)
+                        }
+                    }
+                    if (!staffWithheld && state.commentsHasMore && state.commentOrder == "hot") item(key = "hot-limit") {
+                        Text(
+                            "最热榜先显示前 20 条，切到「最新」可继续加载。",
+                            color = AppColors.TextMuted,
+                            fontSize = 11.sp,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        )
+                    }
+                    if (!staffWithheld && state.commentsHasMore && state.commentOrder != "hot") item(key = "more") {
+                        TextButton(onClick = onMore, enabled = !state.commentsLoading, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (state.commentsLoading) "加载中…" else "加载更多评论")
+                        }
+                    }
                 }
             }
         }
 
         GlassTopBar(backdrop, modifier = Modifier.align(Alignment.TopCenter), scrollOffsetPx = { listState.topBarScrollPx() }) {
             IconButton(onClick = { motion.requestClose() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
-            Text(
-                post?.author?.displayName?.takeIf { it.isNotBlank() } ?: "帖子详情",
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 17.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+            val authorId = post?.author?.id
+            val authorName = post?.author?.displayName?.takeIf { it.isNotBlank() } ?: "帖子详情"
+            val source = post?.let {
+                it.channel?.name?.takeIf { name -> name.isNotBlank() }
+                    ?: boardName?.takeIf { name -> name.isNotBlank() }
+                    ?: it.category.toCategoryName()
+            }
+            val time = post?.let { relativeIsoTime(it.createdAt) }.orEmpty()
+            val title = post?.title?.takeIf { it.isNotBlank() }
+            if (post != null) UserAvatar(post.author?.displayName, post.author?.avatarUrl,
+                Modifier.size(34.dp).publicProfileLink(authorId, 17.dp))
+            Column(Modifier.weight(1f).padding(start = if (post == null) 0.dp else 8.dp)) {
+                Text(
+                    if (showTitleInBar) title ?: authorName else authorName,
+                    color = AppColors.TextPrimary,
+                    fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.publicProfileLink(authorId),
+                )
+                val metadata = buildList {
+                    // 标题顶上去以后作者名从第一行让位，就在第二行补回来。
+                    if (showTitleInBar) add(authorName)
+                    source?.let { add(it) }
+                    if (time.isNotBlank()) add(time)
+                }.joinToString(" · ")
+                if (metadata.isNotBlank()) {
+                    Text(metadata, color = AppColors.TextMuted, fontSize = 11.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (authorId != null && state.session?.userId != authorId) authorAction(authorId)
+            if (post != null) CommunityPostMenu(
+                postId = post.id,
+                onReport = onReport.takeIf { !staffWithheld && (state.activePostClubRef == null || community) },
+                onShare = share,
+                onHide = onNotInterested?.takeUnless { staffWithheld }?.let { hide -> { hide(); motion.requestClose() } },
+                onEdit = if (!staffWithheld && state.activePostClubRef == null && authorId != null &&
+                    state.session?.userId == authorId && !state.postLoading
+                ) ({ editPostOpen = true }) else null,
+                onRefresh = onRefresh.takeUnless { state.postLoading || staffWithheld },
+                staffActions = staffPostActions,
             )
-            // 编辑仍是公共帖操作，社区举报按帖子可见范围走对应路由。
-            if (post != null && state.activePostClubRef == null && state.session?.userId == post.author?.id) {
-                IconButton(onClick = { editPostOpen = true }, enabled = !state.postLoading) { Icon(Icons.Outlined.Edit, "编辑自己的帖子") }
-            }
-            if (state.activePostClubRef == null || community) IconButton(onClick = onReport, enabled = post != null) {
-                Icon(Icons.Outlined.Flag, "举报")
-            }
-            IconButton(onClick = onRefresh, enabled = !state.postLoading) { Icon(Icons.Outlined.Refresh, "刷新回复") }
         }
 
-        // 输入期间不绘制底栏，避免玻璃采样到旧占位文字并与输入框叠字。
-        if (post != null && !composerOpen) DetailBottomBars(
-            backdrop = backdrop,
+        // 贴底整条操作栏：不再是两块各自飘着的玻璃胶囊。
+        // 操作内容避让键盘，栏底色延伸到屏幕底边。
+        if (post != null && !staffWithheld) DetailDock(
             modifier = Modifier.align(Alignment.BottomCenter),
-            post = post,
+            commentCount = post._count?.comments ?: state.postComments.size,
+            favoriteCount = post._count?.favorites,
+            shareCount = shareCount,
             replyTo = composerTarget.takeIf { composerOpen },
             signedIn = state.session != null,
-            accent = accent,
             onCancelReplyTo = { composerTarget = null },
             onOpenComposer = { composerTarget = it; composerOpen = true },
-            keyboardOpen = keyboardOpen,
             postLiked = state.postLiked,
             postLikeCount = state.postLikeCount,
             postFavorited = state.postFavorited,
-            inClubPost = state.activePostClubRef != null,
             onToggleLike = onToggleLike,
             onToggleFavorite = onToggleFavorite,
+            onShowComments = { detailScope.launch { listState.animateScrollToItem(2) } },
+            onShare = share,
         )
+        }
+        }
         // 评论输入面板：从底部升起 + 遮罩，**正文留在遮罩下**（plan §三.4）。
-        // 它不消费 IME Insets（面板自己带键盘），页面根只补尚未避让的键盘覆盖量。
         ComposerPanel(
             backdrop = backdrop,
             emojiGateway = emojiGateway,
@@ -370,117 +514,190 @@ internal fun PostDetailScreen(
             localPreview = isLocalPreview,
             draftOwner = state.session?.userId?.takeIf { it.isNotBlank() } ?: state.session?.username,
             postId = post?.id,
-            open = composerOpen,
+            motion = composerMotion,
+            scrimUnderlay = composerUnderlay,
             target = composerTarget,
             signedIn = state.session != null,
             accent = accent,
             onDismiss = {
                 // 关面板 = 关掉一层浮层 → 必须 arm 一次，否则这一次触摸的 UP 会穿透到
-                // 刚露出来的底部两块玻璃条 / 顶栏上（OverlayDismissGuard 注释里的老问题）。
+                // 刚露出来的底部操作栏 / 顶栏上（OverlayDismissGuard 注释里的老问题）。
                 // 系统收键盘引发折叠和发送成功，也必须经过这一关闭出口。
                 OverlayDismissGuard.arm()
                 composerOpen = false
             },
             onSend = { body, done ->
-                onReply(body, composerTarget?.id) { ok ->
+                onReply(body, composerTarget?.id) { error ->
                     // 面板收到成功回调后统一清焦点/收键盘/arm，不在这里直接移除。
-                    if (ok) composerTarget = null
-                    done(ok)
+                    if (error == null) composerTarget = null
+                    done(error)
                 }
             },
         )
     }
 }
 
-/**
- * 主楼（对齐真机酷安详情页的头部：大头像 + 昵称粗体 + 来源行）。
- *
- * 与广场列表卡片的差别：列表是「缩略」，这里是「主楼」——
- * 头像更大（42dp）、昵称更粗，来源行如实写「来自 分类 · 时间」（酷安写的是
- * 「来自头条推荐 · 设备」，我们没有推荐来源，就写分类，绝不编造推荐理由）。
- *
- * 社团帖（C3）：来源行用**真实频道名**（detail.channel.name —— 年级帖会显示
- * 「来自 2024 级」，与列表卡片「社团名 · 频道名」同口径）；实名投影
- * （author.realName/cohortYear，仅成员上下文由服务端下发）在昵称下独立成行，
- * **非空才渲染** —— null = 未确认，不写「待认证」占位（名单页才负责那件事）。
- */
 @Composable
 private fun MainPostCard(
-    post: PostDetailDto, accent: Color, onOpenPack: (LinkedPackDto) -> Unit,
+    post: PostDetailDto, accent: Color, community: Boolean, onOpenPack: (LinkedPackDto) -> Unit,
     labels: @Composable () -> Unit,
 ) {
-    val categoryName = post.category.toCategoryName()
-    val sourceName = post.channel?.name?.takeIf { it.isNotBlank() } ?: categoryName
-    val when_ = relativeIsoTime(post.createdAt)
-    val realName = post.author?.realName?.takeIf { it.isNotBlank() }
-    val authorCohortYear = post.author?.cohortYear
-    val identityLine = listOfNotNull(realName, authorCohortYear?.let { "$it 级" }).joinToString(" · ")
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = AppColors.Surface,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                UserAvatar(post.author?.displayName, post.author?.avatarUrl, Modifier.size(42.dp).publicProfileLink(post.author?.id, 21.dp))
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(
-                        post.author?.displayName ?: "同学",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.publicProfileLink(post.author?.id),
-                    )
-                    if (identityLine.isNotBlank()) {
-                        Text(
-                            identityLine,
-                            color = AppColors.TextMuted,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                    Text(
-                        if (when_.isNotBlank()) "来自 $sourceName · $when_" else "来自 $sourceName",
-                        color = AppColors.TextMuted,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                Surface(color = accent.copy(alpha = 0.12f), shape = RoundedCornerShape(8.dp)) {
-                    Text(
-                        categoryName,
-                        color = accent,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-            }
-            labels()
-            if (!post.title.isNullOrBlank()) {
-                Text(
-                    post.title,
-                    fontSize = 18.sp,
-                    lineHeight = 26.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            }
-            Box(Modifier.padding(top = 10.dp)) {
-                MarkdownBody(markdown = post.body, fontSizeSp = 15, accentColor = accent, showDocumentTitle = false)
-            }
-            // 🔴 详情页原先**没有**渲染图片网格：列表卡调了 PostMediaGrid，这里没调，
-            // 于是「广场能看到图、点进去反而只剩 Markdown 默认渲染的裸图」。
-            // 现在补上，两边版式才一致（九宫格规格由 PostMediaGrid 统一管）。
-            PostMediaGrid(post.body)
-            // 贴附的学习资料包（47 §3 P4）。与广场列表共用同一个卡片组件。
-            if (post.linkedPack != null) {
-                Box(Modifier.padding(top = 12.dp).clickable { onOpenPack(post.linkedPack!!) }) {
-                    PostPackCard(pack = post.linkedPack)
-                }
+    // 先把图片挑出来交给九宫格，正文里不再重复渲染图片语法；
+    // 社区帖只认站内图床，广场/社团帖沿用原来任意 https 的口径。
+    val media = remember(post.body, community) {
+        if (community) parseCommunityPostMedia(post.body) else parsePostMedia(post.body)
+    }
+    Column(Modifier.fillMaxWidth()) {
+        post.title?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it,
+                color = AppColors.TextPrimary,
+                fontSize = 20.sp,
+                lineHeight = 30.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(top = 8.dp, bottom = 14.dp),
+            )
+        }
+        if (media.markdown.isNotBlank()) {
+            MarkdownBody(
+                markdown = media.markdown,
+                fontSizeSp = 16,
+                accentColor = accent,
+                showDocumentTitle = false,
+            )
+        }
+        PostMediaGrid(post.body, urls = media.images)
+        if (media.extraImages > 0) {
+            Text(
+                "+${media.extraImages} 张图片",
+                color = AppColors.TextSecondary,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        labels()
+        post.linkedPack?.let { pack ->
+            Box(Modifier.padding(top = 12.dp)) {
+                PostPackCard(pack = pack, onAction = { onOpenPack(pack) })
             }
         }
+    }
+}
+
+/**
+ * 互动区的「点赞」主按钮：正文之后单独一行居中，比底栏的小图标更显眼。
+ *
+ * 只有点赞数与是否点过赞可用 —— 服务端详情接口不返回点赞用户列表，
+ * 所以有计数时显示「N 人点赞」，没有头像堆叠数据就不硬凑。
+ */
+@Composable
+private fun PostLikeHero(
+    liked: Boolean,
+    count: Int,
+    signedIn: Boolean,
+    accent: Color,
+    onToggle: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = if (liked) accent.copy(alpha = 0.12f) else AppColors.ChipIdle,
+            border = BorderStroke(1.dp, if (liked) accent.copy(alpha = 0.45f) else AppColors.Divider),
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(50))
+                .clickable(enabled = signedIn, onClick = onToggle)
+                .semantics { contentDescription = if (liked) "取消点赞" else "点赞" },
+        ) {
+            Row(
+                Modifier.padding(horizontal = 28.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                    null,
+                    Modifier.size(20.dp),
+                    tint = if (liked) accent else AppColors.TextSecondary,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    if (liked) "已点赞" else "点赞",
+                    color = if (liked) AppColors.AccentInk else AppColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        if (count > 0) {
+            Text(
+                "$count 人点赞",
+                color = AppColors.TextMuted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+/** 「最热 / 最新」分段；oldest 是 ViewModel 的兼容初值，显示上归到最热。 */
+@Composable
+private fun CommentOrderSwitch(order: String, onOrder: (String) -> Unit) {
+    val selected = detailCommentOrderTab(order)
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(AppColors.ChipIdle)
+            .padding(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf("hot" to "最热", "latest" to "最新").forEach { (value, label) ->
+            val active = selected == value
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (active) AppColors.SurfaceOpaque else Color.Transparent)
+                    .clickable(enabled = !active) { onOrder(value) }
+                    .padding(horizontal = 12.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    label,
+                    color = if (active) AppColors.AccentInk else AppColors.TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+/** 评论空态：图标占位 + 一句话；登录后点一下直接开输入面板。 */
+@Composable
+private fun CommentEmptyState(accent: Color, signedIn: Boolean, onCompose: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 36.dp, bottom = 40.dp)
+            .clickable(enabled = signedIn, onClick = onCompose),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(72.dp).clip(CircleShape).background(AppColors.ChipIdle),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.ChatBubbleOutline,
+                null,
+                Modifier.size(32.dp),
+                tint = accent.copy(alpha = 0.7f),
+            )
+        }
+        Text(
+            "还没有评论，来抢沙发",
+            color = AppColors.TextSecondary,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(top = 14.dp),
+        )
     }
 }
 
@@ -529,7 +746,8 @@ private fun GlassPill(
  * 逐条评论开 backdrop 会把整屏玻璃开销乘上屏内条数（见 `GlassPill` 注释）。
  */
 @Composable
-private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit, state: AppUiState, onAction: (PostCommentDto, String) -> Unit, onNestedReply: (PostCommentDto) -> Unit, postAuthorId: String? = null) {
+private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit, state: AppUiState, onAction: (PostCommentDto, String) -> Unit, onNestedReply: (PostCommentDto) -> Unit, postAuthorId: String? = null, onStaffAction: ((PostCommentDto, StaffAction) -> Unit)? = null) {
+    var menu by remember(comment.id) { mutableStateOf(false) }
     var expanded by remember(comment.id) { mutableStateOf(false) }
     val liked = comment.id in state.likedComments
     Column(Modifier.fillMaxWidth()) {
@@ -562,18 +780,18 @@ private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit
                     }
                 }
                 // 时间单独一行、更小更灰（酷安同一层级：作者在上、时间在下）。
-                // 楼层号保留（**我们不照抄酷安取消楼层号那点**）：苔米林后端有 `floor`，
+                // 楼层号保留（**我们不照抄酷安取消楼层号那点**）：瓶盖校区后端有 `floor`，
                 // 而楼中楼是「回某层」，没有楼层号用户没法说清回的是哪一层。
                 Text(
                     "${comment.floor} 楼 · ${relativeIsoTime(comment.createdAt)}",
                     fontSize = 10.sp,
                     color = AppColors.TextMuted,
-                    modifier = Modifier.padding(top = 1.dp),
+                    modifier = Modifier.padding(top = 1.dp).staffCommentLongPress(onStaffAction) { menu = true },
                 )
             }
         }
-        Box(Modifier.padding(top = 7.dp)) {
-            CommentBody(comment.body)
+        Box(Modifier.padding(top = 7.dp).staffCommentLongPress(onStaffAction) { menu = true }) {
+            CommentBody(comment.body, selectable = onStaffAction == null)
         }
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             // 社团帖：评论点赞路由（posts/{id}/comment-likes 等）C1 未建社团对应物 —— 胶囊不显示。
@@ -586,7 +804,7 @@ private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit
                 ) {
                     Icon(Icons.Outlined.ThumbUp, "点赞", Modifier.size(14.dp), tint = if (liked) accent else AppColors.TextMuted)
                     Spacer(Modifier.width(4.dp))
-                    Text("${comment._count?.likes ?: 0}", fontSize = 11.sp, color = if (liked) accent else AppColors.TextSecondary)
+                    Text("${comment._count?.likes ?: 0}", fontSize = 11.sp, color = if (liked) AppColors.AccentInk else AppColors.TextSecondary)
                 }
                 Spacer(Modifier.width(8.dp))
             }
@@ -595,7 +813,7 @@ private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit
             }
             AcceptPill(comment, state, accent, onAction)
             Spacer(Modifier.weight(1f))
-            CommentMenu(comment, state, onAction)
+            CommentMenu(comment, state, onAction, menu, { menu = it }, onStaffAction)
         }
         val replies = comment.replies.orEmpty()
         if (replies.isNotEmpty()) {
@@ -609,7 +827,7 @@ private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                replies.take(if (expanded) replies.size else 3).forEach { reply -> NestedReply(reply, accent, state, onAction, { onNestedReply(reply) }, isPostAuthor = isPostAuthor(reply.author?.id, postAuthorId)) }
+                replies.take(if (expanded) replies.size else 3).forEach { reply -> NestedReply(reply, accent, state, onAction, { onNestedReply(reply) }, isPostAuthor = isPostAuthor(reply.author?.id, postAuthorId), onStaffAction = onStaffAction) }
                 if (replies.size > 3) TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) { Text(if (expanded) "收起回复" else "展开 ${replies.size} 条回复", fontSize = 12.sp) }
             }
         }
@@ -618,7 +836,8 @@ private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit
 
 /** 楼中楼：只显示「谁 · 什么时间 · 说了什么」，不再缩进第二层。 */
 @Composable
-private fun NestedReply(reply: PostCommentDto, accent: Color, state: AppUiState, onAction: (PostCommentDto, String) -> Unit, onReply: () -> Unit, isPostAuthor: Boolean = false) {
+private fun NestedReply(reply: PostCommentDto, accent: Color, state: AppUiState, onAction: (PostCommentDto, String) -> Unit, onReply: () -> Unit, isPostAuthor: Boolean = false, onStaffAction: ((PostCommentDto, StaffAction) -> Unit)? = null) {
+    var menu by remember(reply.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -640,12 +859,13 @@ private fun NestedReply(reply: PostCommentDto, accent: Color, state: AppUiState,
             Spacer(Modifier.width(6.dp))
             Text(
                 relativeIsoTime(reply.createdAt),
+                modifier = Modifier.staffCommentLongPress(onStaffAction) { menu = true },
                 fontSize = 10.sp,
                 color = AppColors.TextMuted,
             )
         }
-        Box(Modifier.padding(top = 2.dp)) {
-            CommentBody(reply.body)
+        Box(Modifier.padding(top = 2.dp).staffCommentLongPress(onStaffAction) { menu = true }) {
+            CommentBody(reply.body, selectable = onStaffAction == null)
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val liked = reply.id in state.likedComments
@@ -658,7 +878,7 @@ private fun NestedReply(reply: PostCommentDto, accent: Color, state: AppUiState,
                 ) {
                     Icon(Icons.Outlined.ThumbUp, "点赞", Modifier.size(13.dp), tint = if (liked) accent else AppColors.TextMuted)
                     Spacer(Modifier.width(4.dp))
-                    Text("${reply._count?.likes ?: 0}", fontSize = 11.sp, color = if (liked) accent else AppColors.TextSecondary)
+                    Text("${reply._count?.likes ?: 0}", fontSize = 11.sp, color = if (liked) AppColors.AccentInk else AppColors.TextSecondary)
                 }
                 Spacer(Modifier.width(8.dp))
             }
@@ -667,7 +887,7 @@ private fun NestedReply(reply: PostCommentDto, accent: Color, state: AppUiState,
             }
             AcceptPill(reply, state, accent, onAction)
             Spacer(Modifier.weight(1f))
-            CommentMenu(reply, state, onAction)
+            CommentMenu(reply, state, onAction, menu, { menu = it }, onStaffAction)
         }
     }
 }
@@ -687,7 +907,7 @@ private fun AcceptPill(comment: PostCommentDto, state: AppUiState, accent: Color
     Spacer(Modifier.width(8.dp))
     GlassPill(active = accepted, accent = accent, enabled = state.session != null,
         onClick = { onAction(comment, if (accepted) "unaccept" else "accept") }) {
-        Text(if (accepted) "取消采纳" else "采纳", fontSize = 11.sp, color = if (accepted) accent else AppColors.TextSecondary)
+        Text(if (accepted) "取消采纳" else "采纳", fontSize = 11.sp, color = if (accepted) AppColors.AccentInk else AppColors.TextSecondary)
     }
 }
 
@@ -716,13 +936,6 @@ internal fun composerBackAction(imeVisible: Boolean): ComposerBackAction =
 internal fun shouldCollapseComposer(keyboardWasShown: Boolean, imeVisible: Boolean, closeRequested: Boolean, emojiPanelOpen: Boolean = false): Boolean =
     closeRequested && keyboardWasShown && !imeVisible && !emojiPanelOpen
 
-/** 已经被窗口/父层缩掉的高度不得再减；剩余避让也不能超过可用高度。 */
-internal fun commentBottomInsetPx(windowHeight: Int, availableHeight: Int, inset: Int): Int {
-    val available = availableHeight.coerceAtLeast(0)
-    val alreadyAvoided = (windowHeight - available).coerceAtLeast(0)
-    return (inset - alreadyAvoided).coerceIn(0, available)
-}
-
 /** 超出上限不截断Unicode；插入替换选区，后续输入从新光标继续。 */
 internal fun insertCommentToken(value: TextFieldValue, token: String): TextFieldValue {
     val start = value.selection.min.coerceIn(0, value.text.length)
@@ -749,83 +962,122 @@ internal fun isPostAuthor(authorId: String?, postAuthorId: String?): Boolean =
     !authorId.isNullOrBlank() && authorId == postAuthorId
 
 /**
- * 详情页底部：**两块独立的紧凑磨砂玻璃** —— 左边「写评论」，右边现有可用操作的紧凑组。
+ * 把「首项相对视口的偏移」换算成「正文已经滚了多少」。
  *
- * 对齐 plan §三.2（录屏 5.5–8 秒那一段）：
- *  - 视觉高度 44–48dp（初始设计值，**不是**酷安实测值），但**可点区域 ≥48dp**；
- *  - 两块相隔 8dp，左右边距 12–16dp；
- *  - 合并成一块厚板是**错**的：录屏里它们是两个各自独立的胶囊；
- *  - 深色底走语义色（[AppColors.Surface]），**不硬编 `Color.White`**
- *    —— 同一个字面量在本项目里既当底又当前景（见 AppColors 的铁律）。
+ * [androidx.compose.foundation.lazy.LazyListState.topBarScrollPx] 返回的是第一个 item
+ * 的 `-offset`，而列表带顶部 contentPadding，静止时它是负值。加上 contentPadding 后
+ * 才是用户真正滚过的距离；首项已经划出屏幕时是 +∞，直接当成滚到底。
+ */
+internal fun detailContentScrollPx(topBarScrollPx: Float, contentStartPx: Float): Float =
+    (topBarScrollPx + contentStartPx).coerceAtLeast(0f)
+
+/** 主楼标题离开顶栏下缘后，才让顶栏改显标题缩略，避免一进页面就闪。 */
+internal fun detailTitleInTopBar(contentScrollPx: Float, revealAtPx: Float): Boolean =
+    contentScrollPx >= revealAtPx
+
+/** 分段控件的选中项：老初值 oldest 归到「最热」，其余只有 latest 是「最新」。 */
+internal fun detailCommentOrderTab(order: String): String =
+    if (order == "latest") "latest" else "hot"
+
+/**
+ * 详情页底部：**贴底整条操作栏**，替换旧版两块各自飘着的磨砂胶囊。
  *
- * ⚠️ 玻璃的 backdrop 与内容层是**兄弟节点**（backdrop 由 `PostDetailScreen` 的
- * `rememberLayerBackdrop()` 提供，内容那层单独包了 `layerBackdrop`）。
- * 两块玻璃都在内容层**之外**，所以正文能从它们背后滚过去。
+ * 背景用卡片色、顶边 0.5dp 分割线、底部消费手势导航内边距；左侧是圆角输入框样式
+ * 的「说点什么…」，右侧四个同尺寸线性图标（赞 / 评论 / 收藏 / 分享），数字在图标右侧。
+ * 点输入条仍然只负责升起 [ComposerPanel]，真正的输入框在面板里。
  */
 @Composable
-private fun DetailBottomBars(
-    backdrop: Backdrop,
+private fun DetailDock(
     modifier: Modifier,
-    post: PostDetailDto,
+    commentCount: Int,
+    favoriteCount: Int?,
+    shareCount: Int?,
     replyTo: PostCommentDto?,
     signedIn: Boolean,
-    accent: Color,
     onCancelReplyTo: () -> Unit,
     onOpenComposer: (PostCommentDto?) -> Unit,
-    keyboardOpen: Boolean,
     postLiked: Boolean,
     postLikeCount: Int,
     postFavorited: Boolean,
-    /** 社团帖传 true：C1 无社团举报路由，底栏举报入口隐藏（与顶栏同判据）。 */
-    inClubPost: Boolean,
     onToggleLike: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onShowComments: () -> Unit,
+    onShare: (() -> Unit)?,
 ) {
-    Row(
-        modifier
-            // 底部安全区在这里消费（页面根的 IME padding 已经处理键盘那部分）。
-            .navigationBarsPadding()
-            // 浏览态留出拖动/充气空间并上移；键盘态仍为0，避免重现双重避让。
-            .padding(start = 20.dp, end = 20.dp, bottom = if (keyboardOpen) 0.dp else 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        WriteCommentBar(
-            backdrop = backdrop,
-            replyTo = replyTo,
-            signedIn = signedIn,
-            accent = accent,
-            onCancelReplyTo = onCancelReplyTo,
-            onClick = { onOpenComposer(replyTo) },
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(20.dp))
-        DetailActionBar(
-            backdrop = backdrop,
-            post = post,
-            accent = accent,
-            signedIn = signedIn,
-            liked = postLiked,
-            likeCount = postLikeCount,
-            favorited = postFavorited,
-            inClubPost = inClubPost,
-            onToggleLike = onToggleLike,
-            onToggleFavorite = onToggleFavorite,
-        )
+    Surface(modifier.fillMaxWidth(), color = AppColors.SurfaceOpaque) {
+        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) {
+            HorizontalDivider(thickness = 0.5.dp, color = AppColors.Divider)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                WriteCommentBar(
+                    replyTo = replyTo,
+                    signedIn = signedIn,
+                    onCancelReplyTo = onCancelReplyTo,
+                    onClick = { onOpenComposer(replyTo) },
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(6.dp))
+                DockAction(
+                    icon = if (postLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+                    label = "点赞", count = postLikeCount, enabled = signedIn,
+                    selected = postLiked, onClick = onToggleLike,
+                )
+                DockAction(
+                    icon = Icons.Outlined.ChatBubbleOutline,
+                    label = "评论", count = commentCount, enabled = true,
+                    selected = false, onClick = onShowComments,
+                )
+                DockAction(
+                    icon = if (postFavorited) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    label = "收藏", count = favoriteCount, enabled = signedIn,
+                    selected = postFavorited, onClick = onToggleFavorite,
+                )
+                if (onShare != null) DockAction(
+                    icon = Icons.Outlined.Share,
+                    label = "分享", count = shareCount, enabled = true,
+                    selected = false, onClick = onShare,
+                )
+            }
+        }
     }
 }
 
 /**
- * 左侧「写评论」条。
- *
- * 它**不是**输入框本体 —— 点它只是把底部的 [ComposerPanel] 升起来（录屏就是这个行为）。
- * 所以这里用 `Text` 装占位文案，不打字；真正的 `BasicTextField` 在面板里。
+ * 底栏单个动作。复用社区卡片的 [PostInteractionCount]，只把图标和命中区调成
+ * 底栏尺寸 —— 四个图标的 Icon 尺寸一致，数字保持在同一行右侧。
  */
 @Composable
+private fun DockAction(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    count: Int?,
+    enabled: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    PostInteractionCount(
+        icon = icon,
+        label = label,
+        count = count,
+        enabled = enabled,
+        selected = selected,
+        stacked = false,
+        iconSize = 20.dp,
+        minWidth = 38.dp,
+        minHeight = 44.dp,
+        onClick = onClick,
+    )
+}
+
+/** 左侧「说点什么…」圆角输入框样式按钮；点它升起 [ComposerPanel]。 */
+@Composable
 private fun WriteCommentBar(
-    backdrop: Backdrop,
     replyTo: PostCommentDto?,
     signedIn: Boolean,
-    accent: Color,
     onCancelReplyTo: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier,
@@ -833,166 +1085,52 @@ private fun WriteCommentBar(
     val label = when {
         !signedIn -> "登录后才能评论"
         replyTo != null -> "回复 ${replyTo.author?.displayName ?: "同学"}"
-        else -> "写评论…"
+        else -> "说点什么…"
     }
-    // 局部玻璃胶囊：**四向**跟手（±8dp / ±6dp）、高光按胶囊自身尺度、长按给材质反馈。
-    // 换掉的是 `InteractiveHighlight + GlassActionPanel(Solid)` 那套 —— 它横向最大只有
-    // ±3.6dp、纵向为 0（所以「四向拖拽几乎没有」），高光 `drawRect` 画满挂载节点
-    // （所以「按住填满底部」）。细节与判据见 glass/CommentGlassPill.kt。
-    CommentGlassPill(
-        backdrop = backdrop,
-        onClick = onClick,
-        enabled = signedIn,
-        modifier = modifier
-            .heightIn(min = 48.dp) // 视觉 46dp，命中区 ≥48dp 才够手指点
+    Row(
+        modifier
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(50))
+            .background(AppColors.ChipIdle)
+            .clickable(enabled = signedIn, onClick = onClick)
+            .padding(start = 14.dp, end = 10.dp)
             .semantics { contentDescription = label },
-        surfaceColor = solidGlassSurface(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 🔴 绘制顺序：玻璃是**底色**先画、文字画在它**上面**（BUGS A29 的教训，
-        // 反过来的话 0.88 的底色压住占位文案，白底对比度 ≈1.1:1 几乎看不见）。
-        // 组件内部已经按这个顺序排好（玻璃层 → 内容最后画），调用方只管给内容。
-        Row(
-            Modifier.fillMaxWidth().height(46.dp).padding(start = 14.dp, end = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.Edit, null, tint = AppColors.TextSecondary,
-                modifier = Modifier.size(15.dp))
+        Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp), tint = AppColors.TextMuted)
+        Text(
+            label,
+            color = if (replyTo != null) AppColors.AccentInk else AppColors.TextSecondary,
+            fontSize = 13.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = 8.dp),
+        )
+        if (replyTo != null) {
+            // 取消「回复某人」不丢面板里的草稿，只清回复目标。
             Text(
-                label,
-                color = if (replyTo != null) accent else AppColors.TextSecondary,
-                fontSize = 13.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                "取消",
+                color = AppColors.AccentInk,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clickable(onClick = onCancelReplyTo)
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
             )
-            if (replyTo != null) {
-                // 取消「回复某人」：**不丢输入文字**（面板里草稿另存），只清回复目标。
-                TextButton(
-                    onClick = onCancelReplyTo,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
-                ) { Text("取消", fontSize = 11.sp) }
-            }
         }
-    }
-}
-
-/**
- * 详情页底部两块条的底色：**实体档**专用，跟着主题走。
- *
- * 🔴 不能写死白色 —— 深色主题下会变回「一条刺眼的白条」
- * （2026-10-10 A25 就是这么踩的：底色默认值写死 `ContainerLight`）。
- */
-@Composable
-private fun solidGlassSurface(): Color =
-    if (GlassTokens.DarkGlass) GlassTokens.PanelSolidDark else GlassTokens.PanelSolidLight
-
-/**
- * 右侧操作组：只放**有真数据**的动作（plan §二：「不显示假按钮或伪造成功」）。
- *
- * 录屏原设计是「👍 👎 ⭐ ↗」。踩（👎）苔米林后端没有这个产品概念，**不做**；
- * 点赞（👍）与收藏（⭐）2026-10-13 全链路补齐（post_likes / post_favorites），
- * 分享（↗）是系统能力。四个键全是有真行为的。
- */
-@Composable
-private fun DetailActionBar(
-    backdrop: Backdrop,
-    post: PostDetailDto,
-    accent: Color,
-    signedIn: Boolean,
-    liked: Boolean,
-    likeCount: Int,
-    favorited: Boolean,
-    /** 社团帖传 true：C1 无社团举报路由，底栏举报入口隐藏（与顶栏同判据）。 */
-    inClubPost: Boolean,
-    onToggleLike: () -> Unit,
-    onToggleFavorite: () -> Unit,
-) {
-    val context = LocalContext.current
-    // 同左侧「写评论」条的局部玻璃；`enabled = false` —— 这一组没有整体点击语义，
-    // 点空白区不该有反应，但拖动跟手与长按材质反馈照常（子按钮自己消费事件）。
-    CommentGlassPill(
-        backdrop = backdrop,
-        onClick = {},
-        enabled = false,
-        modifier = Modifier.height(48.dp),
-        surfaceColor = solidGlassSurface(),
-    ) {
-        // 🔴 宽度必须由内容决定：`matchParentSize()` **不参与** Box 的尺寸计算，
-        // 拿它当 Box 里唯一内容 → Box 宽 0 → 右侧两个图标直接消失
-        // （2026-10-13 走查实测：写评论条 bounds 从 978px 涨到 1328px＝把塌掉的
-        //   操作组那 100dp 也吃进去了，`fillMaxHeight()` 才是原型里那个写法）。
-        Row(
-            Modifier.fillMaxHeight().padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // 帖子点赞（2026-10-13 全链路）：后端已有真数据，不再是假按钮。
-            // 未登录禁用（与评论点赞同口径）；图标用轮廓/实心区分状态。
-            // 🔴 尺寸 2026-10-14 用户定档：右胶囊收窄（44/40/40/40），
-            // 省出的宽度全部让给左侧写评论条（weight(1f) 自动接住）。
-            IconButton(onClick = onToggleLike, enabled = signedIn, modifier = Modifier.size(44.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, "点赞",
-                        Modifier.size(17.dp), tint = if (liked) accent else AppColors.TextSecondary,
-                    )
-                    Spacer(Modifier.width(3.dp))
-                    Text(
-                        "$likeCount", fontSize = 11.sp, maxLines = 1,
-                        color = if (liked) accent else AppColors.TextSecondary,
-                    )
-                }
-            }
-            // 帖子收藏：收藏/取消，实心星 = 已收藏。列表入口在「我的」页。
-            IconButton(onClick = onToggleFavorite, enabled = signedIn, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    if (favorited) Icons.Filled.Star else Icons.Outlined.Star, "收藏",
-                    Modifier.size(19.dp), tint = if (favorited) accent else AppColors.TextSecondary,
-                )
-            }
-            CompactIconAction(Icons.Outlined.Share, "把帖子分享出去") {
-                // 文案统一走 PostShareLinks：分享出去的链接和网页 / App Links 认的是同一套规则。
-                val text = PostShareLinks.buildPostShareText(post.title, post.body, post.id)
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, text)
-                }
-                try {
-                    context.startActivity(Intent.createChooser(intent, "分享到"))
-                } catch (e: android.content.ActivityNotFoundException) {
-                    android.widget.Toast.makeText(context, "没有找到可以分享的应用", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
-            // 🔴 举报入口重复了（顶栏也有），但这里给 Toast 指路而不是假动作；
-            // 真要合并进溢出菜单是另一个交互改动，不在这批里做。
-            if (!inClubPost) {
-                CompactIconAction(Icons.Outlined.Flag, "举报这篇帖子") {
-                    android.widget.Toast.makeText(context, "请用右上角的举报入口", android.widget.Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-}
-
-/** 紧凑图标动作：视觉 36dp 圆角方块，命中区撑到 48dp 见父级。 */
-@Composable
-private fun CompactIconAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
-        Icon(icon, label, tint = AppColors.TextSecondary, modifier = Modifier.size(19.dp))
     }
 }
 
 /**
  * 评论输入面板：遮罩 + 从底部升起的面板。
  *
- * ## 与 IME 的关系（plan §四.3）
- * 面板本体不消费键盘安全区 —— 位置只由页面根的剩余覆盖量驱动一次，
- * 否则面板会被抬高两次（先跟 Insets 抬一次、再被自己的 padding 抬一次）。
+ * 输入内容消费 IME 安全区，面板材质一直画到窗口底边。
  *
  * ## 收起时为什么不会「重弹键盘」
  * 关闭路径统一走 [onDismiss]：先 `keyboard.hide()` + `clearFocus()`，
  * 再把 `open` 置 false。若只置 false 而输入框还留着焦点，系统会在面板移除的下一帧
  * 把键盘重新弹出来（录屏反复开合时最明显）。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ComposerPanel(
     backdrop: Backdrop,
@@ -1001,27 +1139,27 @@ private fun ComposerPanel(
     localPreview: Boolean,
     draftOwner: String?,
     postId: String?,
-    open: Boolean,
+    motion: ComposerMotionState?,
+    scrimUnderlay: ScrimUnderlay,
     target: PostCommentDto?,
     signedIn: Boolean,
     accent: Color,
     onDismiss: () -> Unit,
-    onSend: (String, (Boolean) -> Unit) -> Unit,
+    onSend: (String, (String?) -> Unit) -> Unit,
 ) {
     var draft by remember(draftOwner, postId) { mutableStateOf(TextFieldValue()) }
     var sending by remember(draftOwner, postId) { mutableStateOf(false) }
-    var failed by remember(draftOwner, postId) { mutableStateOf(false) }
-    var attachmentError by remember(draftOwner, postId) { mutableStateOf<String?>(null) }
+    var sendError by remember(draftOwner, postId) { mutableStateOf<String?>(null) }
     val sendScope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     // IME收起后折叠面板；初次未弹出时不会误折叠。
-    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val imeVisible = WindowInsets.isImeVisible
     // 只在面板**打开的那个组合**里记住这份进度：面板移除后状态一起消失，
     // 下次点「写评论」重新挂载 → 进度从 0 重新升起（而不是停在上次的 1）。
-    if (!open) return
-    val motion = rememberComposerMotion()
+    val panelMotion = motion ?: return
+    var closing by remember(panelMotion) { mutableStateOf(false) }
     var keyboardWasShown by remember { mutableStateOf(false) }
     var closeAfterKeyboard by remember { mutableStateOf(false) }
     var inputMode by remember { mutableStateOf(CommentInputMode.Keyboard) }
@@ -1034,11 +1172,16 @@ private fun ComposerPanel(
         keyboard?.show()
     }
 
+    val finishDismiss by rememberUpdatedState(onDismiss)
     fun dismiss() {
-        // 顺序：先清焦点 + 收键盘，再交给上层把面板移除。这样才不会有「焦点残留 → 立刻重弹」。
+        if (closing) return
+        closing = true
         focusManager.clearFocus(force = true)
         keyboard?.hide()
-        onDismiss()
+        sendScope.launch {
+            panelMotion.to(0f)
+            finishDismiss()
+        }
     }
 
     // IME消失不代表退出编辑（硬件输入、输入法切换也会隐藏它）。
@@ -1051,6 +1194,7 @@ private fun ComposerPanel(
 
     // 先让IME收起，下降沿自动关面板并arm；没有IME时直接走同一关闭出口。
     BackHandler(enabled = true) {
+        if (closing) return@BackHandler
         if (inputMode == CommentInputMode.Emoji) dismiss()
         else when (composerBackAction(imeVisible = imeVisible)) {
             ComposerBackAction.HIDE_KEYBOARD -> { closeAfterKeyboard = true; keyboard?.hide() }
@@ -1063,7 +1207,7 @@ private fun ComposerPanel(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.24f * motion.scrim.value))
+                .blurredScrim(.24f, underlay = scrimUnderlay) { panelMotion.scrim.value }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -1078,13 +1222,11 @@ private fun ComposerPanel(
                 .fillMaxWidth()
                 .heightIn(max = (maxHeight - 24.dp).coerceAtLeast(1.dp))
                 .semantics { contentDescription = "评论输入面板" }
-                .graphicsLayer { translationY = motion.offsetPx(this) },
+                .graphicsLayer { translationY = panelMotion.offsetPx(this) },
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
-            // ⚠️ 这里**不**加 `navigationBarsPadding()`：键盘升起时系统导航栏被键盘顶掉，
-            // 再加一次底部内边距会在面板与键盘之间留一条空隙（plan §四.3）。
-            // 会话（gesture nav）下键盘不出现时的底部留白由页面根的剩余导航栏覆盖量兜住。
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp)) {
+            Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()
+                .verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 10.dp)) {
                 if (target != null) {
                     Text(
                         "回复 ${target.author?.displayName ?: "同学"}",
@@ -1097,8 +1239,8 @@ private fun ComposerPanel(
                 Row(verticalAlignment = Alignment.Bottom) {
                     BasicTextField(
                         value = draft,
-                        onValueChange = { if (it.text.length <= 2000) draft = it; failed = false },
-                        enabled = signedIn && !sending,
+                        onValueChange = { if (it.text.length <= 2000) draft = it; sendError = null },
+                        enabled = signedIn && !sending && !closing,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = AppColors.TextPrimary),
                         cursorBrush = SolidColor(accent),
                         maxLines = 5,
@@ -1126,33 +1268,31 @@ private fun ComposerPanel(
                     )
                     Spacer(Modifier.width(6.dp))
                     IconButton(
-                        enabled = signedIn && draft.text.isNotBlank() && !sending,
+                        enabled = signedIn && draft.text.isNotBlank() && !sending && !closing,
                         onClick = {
                             val text = draft.text.trim()
                             if (text.isEmpty()) return@IconButton
                             sending = true
-                            attachmentError = null
+                            sendError = null
                             sendScope.launch {
                                 try {
                                     if (cn.tonglu.app.ui.square.postImageUrls(text).isNotEmpty()) {
                                         cn.tonglu.app.data.community.assertEmojiSendPermission(emojiGateway, sessionId)
                                     }
-                                    onSend(text) { ok ->
+                                    onSend(text) { error ->
                                         sending = false
-                                        // 失败只留草稿不清空，并把错误亮出来。
-                                        if (ok) {
+                                        sendError = error
+                                        if (error == null) {
                                             draft = TextFieldValue()
-                                            failed = false
                                             dismiss()
-                                        } else failed = true
+                                        }
                                     }
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     sending = false
                                     throw e
                                 } catch (e: Exception) {
                                     sending = false
-                                    failed = true
-                                    attachmentError = cn.tonglu.app.data.community.emojiError(e)
+                                    sendError = cn.tonglu.app.data.community.emojiError(e)
                                 }
                             }
                         },
@@ -1164,8 +1304,11 @@ private fun ComposerPanel(
                         )
                     }
                 }
+                sendError?.let {
+                    Text(it, color = AppColors.Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(enabled = signedIn && !sending, onClick = {
+                    IconButton(enabled = signedIn && !sending && !closing, onClick = {
                         if (inputMode == CommentInputMode.Keyboard) {
                             inputMode = CommentInputMode.Emoji
                             focusManager.clearFocus(force = true)
@@ -1178,12 +1321,12 @@ private fun ComposerPanel(
                             keyboard?.show()
                         }
                     }) { Icon(Icons.Outlined.EmojiEmotions, if (inputMode == CommentInputMode.Emoji) "切回键盘" else "选择emoji") }
-                    TextButton(enabled = signedIn && !sending, onClick = {
+                    TextButton(enabled = signedIn && !sending && !closing, onClick = {
                         draft = insertCommentTopic(draft)
+                        sendError = null
                     }) { Text("#话题") }
                     Spacer(Modifier.weight(1f))
-                    if (failed) Text(attachmentError ?: "发送失败，内容已保留，可以再试一次", color = AppColors.Danger, fontSize = 11.sp)
-                    else Text("${draft.text.length}/2000", color = AppColors.TextMuted, fontSize = 10.sp)
+                    Text("${draft.text.length}/2000", color = AppColors.TextMuted, fontSize = 10.sp)
                 }
                 if (inputMode == CommentInputMode.Emoji && !imeVisible) {
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
@@ -1198,7 +1341,7 @@ private fun ComposerPanel(
                     if (selectedSource != null) {
                         cn.tonglu.app.ui.community.EmojiMediaPane(emojiGateway, sessionId, selectedSource, !sending, localPreview) { token ->
                             val next = insertCommentToken(draft, token)
-                            if (next == draft) false else { draft = next; failed = false; true }
+                            if (next == draft) false else { draft = next; sendError = null; true }
                         }
                     } else {
                     Text("Unicode emoji · 点击插入光标位置", fontSize = 11.sp, color = AppColors.TextSecondary)
@@ -1242,7 +1385,7 @@ private fun ComposerPanel(
                         emojis.chunked(6).forEach { row ->
                             Row(Modifier.fillMaxWidth()) {
                                 row.forEach { emoji ->
-                                    TextButton(modifier = Modifier.size(48.dp), contentPadding = PaddingValues(0.dp), enabled = signedIn && !sending, onClick = { draft = insertCommentToken(draft, emoji); failed = false }) {
+                                    TextButton(modifier = Modifier.size(48.dp), contentPadding = PaddingValues(0.dp), enabled = signedIn && !sending && !closing, onClick = { draft = insertCommentToken(draft, emoji); sendError = null }) {
                                         Text(emoji, fontSize = 24.sp)
                                     }
                                 }
@@ -1257,11 +1400,12 @@ private fun ComposerPanel(
 }
 
 @Composable
-private fun CommentBody(body: String) {
+private fun CommentBody(body: String, selectable: Boolean = true) {
     if (body.contains('$') || cn.tonglu.app.ui.square.postImageUrls(body).isNotEmpty()) {
         MarkdownBody(body, fontSizeSp = 14, showDocumentTitle = false)
     }
-    else SelectionContainer { com.mikepenz.markdown.m3.Markdown(body, modifier = Modifier.fillMaxWidth()) }
+    else if (selectable) SelectionContainer { com.mikepenz.markdown.m3.Markdown(body, modifier = Modifier.fillMaxWidth()) }
+    else com.mikepenz.markdown.m3.Markdown(body, modifier = Modifier.fillMaxWidth())
 }
 
 /**
@@ -1270,18 +1414,53 @@ private fun CommentBody(body: String) {
  * 点赞**已经独立成玻璃胶囊**，不再摆在这里 —— 旧版是「点赞 + 溢出菜单」挤在一行右侧，
  * 点赞的数字挤在图标旁边，看着不像酷安那种「正文下面一排胶囊」。
  */
+private fun Modifier.staffCommentLongPress(
+    onStaffAction: ((PostCommentDto, StaffAction) -> Unit)?,
+    open: () -> Unit,
+): Modifier = if (onStaffAction == null) this else
+    pointerInput(Unit) { detectTapGestures(onLongPress = { open() }) }
+        .semantics { onLongClick("评论操作") { open(); true } }
+
 @Composable
-private fun CommentMenu(comment: PostCommentDto, state: AppUiState, onAction: (PostCommentDto, String) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
+private fun HiddenStaffComment(
+    comment: PostCommentDto,
+    state: AppUiState,
+    onAction: (PostCommentDto, String) -> Unit,
+    onStaffAction: (PostCommentDto, StaffAction) -> Unit,
+) {
+    var menu by remember(comment.id) { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f).staffCommentLongPress(onStaffAction) { menu = true }) { CommentBody(comment.body, selectable = false) }
+        CommentMenu(comment, state, onAction, menu, { menu = it }, onStaffAction, staffHidden = true)
+    }
+}
+
+@Composable
+private fun CommentMenu(
+    comment: PostCommentDto, state: AppUiState, onAction: (PostCommentDto, String) -> Unit,
+    menu: Boolean, setMenu: (Boolean) -> Unit,
+    onStaffAction: ((PostCommentDto, StaffAction) -> Unit)?,
+    staffHidden: Boolean = false,
+) {
     Box {
-        IconButton(onClick = { menu = true }, modifier = Modifier.size(30.dp)) { Icon(Icons.Outlined.MoreHoriz, "评论操作", Modifier.size(16.dp)) }
-        DropdownMenu(menu, { menu = false }) {
-            DropdownMenuItem(text = { Text("复制文字") }, onClick = { menu = false; onAction(comment, "copy") })
-            // 社团帖：编辑/举报/删除走公共路由（C1 无社团对应物）—— 菜单项不显示，只留复制。
-            val inClub = state.activePostClubRef != null
-            if (!inClub && state.session?.userId == comment.author?.id) DropdownMenuItem(text = { Text("编辑自己的回复") }, onClick = { menu = false; onAction(comment, "edit") })
-            if (!inClub && state.session != null) DropdownMenuItem(text = { Text("举报回复") }, onClick = { menu = false; onAction(comment, "report") })
-            if (!inClub && state.session?.userId == comment.author?.id) DropdownMenuItem(text = { Text("删除自己的回复") }, onClick = { menu = false; onAction(comment, "delete") })
+        IconButton(onClick = { setMenu(true) }, modifier = Modifier.size(30.dp)) { Icon(Icons.Outlined.MoreHoriz, "评论操作", Modifier.size(16.dp)) }
+        PopupScrim(menu)
+        DropdownMenu(menu, { setMenu(false) }) {
+            DropdownMenuItem(text = { Text("复制文字") }, onClick = { setMenu(false); onAction(comment, "copy") })
+            // 社团帖的操作沿用社团路由。公开已隐藏评论只保留员工处置及复制。
+            val publicComment = state.activePostClubRef == null && !staffHidden
+            if (publicComment && state.session?.userId == comment.author?.id) DropdownMenuItem(text = { Text("编辑自己的回复") }, onClick = { setMenu(false); onAction(comment, "edit") })
+            if (publicComment && state.session != null) DropdownMenuItem(text = { Text("举报回复") }, onClick = { setMenu(false); onAction(comment, "report") })
+            if (publicComment && state.session?.userId == comment.author?.id) DropdownMenuItem(text = { Text("删除自己的回复") }, onClick = { setMenu(false); onAction(comment, "delete") })
+            if (onStaffAction != null) {
+                val visibilityAction = if (comment.visible == false) StaffAction.Restore else StaffAction.Hide
+                listOf(visibilityAction, StaffAction.Delete).forEach { action ->
+                    DropdownMenuItem(
+                        text = { Text(action.label, color = if (action == StaffAction.Delete) AppColors.Danger else AppColors.TextPrimary) },
+                        onClick = { setMenu(false); onStaffAction(comment, action) },
+                    )
+                }
+            }
         }
     }
 }

@@ -9,7 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import cn.tonglu.app.data.theme.ThemeWallpaperStore
+import cn.tonglu.app.data.theme.BackgroundImageSlot
+import cn.tonglu.app.data.theme.BackgroundImageStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -87,7 +88,7 @@ internal object ThemeWallpaper {
             .getOrDefault(DEFAULT_GLASS).coerceIn(0f, 1f)
         this.glass = glass
         ThemeCanvas.applyCardGlass(glass)
-        val file = runCatching { ThemeWallpaperStore(context).read() }.getOrNull()
+        val file = runCatching { BackgroundImageStore(context, BackgroundImageSlot.Theme).read() }.getOrNull()
         fileName = file?.name
         ThemeCanvas.setActive(file != null)
         if (file != null) render(context, file, debounce = 0) else clearBitmaps()
@@ -131,7 +132,7 @@ internal object ThemeWallpaper {
         error = null
         scope.launch {
             try {
-                val file = withContext(Dispatchers.IO) { ThemeWallpaperStore(context).save(uri) }
+                val file = withContext(Dispatchers.IO) { BackgroundImageStore(context, BackgroundImageSlot.Theme).save(uri) }
                 if (token != renderToken) return@launch
                 sourceBitmap = null
                 sourceImage = null
@@ -156,7 +157,7 @@ internal object ThemeWallpaper {
         error = null
         scope.launch {
             try {
-                val note = withContext(Dispatchers.IO) { ThemeWallpaperStore(context).remove() }
+                val note = withContext(Dispatchers.IO) { BackgroundImageStore(context, BackgroundImageSlot.Theme).remove() }
                 sourceBitmap = null
                 sourceImage = null
                 image = null
@@ -248,7 +249,7 @@ internal object ThemeWallpaper {
     private data class RenderedWallpaper(val source: Bitmap, val background: Bitmap, val luminance: Float)
 
     private fun currentFile(context: Context): File? =
-        runCatching { ThemeWallpaperStore(context).read() }.getOrNull()
+        runCatching { BackgroundImageStore(context, BackgroundImageSlot.Theme).read() }.getOrNull()
 
     private fun clearBitmaps() {
         sourceBitmap = null

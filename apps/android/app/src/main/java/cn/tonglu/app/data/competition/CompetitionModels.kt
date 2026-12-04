@@ -48,7 +48,18 @@ data class RemoteCompetitionCatalog(
     val revision: String? = null,
     val updatedAt: String? = null,
     val items: List<RemoteCompetition>? = null,
+    val active: List<RemoteCompetition>? = null,
+    val expiredByYear: List<CompetitionYear<RemoteCompetition>>? = null,
 )
+
+data class CompetitionYear<T>(val year: Int, val count: Int, val items: List<T>)
+
+data class CompetitionDirectory(
+    val active: List<Competition>,
+    val expiredByYear: List<CompetitionYear<Competition>>,
+) {
+    val items: List<Competition> get() = active + expiredByYear.flatMap { it.items }
+}
 
 /** 我的订阅项：带赛事当前状态与「是否改期/失效」。 */
 data class RemoteSubscription(

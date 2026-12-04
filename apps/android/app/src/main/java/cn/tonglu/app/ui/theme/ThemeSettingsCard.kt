@@ -1,11 +1,9 @@
 package cn.tonglu.app.ui.theme
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -20,10 +18,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.tonglu.app.ui.AppPalette
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AppTheme
 import kotlin.math.roundToInt
@@ -39,18 +39,12 @@ import kotlin.math.roundToInt
  * - 顶部预览面板把当前主题色 + 当前壁纸（含模糊/压暗）合成一张小卡，改哪个都实时变。
  */
 @Composable
-internal fun ThemeSettingsCard() {
+internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppearance: () -> Unit) {
     val context = LocalContext.current
     val dark = AppTheme.darkState
     var customOpen by remember { mutableStateOf(false) }
     var previewOpen by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            notice = null
-            ThemeWallpaper.save(context, uri)
-        }
-    }
 
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Text("主题设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -70,40 +64,41 @@ internal fun ThemeSettingsCard() {
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 14.dp),
         )
-        val selectedArgb = ThemeAccent.rawArgb
-        val effectiveSelected = selectedArgb ?: themeAccentPresets.first().argb
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            themeAccentPresets.forEach { preset ->
-                val applied = ThemeAccent.safeAccent(Color(preset.argb), dark)
-                val selected = effectiveSelected == preset.argb
-                Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            AppPalette.entries.forEach { preset ->
+                val colors = preset.colors(dark)
+                val selected = !ThemeAccent.isCustom && ThemeAccent.palette == preset
+                Column(
+                    Modifier.widthIn(min = 64.dp).heightIn(min = 48.dp)
+                        .selectable(selected, role = Role.RadioButton) {
+                            ThemeAccent.selectPalette(context, preset)
+                            notice = "已应用「${preset.label}」"
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Box(
                         Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(applied)
+                            .background(colors.header)
                             .border(
                                 width = if (selected) 2.5.dp else 1.dp,
                                 color = if (selected) AppColors.TextPrimary else AppColors.Divider,
                                 shape = CircleShape,
-                            )
-                            .clickable {
-                                ThemeAccent.select(context, Color(preset.argb))
-                                notice = "已应用「${preset.label}」"
-                            },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (selected) {
-                            Text("✓", color = AppColors.OnAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("✓", color = colors.headerInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Text(
                         preset.label,
                         color = if (selected) AppColors.TextPrimary else AppColors.TextMuted,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                         maxLines = 1,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 4.dp),
@@ -116,10 +111,6 @@ internal fun ThemeSettingsCard() {
             TextButton(onClick = { customOpen = !customOpen }) {
                 Text(if (customOpen) "收起自定义颜色" else "自定义颜色", color = AppColors.Accent)
             }
-            TextButton(onClick = {
-                ThemeAccent.clear(context)
-                notice = "已恢复默认品牌蓝"
-            }) { Text("恢复默认蓝", color = AppColors.TextSecondary) }
         }
 
         if (customOpen) CustomAccentEditor(dark = dark, notice = { notice = it })
@@ -153,11 +144,14 @@ internal fun ThemeSettingsCard() {
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Row {
-                    TextButton(onClick = { picker.launch("image/*") }) {
+                    TextButton(enabled = !ThemeWallpaper.busy, onClick = {
+                        notice = null
+                        onPickWallpaper()
+                    }) {
                         Text(if (ThemeWallpaper.active) "更换壁纸" else "选择壁纸", color = AppColors.Accent)
                     }
                     if (ThemeWallpaper.active) {
-                        TextButton(onClick = {
+                        TextButton(enabled = !ThemeWallpaper.busy, onClick = {
                             notice = null
                             ThemeWallpaper.remove(context)
                         }) {
@@ -193,6 +187,9 @@ internal fun ThemeSettingsCard() {
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
+        TextButton(onClick = onOpenTimetableAppearance, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("课表外观", color = AppColors.Accent)
+        }
     }
     if (previewOpen) WallpaperPreviewDialog(onClose = { previewOpen = false })
 
@@ -208,7 +205,7 @@ private fun CustomAccentEditor(dark: Boolean, notice: (String) -> Unit) {
     var value by remember { mutableFloatStateOf(initial.value.coerceIn(0.04f, 1f)) }
 
     // 点预设 / 恢复默认后滑杆要跟上；拖动滑杆自己写的值与这里一致，不会来回跳。
-    LaunchedEffect(ThemeAccent.rawArgb, dark) {
+    LaunchedEffect(ThemeAccent.rawArgb, ThemeAccent.palette, dark) {
         val color = ThemeAccent.rawArgb?.let { Color(it) } ?: AppColors.Accent
         val hsv = ThemeAccent.hsvOf(color)
         hue = hsv.hue
@@ -220,7 +217,7 @@ private fun CustomAccentEditor(dark: Boolean, notice: (String) -> Unit) {
         val safeHue = newHue.coerceIn(0f, 360f)
         val safeSaturation = newSaturation.coerceIn(0f, 1f)
         val color = Color.hsv(safeHue, safeSaturation, newValue.coerceIn(0.04f, 1f))
-        ThemeAccent.select(context, color, immediate = false)
+        ThemeAccent.select(context, color)
     }
 
     val applied = ThemeAccent.safeAccent(Color.hsv(hue, saturation, value), dark)

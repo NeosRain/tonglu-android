@@ -1,18 +1,14 @@
 package cn.tonglu.app.ui.home
 
 import cn.tonglu.app.ui.AppColors
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Text
@@ -45,48 +41,6 @@ internal fun ImportPromptCard(onImportBoth: () -> Unit, onDismissImportPrompt: (
             IconButton(onClick = onDismissImportPrompt) {
                 Icon(Icons.Outlined.Close, "关闭导入提示", tint = AppColors.OnAccent, modifier = Modifier.size(18.dp))
             }
-        }
-    }
-}
-
-/**
- * 校园地图入口（v1，2026-10-10）：首页上「校园入口」分组之上的独立卡片。
- *
- * 设计取舍（按 BUGS S31 同款的「数据守门」原则）：
- * 不内嵌 `CampusServices.all` —— 校园地图是**跳第三方高德实时搜索**的全屏层，
- * 走 `CampusMapScreen` 而不是跳 App 内浏览器；混进校园服务表反而把「开关入口」
- * 和「跳第三方的快捷卡」两件事搅在一起。
- * 也不让用户「关掉」这张卡 —— 校园地图是强功能入口，不应该被入口管理关掉。
- */
-@Composable
-internal fun CampusMapEntryCard(onClick: () -> Unit) {
-    Surface(
-        color = AppColors.Surface,
-        shape = RoundedCornerShape(16.dp),
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-    ) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 14.dp, top = 12.dp, bottom = 12.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                color = HomeAccent.copy(alpha = 0.13f),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.size(38.dp),
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Place, contentDescription = null, tint = HomeAccent, modifier = Modifier.size(21.dp))
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("校园地图", color = AppColors.TextPrimary, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    "学校官网平面图 · 在线查看",
-                    color = HomeMuted, style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            Text("打开", color = HomeAccent)
         }
     }
 }

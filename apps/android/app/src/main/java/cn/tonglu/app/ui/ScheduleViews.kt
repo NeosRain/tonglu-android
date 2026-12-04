@@ -5,8 +5,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import cn.tonglu.app.ui.timetable.*
-import cn.tonglu.app.ui.home.TodayGlassCourses
-import cn.tonglu.app.ui.home.courseTiming
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
@@ -28,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,6 +35,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -52,44 +52,46 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -97,12 +99,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import cn.tonglu.app.data.CourseDeletion
+import cn.tonglu.app.ui.glass.ScrimUnderlay
+import cn.tonglu.app.ui.glass.blurScrimUnderlay
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
-import cn.tonglu.app.data.ClassOverLines
 import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.data.Holidays
 import cn.tonglu.app.data.PeriodSlot
@@ -110,8 +115,10 @@ import cn.tonglu.app.data.PeriodTable
 import cn.tonglu.app.data.ScheduleBoard
 import cn.tonglu.app.data.ScheduleText
 import cn.tonglu.app.data.WeekSpec
+import cn.tonglu.app.data.theme.TimetableAppearance
 import kotlin.math.abs
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 
 /* ------------------------------- 配色 / 小工具 ------------------------------- */
@@ -191,8 +198,15 @@ internal fun buildCourseColors(courses: List<CourseDto>): Map<String, Color> {
 }
 
 @Composable
-internal fun courseColor(name: String): Color {
-    LocalCourseColors.current[name.trim()]?.let { return it }
+internal fun courseColor(name: String): Color = themedCourseColor(
+    LocalCourseColors.current[name.trim()] ?: defaultCourseColor(name), AppColors.Accent,
+)
+
+/** 保留可区分的课程底色，同时用当前强调色着色并维持白字对比度。 */
+internal fun themedCourseColor(base: Color, accent: Color): Color =
+    cn.tonglu.app.ui.theme.ThemeAccent.safeAccent(lerp(base, accent, .24f), dark = false)
+
+private fun defaultCourseColor(name: String): Color {
     // 加一层混合，避免相邻 hash 都撞到同一色
     var h = name.hashCode()
     h = h xor (h ushr 16)
@@ -263,196 +277,6 @@ internal fun upcomingSummary(restCourses: List<CourseDto>, nowMinutes: Int, limi
     return (picked + untimed.filter { it !in picked }).take(limit)
 }
 
-/* ------------------------------- 今日课程卡 ------------------------------- */
-
-/**
- * 今日课表：只列当天的课（一般 2~4 节），一眼看到下节课。
- *  · 正在上 → 高亮
- *  · 已上完 → 变暗 + 「已结束」
- *  · 还没到 → 「N 分钟后上课」
- */
-@Composable
-internal fun TodayClassesCard(
-    courses: List<CourseDto>,
-    semesterFinished: Boolean = false,
-    week: Int?,
-    nowMinutes: Int,
-    busy: Boolean,
-    onImport: () -> Unit,
-    onAdd: () -> Unit,
-    onEditCourse: ((CourseDto)->Unit)? = null,
-    onLongPressCourse: (CourseDto) -> Unit = {},
-) {
-    val cardMinute by rememberTimetableMinute()
-    val today = ScheduleText.todayWeekday()
-    // 点今日课程行看这门课的详情（2026-10-10：与课表格子保持一致）
-    var selectedCourse by remember { mutableStateOf<CourseSelection?>(null) }
-    var activeClassNotes by remember { mutableStateOf<CourseDto?>(null) }
-    val dayKey = ScheduleText.todayEpochDay()
-    val holidayNow = remember(dayKey) { Holidays.holidayAt(System.currentTimeMillis()) }
-    val todayCourses = remember(courses, today, week) { ScheduleBoard.ofDay(courses, today, week) }
-    // 国定假期当天一律不上课（2026-10-05 用户报告）：当天课表**整体进入完成状态**，
-    // 「今日还剩几节课」直接归零 —— 假期里的「2 小时 27 分后上课」全是错的。
-    // 调课安排 App 猜不了，文案一律落到「以学校通知为准」。
-    val onHoliday = holidayNow != null
-    // 剩余数量随分钟更新，正文保留今天全部课程。
-    val restCourses = if (onHoliday) emptyList() else todayCourses.filterNot { courseTiming(it, cardMinute).state == TodayCourseState.Finished }
-    val finishedCount = if (onHoliday) todayCourses.size else todayCourses.size - restCourses.size
-    val current = if (onHoliday) null else restCourses.firstOrNull { courseTiming(it, cardMinute).state == TodayCourseState.Ongoing }
-    val nextCourse = if (onHoliday) null else restCourses.firstOrNull { (periodMinutes(it.startPeriod, true) ?: 0) > cardMinute }
-    // 「下次课」：今天没课、或今天放假时都要算（nextInDays 内部会跳过假期里的日子）
-    val later = if (todayCourses.isEmpty() || onHoliday) {
-        ScheduleBoard.nextInDays(courses, today, week, cardMinute)
-    } else null
-    // 「上完课」那句小字：点一下换一条（每小时也会自然换一次）
-    var lineTick by remember { mutableIntStateOf(0) }
-    val lineBase = remember(finishedCount, cardMinute) { finishedCount * 7 + cardMinute / 60 }
-
-    MiuixCard(insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                MiuixText(
-                    when {
-                        semesterFinished -> "本学期已上完"
-                        // 假期不数「还剩 N 节」—— 归零的正确说法是「放假」
-                        onHoliday -> "今天放假${holidayNow.name.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}"
-                        todayCourses.isEmpty() -> "今天没有课"
-                        restCourses.isEmpty() -> "今天已上完"
-                        else -> "今天还剩 ${restCourses.size} 节课"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                MiuixText(ScheduleText.todayLabel(), color = SvMuted, style = MaterialTheme.typography.bodySmall)
-            }
-            val badge: Pair<String, Boolean>? = when {
-                current != null -> "正在上课" to true
-                nextCourse != null ->
-                    (ScheduleBoard.gapText((periodMinutes(nextCourse.startPeriod, true) ?: 0) - cardMinute) + "上课") to false
-                onHoliday && later != null ->
-                    "${ScheduleBoard.gapText(later.second)}（${ScheduleText.shortWeekday(later.first.weekday)}）上课" to false
-                onHoliday -> "放假中" to false
-                restCourses.isEmpty() && todayCourses.isNotEmpty() -> "已上完" to false
-                later != null ->
-                    "${ScheduleBoard.gapText(later.second)}（${ScheduleText.shortWeekday(later.first.weekday)}）" to false
-                else -> null
-            }
-            if (badge != null) {
-                Surface(
-                    color = if (badge.second) SvAccent else SvAccent.copy(alpha = 0.10f),
-                    shape = RoundedCornerShape(20.dp),
-                ) {
-                    MiuixText(
-                        badge.first,
-                        color = if (badge.second) AppColors.OnAccent else SvAccent,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-
-        if (semesterFinished) {
-            MiuixText("本学期课表中的课程已结束。", color = SvMuted, style = MaterialTheme.typography.bodySmall)
-        } else if (todayCourses.isEmpty()) {
-            if (holidayNow != null) {
-                MiuixText(
-                    "今天是${holidayNow.name}（${holidayNow.rangeLabel()}），当前课表没有课程，学校调课请以通知为准。",
-                    color = SvMuted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            } else {
-                MiuixText(
-                    later?.let {
-                        "下次课：${ScheduleText.weekdayLabel(later.first.weekday)}（${ScheduleText.dateLabel(later.first.weekday)}）${later.first.name} ${periodLabel(later.first)}"
-                    } ?: if (courses.isEmpty()) "导入课表后即可查看课程安排" else "本周暂无后续课程",
-                    color = SvMuted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (courses.isEmpty()) {
-              Spacer(Modifier.height(10.dp))
-              Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onImport, colors = ButtonDefaults.buttonColors(containerColor = SvAccent)) {
-                    Icon(Icons.Outlined.CloudDownload, null, Modifier.size(18.dp),
-                        tint = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.OnAccent))
-                    Spacer(Modifier.width(6.dp))
-                    MiuixText("从教务导入", color = AppColors.OnAccent)
-                }
-                OutlinedButton(onClick = onAdd) { MiuixText("手动添加") }
-              }
-            }
-        } else if (onHoliday) {
-            // 假期仍保留学校排课，明确全部完成并以学校调课通知为准。
-            MiuixText(
-                "今天是${holidayNow.name}（${holidayNow.rangeLabel()}），当天课程不上，调课安排以学校通知为准。",
-                color = SvMuted,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            later?.let {
-                Spacer(Modifier.height(4.dp))
-                MiuixText(
-                    "下次课：${ScheduleText.weekdayLabel(it.first.weekday)}（${ScheduleText.dateLabel(it.first.weekday)}）${it.first.name} ${periodLabel(it.first)}",
-                    color = SvMuted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            TodayGlassCourses(todayCourses, forceFinished = true,
-                onTap = { course: CourseDto, origin: ContainerOrigin? -> selectedCourse = CourseSelection(course, origin) },
-                onLongPress = onLongPressCourse)
-            if (busy) {
-                Spacer(Modifier.height(6.dp))
-                MiuixText("正在同步课表…", color = SvMuted, style = MaterialTheme.typography.labelSmall)
-            }
-        } else {
-            TodayGlassCourses(todayCourses,
-                onTap = { course: CourseDto, origin: ContainerOrigin? ->
-                    if (courseTiming(course, ScheduleText.nowMinutes()).state == TodayCourseState.Ongoing) {
-                        // 笔记入口也携带当前行的来源，保持连续展开。
-                        origin?.let(LaunchOrigin::arm)
-                        activeClassNotes = course
-                    } else selectedCourse = CourseSelection(course, origin)
-                },
-                onLongPress = onLongPressCourse,
-            )
-            if (finishedCount > 0) {
-                Spacer(Modifier.height(4.dp))
-                // 全上完 → 只说开心的；还有课 → 保留「已上完几节」的信息 + 一句人话
-                val overLine = if (restCourses.isEmpty()) {
-                    ClassOverLines.pick(allDone = true, tick = lineBase + lineTick)
-                } else {
-                    "已上完 $finishedCount 节 · " +
-                        ClassOverLines.pick(allDone = false, tick = lineBase + lineTick)
-                }
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { lineTick++ }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MiuixText(
-                        overLine,
-                        color = SvMuted,
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Icon(Icons.Outlined.Refresh, "换一条", Modifier.size(12.dp), tint = SvMuted)
-                }
-            }
-            if (busy) {
-                Spacer(Modifier.height(6.dp))
-                MiuixText("正在同步课表…", color = SvMuted, style = MaterialTheme.typography.labelSmall)
-            }
-        }
-    }
-    selectedCourse?.let { CourseDetailDialog(it, relatedCourses = courses, onDelete = onLongPressCourse, onEdit=onEditCourse) { selectedCourse = null } }
-    activeClassNotes?.let { ClassNotesDialog(it, courses) { activeClassNotes = null } }
-}
-
 /* ------------------------------- 周课表（可伸缩） ------------------------------- */
 
 @Composable
@@ -462,15 +286,19 @@ private fun TimetableActions(
     onAdd: (() -> Unit)? = null,
     onImport: (() -> Unit)? = null,
     onManage: (() -> Unit)? = null,
+    onExpand: (() -> Unit)? = null,
+    onAppearance: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.Outlined.MoreHoriz, "课表设置与操作", tint = SvMuted)
+            Icon(Icons.Outlined.MoreHoriz, "课表设置与操作", tint = timetableHeadingInk(SvMuted).color)
         }
         if (expanded) {
             val offset = with(LocalDensity.current) { 52.dp.roundToPx() }
             val actions = buildList<Pair<String, () -> Unit>> {
+                onExpand?.let { add("打开完整课表" to it) }
+                onAppearance?.let { add("课表外观" to it) }
                 onManage?.let { add("管理课程" to it) }
                 onAdd?.let { add("添加课程" to it) }
                 onImport?.let { add("更新课表" to it) }
@@ -497,7 +325,7 @@ private fun TimetableActions(
 }
 
 @Composable
-internal fun WeekChips(selected: Int, currentWeek: Int?, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+internal fun WeekChips(selected: Int, currentWeek: Int?, onSelect: ((Int) -> Unit)?, modifier: Modifier = Modifier) {
     val lastWeek = maxOf(20, selected, currentWeek ?: 0)
     val scrollState = rememberLazyListState()
     LaunchedEffect(selected, currentWeek) {
@@ -510,26 +338,76 @@ internal fun WeekChips(selected: Int, currentWeek: Int?, onSelect: (Int) -> Unit
     ) {
         items((0..lastWeek).toList(), key = { it }) { index ->
             val isSelected = selected == index
+            val shape = RoundedCornerShape(10.dp)
+            val fill = if (isSelected) SvAccent else AppColors.SurfaceOpaque.copy(alpha = .6f)
+            val ink = timetableAxisInk(if (isSelected) AppColors.OnAccent else SvMuted, fill, underScrim = true)
             Box(
                 Modifier
-                    .clickable(role = Role.Button) { onSelect(index) }
+                    .then(if (onSelect != null) Modifier.clickable(role = Role.Button) { onSelect(index) } else Modifier)
                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     .padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                MiuixText(
+                TimetableLabel(
                     when {
                         index == 0 -> "周课表"
                         index == currentWeek -> "$index · 当前周"
                         else -> "$index"
                     },
-                    color = if (isSelected) AppColors.OnAccent else SvMuted,
+                    ink = ink,
                     fontSize = 11.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) SvAccent else themeColor(Color(0xFFF0F1F4), AppColors.ChipIdle))
+                    modifier = Modifier.clip(shape).background(fill)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun TimetableCardHeading(weekLabel: String, actions: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().timetableHeadingEnd().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
+            TimetableLabel(weekLabel, timetableHeadingInk(SvInk), style = MaterialTheme.typography.bodyMedium)
+        }
+        actions()
+    }
+}
+
+@Composable
+internal fun TimetableScoreLabel(scoreDemo: Boolean = false) {
+    TimetableLabel(
+        if (scoreDemo) "成绩 · 示例" else "成绩",
+        timetableHeadingInk(AppColors.AccentInk), style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@Composable
+internal fun CompactTimetableFrame(
+    settings: TimetableAppearance,
+    photo: TimetablePhoto?,
+    weekLabel: String,
+    selectedWeek: Int,
+    currentWeek: Int?,
+    onWeekChange: ((Int) -> Unit)?,
+    modifier: Modifier = Modifier,
+    onSizeChanged: (IntSize) -> Unit = {},
+    actions: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    MiuixCard(
+        modifier = modifier,
+        insideMargin = PaddingValues(0.dp),
+        colors = MiuixCardDefaults.defaultColors(color = AppColors.Surface, contentColor = AppColors.TextPrimary),
+    ) {
+        TimetableBackdrop(settings, photo, AppColors.Surface, Modifier.fillMaxWidth().onSizeChanged(onSizeChanged)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
+                TimetableCardHeading(weekLabel, actions)
+                Spacer(Modifier.height(4.dp))
+                WeekChips(selectedWeek, currentWeek, onWeekChange, Modifier.padding(horizontal = 6.dp))
+                Spacer(Modifier.height(6.dp))
+                content()
             }
         }
     }
@@ -561,7 +439,7 @@ internal fun TimetableCard(
     today: Int?,
     weekStartMillis: Long?,
     onEditPeriods: () -> Unit,
-    onLongPressCourse: (CourseDto) -> Unit = {},
+    onDeleteCourse: ((CourseDeletion) -> Unit)?,
     allCourses: List<CourseDto> = courses,
     termStart: String? = null,
     search: String = "",
@@ -571,11 +449,12 @@ internal fun TimetableCard(
     onOpenScores: (() -> Unit)? = null,
     // 示例成绩必须在入口上就看得出来（示例数据三处打标的红线之一），降权不能把标记弄丢。
     scoreDemo: Boolean = false,
+    onAppearance: (() -> Unit)? = null,
 ) {
     var dragAcc by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
     var cardBounds by remember { mutableStateOf(Rect.Zero) }
-    // 点课格子的详情弹层（长按仍是删除确认，弹窗由首页管）
+    // 长按直接展开详情里的删除确认。
     var selectedCourse by remember { mutableStateOf<CourseSelection?>(null) }
     val density = LocalDensity.current
     val threshold = with(density) { 48.dp.toPx() }
@@ -598,7 +477,14 @@ internal fun TimetableCard(
         onExpand(Rect(left, top, left + width, top + height))
     }
 
-    MiuixCard(
+    val appearance = LocalTimetableAppearance.current
+    CompactTimetableFrame(
+        settings = appearance?.settings ?: TimetableAppearance(),
+        photo = appearance?.photo,
+        weekLabel = weekLabel,
+        selectedWeek = weekFilter,
+        currentWeek = currentWeek,
+        onWeekChange = onWeekChange,
         modifier = Modifier.onGloballyPositioned {
             cardBounds = Rect(it.positionInWindow(), it.size.toSize())
             onBoundsChanged(cardBounds)
@@ -609,50 +495,33 @@ internal fun TimetableCard(
             scaleY = 1f + stretch * 0.025f
             translationY = dragMotion * 0.12f
         },
-        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-    ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            MiuixText(weekLabel, color = SvInk, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        onSizeChanged = { appearance?.compactViewport = it },
+        actions = {
             onOpenScores?.let { open ->
-                Row(
-                    Modifier.clickable(role = Role.Button, onClick = open)
-                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    MiuixText(
-                        if (scoreDemo) "成绩 · 示例" else "成绩",
-                        color = SvAccent,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = SvAccent,
-                        modifier = Modifier.size(14.dp),
-                    )
+                TextButton(onClick = open) {
+                    TimetableScoreLabel(scoreDemo)
                 }
-                Spacer(Modifier.width(4.dp))
             }
-            IconButton(onClick = expand, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Outlined.UnfoldMore, "打开完整课表", tint = SvAccent)
-            }
-            TimetableActions(onSetTermStart = onSetTermStart, onEditPeriods = onEditPeriods, onAdd = onAdd, onImport = onImport)
-        }
-        Spacer(Modifier.height(4.dp))
-        Box(Modifier.padding(horizontal = 6.dp)) {
-            WeekChips(selected = weekFilter, currentWeek = currentWeek, onSelect = onWeekChange)
-        }
-        Spacer(Modifier.height(6.dp))
+            TimetableActions(
+                onSetTermStart = onSetTermStart, onEditPeriods = onEditPeriods,
+                onAdd = onAdd, onImport = onImport, onExpand = expand,
+                onAppearance = onAppearance,
+            )
+        },
+    ) {
         WeeklyTimetablePager(
             allCourses = allCourses, selectedWeek = weekFilter, currentWeek = currentWeek,
             termStart = termStart, search = search, nowMinutes = nowMinutes,
             onWeekChange = onWeekChange, expanded = false, onImport = onImport,
-            onLongPressCourse = onLongPressCourse,
+            onLongPressCourse = {
+                if (onDeleteCourse != null) selectedCourse = CourseSelection(it, startsWithDelete = true)
+            },
             onTapCourse = { course: CourseDto, origin: ContainerOrigin? -> selectedCourse = CourseSelection(course, origin) },
         )
-        selectedCourse?.let { CourseDetailDialog(it, relatedCourses = allCourses, onDelete = onLongPressCourse, onEdit=onEditCourse) { selectedCourse = null } }
+        selectedCourse?.let {
+            CourseDetailDialog(it, allCourses, weekFilter.takeIf { week -> week > 0 } ?: currentWeek,
+                onDeleteCourse, onEditCourse) { selectedCourse = null }
+        }
         Spacer(Modifier.height(6.dp))
         // 拖拽把手：手势只认小横条周围的 48dp 点击区，
         // 横条左右两侧不响应 —— 2026-10-10 用户反馈：之前挂在 fillMaxWidth 的 Column 上，
@@ -714,7 +583,9 @@ internal fun FullscreenTimetableDialog(
     onAdd: () -> Unit,
     onImport: () -> Unit,
     onEditCourse: (CourseDto)->Unit,
-    onLongPressCourse: (CourseDto) -> Unit = {},
+    courseEditor: @Composable () -> Unit,
+    onDeleteCourse: ((CourseDeletion) -> Unit)?,
+    snackbar: SnackbarHostState,
     allCourses: List<CourseDto> = courses,
     termStart: String? = null,
     search: String = "",
@@ -724,10 +595,22 @@ internal fun FullscreenTimetableDialog(
 ) {
     // 满屏课表里点课格子的详情弹层
     var selectedCourse by remember { mutableStateOf<CourseSelection?>(null) }
+    val courseUnderlay = remember { ScrimUnderlay() }
     var managing by remember { mutableStateOf(false) }
+    var appearanceOpen by rememberSaveable { mutableStateOf(false) }
+    val appearance = LocalTimetableAppearance.current
     var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
-    AnimatedTimetableWindow(originBounds = originBounds, returnBounds = returnBounds, onDismiss = {onDismiss();afterClose?.invoke()}) { close, dragHandle ->
-        Surface(color = AppColors.SurfaceOpaque, modifier = Modifier.fillMaxSize()) {
+    val appearancePage: (@Composable () -> Unit)? = if (appearanceOpen && appearance != null) {
+        { TimetableAppearanceScreen(appearance, allCourses, termStart, currentWeek,
+            onClose = { appearanceOpen = false }, expanded = true) }
+    } else null
+    AnimatedTimetableWindow(originBounds = originBounds, returnBounds = returnBounds,
+        onDismiss = { onDismiss(); afterClose?.invoke() }, foreground = appearancePage) { close, dragHandle ->
+        TimetableBackdrop(
+            appearance?.settings ?: TimetableAppearance(), appearance?.photo, AppColors.SurfaceOpaque,
+            Modifier.fillMaxSize().blurScrimUnderlay(courseUnderlay::progress)
+                .background(AppColors.SurfaceOpaque).onSizeChanged { appearance?.expandedViewport = it },
+        ) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 // 顶部灰色把手：**唯一**响应拖拽的地方 —— 往下拖收起，点一下也收起。
                 Column(
@@ -751,17 +634,21 @@ internal fun FullscreenTimetableDialog(
                 }
 
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    Modifier.fillMaxWidth().timetableHeadingEnd().padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val titleInk = timetableHeadingInk(SvInk)
+                    val subtitleInk = timetableHeadingInk(SvMuted)
+                    val addInk = timetableHeadingInk(SvAccent)
                     Column(Modifier.weight(1f)) {
-                        MiuixText("完整课表",color=SvInk,style=MaterialTheme.typography.titleMedium)
-                        MiuixText(weekLabel,color=SvMuted,style=MaterialTheme.typography.labelSmall)
+                        TimetableLabel("完整课表", titleInk, style = MaterialTheme.typography.titleMedium)
+                        TimetableLabel(weekLabel, subtitleInk, style = MaterialTheme.typography.labelSmall)
                     }
-                    IconButton(onClick=onAdd) { Icon(Icons.Outlined.Add,"添加课程",tint=SvAccent) }
+                    IconButton(onClick=onAdd) { Icon(Icons.Outlined.Add,"添加课程", tint = addInk.color) }
                     TimetableActions(onSetTermStart = onSetTermStart, onEditPeriods = onEditPeriods,onAdd=onAdd,
-                        onImport={afterClose=onImport;close()},onManage={managing=true})
-                    IconButton(onClick = close) { Icon(Icons.Outlined.Close, "收起", tint = SvMuted) }
+                        onImport={afterClose=onImport;close()},onManage={managing=true},
+                        onAppearance = appearance?.let { { appearanceOpen = true } })
+                    IconButton(onClick = close) { Icon(Icons.Outlined.Close, "收起", tint = subtitleInk.color) }
                 }
                 Box(Modifier.padding(horizontal = 16.dp)) {
                     WeekChips(selected = weekFilter, currentWeek = currentWeek, onSelect = onWeekChange)
@@ -771,13 +658,13 @@ internal fun FullscreenTimetableDialog(
                     allCourses = allCourses, selectedWeek = weekFilter, currentWeek = currentWeek,
                     termStart = termStart, search = search, nowMinutes = nowMinutes,
                     onWeekChange = onWeekChange, expanded = true,
-                    onLongPressCourse = onLongPressCourse, modifier = Modifier.weight(1f),
+                    onLongPressCourse = {
+                        if (onDeleteCourse != null) selectedCourse = CourseSelection(it, startsWithDelete = true)
+                    },
+                    modifier = Modifier.weight(1f),
                     onTapCourse = { course: CourseDto, origin: ContainerOrigin? -> selectedCourse = CourseSelection(course, origin) },
                     onRescheduleCourse = onRescheduleCourse,
                 )
-                if(managing) CourseManagementDialog(allCourses,onAdd,onEditCourse,onLongPressCourse,
-                    onDetails={ course, origin -> selectedCourse=CourseSelection(course, origin) },onClose={managing=false})
-                selectedCourse?.let { CourseDetailDialog(it, relatedCourses = allCourses, onDelete = onLongPressCourse,onEdit=onEditCourse) { selectedCourse = null } }
                 // 底部提示条：只留点击收起。
                 // 2026-10-05 起不再挂 dragHandle —— 用户点名「只有顶部灰色把手响应拖拽，
                 // 其下区域不响应」。这里原本也能下拖，结果是从正文区域往下拉会被误判成收起。
@@ -789,10 +676,25 @@ internal fun FullscreenTimetableDialog(
                         .padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    MiuixText("点击收起", color = SvMuted, fontSize = 11.sp)
+                    val ink = timetableInk(SvMuted)
+                    MiuixText("点击收起", color = ink.color, modifier = ink.label(), fontSize = 11.sp)
                 }
             }
+            if (!managing) {
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 48.dp))
+            }
         }
+        if (managing) {
+            CourseManagementDialog(allCourses, onAdd, onEditCourse, currentWeek, onDeleteCourse, snackbar,
+                onClose = { managing = false }, courseEditor = courseEditor)
+        }
+        selectedCourse?.let {
+            CompositionLocalProvider(LocalCourseScrimUnderlay provides courseUnderlay) {
+                CourseDetailDialog(it, allCourses, weekFilter.takeIf { week -> week > 0 } ?: currentWeek,
+                    onDeleteCourse, onEditCourse) { selectedCourse = null }
+            }
+        }
+        if (!managing) courseEditor()
     }
 }
 
@@ -800,13 +702,17 @@ internal fun FullscreenTimetableDialog(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CourseManagementDialog(courses:List<CourseDto>,onAdd:()->Unit,onEdit:(CourseDto)->Unit,
-    onDelete:(CourseDto)->Unit,onDetails:(CourseDto, ContainerOrigin?)->Unit,onClose:()->Unit) {
+    deletionWeek: Int?, onDelete: ((CourseDeletion) -> Unit)?, snackbar: SnackbarHostState, onClose: () -> Unit,
+    courseEditor: @Composable () -> Unit) {
     var query by remember { mutableStateOf("") }
+    var selectedCourse by remember { mutableStateOf<CourseSelection?>(null) }
+    val courseUnderlay = remember { ScrimUnderlay() }
     val motion=rememberOverlayMotion(onClose=onClose,predictive=OverlayMotion.enabledState,selfDrag=true)
     val rows=remember(courses,query) { courses.filter { query.isBlank()||it.name.contains(query,true)||it.teacher.orEmpty().contains(query,true)||it.location.orEmpty().contains(query,true) }
         .sortedWith(compareBy<CourseDto> { it.weekday }.thenBy { it.startPeriod }.thenBy { it.name }) }
     Dialog(onDismissRequest={motion.requestClose()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
-        Surface(Modifier.fillMaxSize().overlayMotion(motion,fade=false),color=AppColors.CanvasOpaque,contentColor=AppColors.TextPrimary) {
+        Surface(Modifier.fillMaxSize().overlayMotion(motion,fade=false).blurScrimUnderlay(courseUnderlay::progress),
+            color=AppColors.CanvasOpaque,contentColor=AppColors.TextPrimary) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text("课程管理",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
@@ -827,16 +733,25 @@ private fun CourseManagementDialog(courses:List<CourseDto>,onAdd:()->Unit,onEdit
                                     style=MaterialTheme.typography.bodySmall,color=AppColors.TextSecondary)
                                 course.location?.takeIf { it.isNotBlank() }?.let { Text(it,style=MaterialTheme.typography.bodySmall,color=AppColors.TextSecondary) }
                                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    TextButton(onClick={onDetails(course, origin.capture())}) { Text("详情") }
+                                    TextButton(onClick={selectedCourse=CourseSelection(course, origin.capture())}) { Text("详情") }
                                     TextButton(onClick={onEdit(course)}) { Text("编辑") }
-                                    TextButton(onClick={onDelete(course)}) { Text("删除",color=AppColors.Danger) }
+                                    if (onDelete != null) TextButton(onClick={selectedCourse=CourseSelection(course, startsWithDelete=true)}) {
+                                        Text("删除",color=AppColors.Danger)
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                SnackbarHost(snackbar)
             }
         }
+        selectedCourse?.let {
+            CompositionLocalProvider(LocalCourseScrimUnderlay provides courseUnderlay) {
+                CourseDetailDialog(it, courses, deletionWeek, onDelete, onEdit) { selectedCourse = null }
+            }
+        }
+        courseEditor()
     }
 }
 
@@ -852,6 +767,9 @@ internal fun TimetableGrid(
     modifier: Modifier = Modifier,
     onLongPressCourse: (CourseDto) -> Unit = {},
     onTapCourse: (CourseDto, ContainerOrigin?) -> Unit = { _, _ -> },
+    interactive: Boolean = true,
+    trackHeader: Boolean = true,
+    preview: Boolean = false,
 ) {
     val maxPeriod = maxOf(PeriodTable.maxPeriod(), courses.maxOfOrNull { it.endPeriod } ?: 8).coerceIn(8, 30)
     val segmentsByDay = remember(courses) { courses.groupBy { it.weekday }.mapValues { (_, items) -> timetableSegments(items) } }
@@ -870,45 +788,55 @@ internal fun TimetableGrid(
     }
 
     Column(modifier.fillMaxWidth()) {
+        val customBackdrop = LocalTimetablePaint.current?.legacyBackdrop == false
         // 表头：星期 + 日期 + 放假「休」标
-        Row(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().timetableWeekdayEnd(trackHeader)) {
             Spacer(Modifier.width(timeColumnWidth))
             dayNames.forEachIndexed { index, name ->
                 val day = index + 1
                 val holiday = holidays[day]
-                Column(Modifier.weight(1f).background(if (day == today) SvAccent.copy(alpha = .06f) else Color.Transparent), horizontalAlignment = Alignment.CenterHorizontally) {
-                    MiuixText(
+                val marker = if (day == today && !customBackdrop) SvAccent.copy(alpha = .06f) else Color.Transparent
+                val dayInk = timetableAxisInk(if (day == today) SvAccent else SvMuted, marker, underScrim = true)
+                val dateInk = timetableAxisInk(if (day == today) SvAccent else SvMuted.copy(alpha = .75f), marker, underScrim = true)
+                Column(Modifier.weight(1f).background(marker), horizontalAlignment = Alignment.CenterHorizontally) {
+                    TimetableLabel(
                         if (day == today) "今天" else name,
-                        color = if (day == today) SvAccent else SvMuted,
+                        ink = dayInk,
                         fontSize = if (expanded) 12.sp else 11.sp,
                         fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
                     )
-                    if (weekStart != null) MiuixText(
+                    if (weekStart != null) TimetableLabel(
                         ScheduleText.dateLabelAt(ScheduleText.plusDays(weekStart, day - 1)).removeSuffix("日").replace("月", "/"),
-                        color = if (day == today) SvAccent else SvMuted.copy(alpha = 0.75f),
+                        ink = dateInk,
                         fontWeight = if (day == today) FontWeight.Bold else FontWeight.Normal,
                         fontSize = 8.sp,
                     )
                     if (holiday != null) {
                         Spacer(Modifier.height(1.dp))
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(themeColor(Color(0xFFEBEDF1), AppColors.ChipIdle))
-                                .padding(horizontal = 4.dp, vertical = 0.5.dp),
-                        ) {
-                            MiuixText("假", color = SvMuted, fontSize = 7.5.sp)
-                        }
+                        val badge = if (customBackdrop) Modifier else
+                            Modifier.background(themeColor(Color(0xFFEBEDF1), AppColors.ChipIdle), RoundedCornerShape(6.dp))
+                        TimetableLabel("假", dayInk, modifier = badge.padding(horizontal = 4.dp, vertical = 0.5.dp),
+                            fontSize = 7.5.sp)
                     }
                 }
             }
         }
         Spacer(Modifier.height(4.dp))
-        BoxWithConstraints(Modifier.fillMaxWidth().height(gridHeight)) {
+        val previewEnd = if (preview) Modifier.layout { measurable, constraints ->
+            val grid = measurable.measure(constraints)
+            val fourthPeriodBottom = courseGridHeight(1, 4, rowHeight.value, breaks, 22f).dp.roundToPx()
+            layout(grid.width, grid.height, mapOf(TimetablePreviewBottom to fourthPeriodBottom)) {
+                grid.placeRelative(0, 0)
+            }
+        } else Modifier
+        BoxWithConstraints(Modifier.fillMaxWidth().then(previewEnd).height(gridHeight)) {
             val dayWidth = (maxWidth - timeColumnWidth) / 7
-            // 节次、底格、课程和时间线共用含休息的纵坐标。
+            val timeInk = timetableAxisInk(SvMuted)
+            val endInk = timetableAxisInk(SvMuted.copy(alpha = .8f))
+            // 节次、课程和时间线共用含休息的纵坐标。
             if (today != null) Box(Modifier.offset(x = timeColumnWidth + dayWidth * (today - 1))
                 .width(dayWidth).height(gridHeight).background(SvAccent.copy(alpha = .06f)))
+            TimetableGridLines(timeColumnWidth, dayWidth, maxPeriod, rowHeight, breaks)
             breaks.forEach { rest ->
                 val covered = (1..7).filter { day -> segmentsByDay[day].orEmpty().any {
                     it.startPeriod <= rest.afterPeriod && it.endPeriod > rest.afterPeriod
@@ -918,20 +846,14 @@ internal fun TimetableGrid(
                     .width(dayWidth * 7).maskTimetableBreak(covered))
             }
             (1..maxPeriod).forEach { period ->
-                (1..7).forEach { day ->
-                    Box(Modifier.offset(x = timeColumnWidth + dayWidth * (day - 1),
-                        y = periodTop(period, rowHeight.value, breaks, 22f).dp)
-                        .width(dayWidth).height(rowHeight).padding(2.dp).clip(RoundedCornerShape(14.dp))
-                        .background(AppColors.Canvas.copy(alpha = .35f)))
-                }
                 val slot = PeriodTable.slot(period)
                 Column(Modifier.offset(y = periodTop(period, rowHeight.value, breaks, 22f).dp)
                     .width(timeColumnWidth).height(rowHeight),
                     verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    MiuixText("$period", color = SvMuted, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium)
+                    TimetableLabel("$period", timeInk, fontSize = 10.sp, lineHeight = 12.sp, fontWeight = FontWeight.Medium)
                     if (slot != null) {
-                        MiuixText(slot.start, color = SvMuted, fontSize = 8.sp, lineHeight = 10.sp, maxLines = 1)
-                        MiuixText(slot.end, color = SvMuted.copy(alpha = .8f), fontSize = 8.sp, lineHeight = 10.sp, maxLines = 1)
+                        TimetableLabel(slot.start, timeInk, fontSize = 8.sp, lineHeight = 10.sp, maxLines = 1)
+                        TimetableLabel(slot.end, endInk, fontSize = 8.sp, lineHeight = 10.sp, maxLines = 1)
                     }
                 }
             }
@@ -948,15 +870,16 @@ internal fun TimetableGrid(
                                 else onTapCourse(course, origin)
                             },
                             onLongPress = if (hiddenCount == 0) ({ onLongPressCourse(course) }) else null,
-                        ) { ink ->
-                            if (segment.courses.size > 1) OverlapCardContent(course, ink, hiddenCount > 0)
-                            else CourseCardContent(course, foreground = ink, compact = !expanded,
+                            interactive = interactive,
+                        ) {
+                            if (segment.courses.size > 1) OverlapCardContent(course, hiddenCount > 0)
+                            else CourseCardContent(course,
                                 singlePeriod = segment.startPeriod == segment.endPeriod)
                         }
                     }
                 } }
             }
-            TimetableNowLine(slots, rowHeight, today, timeColumnWidth, dayWidth)
+            TimetableNowLine(slots.filter { it.period <= maxPeriod }, breaks, rowHeight, today, timeColumnWidth, dayWidth)
         }
     }
 

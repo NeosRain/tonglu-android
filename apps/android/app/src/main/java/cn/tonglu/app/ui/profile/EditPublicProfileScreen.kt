@@ -14,15 +14,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.PublicProfileDto
-import cn.tonglu.app.data.UpdatePublicProfileRequest
-import cn.tonglu.app.data.community.communityErrorMessage
 import cn.tonglu.app.data.community.communityResult
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AvatarCropDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
+import cn.tonglu.app.ui.launchOrigin
+import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.community.CommunityField
 import cn.tonglu.app.ui.community.CommunityPageHeader
 import kotlinx.coroutines.launch
@@ -34,7 +36,8 @@ import java.io.File
 @Composable
 internal fun EditPublicProfileScreen(
     profile: PublicProfileDto, cover: ImageBitmap?, sessionId: String, viewModel: AppViewModel,
-    back: () -> Unit, onSaved: (PublicProfileDto) -> Unit,
+    back: () -> Unit, onOpenMyLevel: () -> Unit, onProfileChanged: (PublicProfileDto) -> Unit,
+    onSaved: (PublicProfileDto) -> Unit,
 ) {
     val privacy = requireNotNull(profile.privacy) { "编辑资料必须由本人打开" }
     var displayName by remember { mutableStateOf(profile.displayName) }
@@ -52,6 +55,7 @@ internal fun EditPublicProfileScreen(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> crop = uri }
     BackHandler(enabled = busy) { /* 等待已发出的保存请求回执。 */ }
     DeleteCropOnDispose(avatarDraft)
@@ -75,8 +79,11 @@ internal fun EditPublicProfileScreen(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(enabled = !busy, onClick = { pickingCover = false; pick.launch("image/*") }) { Text("换头像") }
-                    if (profile.canSetCover == true) {
-                        TextButton(enabled = !busy, onClick = { pickingCover = true; pick.launch("image/*") }) { Text("换背景") }
+                    TextButton(enabled = !busy && profile.canSetCover == true, onClick = {
+                        pickingCover = true
+                        pick.launch("image/*")
+                    }) {
+                        Text("换背景")
                     }
                     if (!removeCover && (current.coverUrl != null || coverDraft != null)) {
                         TextButton(enabled = !busy, onClick = { coverDraft = null; removeCover = current.coverUrl != null }) {
@@ -84,12 +91,32 @@ internal fun EditPublicProfileScreen(
                         }
                     }
                 }
-                if (profile.canSetCover != true) Text("信任等级达到 TL1 后可设置背景图。", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
-                CommunityField(displayName, { displayName = it }, "昵称（2–24 字）", 24, !busy)
-                CommunityField(bio, { bio = limitProfileText(it, 60) }, "个性签名（60 字，最多换行一次）", 120, !busy, lines = 2)
+                if (profile.canSetCover != true) {
+                    Text("为减少广告和不当图片，换背景需要达到信任等级 TL1。",
+                        color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    Text("晋升条件为注册满 3 天、累计回复 2 条、送出 3 个赞、阅读 10 篇帖子并累计阅读 10 分钟，且近 30 天内容未被处置。",
+                        color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    val origin = rememberLaunchSource("查看我的等级", 20.dp)
+                    TextButton(enabled = !busy, modifier = Modifier.launchOrigin(origin),
+                        onClick = { origin.launch { focusManager.clearFocus(); onOpenMyLevel() } }) {
+                        Text("查看我的等级")
+                    }
+                }
+                CommunityField(displayName, { displayName = it }, "昵称（2–24 字）", Int.MAX_VALUE, !busy)
+                CommunityField(bio, { bio = it }, "个性签名（最多 60 字，最多换行一次）", Int.MAX_VALUE, !busy, lines = 2)
                 Text("标签（最多 3 个，每个 8 字）", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
-                tags.indices.forEach { index ->
-                    CommunityField(tags[index], { tags[index] = limitProfileText(it, 8) }, "标签 ${index + 1}", 16, !busy)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val gap = 8.dp
+                    val minWidth = 120.dp * LocalDensity.current.fontScale
+                    val columns = ((maxWidth + gap) / (minWidth + gap)).toInt().coerceIn(1, tags.size)
+                    val fieldWidth = (maxWidth - gap * (columns - 1)) / columns
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                        tags.indices.forEach { index ->
+                            Column(Modifier.width(fieldWidth)) {
+                                CommunityField(tags[index], { tags[index] = it }, "标签 ${index + 1}", Int.MAX_VALUE, !busy)
+                            }
+                        }
+                    }
                 }
                 HorizontalDivider(color = AppColors.Divider, modifier = Modifier.padding(vertical = 4.dp))
                 Text("主页可见范围", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
@@ -113,46 +140,50 @@ internal fun EditPublicProfileScreen(
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
             error?.let { Text(it, color = AppColors.Danger, modifier = Modifier.fillMaxWidth()) }
             ProfileAction(if (busy) "正在保存…" else "保存资料", enabled = !busy && crop == null) {
-                val name = displayName.trim()
-                val signature = bio.trim()
-                error = when {
-                    name.length < 2 -> "昵称需要 2–24 字"
-                    signature.count { it == '\n' } > 1 -> "签名最多换行一次"
-                    filledTags.size != filledTags.toSet().size -> "标签不能重复"
-                    else -> null
+                val input = try {
+                    buildPublicProfileRequest(displayName, bio, tags, settings)
+                } catch (invalid: IllegalArgumentException) {
+                    error = invalid.message
+                    return@ProfileAction
                 }
-                if (error == null) {
-                    busy = true
-                    scope.launch {
-                        var textSaved = false
-                        communityResult {
-                            val input = UpdatePublicProfileRequest(name, signature, filledTags, settings.profileVisibility,
-                                settings.showLevel, settings.showLikes, settings.showFollows, settings.showBoards)
-                            current = viewModel.updatePublicProfile(sessionId, input)
-                            textSaved = true
-                            avatarDraft?.let { uri ->
-                                val avatar = viewModel.uploadPublicProfileAvatar(sessionId, uri)
-                                current = current.copy(avatarUrl = avatar.avatarUrl)
-                                avatarDraft = null
-                            }
-                            val coverFile = coverDraft
-                            if (coverFile != null) {
-                                val file = File(requireNotNull(coverFile.path) { "裁剪文件需要本地路径" })
-                                val part = MultipartBody.Part.createFormData("cover", "cover.jpg", file.asRequestBody("image/jpeg".toMediaType()))
-                                val url = viewModel.communityAuthorized(sessionId) { uploadProfileCover(it, part) }.coverUrl
-                                current = current.copy(coverUrl = url)
-                                coverDraft = null
-                            } else if (removeCover) {
-                                viewModel.communityAuthorized(sessionId) { removeProfileCover(it) }
-                                current = current.copy(coverUrl = null)
-                                removeCover = false
-                            }
-                            viewModel.readPublicProfile(sessionId) { publicProfile(profile.id, it) }
-                        }.onSuccess(onSaved).onFailure {
-                            val failure = communityErrorMessage(it, "资料保存失败")
-                            error = if (textSaved) "文字与隐私已保存。$failure" else failure
+                error = null
+                busy = true
+                scope.launch {
+                    var operation = "保存资料"
+                    val result = communityResult {
+                        current = viewModel.updatePublicProfile(sessionId, input)
+                        avatarDraft?.let { uri ->
+                            operation = "更换头像"
+                            val avatar = viewModel.uploadPublicProfileAvatar(sessionId, uri)
+                            current = current.copy(avatarUrl = avatar.avatarUrl, avatarColor = null)
+                            avatarDraft = null
                         }
-                        busy = false
+                        val coverFile = coverDraft
+                        if (coverFile != null) {
+                            operation = "更换背景"
+                            val file = File(requireNotNull(coverFile.path) { "裁剪文件需要本地路径" })
+                            val part = MultipartBody.Part.createFormData("cover", "cover.jpg", file.asRequestBody("image/jpeg".toMediaType()))
+                            val url = viewModel.communityAuthorized(sessionId) { uploadProfileCover(it, part) }.coverUrl
+                            current = current.copy(coverUrl = url)
+                            coverDraft = null
+                        } else if (removeCover) {
+                            operation = "移除背景"
+                            viewModel.communityAuthorized(sessionId) { removeProfileCover(it) }
+                            current = current.copy(coverUrl = null)
+                            removeCover = false
+                        }
+                        current
+                    }
+                    busy = false
+                    result.onSuccess { updated ->
+                        focusManager.clearFocus()
+                        onSaved(updated)
+                    }.onFailure { failure ->
+                        val reason = profileSaveErrorMessage(failure)
+                        error = if (operation == "保存资料") reason else {
+                            onProfileChanged(current)
+                            "文字与隐私已保存。${operation}失败，$reason"
+                        }
                     }
                 }
             }
@@ -191,6 +222,3 @@ private fun visibilityLabel(value: String) = when (value) {
     "AUTHENTICATED" -> "仅登录用户"
     else -> "所有人"
 }
-
-internal fun limitProfileText(value: String, limit: Int): String =
-    value.substring(0, value.offsetByCodePoints(0, minOf(limit, value.codePointCount(0, value.length))))

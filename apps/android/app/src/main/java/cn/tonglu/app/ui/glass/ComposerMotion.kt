@@ -17,16 +17,16 @@
 package cn.tonglu.app.ui.glass
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.runtime.getValue
+import cn.tonglu.app.ui.EmphasizedAccelerate
+import cn.tonglu.app.ui.EmphasizedDecelerate
+import cn.tonglu.app.ui.OverlayMotion
 
 /**
  * 评论输入面板的进出场进度（0 = 完全收起，1 = 完全升起）。
@@ -40,12 +40,7 @@ import androidx.compose.runtime.getValue
  * ## 🔴 为什么暴露 `State` 而不是 `Float`（BUGS A16 的同一课）
  * 返回 `Float` 的 @Composable 一旦被 `val` 接住，**读值就发生在组合期**，
  * 调用方的重组作用域会被逐帧失效 → 整页每帧重组。
- * 所以这里对外给的是 [panel]/[scrim] 两个 `State`，**只允许在 `graphicsLayer{}` 里读**。
- *
- * ## 时长为什么是 200ms / 就是「初试值」
- * 录屏是 24fps，**不足以**测出精确毫秒（plan §四.3）。200ms 落在建议区间
- * 180–240ms 内，属于初始设计值，**不是酷安实测值**。
- * 键盘自己的时长由系统控制 —— 这里**不**用固定 delay 去「假装同步」。
+ * 所以这里对外给的是 [panel]/[scrim] 两个 `State`，供图形层和遮罩绘制时读取。
  */
 @Stable
 class ComposerMotionState internal constructor() {
@@ -58,7 +53,9 @@ class ComposerMotionState internal constructor() {
     val scrim: State<Float> = progress.asState()
 
     internal suspend fun to(target: Float) {
-        progress.animateTo(target, tween(ENTER_MS, easing = FastOutSlowInEasing))
+        val opening = target > 0f
+        progress.animateTo(target, tween(if (opening) OverlayMotion.ENTER_MS else OverlayMotion.EXIT_MS,
+            easing = if (opening) EmphasizedDecelerate else EmphasizedAccelerate))
     }
 
     /** 面板离屏距离（dp）→ 像素。写成 `GraphicsLayerScope` 的扩展，方便直接在 `graphicsLayer{}` 里用。 */
@@ -66,9 +63,6 @@ class ComposerMotionState internal constructor() {
         (1f - progress.value) * PANEL_HEIGHT_DP * scope.density
 
     companion object {
-        /** 面板进场 / 收起时长（ms）。初试值，见类注释。 */
-        const val ENTER_MS = 200
-
         /**
          * 面板「完全收起」时向下偏移的距离（dp）。
          *
@@ -89,8 +83,7 @@ class ComposerMotionState internal constructor() {
  * Modifier.graphicsLayer { translationY = motion.offsetPx(this) }
  * ```
  *
- * 面板的**关闭**由调用方直接写 `open = false` 把整块从组合里移除 ——
- * 这里刻意**不**注册任何返回链路，避免和详情页的返回打架（plan §四.1）。
+ * 关闭由输入面板先收起键盘，再驱动进度归零并移除面板。
  */
 @Composable
 fun rememberComposerMotion(): ComposerMotionState {

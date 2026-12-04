@@ -54,17 +54,20 @@ data class AppUiState(
     val academicSyncStatus: String? = null,
     val ready: Boolean = false,
     val session: LocalSession? = null,
+    val staffCounts: StaffCountsDto? = null,
+    val staffRevision: Int = 0,
+    val staffRetainedPostId: String? = null,
     val previewMode: Boolean = false,
     /**
-     * 主界面停在第几页（0 首页 … 4 我的）。
+     * 主界面停留的标签名称，底栏顺序改变时仍能恢复到原标签。
      *
      * 🔴 为什么要存在 ViewModel 里，而不是交给 `rememberPagerState` 自己记：
      * 进登录页时 `TongluApp` 是**直接 early return 出登录页**的（没有 Navigation 返回栈），
      * 主界面那整棵子树连同 `rememberPagerState` 一起被拆掉，**状态就丢了**。
      * 于是从「我的」点「注册或登录」、再按返回回来，会莫名落到「首页」。
-     * ViewModel 活过重组，把页码提到这里才能原样回去（S57）。
+     * ViewModel 活过重组，把标签提到这里才能原样回去（S57）。
      */
-    val lastMainTab: Int = 0,
+    val lastMainTab: String = "Home",
     val busy: Boolean = false,
     val courses: List<CourseDto> = emptyList(),
     val posts: List<PostDto> = emptyList(),
@@ -224,6 +227,100 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             throw error
         }
 
+    internal suspend fun refreshStaffAccess(sessionId: String) {
+        staffResult {
+            val access = communityAuthorized(sessionId) { staffAccess(it) }
+            sessions.updateStaffAccess(sessionId, access)
+            if (!canReviewCommunity(access.role, access.staffRole)) mutableState.update {
+                if (it.session?.sessionId == sessionId) it.copy(staffCounts = null) else it
+            }
+        }
+    }
+
+    internal suspend fun refreshStaffCounts(sessionId: String) {
+        staffResult { communityAuthorized(sessionId) { staffCounts(it) } }
+            .onSuccess { counts ->
+                mutableState.update {
+                    if (it.session?.sessionId == sessionId) it.copy(staffCounts = counts) else it
+                }
+            }
+            .onFailure { error ->
+                mutableState.update {
+                    if (it.session?.sessionId == sessionId) it.copy(staffCounts = null) else it
+                }
+                if (error is HttpException && error.code() == 403) refreshStaffAccess(sessionId)
+            }
+    }
+
+    internal suspend fun applyStaffOperation(sessionId: String, operation: StaffOperation, reason: String, days: Int): StaffCommentResultDto? {
+        val (target, action) = operation
+        return when (target.kind) {
+            StaffTargetKind.Post -> {
+                val result = communityAuthorized(sessionId) {
+                    staffPostDecision(it, target.id, action.decision(reason, target.updatedAt))
+                }
+                staffPostChanged(sessionId, target.postId, result.visible, result)
+                null
+            }
+            StaffTargetKind.Comment -> {
+                val result = communityAuthorized(sessionId) {
+                    staffCommentDecision(it, target.id, action.decision(reason, target.updatedAt))
+                }
+                val active = mutableState.value.activePost
+                if (active?.id == target.postId && active.deletedAt == null &&
+                    (active.moderationState == null || active.moderationState == "CLEAR")
+                ) {
+                    commentsJob?.cancel()
+                    if (action == StaffAction.Hide || action == StaffAction.Delete) mutableState.update { current ->
+                        val rows = current.postComments.filterNot { it.id == target.id }.map { root ->
+                            root.copy(replies = root.replies?.filterNot { it.id == target.id })
+                        }
+                        current.copy(postComments = rows)
+                    }
+                    refreshComments(target.postId)
+                }
+                mutableState.update { it.copy(staffRevision = it.staffRevision + 1) }
+                result
+            }
+            StaffTargetKind.Appeal -> {
+                val result = communityAuthorized(sessionId) { staffAppealDecision(it, target.id, action.appeal(reason)) }
+                staffPostChanged(sessionId, target.postId, result.postState == "CLEAR")
+                null
+            }
+            StaffTargetKind.Author -> {
+                communityAuthorized(sessionId) { staffMute(it, target.id, staffMuteRequest(reason, days)) }
+                null
+            }
+        }
+    }
+
+    private fun staffPostChanged(sessionId: String, postId: String, visible: Boolean, result: StaffPostResultDto? = null) {
+        val current = mutableState.value
+        if (current.session?.sessionId != sessionId) return
+        val active = current.activePost?.takeIf { it.id == postId }
+        if (active != null && !visible) commentsJob?.cancel()
+        mutableState.update { state ->
+            state.copy(
+                staffRevision = state.staffRevision + 1,
+                staffRetainedPostId = if (active != null && result != null) postId.takeUnless { visible } else state.staffRetainedPostId,
+                activePost = if (active != null && result != null) active.copy(
+                    moderationState = result.state, visible = result.visible, featuredAt = result.featuredAt,
+                    deletedAt = result.deletedAt, updatedAt = result.updatedAt,
+                ) else state.activePost,
+                posts = if (!visible) state.posts.filterNot { it.id == postId } else state.posts.map {
+                    if (it.id == postId && result != null) it.copy(featuredAt = result.featuredAt) else it
+                },
+                favorites = if (!visible) state.favorites.filterNot { it.id == postId } else state.favorites,
+                postComments = if (active != null && !visible) emptyList() else state.postComments,
+                commentsHasMore = if (active != null && !visible) false else state.commentsHasMore,
+                commentsLoading = if (active != null && !visible) false else state.commentsLoading,
+            )
+        }
+        if (active != null && visible && (active.deletedAt != null || active.moderationState != "CLEAR")) {
+            refreshComments(postId)
+        }
+    }
+
     internal suspend fun <T> readPublicProfile(sessionId: String?, request: suspend TongluApi.(String?) -> T): T =
         if (sessionId == null) api.request(null) else communityAuthorized(sessionId) { request(it) }
 
@@ -259,6 +356,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val store = SessionStore(application)
     private val mutableState = MutableStateFlow(AppUiState())
     val state = mutableState.asStateFlow()
+    private val mutableLaunchOwner = MutableStateFlow<String?>(null)
+    internal val launchOwner = mutableLaunchOwner.asStateFlow()
     private val sessions = SessionManager(store, api) { updated ->
         mutableState.update { old ->
             if (old.session?.sessionId == updated.sessionId) old.copy(session = updated) else old
@@ -325,6 +424,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 null
             }
             val owner = ownerKey(session)
+            mutableLaunchOwner.value = owner
             val local = ScheduleStore(application, owner)
             val scores = ScoreStore(application, owner)
             runCatching {
@@ -455,6 +555,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun changePassword(sessionId: String, oldPassword: String, newPassword: String) {
         try {
             sessions.authorized(sessionId) { api.changePassword(it, ChangePasswordRequest(oldPassword, newPassword)) }
+            // 服务端已清除 mustChangePassword；本地同步清掉，否则强制改密界面不会退出。
+            sessions.markPasswordChanged(sessionId)
         } catch (error: SessionExpiredException) {
             expireSession(error.sessionId)
             throw error
@@ -912,7 +1014,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun openPost(postId: String) {
         val sessionId = mutableState.value.session?.sessionId
         mutableState.update {
-            it.copy(activePostId = postId, activePost = null, activePostClubRef = null, postComments = emptyList(), likedComments = emptySet(), commentsHasMore = false, commentOrder = "oldest", postLoading = true, error = null, postLiked = false, postLikeCount = 0, postFavorited = false)
+            it.copy(activePostId = postId, activePost = null, activePostClubRef = null, staffRetainedPostId = null, postComments = emptyList(), likedComments = emptySet(), commentsHasMore = false, commentOrder = "oldest", postLoading = true, error = null, postLiked = false, postLikeCount = 0, postFavorited = false)
         }
         viewModelScope.launch {
             runCatching { api.postDetail(postId) }
@@ -1011,6 +1113,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     mutableState.update { old ->
                         if (old.activePostId != id) old else old.copy(
                             postFavorited = result.favorited,
+                            activePost = old.activePost?.let { post ->
+                                val count = post._count
+                                if (count == null || result.count == null) post
+                                else post.copy(_count = count.copy(favorites = result.count))
+                            },
                             favorites = if (result.favorited) old.favorites else old.favorites.filterNot { it.id == id },
                         )
                     }
@@ -1056,7 +1163,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     api.postComments(id, cursor, state.commentOrder)
                 }
-                mutableState.update { if (it.activePostId != id || it.commentOrder != state.commentOrder) it else it.copy(postComments = (it.postComments + rows).distinctBy { c -> c.id }, commentsHasMore = rows.size == 20) }
+                mutableState.update { if (it.activePostId != id || it.commentOrder != state.commentOrder || it.staffRevision != state.staffRevision) it else it.copy(postComments = (it.postComments + rows).distinctBy { c -> c.id }, commentsHasMore = rows.size == 20) }
             } catch (e: Exception) { if (e is CancellationException) throw e; handleFailure(e) }
             finally { mutableState.update { it.copy(commentsLoading = false) } }
         }
@@ -1100,7 +1207,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closePost() {
-        mutableState.update { it.copy(activePostId = null, activePost = null, activePostClubRef = null, postComments = emptyList(), postLoading = false) }
+        mutableState.update { it.copy(activePostId = null, activePost = null, activePostClubRef = null, staffRetainedPostId = null, postComments = emptyList(), postLoading = false) }
     }
 
     /** 编辑当前打开的帖子（标题/正文）。成功后用服务端返回直接更新详情（含重审状态）。 */
@@ -1178,9 +1285,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * 和发帖一样：服务端可能把回复判进隔离（visible=false），
      * 这时**不能**先塞进本地列表再等刷新抹掉 —— 那就是内容无声消失。
      */
-    fun createComment(postId: String, body: String, parentId: String?, onComplete: (Boolean) -> Unit) {
-        if (mutableState.value.previewMode) return onComplete(false)
-        val session = mutableState.value.session ?: return onComplete(false)
+    fun createComment(postId: String, body: String, parentId: String?, onComplete: (String?) -> Unit) {
+        if (mutableState.value.previewMode) return onComplete("本地示例不会发送回复")
+        val session = mutableState.value.session ?: return onComplete("请先登录再回复")
         val ref = mutableState.value.activePostClubRef
         viewModelScope.launch {
             runCatching { sessions.authorized(session.sessionId) { bearer ->
@@ -1188,6 +1295,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 else api.createComment(bearer, postId, CreateCommentRequest(body, parentId))
             } }
                 .onSuccess { comment ->
+                    val rejection = comment.replyRejectionMessage()
+                    if (rejection != null) return@onSuccess onComplete(rejection)
                     val visible = comment.visible != false
                     mutableState.update { old ->
                         old.copy(
@@ -1197,9 +1306,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     if (visible) postCommentCounts(postId)
                     refreshComments(postId)
-                    onComplete(true)
+                    onComplete(null)
                 }
-                .onFailure { error -> handleFailure(error, session.sessionId); onComplete(false) }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    if (error is SessionExpiredException) expireSession(error.sessionId)
+                    onComplete(error.toFriendlyMessage())
+                }
         }
     }
 
@@ -1253,17 +1366,47 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         } }
     }
 
-    fun deleteCourse(id: String) {
-        viewModelScope.launch { academicMutex.withLock {
-            runCatching { applyCourses(repository.snapshot(ownerKey()).courses.filterNot { it.id == id }, "课程已删除") }
-                .onFailure { error -> if (error is CancellationException) throw error else handleFailure(error) }
-        } }
+    private var courseClearRevision = 0
+
+    internal fun deleteCourse(deletion: CourseDeletion, onComplete: (Result<() -> Unit>) -> Unit) {
+        val owner = ownerKey()
+        val sessionId = mutableState.value.session?.sessionId
+        viewModelScope.launch {
+            val result = academicMutex.withLock {
+                runCatching {
+                    val stored = repository.snapshot(owner).courses
+                    check(ownerKey() == owner && mutableState.value.session?.sessionId == sessionId) { "账号已切换，请重新打开课表" }
+                    val updated = checkNotNull(deletion.applyTo(stored)) { "课程已发生变化，请重新打开后删除" }
+                    applyCourses(updated, notice = null)
+                    val importRevision = mutableState.value.scheduleImportRevision
+                    val clearRevision = courseClearRevision
+                    val undo: () -> Unit = {
+                        viewModelScope.launch { academicMutex.withLock {
+                            runCatching {
+                                val current = repository.snapshot(owner).courses
+                                check(ownerKey() == owner && mutableState.value.session?.sessionId == sessionId &&
+                                    mutableState.value.scheduleImportRevision == importRevision && courseClearRevision == clearRevision
+                                ) { "课表已发生变化，无法撤销" }
+                                val restored = checkNotNull(deletion.undoIn(current)) { "课程已发生变化，无法撤销" }
+                                applyCourses(restored, "已撤销删除")
+                            }.onFailure { handleFailure(it, sessionId) }
+                        } }
+                    }
+                    undo
+                }
+            }
+            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
+            onComplete(result)
+        }
     }
 
     /** 清空当前身份的本机课表，教务原始数据不变。 */
     fun clearCourses() {
         viewModelScope.launch { academicMutex.withLock {
-            runCatching { applyCourses(emptyList(), "课表已清空", clearImport = true) }
+            runCatching {
+                applyCourses(emptyList(), "课表已清空", clearImport = true)
+                courseClearRevision++
+            }
                 .onFailure { error -> if (error is CancellationException) throw error else handleFailure(error) }
         } }
     }
@@ -1272,7 +1415,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * 课表变更统一收尾：写缓存 → 更新界面 → 重排提醒。
      * 重排提醒这步不能省：闹钟是按本机缓存算出来的，删了课不重排，闹钟还会照旧响。
      */
-    private suspend fun applyCourses(courses: List<CourseDto>, notice: String, clearImport: Boolean = false, sync: Boolean = true) {
+    private suspend fun applyCourses(courses: List<CourseDto>, notice: String?, clearImport: Boolean = false, sync: Boolean = true) {
         val store = scheduleStore
         val sorted = courses.sortedWith(compareBy({ it.weekday }, { it.startPeriod }))
         store.saveCourses(sorted)
@@ -1604,6 +1747,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissMessages() = mutableState.update { it.copy(error = null, notice = null) }
 
+    /** 轻提示（走现有 snackbar 管子）；不覆盖真正的错误信息。 */
+    fun showNotice(message: String) = mutableState.update { it.copy(notice = message) }
+
     fun loadCampusIdentity() {
         val session = mutableState.value.session ?: return
         if (identityJob?.isActive == true && identityOwner == session.sessionId) return
@@ -1679,22 +1825,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         "学校邮箱已验证；在读身份可通过学籍报告或人工材料核验"
     }
 
-    fun submitCampusVerification(method: String, name: String, code: String, note: String, photo: ByteArray?, onDone: (Boolean) -> Unit) = identityAction(onDone) { sessionId ->
-        val fields = mutableMapOf("method" to method, "applicantName" to name.trim(), "consent" to "true")
+    fun submitCampusVerification(method: String, name: String, code: String, note: String, photos: List<ByteArray>, consentVersion: String, onDone: (Boolean) -> Unit) = identityAction(onDone) { sessionId ->
+        val fields = mutableMapOf("method" to method, "applicantName" to name.trim(), "consent" to "true", "consentVersion" to consentVersion)
         if (method == "CHSI") fields["reportCode"] = code.trim()
         if (note.isNotBlank()) fields["note"] = note.trim()
-        val material = if (method == "MANUAL") {
-            requireNotNull(photo) { "请选择证明照片" }
+        val materials = photos.map { photo ->
             require(photo.isNotEmpty() && photo.size <= 5 * 1024 * 1024) { "照片过大或无法读取" }
             okhttp3.MultipartBody.Part.createFormData("material", "proof.jpg", photo.toRequestBody("image/jpeg".toMediaType()))
-        } else null
-        sessions.authorized(sessionId) { bearer -> api.submitVerification(bearer, fields.mapValues { it.value.toRequestBody("text/plain".toMediaType()) }, material) }
+        }
+        sessions.authorized(sessionId) { bearer -> api.submitVerification(bearer, fields.mapValues { it.value.toRequestBody("text/plain".toMediaType()) }, materials) }
         "申请已提交，审核结果会显示在这里"
     }
 
     fun withdrawCampusVerification(id: String) = identityAction { sessionId ->
         sessions.authorized(sessionId) { api.withdrawVerification(it, id) }
         "申请已撤回，原始材料已移除"
+    }
+
+    fun deleteCampusVerification(onDone: (Boolean) -> Unit) = identityAction(onDone) { sessionId ->
+        sessions.authorized(sessionId) { api.deleteCampusVerification(it) }
+        mutableState.update { state ->
+            if (state.session?.sessionId != sessionId) state
+            else state.copy(campusIdentity = state.campusIdentity?.copy(studentVerified = false, validUntil = null, applications = emptyList()))
+        }
+        "认证记录已删除"
     }
 
     fun openLogin() {
@@ -1721,10 +1875,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         mutableState.update { it.copy(previewMode = true, error = null, notice = null) }
     }
 
-    /** 记住主界面停在第几页（原因见 [AppUiState.lastMainTab]）。 */
-    fun rememberMainTab(index: Int) {
-        if (mutableState.value.lastMainTab != index) {
-            mutableState.update { it.copy(lastMainTab = index) }
+    /** 记住主界面停留的标签（原因见 [AppUiState.lastMainTab]）。 */
+    fun rememberMainTab(name: String) {
+        if (mutableState.value.lastMainTab != name) {
+            mutableState.update { it.copy(lastMainTab = name) }
         }
     }
 
@@ -2625,8 +2779,11 @@ internal fun Throwable.toFriendlyMessage(): String = when (this) {
     } else message ?: "发生未知错误，请稍后重试。"
 }
 
+internal fun PostCommentDto.replyRejectionMessage(): String? =
+    if (moderationState == "REJECTED") "回复未通过审核，请修改后再试" else null
+
 /** 块级翻译提示词：JSON 数组进、JSON 数组出，长度与顺序必须保持（docs/plan/37 B1）。 */
-private const val LEARNING_BLOCK_TRANSLATE_PROMPT = "你是「苔米林」的资料翻译助手。把用户消息 JSON 里 items 数组中的每一段 Markdown 文本完整翻译成简体中文：\n" +
+private const val LEARNING_BLOCK_TRANSLATE_PROMPT = "你是「瓶盖校区」的资料翻译助手。把用户消息 JSON 里 items 数组中的每一段 Markdown 文本完整翻译成简体中文：\n" +
     "- 术语准确、句子通顺，技术名词首次出现可保留英文原文；\n" +
     "- 保留 Markdown 结构（标题层级、列表、表格、粗斜体），链接原样保留，代码不翻译（注释翻译）；\n" +
     "- 不添加解释、不总结、不合并或拆分段落，数组长度与顺序严格不变。\n" +

@@ -39,4 +39,17 @@ class ClassNoteEditorTest {
         assertEquals(original.text, restored.document().text)
         assertEquals("Only title", NoteEditorSession(NoteDocument("", title = "Only title")).document().title)
     }
+
+    @Test fun splittingAtCursorKeepsTextAndFormattingOnBothSides() {
+        val body = NoteDocument("alpha beta", "<p><strong>alpha</strong> <em>beta</em></p>")
+        val block = ClassNoteBlock.Text("text", body)
+        val editor = ClassNoteEditing(ClassNote("note", 0L, "", listOf(block)))
+        editor.textEditor(block.id).state.selection = TextRange(6)
+        val secondId = editor.splitText(block.id)
+        val parts = editor.snapshot().filterIsInstance<ClassNoteBlock.Text>()
+        assertEquals(listOf(block.id, secondId), parts.map { it.id })
+        assertEquals(body.text, parts.joinToString("") { it.document.text })
+        assertTrue(editor.textEditor(block.id).state.annotatedString.spanStyles.any { it.item.fontWeight == FontWeight.Bold })
+        assertTrue(editor.textEditor(secondId).state.annotatedString.spanStyles.any { it.item.fontStyle == androidx.compose.ui.text.font.FontStyle.Italic })
+    }
 }
