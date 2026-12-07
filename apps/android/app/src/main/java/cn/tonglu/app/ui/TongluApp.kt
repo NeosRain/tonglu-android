@@ -1000,6 +1000,10 @@ private fun TongluAppContent(
                                 onMine = { booksAccess.open(BooksEntry(action = BooksAction.Mine)) },
                                 onDetail = { booksAccess.open(BooksEntry(id = it)) },
                                 onWanted = { seed, course -> booksAccess.open(BooksEntry(action = BooksAction.Wanted(seed, course))) },
+                                onBuyback = {
+                                    if (booksAccess.repository == null) viewModel.openLogin()
+                                    else booksAccess.open(BooksEntry(action = BooksAction.Buyback))
+                                },
                             )
                         }
                     }

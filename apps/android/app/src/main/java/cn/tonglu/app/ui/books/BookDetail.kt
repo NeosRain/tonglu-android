@@ -271,7 +271,7 @@ internal fun BookDetailContent(
     val actionStatus = if (seller) (accepted ?: done)?.status else request?.status
     val actions = bookDetailActions(listing.status, seller, actionStatus, reviewed)
     val expiresAt = remember(listing.status, listing.reservedUntil) {
-        listing.reservedUntil?.takeIf { listing.status == BookListingStatus.RESERVED }?.let(::bookExpiryMillis)
+        listing.reservedUntil?.takeIf { listing.status == BookListingStatus.RESERVED }?.let(::bookTimestampMillis)
     }
     var remaining by remember(expiresAt) { mutableLongStateOf(expiresAt?.let { it - System.currentTimeMillis() } ?: 0L) }
     val refreshExpired by rememberUpdatedState(onReservationExpired)
@@ -335,6 +335,7 @@ internal fun BookDetailContent(
             }
             BookSection {
                 Text(book?.title ?: "已移除的二手书", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                if (listing.official) BookOfficialBadge()
                 Text("${bookPriceLabel(listing.price)}  ·  ${listing.status.label}", color = AppColors.Accent,
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 if (book != null) {
@@ -349,6 +350,7 @@ internal fun BookDetailContent(
                 Text(if (listing.hasNotes) "有笔记" else "无笔记", color = AppColors.TextSecondary)
                 BookDetailLine("备注", listing.note)
                 BookDetailLine("建议交易地点", listing.spot)
+                if (listing.official) BookDetailLine("取书说明", listing.pickup)
             }
             listing.seller?.let { owner ->
                 BookSection {
@@ -458,12 +460,12 @@ private fun BookContactLine(label: String, text: String) {
     }
 }
 
-private fun bookExpiryMillis(value: String): Long? = try {
+internal fun bookTimestampMillis(value: String): Long? = try {
     SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
         timeZone = TimeZone.getTimeZone("UTC")
         isLenient = false
     }.parse(value)?.time
 } catch (error: ParseException) {
-    Log.w("TongluBooks", "无法读取预订时间（${error.javaClass.simpleName}）")
+    Log.w("TongluBooks", "无法读取书市时间（${error.javaClass.simpleName}）")
     null
 }

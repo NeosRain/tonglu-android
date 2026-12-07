@@ -30,6 +30,7 @@ internal data class BooksEntry(
 internal sealed interface BooksAction {
     data object Mine : BooksAction
     data object Publish : BooksAction
+    data object Buyback : BooksAction
     data class Wanted(val seed: String, val course: String?) : BooksAction
 }
 
@@ -42,10 +43,11 @@ internal val LocalBooksAccess = staticCompositionLocalOf<BooksAccess?> { null }
 
 private sealed interface BooksRoute {
     data object Home : BooksRoute
-    data object Mine : BooksRoute
+    data class Mine(val showBuyback: Boolean = false) : BooksRoute
     data object Verify : BooksRoute
     data class Detail(val id: String) : BooksRoute
-    data class Publish(val listing: BookListing? = null) : BooksRoute
+    data class Publish(val listing: BookListing? = null, val isbn: String? = null) : BooksRoute
+    data class Buyback(val isbn: String? = null, val condition: BookCondition? = null) : BooksRoute
     data class Wanted(val seed: String, val course: String?) : BooksRoute
 }
 
@@ -92,7 +94,8 @@ internal fun BooksHost(
     var rootRoute by remember(entry) {
         mutableStateOf<BooksRoute?>(when (entry.action) {
             null -> entry.id?.let { BooksRoute.Detail(it) } ?: BooksRoute.Home
-            BooksAction.Mine -> BooksRoute.Mine
+            BooksAction.Mine -> BooksRoute.Mine()
+            BooksAction.Buyback -> BooksRoute.Buyback()
             else -> null
         })
     }
@@ -160,16 +163,18 @@ internal fun BooksHost(
             BooksHome(
                 repository, entry.course, access.revision, back, onLogin,
                 onPublish = { verifiedAction { layers.add(BooksRoute.Publish()) } },
-                onMine = { layers.add(BooksRoute.Mine) },
+                onMine = { layers.add(BooksRoute.Mine()) },
                 onDetail = { layers.add(BooksRoute.Detail(it)) },
                 onWanted = { seed, course -> verifiedAction { layers.add(BooksRoute.Wanted(seed, course)) } },
+                onBuyback = { if (repository == null) onLogin() else layers.add(BooksRoute.Buyback()) },
             )
         } else when (route) {
             BooksRoute.Home -> Unit
             BooksRoute.Verify -> verification(back)
-            BooksRoute.Mine -> BooksMine(
+            is BooksRoute.Mine -> BooksMine(
                 repository, access.revision, back, onDetail = { layers.add(BooksRoute.Detail(it)) },
                 onWanted = { verifiedAction { layers.add(BooksRoute.Wanted("", entry.course)) } }, onChanged = onChanged,
+                showBuyback = route.showBuyback,
             )
             is BooksRoute.Detail -> {
                 if (userId == null) {
@@ -202,7 +207,23 @@ internal fun BooksHost(
                         back()
                     }
                 },
-                onConflict = onChanged, editing = route.listing,
+                onConflict = onChanged, editing = route.listing, initialIsbn = route.isbn,
+                onBuyback = { isbn, condition -> layers.add(BooksRoute.Buyback(isbn, condition)) },
+            )
+            is BooksRoute.Buyback -> BookBuyback(
+                repository, route.isbn, route.condition, verifiedAction, onCampus, back,
+                onPublish = { isbn ->
+                    if (isbn == route.isbn && route.condition != null) {
+                        back()
+                    } else {
+                        verifiedAction { layers.add(BooksRoute.Publish(isbn = isbn)) }
+                    }
+                },
+                onBooked = {
+                    onChanged()
+                    Toast.makeText(context, "预约成功", Toast.LENGTH_SHORT).show()
+                    layers[layers.lastIndex] = BooksRoute.Mine(showBuyback = true)
+                },
             )
             is BooksRoute.Wanted -> BookWantedForm(repository, route.seed, route.course, back, onCampus) {
                 onChanged()

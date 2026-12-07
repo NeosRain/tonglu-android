@@ -19,7 +19,7 @@ import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 
 private enum class MineTab(val label: String) {
-    LISTINGS("我发布的"), REQUESTS("我想要的"), WANTED("我的求购"),
+    LISTINGS("我发布的"), REQUESTS("我想要的"), WANTED("我的求购"), BUYBACK("我的收书单"),
 }
 
 @Composable
@@ -31,12 +31,19 @@ internal fun BooksMine(
     onWanted: () -> Unit,
     onChanged: () -> Unit,
     examples: List<BookListing>? = null,
+    showBuyback: Boolean = false,
 ) {
-    var tab by rememberSaveable { mutableStateOf(MineTab.LISTINGS) }
+    var tab by rememberSaveable { mutableStateOf(if (showBuyback) MineTab.BUYBACK else MineTab.LISTINGS) }
+    val tabScroll = rememberScrollState()
+    LaunchedEffect(showBuyback, tabScroll.maxValue) {
+        if (showBuyback && tabScroll.maxValue != Int.MAX_VALUE) tabScroll.scrollTo(tabScroll.maxValue)
+    }
     var attempt by remember(tab) { mutableIntStateOf(0) }
     var remove by remember { mutableStateOf<BookWanted?>(null) }
+    var cancelOrder by remember { mutableStateOf<BuybackOrder?>(null) }
     val operation = bookPageOperation()
     val mutate = rememberBookMutation(operation, {})
+    val cancelBuyback = rememberBookMutation(operation, {}, onConflict = { attempt++ })
     val listings = if (tab == MineTab.LISTINGS && repository != null) bookLoad(repository, revision, attempt) {
         repository.call { myBookListings(it) }
     } else BookLoad(value = examples.orEmpty())
@@ -46,16 +53,20 @@ internal fun BooksMine(
     val wanted = if (tab == MineTab.WANTED && repository != null) bookLoad(repository, revision, attempt) {
         repository.call { myBookWanted(it) }
     } else BookLoad(value = emptyList<BookWanted>())
-    val error = listings.error ?: requests.error ?: wanted.error
+    val buyback = if (tab == MineTab.BUYBACK && repository != null) bookLoad(repository, revision, attempt) {
+        repository.listBuybackOrders()
+    } else BookLoad(value = emptyList<BuybackOrder>())
+    val error = listings.error ?: requests.error ?: wanted.error ?: buyback.error
     val wantedOrigin = rememberLaunchSource("book-add-wanted", 20.dp)
     BooksPage("我的二手书", onBack, example = examples != null, actions = {
         if (tab == MineTab.WANTED) TextButton(onClick = { wantedOrigin.launch(onWanted) },
             modifier = Modifier.launchOrigin(wantedOrigin)) { Text("发求购") }
     }) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        Row(Modifier.fillMaxWidth().horizontalScroll(tabScroll).padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MineTab.entries.forEach { item ->
-                FilterChip(selected = tab == item, onClick = { tab = item }, label = { Text(item.label) },
+            MineTab.entries.filter { it != MineTab.BUYBACK || repository != null }.forEach { item ->
+                FilterChip(selected = tab == item, onClick = { tab = item; operation.error = null }, label = { Text(item.label) },
+                    enabled = !operation.busy,
                     modifier = Modifier.heightIn(min = 48.dp))
             }
         }
@@ -66,7 +77,7 @@ internal fun BooksMine(
         ) {
             if (error != null) {
                 item { BookErrorText(error.message) { attempt++ } }
-            } else if (listings.value == null || requests.value == null || wanted.value == null) {
+            } else if (listings.value == null || requests.value == null || wanted.value == null || buyback.value == null) {
                 item { BookLoading() }
             } else when (tab) {
                 MineTab.LISTINGS -> {
@@ -99,6 +110,13 @@ internal fun BooksMine(
                     }
                     operation.error?.let { item { BookErrorText(it) } }
                 }
+                MineTab.BUYBACK -> {
+                    operation.error?.let { item { BookErrorText(it) } }
+                    if (buyback.value.isEmpty()) item { Text("还没有收书预约", color = AppColors.TextSecondary) }
+                    items(buyback.value, key = BuybackOrder::id) { order ->
+                        BuybackOrderCard(order, operation.busy) { cancelOrder = order }
+                    }
+                }
             }
         }
     }
@@ -119,6 +137,42 @@ internal fun BooksMine(
             },
             dismissButton = { TextButton(onClick = this::dismiss) { Text("保留") } },
         )
+    }
+    val order = cancelOrder
+    if (order != null && repository != null) {
+        OriginAlertDialog(
+            onDismissRequest = { cancelOrder = null },
+            title = { Text("取消收书预约？") },
+            text = { Text("取消后，这个场次的名额将释放。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    closeWith {
+                        cancelOrder = null
+                        cancelBuyback({ repository.cancelBuyback(order.id) }) { attempt++ }
+                    }
+                }) { Text("取消预约", color = AppColors.Danger) }
+            },
+            dismissButton = { TextButton(onClick = this::dismiss) { Text("保留预约") } },
+        )
+    }
+}
+
+@Composable
+private fun BuybackOrderCard(order: BuybackOrder, busy: Boolean, onCancel: () -> Unit) {
+    val session = order.session
+    val canCancel = order.status == BuybackOrderStatus.BOOKED &&
+        bookTimestampMillis(session.startsAt)?.let { it > System.currentTimeMillis() } == true
+    BookSection {
+        Text(order.title, fontWeight = FontWeight.SemiBold)
+        Text("${order.status.label} · ${order.condition.label}", color = AppColors.TextSecondary)
+        Text("预估 ${formatBuybackPrice(order.quotedPrice)}", color = AppColors.TextPrimary)
+        order.finalPrice?.let { Text("实收 ${formatBuybackPrice(it)}", color = AppColors.TextPrimary) }
+        Text(bookSessionTime(session.startsAt, session.endsAt), color = AppColors.TextSecondary)
+        Text(session.place, color = AppColors.TextSecondary)
+        order.rejectReason?.takeIf(String::isNotBlank)?.let { Text("拒收原因 · $it", color = AppColors.TextSecondary) }
+        if (canCancel) TextButton(enabled = !busy, onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("取消预约")
+        }
     }
 }
 

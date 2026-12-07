@@ -11,6 +11,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.*
@@ -45,6 +46,7 @@ internal fun BooksHome(
     onDetail: (String) -> Unit,
     onWanted: (String, String?) -> Unit,
     examples: List<BookListing>? = null,
+    onBuyback: (() -> Unit)? = null,
 ) {
     var mine by rememberSaveable(course) { mutableStateOf(course == null) }
     var activeCourse by rememberSaveable(course) { mutableStateOf(course) }
@@ -90,6 +92,7 @@ internal fun BooksHome(
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("登录瓶盖校区账号后可浏览校内二手书", color = AppColors.TextSecondary)
                     BookActionButton("去登录", onLogin)
+                    if (onBuyback != null) BookBuybackEntry(onBuyback)
                 }
                 if (onBack == null) BookPublishFab(Modifier.align(Alignment.BottomEnd), onPublish)
             }
@@ -112,6 +115,7 @@ internal fun BooksHome(
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 88.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (onBuyback != null) item { BookBuybackEntry(onBuyback) }
                 items(rows, key = BookListing::id) { listing ->
                     BookListingCard(listing, repository) { onDetail(listing.id) }
                 }
@@ -145,6 +149,25 @@ internal fun BooksHome(
                 }
             }
             BookPublishFab(Modifier.align(Alignment.BottomEnd), onPublish)
+        }
+    }
+}
+
+@Composable
+private fun BookBuybackEntry(onClick: () -> Unit) {
+    val origin = rememberLaunchSource("books-buyback", 16.dp, AppColors.Surface)
+    Box(Modifier.fillMaxWidth().launchOrigin(origin).clickable(role = Role.Button) { origin.launch(onClick) }) {
+        BookSection {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("卖给平台", fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
+                    Text("期末定点收书，当场微信到账", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = AppColors.TextSecondary)
+            }
         }
     }
 }
@@ -247,6 +270,7 @@ internal fun BookListingCard(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(book?.title ?: "已移除的二手书", fontWeight = FontWeight.SemiBold, maxLines = 2,
                         overflow = TextOverflow.Ellipsis)
+                    if (listing.official) BookOfficialBadge()
                     if (book != null) {
                         val metadata = listOfNotNull(book.edition, listing.condition?.label).joinToString(" · ")
                         if (metadata.isNotEmpty()) Text(metadata, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)

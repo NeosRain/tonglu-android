@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "eac5e159d9bd70267beb9583573a18d2b6196404",
+  "sourceCommit": "8308989d0d30ec6112efd6a3950593aed3b002e9",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 21924,
-      "sha256": "58ae1479274783977809589c3453328971dd5cf7e486398dd815756e239032eb"
+      "sha256": "b4d4117425edda0f2a5d9fde1fb6992f3f32c89c997449b665867b5bf589f187"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
@@ -396,18 +396,23 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/books/BooksApi.kt",
-      "bytes": 3824,
-      "sha256": "9251f34ad6c7c3766f08e846366e8d75794827c633fdeb83b96597f92fec96a6"
+      "bytes": 4580,
+      "sha256": "19769f854ded0e31502c6a03723f79f99f5c5229906e5e2a883dc1f9ac1dd634"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/books/BooksModels.kt",
-      "bytes": 3265,
-      "sha256": "1fd4f4575df3e4b4bf13af00d1cea77a7ace20d0438f1902dd34d41fb4e60619"
+      "bytes": 3378,
+      "sha256": "4fc83ef5f79db5250ab15a99dbbae370074c8c91357fb073e6c8febaa10994d9"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/books/BooksRepository.kt",
-      "bytes": 4238,
-      "sha256": "03eb9f3aaa82aaaf0119205e53f753c955ba222b76978fbe586fb10a5c413f78"
+      "bytes": 4891,
+      "sha256": "61a1f5fde714a27585b67eebb13612d2a143af93f5603799fdd8ffb68d25a012"
+    },
+    {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/data/books/BuybackModels.kt",
+      "bytes": 1827,
+      "sha256": "c261436d00974b92accd15f5112083280a1bbd73d6399a0b8dcddfdedf198a5c"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/campus/ChsiCapture.kt",
@@ -1195,9 +1200,14 @@
       "sha256": "dcd6abedd98ca150b17469009852f5e5aec01cfee1dc53eb5a068954c996abb3"
     },
     {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BookBuyback.kt",
+      "bytes": 11042,
+      "sha256": "28c8bf0ade201c956604ec9511641b7fca3064d7f04ce6dcb9c2eb59ccae7a78"
+    },
+    {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BookDetail.kt",
-      "bytes": 24232,
-      "sha256": "c95531f98ae4fe907ea9d24b7650b926b93fab5f669d0eee312e78020cbe7bfc"
+      "bytes": 24384,
+      "sha256": "9938920fc4895657b7233dd7905bf5b9b8041a9392b3535f7c41c6e56153a64d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BookIsbnScanner.kt",
@@ -1206,8 +1216,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BookPublish.kt",
-      "bytes": 21149,
-      "sha256": "38179965eb74b10cd634ecfd9b53ef589c2031b77d4aca0fbaed597f7f588cab"
+      "bytes": 21923,
+      "sha256": "41c4164d9387382f040e51f9b5835577f16701ff784c43a7f23345639dc9a5f1"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksEntryCard.kt",
@@ -1216,23 +1226,23 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksHome.kt",
-      "bytes": 15294,
-      "sha256": "7257735d0e03eb13d43588ea1ed493e81b4c07782463f989422aca11934cebeb"
+      "bytes": 16595,
+      "sha256": "02111940e06db72c459eb01abf058f08f4db200a45057e5e6440a3de29ec255a"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksMine.kt",
-      "bytes": 8307,
-      "sha256": "a129b47f993f0480dfec8b67c28d90609828b17e5b3f3e90fc0bfac9313d59ba"
+      "bytes": 11485,
+      "sha256": "34bdb5462d10fa083e77903da0b803520c93836b384867542116d5d841865655"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksNavigation.kt",
-      "bytes": 10727,
-      "sha256": "e81065171814aa19236c4c7479b541bf944efa53995a907cfa1a509982944ff4"
+      "bytes": 11990,
+      "sha256": "34fea28f970eeff25d61c07f6669da183813761b40fbbd0acbf18d9cb4e490c0"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksUi.kt",
-      "bytes": 8851,
-      "sha256": "95ac76db519b18c99bb875f75a65264518ca98ab738f5c8559a0b3a3d76d948e"
+      "bytes": 9164,
+      "sha256": "1881fee947aba5d2ec3a4bf2d128799e646ef8adfaf736027429afcdedb71854"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/CampusBrowserScreen.kt",
@@ -2441,8 +2451,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 113044,
-      "sha256": "1778aefbfde7bd440e9783d6982f88c28ddef75c278fa1edfb7c82f0d14cad4a"
+      "bytes": 113323,
+      "sha256": "054c649f2e6b45a00765640176b650e0499bbb88f1a59182b9335045cd5950ec"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
@@ -2813,6 +2823,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/books/BookRulesTest.kt",
       "bytes": 4044,
       "sha256": "d879ac792db8416484236b76360a1d641e52191efb1401aa7b5aaac7be52d984"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/data/books/BuybackRulesTest.kt",
+      "bytes": 1999,
+      "sha256": "813d34e39165f3acfcb88bb81f2937a093948ad56f3f515ed91519e4f9bad0f7"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/campus/ChsiPageReaderTest.kt",

@@ -7,11 +7,27 @@ import retrofit2.http.Header
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
+import retrofit2.http.Query
 import retrofit2.http.QueryMap
 
 interface BooksApi {
     @GET("books/isbn/{isbn}")
     suspend fun bookIsbn(@Header("Authorization") bearer: String, @Path("isbn") isbn: String): BookMetadata
+
+    @GET("books/buyback/quote")
+    suspend fun buybackQuote(@Header("Authorization") bearer: String, @Query("isbn") isbn: String): BuybackQuote
+
+    @GET("books/buyback/sessions")
+    suspend fun buybackSessions(@Header("Authorization") bearer: String): List<BuybackSession>
+
+    @POST("books/buyback/orders")
+    suspend fun createBuybackOrder(@Header("Authorization") bearer: String, @Body input: CreateBuybackOrder): BuybackOrder
+
+    @GET("books/buyback/orders/me")
+    suspend fun myBuybackOrders(@Header("Authorization") bearer: String): List<BuybackOrder>
+
+    @POST("books/buyback/orders/{id}/cancel")
+    suspend fun cancelBuybackOrder(@Header("Authorization") bearer: String, @Path("id") id: String)
 
     @GET("books/listings")
     suspend fun bookListings(@Header("Authorization") bearer: String, @QueryMap filters: Map<String, String>): BookPage

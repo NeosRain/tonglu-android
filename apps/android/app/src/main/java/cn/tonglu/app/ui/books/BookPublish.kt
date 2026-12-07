@@ -56,6 +56,8 @@ internal fun BookPublish(
     onConflict: () -> Unit = {},
     editing: BookListing? = null,
     exampleBook: BookMetadata? = null,
+    initialIsbn: String? = null,
+    onBuyback: ((String, BookCondition) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -63,7 +65,7 @@ internal fun BookPublish(
     val example = exampleBook != null
     val initialBook = editing?.book ?: exampleBook
     val operation = bookPageOperation()
-    var isbn by remember { mutableStateOf(initialBook?.isbn.orEmpty()) }
+    var isbn by remember { mutableStateOf((initialBook?.isbn ?: initialIsbn).orEmpty()) }
     var confirmedIsbn by remember { mutableStateOf(initialBook?.isbn) }
     var metadata by remember { mutableStateOf(initialBook) }
     var title by remember { mutableStateOf(initialBook?.title.orEmpty()) }
@@ -126,6 +128,10 @@ internal fun BookPublish(
         }
     }
 
+    LaunchedEffect(initialIsbn) {
+        if (initialIsbn != null) lookup(initialIsbn)
+    }
+
     val priceCents = parseBookCents(price)?.takeIf { it <= MAX_BOOK_PRICE }
     val listPriceCents = parseBookCents(listPrice)
     val ready = confirmedIsbn != null
@@ -179,6 +185,15 @@ internal fun BookPublish(
             if (edit || ready) {
                 BookSection {
                     if (edit) Text(initialBook?.title.orEmpty(), fontWeight = FontWeight.SemiBold)
+                    val book = metadata
+                    val buybackPrice = book?.buyback?.takeIf { it.accepting }?.prices?.get(condition)
+                    if (!edit && !example && book != null && buybackPrice != null && onBuyback != null) {
+                        BookSecondaryButton(
+                            "平台立即收 ${formatBuybackPrice(buybackPrice)}（按所选成色）",
+                            { onBuyback(book.isbn, condition) },
+                            enabled = enabled,
+                        )
+                    }
                     BookField("交易价格（元，填 0 为赠送）", price, { price = it }, 12, enabled = enabled,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (price.isNotBlank() && priceCents == null) BookErrorText("请输入 0–1000 元，最多两位小数")

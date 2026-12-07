@@ -128,6 +128,14 @@ internal fun BookSection(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
+internal fun BookOfficialBadge() {
+    Surface(color = AppColors.ChipIdle, shape = MaterialTheme.shapes.small) {
+        Text("平台自营", Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+            color = AppColors.TextPrimary, style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+@Composable
 internal fun BookImage(model: Any?, description: String?, modifier: Modifier, fit: ContentScale = ContentScale.Crop) {
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(AppColors.ChipIdle), contentAlignment = Alignment.Center) {
         if (model == null) Icon(Icons.Outlined.MenuBook, contentDescription = description, tint = AppColors.TextMuted)

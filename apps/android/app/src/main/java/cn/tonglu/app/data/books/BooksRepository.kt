@@ -63,6 +63,19 @@ internal class BooksRepository(private val viewModel: AppViewModel, private val 
         null
     }
 
+    suspend fun quoteBuyback(isbn: String): BuybackQuote = call { buybackQuote(it, isbn) }
+
+    suspend fun listBuybackSessions(): List<BuybackSession> = call { buybackSessions(it) }
+
+    suspend fun bookBuyback(input: CreateBuybackOrder): BuybackOrder = call { createBuybackOrder(it, input) }
+
+    suspend fun listBuybackOrders(): List<BuybackOrder> = call { myBuybackOrders(it) }
+
+    suspend fun cancelBuyback(id: String) = call { cancelBuybackOrder(it, id) }
+
+    suspend fun latestListingContact(): String =
+        call { myBookListings(it) }.firstNotNullOfOrNull { listing -> listing.contact?.takeIf(String::isNotBlank) }.orEmpty()
+
     suspend fun photoUrl(id: String): String {
         photoUrls[id]?.let { return it }
         val photo = call { bookPhoto(it, id) }

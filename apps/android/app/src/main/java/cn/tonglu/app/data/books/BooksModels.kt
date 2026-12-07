@@ -26,6 +26,7 @@ data class BookMetadata(
     val listPrice: Int? = null,
     val coverUrl: String? = null,
     val courseTags: List<BookCourseTag>? = null,
+    val buyback: BookBuybackOffer? = null,
 )
 
 data class BookCourseTag(val courseName: String)
@@ -46,6 +47,8 @@ data class BookListing(
     val spot: String? = null,
     val contact: String? = null,
     val reservedUntil: String? = null,
+    val official: Boolean = false,
+    val pickup: String? = null,
 )
 
 data class BookPage(val items: List<BookListing>, val nextCursor: String?)
