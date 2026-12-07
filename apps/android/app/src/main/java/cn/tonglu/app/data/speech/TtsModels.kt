@@ -502,18 +502,9 @@ object TtsModelStore {
                 }
             }
 
-            // ② 对字节数
+            // ② 对字节数，③ 对 sha256
             if (registry.isCancelRequested(model.id)) throw kotlinx.coroutines.CancellationException("下载已取消")
-            if (model.bytes > 0 && zipFile.length() != model.bytes) {
-                return "下载不完整：${zipFile.length()} ≠ ${model.bytes} 字节"
-            }
-            // ③ 对 sha256
-            if (model.sha256.isNotBlank()) {
-                val actual = sha256Of(zipFile)
-                if (actual != model.sha256) {
-                    return "校验失败：文件与清单不符（$actual）"
-                }
-            }
+            verifySpeechModelArchive(zipFile, model.bytes, model.sha256)?.let { return it }
 
             // 解压进暂存目录。
             // **必须保留子目录**：英文模型的 espeak-ng-data 是几百个文件的小目录树，
@@ -644,19 +635,6 @@ object TtsModelStore {
     internal fun orphanDirs(existing: List<String>, alive: Set<String>): List<String> =
         existing.filterNot { it.startsWith(".") || it in alive }
 
-    private fun sha256Of(file: File): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buf = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buf)
-                if (n <= 0) break
-                md.update(buf, 0, n)
-            }
-        }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
-
     /**
      * 兜底清单。跟 `scripts/tts_publish_models.py` 的 MODELS 保持一致 ——
      * 换模型（尤其换 sha256）时两边都要改，否则兜底那份下载下来会校验失败。
@@ -744,4 +722,28 @@ object TtsModelStore {
             ),
         ),
     )
+}
+
+internal fun verifySpeechModelArchive(
+    file: File,
+    expectedBytes: Long,
+    expectedSha256: String,
+    checkCancelled: () -> Unit = {},
+): String? {
+    if (expectedBytes > 0 && file.length() != expectedBytes) {
+        return "下载不完整：${file.length()} ≠ $expectedBytes 字节"
+    }
+    if (expectedSha256.isBlank()) return null
+    val digest = MessageDigest.getInstance("SHA-256")
+    file.inputStream().use { input ->
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            checkCancelled()
+            val count = input.read(buffer)
+            if (count <= 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+    return if (actual == expectedSha256) null else "校验失败：文件与清单不符（$actual）"
 }

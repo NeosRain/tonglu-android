@@ -31,56 +31,143 @@ data class CourseRecognitionDraft(
         endPeriod, startWeek, endWeek, weekMode).count { it != null }
 }
 
+private const val CHINESE_DIGITS = "零〇一二两三四五六七八九"
+private const val CHINESE_NUMBER = "${CHINESE_DIGITS}十百"
+private const val COURSE_NUMBER = "0-9$CHINESE_NUMBER"
+private const val HAN = "\\u3400-\\u4dbf\\u4e00-\\u9fff"
+
+private val weekdayPattern = Regex("(?:星期|礼拜|每周|(?<![${COURSE_NUMBER}单双])周)\\s*([一二三四五六日天1-7])")
+private val periodPattern = Regex("(?:第\\s*|(?<![$COURSE_NUMBER]))([$COURSE_NUMBER]+)(?:\\s*[-—~至到和]\\s*(?:第\\s*)?([$COURSE_NUMBER]+))?\\s*(大)?节")
+private val weekPattern = Regex("(?:第\\s*|(?<![$COURSE_NUMBER]))([$COURSE_NUMBER]+)\\s*[-—~至到]\\s*(?:第\\s*)?([$COURSE_NUMBER]+)\\s*周")
+private val compactPeriod = "(?:[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])"
+private val adjacentPeriods = Regex("($compactPeriod)($compactPeriod)")
+private val weekModePattern = Regex("[单双]周")
+private val timeOfDay = Regex("上午|下午|晚上")
+private val coursePrefix = Regex("^(?:(?:我要加(?:一门)?|添加(?:一门)?|有一门|课程名称|课程是|课程(?=\\s|:)|科目|课是)[ \\t:：,，]*)+")
+private val fieldSeparator = Regex("[\\n,，;；。]")
+private val building = "(?:[$COURSE_NUMBER]+教|[${HAN}A-Za-z0-9]{1,12}?楼)"
+private val roomNumber = "[ \\t]*[A-Za-z]?(?:[0-9]+|[$CHINESE_NUMBER]+)室?"
+private val classroom = Regex("(?:$building$roomNumber|体育馆(?:$roomNumber)?)")
+private val roomDigits = Regex("[$CHINESE_NUMBER]+(?=室?$)")
+private val locationLabel = Regex("(?:上课地点|地点|教室)[ \\t]*(?:是[ \\t]*)?:?[ \\t]*|(?:(?<![${HAN}A-Za-z0-9])在|在(?=${classroom.pattern}))[ \\t]*")
+private val locationEnd = Regex("[\\s,，;；。]")
+private val teacherLabel = Regex("(?:授课教师|任课教师|教师|老师[ \\t]*是)[ \\t]*:?[ \\t]*")
+private val labelledTeacher = Regex("([$HAN]{1,4}?)(?:老师)?(?![$HAN])")
+private val suffixTeacher = Regex("(?<![$HAN])(?:由)?([$HAN]{1,3})老师(?![$HAN])")
+
+private fun normalizeCourseSpeech(text: String): String = text
+    .replace(Regex("(?:精期|星器|新期)(?=[一二三四五六日天1-7])"), "星期")
+    .replace(Regex("(?<=[单双])[州洲舟]"), "周")
+    .replace(Regex("[宙州洲粥](?=[一二三四五六日天1-7])"), "周")
+
+private fun chineseDigit(char: Char): Int? = when (char) {
+    '零', '〇' -> 0
+    '两' -> 2
+    else -> "一二三四五六七八九".indexOf(char).takeIf { it >= 0 }?.plus(1)
+}
+
 private fun chineseNumber(value: String): Int? {
     value.toIntOrNull()?.let { return it }
-    val digits = "一二三四五六七八九"
-    if (value == "十") return 10
-    if (value.startsWith("十")) return 10 + (digits.indexOf(value.drop(1)).takeIf { it >= 0 }?.plus(1) ?: return null)
-    val parts = value.split("十")
-    if (parts.size == 2) {
-        val tens = digits.indexOf(parts[0]).takeIf { it >= 0 }?.plus(1) ?: return null
-        val ones = if (parts[1].isEmpty()) 0 else digits.indexOf(parts[1]).takeIf { it >= 0 }?.plus(1) ?: return null
-        return tens * 10 + ones
+    if (value.length == 1) return if (value == "十") 10 else chineseDigit(value.single())
+    val hundred = value.indexOf('百')
+    if (hundred >= 0) {
+        if (hundred != 1) return null
+        val digit = chineseDigit(value.first())?.takeIf { it > 0 } ?: return null
+        val tail = value.substring(2).removePrefix("零").removePrefix("〇")
+        val rest = if (tail.isEmpty()) 0 else chineseNumber(tail)?.takeIf { it in 0..99 } ?: return null
+        return digit * 100 + rest
     }
-    return digits.indexOf(value).takeIf { it >= 0 }?.plus(1)
+    val ten = value.indexOf('十')
+    if (ten >= 0) {
+        if (ten > 1 || value.length - ten > 2) return null
+        val tens = if (ten == 0) 1 else chineseDigit(value.first())?.takeIf { it > 0 } ?: return null
+        val ones = if (ten == value.lastIndex) 0 else chineseDigit(value.last()) ?: return null
+        return 10 * tens + ones
+    }
+    if (value.length !in 3..9) return null
+    var number = 0
+    for (char in value) number = number * 10 + (chineseDigit(char) ?: return null)
+    return number
+}
+
+private fun coursePeriods(match: MatchResult): Pair<Int, Int>? {
+    val (_, first, second, large) = match.groupValues
+    val single = chineseNumber(first)
+    if (large.isNotEmpty()) return single?.takeIf { it in 1..15 && second.isEmpty() }?.let { 2 * it - 1 to 2 * it }
+    val adjacent = if (single == null && second.isEmpty()) adjacentPeriods.matchEntire(first) else null
+    val start = (single ?: adjacent?.groupValues?.get(1)?.let(::chineseNumber)) ?: return null
+    val end = when {
+        second.isNotEmpty() -> chineseNumber(second)
+        adjacent != null -> chineseNumber(adjacent.groupValues[2])
+        else -> start
+    } ?: return null
+    return if (start in 1..30 && end in start..30) start to end else null
+}
+
+private fun String.maskCourseFields(ranges: List<IntRange>): String {
+    val masked = toCharArray()
+    ranges.forEach { masked.fill(' ', it.first, it.last + 1) }
+    return masked.concatToString()
+}
+
+private fun courseLocation(details: String, implicitStart: Int, label: MatchResult?): IntRange? {
+    if (label == null) return classroom.find(details, implicitStart)?.range
+    val start = label.range.last + 1
+    val tail = details.substring(start)
+    val known = classroom.matchAt(tail, 0)
+    val next = known?.let { tail.drop(it.value.length) }.orEmpty()
+    if (known != null && (next.isBlank() || locationEnd.matches(next.take(1)) ||
+            teacherLabel.matchAt(next, 0) != null || suffixTeacher.matchAt(next, 0) != null)
+    ) return start until (start + known.value.length)
+    val end = listOfNotNull(locationEnd.find(tail), teacherLabel.find(tail))
+        .minOfOrNull { it.range.first } ?: tail.length
+    return (start until (start + end)).takeIf { end > 0 }
 }
 
 /** Conservative offline fallback for common Chinese schedule phrases. Unclear fields remain editable blanks. */
 fun parseCourseText(text: String): CourseRecognitionDraft {
-    val clean = text.replace('：', ':').replace('～', '-').trim().take(3000)
-    val day = Regex("(?:周|星期|礼拜)\\s*([一二三四五六日天1-7])").find(clean)?.groupValues?.get(1)
-        ?.let { "一二三四五六日".indexOf(it).takeIf { i -> i >= 0 }?.plus(1)
-            ?: if (it == "天") 7 else it.toIntOrNull() }
-    val periods = Regex("(?:第)?\\s*([0-9一二三四五六七八九十]{1,3})\\s*[-—~至到和]\\s*(?:第)?\\s*([0-9一二三四五六七八九十]{1,3})\\s*节")
-        .find(clean)
-    val singlePeriod = Regex("第\\s*([0-9一二三四五六七八九十]{1,3})\\s*节").find(clean)
-    val start = periods?.groupValues?.get(1)?.let(::chineseNumber)
-        ?: singlePeriod?.groupValues?.get(1)?.let(::chineseNumber)
-    val end = periods?.groupValues?.get(2)?.let(::chineseNumber) ?: start
-    val weeks = Regex("(?:第)?\\s*(\\d{1,2})\\s*[-—~至到]\\s*(\\d{1,2})\\s*周").find(clean)
-    val startWeek = weeks?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..52 }
-    val endWeek = weeks?.groupValues?.get(2)?.toIntOrNull()?.takeIf { it in 1..52 }
-    val location = Regex("(?:上课地点|教室|地点)\\s*:?\\s*([^\\s,，;；]{2,30})").find(clean)?.groupValues?.get(1)
-        ?: Regex("(?:教学楼|实验楼|计算机楼|体育馆)[A-Za-z0-9\\u4e00-\\u9fa5#_-]{1,22}")
-            .find(clean)?.value
-    val teacher = Regex("(?:授课教师|任课教师|教师)\\s*:?\\s*([\\u4e00-\\u9fa5]{2,4})")
-        .find(clean)?.groupValues?.get(1)
-        ?: Regex("([\\u4e00-\\u9fa5]{2,4})老师").find(clean)?.groupValues?.get(1)
-    val explicitName = Regex("(?:课程名称|课程|科目)\\s*:?\\s*([^\\n,，;；]{2,40})").find(clean)?.groupValues?.get(1)
-    val firstLine = clean.lineSequence().firstOrNull()?.trim().orEmpty()
-    val leadingName = firstLine.substringBefore(Regex("(?:周|星期|礼拜)\\s*[一二三四五六日天1-7]").find(firstLine)?.value ?: "\n")
-        .trim(' ', ',', '，', ';', '；', '-')
-    val name = (explicitName ?: leadingName.takeIf { it.length in 2..40 &&
-        !it.contains("节") && !it.contains("周") && !it.contains(":") })?.trim()?.take(40)
-    val mode = when {
-        clean.contains("单周") -> "ODD"
-        clean.contains("双周") -> "EVEN"
+    val source = text.replace('：', ':').replace('～', '-').trim().take(3000)
+    val clean = normalizeCourseSpeech(source).replace(coursePrefix, "")
+    val dayMatch = weekdayPattern.find(clean)
+    val day = dayMatch?.groupValues?.get(1)?.single()?.let {
+        if (it == '日' || it == '天') 7 else it.digitToIntOrNull() ?: chineseDigit(it)
+    }
+    val withoutDay = clean.maskCourseFields(listOfNotNull(dayMatch?.range))
+    val periodMatch = periodPattern.find(withoutDay)
+    val periods = periodMatch?.let(::coursePeriods)
+    val weeks = weekPattern.find(withoutDay)
+    val startWeek = weeks?.groupValues?.get(1)?.let(::chineseNumber)?.takeIf { it in 1..52 }
+    val endWeek = weeks?.groupValues?.get(2)?.let(::chineseNumber)?.takeIf { it in (startWeek ?: 1)..52 }
+    val modes = weekModePattern.findAll(clean).toList()
+    val mode = when (modes.map { it.value }.distinct().singleOrNull()) {
+        "单周" -> "ODD"
+        "双周" -> "EVEN"
         else -> null
     }
-    return CourseRecognitionDraft(name = name, teacher = teacher?.take(20), location = location?.take(30),
-        weekday = day, startPeriod = start?.takeIf { it in 1..30 }, endPeriod = end?.takeIf { it in 1..30 },
-        startWeek = startWeek, endWeek = endWeek?.takeIf { startWeek == null || it >= startWeek },
-        weekMode = mode, sourceText = clean)
+
+    val timeFields = listOfNotNull(dayMatch, periodMatch, weeks, timeOfDay.find(clean)) + modes
+    val separator = fieldSeparator.find(clean)
+    val details = clean.maskCourseFields(timeFields.map { it.range })
+    val placeLabel = locationLabel.find(details)
+    val place = courseLocation(details, (timeFields + listOfNotNull(separator)).minOfOrNull { it.range.first } ?: 0, placeLabel)
+    val room = place?.let(details::substring)?.takeIf { it.length >= 2 && !it.endsWith("老师") }
+        ?.replace(roomDigits) { chineseNumber(it.value)?.toString() ?: it.value }
+
+    val teacherText = details.maskCourseFields(listOfNotNull(place, placeLabel?.range))
+    val instructorLabel = teacherLabel.find(teacherText)
+    val labelled = instructorLabel?.let { labelledTeacher.matchAt(teacherText, it.range.last + 1) }
+    val suffix = suffixTeacher.findAll(teacherText).firstOrNull { it.groupValues[1].first() !in CHINESE_NUMBER }
+    val teacher = labelled?.groupValues?.get(1) ?: suffix?.groupValues?.get(1)?.let {
+        if (it.length == 1) "${it}老师" else it
+    }
+
+    val nameEnd = (timeFields.map { it.range } + listOfNotNull(separator?.range, placeLabel?.range ?: place,
+        instructorLabel?.range ?: suffix?.range)).minOfOrNull { it.first } ?: clean.length
+    val name = clean.take(nameEnd).trim(' ', ',', '，', ';', '；', '-')
+        .takeIf { it.length in 2..40 && it.none { char -> char in "节周:" } }
+    return CourseRecognitionDraft(name = name, teacher = teacher, location = room?.take(30),
+        weekday = day, startPeriod = periods?.first, endPeriod = periods?.second,
+        startWeek = startWeek, endWeek = endWeek, weekMode = mode, sourceText = source)
 }
 
 /** OCR stays on device. Only recognized text, with an explicit action, may be sent to the configured AI. */

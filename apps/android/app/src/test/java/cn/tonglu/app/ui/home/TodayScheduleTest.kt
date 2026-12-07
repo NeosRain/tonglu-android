@@ -5,6 +5,7 @@ import cn.tonglu.app.data.PeriodSlot
 import cn.tonglu.app.data.PeriodTable
 import cn.tonglu.app.ui.timetable.TodayCourseState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
@@ -14,6 +15,35 @@ class TodayScheduleTest {
     private val mondayLater = course("monday-later", 1, 3)
     private val tuesdayFirst = course("tuesday-first", 2, 2)
     private val schedule = listOf(mondayLater, tuesdayFirst, mondayFirst)
+
+    @Test
+    fun courseProgressUsesElapsedMinutesAsFractionOfDuration() {
+        assertEquals(0.07f, todayCourseProgress(480, 580, 487))
+    }
+
+    @Test
+    fun courseProgressIsZeroAtAndBeforeTheStart() {
+        assertEquals(0f, todayCourseProgress(480, 580, 480))
+        assertEquals(0f, todayCourseProgress(480, 580, 479))
+    }
+
+    @Test
+    fun courseProgressIsOneAtAndAfterTheEnd() {
+        assertEquals(1f, todayCourseProgress(480, 580, 580))
+        assertEquals(1f, todayCourseProgress(480, 580, 581))
+    }
+
+    @Test
+    fun courseProgressRequiresBothEndpoints() {
+        assertNull(todayCourseProgress(null, 580, 487))
+        assertNull(todayCourseProgress(480, null, 487))
+    }
+
+    @Test
+    fun courseProgressRequiresPositiveDuration() {
+        assertNull(todayCourseProgress(480, 480, 487))
+        assertNull(todayCourseProgress(580, 480, 487))
+    }
 
     @Test
     fun beforeClassShowsEarliestCourseAndCountdown() {

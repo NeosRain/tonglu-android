@@ -1512,39 +1512,3 @@ private fun EditCommentDialog(comment: PostCommentDto, onDismiss: () -> Unit, on
         dismissButton = { TextButton(onClick = this::dismiss, enabled = !saving) { Text("取消") } },
     )
 }
-
-/**
- * ISO8601（服务端 Prisma 序列化出来的 `...Z`）→ 相对时间。
- *
- * 不用 `java.time.Instant`：minSdk 24，那条路要走 desugaring 才安全。
- * 两种 pattern 都试一遍是因为服务端不一定带毫秒。
- *
- * `internal`（原 private）：广场列表卡片现在也要显示时间 —— 同一套口径，
- * 不能列表说「3 分钟前」、详情说「3 分钟以前」。
- */
-internal fun relativeIsoTime(iso: String?): String {
-    if (iso.isNullOrBlank()) return ""
-    val millis = parseIso(iso) ?: return iso
-    val diff = System.currentTimeMillis() - millis
-    return when {
-        diff < 0L -> "刚刚"
-        diff < 60_000L -> "刚刚"
-        diff < 3_600_000L -> "${diff / 60_000L} 分钟前"
-        diff < 86_400_000L -> "${diff / 3_600_000L} 小时前"
-        diff < 7 * 86_400_000L -> "${diff / 86_400_000L} 天前"
-        else -> java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA).format(java.util.Date(millis))
-    }
-}
-
-private fun parseIso(iso: String): Long? {
-    val patterns = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mm:ssXXX")
-    for (pattern in patterns) {
-        val parsed = runCatching {
-            java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
-                timeZone = java.util.TimeZone.getTimeZone("UTC")
-            }.parse(iso)?.time
-        }.getOrNull()
-        if (parsed != null) return parsed
-    }
-    return null
-}

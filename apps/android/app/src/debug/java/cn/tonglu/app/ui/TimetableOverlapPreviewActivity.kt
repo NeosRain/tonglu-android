@@ -182,7 +182,8 @@ private fun GridViewport(courses: List<CourseDto>, width: Dp, visiblePeriods: In
 
 @Composable
 private fun SampleProfile(signedIn: Boolean) {
-    ProfileHeader(state = if (signedIn) signedInSample else guestSample, onLogin = {}, onEdit = {})
+    ProfileHeader(state = if (signedIn) signedInSample else guestSample,
+        onLogin = {}, onEdit = {}, onOpenMyLevel = {})
 }
 
 private val guestSample = AppUiState(ready = true, previewMode = true)
@@ -191,7 +192,7 @@ private val signedInSample = guestSample.copy(
         userId = "qa-timetable-overlap", avatarUrl = sampleAvatarPath),
     campusIdentity = CampusIdentityDto("辽东学院", emptyList(), emailAvailable = false, manualAvailable = false,
         email = null, emailAssociated = false, studentVerified = true, validUntil = null, applications = emptyList()),
-    myLevel = MyLevelDto(level = 6, trustLevel = 2, trustName = "骨干"),
+    myLevel = MyLevelDto(nextLevel = 2, expToNext = 34, progress = .66f, trustLevel = 2, trustName = "骨干"),
 )
 
 // 与 TimetableSegmentsTest 的课程名、节次与示例标记一致，按星期排到同一张预览表。

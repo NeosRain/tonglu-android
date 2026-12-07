@@ -3,46 +3,58 @@ package cn.tonglu.app.ui.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.ClubPostRef
 import cn.tonglu.app.data.LocalSession
 import cn.tonglu.app.data.PersonalPostDto
+import cn.tonglu.app.data.avatarAddress
 import cn.tonglu.app.data.community.communityErrorMessage
 import cn.tonglu.app.data.community.communityResult
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OriginAlertDialog
+import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.community.CommunityStatus
+import cn.tonglu.app.ui.launchClickable
+import cn.tonglu.app.ui.launchOrigin
+import cn.tonglu.app.ui.relativeIsoTime
+import cn.tonglu.app.ui.rememberLaunchSource
+import cn.tonglu.app.ui.glass.DarkTopBarBackground
+import cn.tonglu.app.ui.glass.GlassTokens
+import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
+import cn.tonglu.app.ui.glass.topBarScrollPx
+import coil3.compose.AsyncImage
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
-internal enum class ProfileActivityTab(val label: String, val empty: String) {
-    History("浏览历史", "暂无浏览记录"),
-    Posts("我的帖子", "还没有发布帖子"),
-    Favorites("收藏", "还没有收藏帖子"),
+internal enum class ProfileActivityKind(val label: String, val empty: String) {
+    History("浏览历史", "还没有浏览记录"),
     Likes("点赞", "还没有点过赞"),
 }
 
 internal data class ProfilePostTarget(val id: String, val club: ClubPostRef?)
 
 internal data class ProfileActivityPost(
-    val id: String, val title: String?, val body: String, val author: String?, val time: String?,
-    val target: ProfilePostTarget?, val status: String? = null,
+    val id: String, val title: String?, val body: String, val author: String,
+    val avatarUrl: String?, val time: String?, val target: ProfilePostTarget?,
 )
 
 internal class ProfileActivityState {
@@ -50,53 +62,38 @@ internal class ProfileActivityState {
     var cursor by mutableStateOf<String?>(null)
     var loading by mutableStateOf(true)
     var loadError by mutableStateOf<String?>(null)
+    var deleting by mutableStateOf(false)
     var request by mutableIntStateOf(0)
+    var handledRequest = 0
     var loadedRevision: Int? = null
 }
 
-private fun postTarget(id: String, visibility: String?, clubId: String?, channelId: String?): ProfilePostTarget? =
-    if (visibility == "MEMBERS" || visibility == "COHORT") {
+private fun PersonalPostDto.toActivityPost(time: String?): ProfileActivityPost {
+    val target = if (visibility == "MEMBERS" || visibility == "COHORT") {
         clubId?.let { ProfilePostTarget(id, ClubPostRef(it, channelId)) }
     } else ProfilePostTarget(id, null)
-
-private fun PersonalPostDto.toActivityPost(time: String?) = ProfileActivityPost(
-    id, title, body, author.displayName, time, postTarget(id, visibility, clubId, channelId),
-)
+    return ProfileActivityPost(id, title, body, author.displayName, author.avatarUrl, time, target)
+}
 
 @Composable
 internal fun rememberProfileActivity(
-    viewModel: AppViewModel, session: LocalSession, active: Boolean, tab: ProfileActivityTab, revision: Int,
+    viewModel: AppViewModel, session: LocalSession, active: Boolean, kind: ProfileActivityKind, revision: Int,
 ): ProfileActivityState {
-    val list = remember(session.sessionId, tab, active) { ProfileActivityState() }
-    LaunchedEffect(list, active, revision, list.request) {
-        if (!active) return@LaunchedEffect
+    val list = remember(session.sessionId, kind, active) { ProfileActivityState() }
+    LaunchedEffect(list, active, revision, list.request, list.deleting) {
+        if (!active || list.deleting) return@LaunchedEffect
+        val refresh = list.loadedRevision != revision
+        val request = list.request
+        if (!refresh && list.handledRequest == request) return@LaunchedEffect
         list.loading = true
         list.loadError = null
-        val refresh = list.loadedRevision != revision
         val result = communityResult {
             viewModel.communityAuthorized(session.sessionId) { bearer ->
-                when (tab) {
-                    ProfileActivityTab.History -> postHistory(bearer, list.cursor.takeUnless { refresh }).let { page ->
+                when (kind) {
+                    ProfileActivityKind.History -> postHistory(bearer, list.cursor.takeUnless { refresh }).let { page ->
                         page.items.map { it.toActivityPost(it.viewedAt) } to page.nextCursor
                     }
-                    ProfileActivityTab.Posts -> myPosts(bearer).map { post ->
-                        val status = when {
-                            post.deletedAt != null -> "已下线"
-                            post.moderationState == "QUARANTINED" -> "审核中"
-                            post.moderationState == "REJECTED" -> "未通过"
-                            post.moderationState == "APPEALING" -> "申诉中"
-                            post.status == "HIDDEN" -> "已下线"
-                            post.status != "PUBLISHED" -> "暂不可查看"
-                            else -> null
-                        }
-                        ProfileActivityPost(post.id, post.title, post.body, session.displayName, post.createdAt,
-                            postTarget(post.id, post.visibility, post.clubId, post.channelId).takeIf { status == null }, status)
-                    } to null
-                    ProfileActivityTab.Favorites -> myFavorites(bearer).map { post ->
-                        ProfileActivityPost(post.id, post.title, post.body, post.author?.displayName, post.favoritedAt ?: post.createdAt,
-                            postTarget(post.id, post.visibility, post.clubId, post.channelId))
-                    } to null
-                    ProfileActivityTab.Likes -> myLikedPosts(bearer).map { it.toActivityPost(it.likedAt) } to null
+                    ProfileActivityKind.Likes -> myLikedPosts(bearer).map { it.toActivityPost(it.likedAt) } to null
                 }
             }
         }
@@ -104,70 +101,178 @@ internal fun rememberProfileActivity(
             list.posts = if (refresh) posts else (list.posts + posts).distinctBy { it.id }
             list.cursor = nextCursor
             list.loadedRevision = revision
-        }.onFailure { list.loadError = communityErrorMessage(it, "${tab.label}加载失败") }
+        }.onFailure { list.loadError = communityErrorMessage(it, "${kind.label}加载失败") }
+        list.handledRequest = request
         list.loading = false
     }
     return list
 }
 
-internal fun LazyListScope.profileActivityItems(
-    tab: ProfileActivityTab, list: ProfileActivityState, deleting: Boolean,
-    onSelect: (ProfileActivityTab) -> Unit, onOpen: (ProfilePostTarget) -> Unit,
-    onRemove: (ProfileActivityPost) -> Unit, onClear: () -> Unit,
+@Composable
+internal fun ProfileHistoryCard(
+    list: ProfileActivityState, onOpenHistory: () -> Unit, onOpenPost: (ProfilePostTarget) -> Unit,
 ) {
-    item("profile-activity-tabs") {
-        ProfileGroup {
-            Row(Modifier.fillMaxWidth().selectableGroup().padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                ProfileActivityTab.entries.forEach { option ->
-                    val selected = option == tab
-                    Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                        .background(if (selected) AppColors.ChipIdle else Color.Transparent)
-                        .selectable(selected, role = Role.Tab, enabled = !deleting) { onSelect(option) }
-                        .padding(horizontal = 2.dp, vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        Text(option.label, color = if (selected) AppColors.AccentInk else AppColors.TextSecondary,
-                            style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-                    }
-                }
-            }
-            if (tab == ProfileActivityTab.History && list.posts.isNotEmpty()) {
-                TextButton(onClick = onClear, enabled = !list.loading && !deleting,
-                    modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) {
-                    Text("清空", color = if (!list.loading && !deleting) AppColors.Danger else AppColors.TextSecondary)
-                }
-            }
+    ProfileGroup {
+        Row(Modifier.fillMaxWidth().launchClickable("浏览历史", 16.dp, onClick = onOpenHistory)
+            .heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("浏览历史", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold, color = AppColors.TextPrimary)
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
+                tint = AppColors.TextSecondary)
         }
-    }
-    items(list.posts, key = { "profile-activity-${tab.name}-${it.id}" }) { post ->
-        ProfileGroup {
-            val target = post.target
-            val remove: (() -> Unit)? = if (tab == ProfileActivityTab.History && !list.loading && !deleting) {
-                { onRemove(post) }
-            } else null
-            val actions = if (target != null) Modifier.combinedClickable(
-                enabled = !deleting, onLongClickLabel = "删除这条浏览记录", onLongClick = remove, onClick = { onOpen(target) },
-            ) else Modifier
-            val metadata = listOfNotNull(post.author, post.time?.let(::formatProfileActivityTime), post.status).joinToString(" · ")
-            ProfilePostEntry(post.title?.takeIf { it.isNotBlank() } ?: post.body.lineSequence().firstOrNull { it.isNotBlank() } ?: "帖子",
-                post.body.takeIf { !post.title.isNullOrBlank() }, metadata.takeIf { it.isNotBlank() },
-                actions.padding(horizontal = 16.dp), titleMaxLines = 2)
+        profileHistoryPreview(list.posts).forEach { post ->
+            key(post.id) { ProfileActivityRow(post, onOpenPost) }
         }
-    }
-    if (list.loading || list.loadError != null || list.cursor != null || list.posts.isEmpty()) {
-        item("profile-activity-status") {
-            CommunityStatus(busy = list.loading, error = list.loadError, empty = tab.empty.takeIf { list.posts.isEmpty() },
-                more = list.cursor != null && !deleting) { list.request++ }
+        if (list.posts.isEmpty()) {
+            if (list.loading || list.loadError != null) {
+                CommunityStatus(busy = list.loading, error = list.loadError) { list.request++ }
+            } else {
+                Text(ProfileActivityKind.History.empty, color = AppColors.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+            }
+        } else {
+            Spacer(Modifier.height(6.dp))
         }
     }
 }
 
 @Composable
-internal fun ProfileHistoryDeleteDialog(
+internal fun ProfileActivityPage(
+    kind: ProfileActivityKind, list: ProfileActivityState, viewModel: AppViewModel, sessionId: String,
+    onOpenPost: (ProfilePostTarget) -> Unit, onClose: () -> Unit,
+) {
+    val history = kind == ProfileActivityKind.History
+    var deleteOpen by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<ProfileActivityPost?>(null) }
+    val canDelete = !list.loading && !list.deleting
+    Surface(Modifier.fillMaxSize(), color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
+        ProfileListPage(kind.label, onClose, actions = {
+            if (history && (list.posts.isNotEmpty() || list.cursor != null)) {
+                TextButton(onClick = { deleteTarget = null; deleteOpen = true }, enabled = canDelete) {
+                    Text("清空", color = if (canDelete) AppColors.Danger else AppColors.TextSecondary)
+                }
+            }
+        }, itemSpacing = 6.dp) {
+            items(list.posts, key = { it.id }) { post ->
+                ProfileGroup {
+                    val remove: (() -> Unit)? = if (history && canDelete) {
+                        { deleteTarget = post; deleteOpen = true }
+                    } else null
+                    ProfileActivityRow(post, onOpenPost, remove)
+                }
+            }
+            if (list.loading || list.loadError != null || list.cursor != null || list.posts.isEmpty()) {
+                item("profile-activity-status") {
+                    CommunityStatus(busy = list.loading, error = list.loadError,
+                        empty = kind.empty.takeIf { list.posts.isEmpty() }, more = list.cursor != null) {
+                        if (!list.deleting) list.request++
+                    }
+                }
+            }
+        }
+    }
+
+    if (deleteOpen) {
+        ProfileHistoryDeleteDialog(deleteTarget, list, viewModel, sessionId,
+            onDismiss = { OverlayDismissGuard.arm(); deleteOpen = false; deleteTarget = null })
+    }
+}
+
+@Composable
+internal fun ProfileListPage(
+    title: String, onClose: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    itemSpacing: Dp = 16.dp, content: LazyListScope.() -> Unit,
+) {
+    val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
+    val listState = rememberLazyListState()
+    val dark = GlassTokens.DarkGlass
+    val backdrop = if (dark && LocalGlassNavigationEnabled.current) rememberLayerBackdrop() else null
+    Box(Modifier.fillMaxSize()
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
+        contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().then(if (backdrop == null) Modifier
+            else Modifier.layerBackdrop(backdrop).background(AppColors.CanvasOpaque)),
+            contentAlignment = Alignment.TopCenter) {
+            LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 24.dp,
+                    top = safeTop.asPaddingValues().calculateTopPadding() + 64.dp),
+                verticalArrangement = Arrangement.spacedBy(itemSpacing), content = content)
+        }
+        Box(Modifier.fillMaxWidth()) {
+            if (dark) {
+                DarkTopBarBackground(backdrop, { listState.topBarScrollPx() }, Modifier.matchParentSize())
+            } else {
+                Spacer(Modifier.matchParentSize().background(AppColors.CanvasOpaque))
+            }
+            Row(Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).fillMaxWidth()
+                .windowInsetsPadding(safeTop).heightIn(min = 56.dp).padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onClose) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回我的", tint = AppColors.TextPrimary)
+                }
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                    color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                actions()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileActivityRow(
+    post: ProfileActivityPost, onOpenPost: (ProfilePostTarget) -> Unit, onRemove: (() -> Unit)? = null,
+) {
+    val target = post.target
+    val origin = rememberLaunchSource(post.id, 16.dp, AppColors.SurfaceOpaque)
+    val actions = if (target != null || onRemove != null) Modifier.launchOrigin(origin).combinedClickable(
+        onClick = { if (target != null) origin.launch { onOpenPost(target) } },
+        onLongClick = onRemove, onLongClickLabel = "删除这条浏览记录",
+    ) else Modifier
+    val thumbnail = remember(post.body, post.avatarUrl, post.author) {
+        profileHistoryThumbnail(post.body, avatarAddress(post.avatarUrl), post.author)
+    }
+    val summary = remember(post.body) { profileHistorySummary(post.body) }
+    val time = remember(post.time) { relativeIsoTime(post.time, compactDate = true) }
+    Row(Modifier.fillMaxWidth().then(actions).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(AppColors.Accent.copy(alpha = .12f)),
+            contentAlignment = Alignment.Center) {
+            Text(thumbnail.initial, color = AppColors.AccentInk, fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium)
+            thumbnail.url?.let {
+                AsyncImage(it, contentDescription = null, modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(profileHistoryTitle(post.title, post.author), Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium, color = AppColors.TextPrimary,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (time.isNotEmpty()) {
+                    Text(time, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1)
+                }
+            }
+            if (summary.isNotEmpty()) {
+                Text(summary, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ProfileHistoryDeleteDialog(
     target: ProfileActivityPost?, list: ProfileActivityState, viewModel: AppViewModel,
-    sessionId: String, onDeleting: (Boolean) -> Unit, onDismiss: () -> Unit,
+    sessionId: String, onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
+    val busy = list.deleting
     var error by remember { mutableStateOf<String?>(null) }
     val title = if (target == null) "清空浏览历史" else "删除这条浏览记录"
     val label = if (target == null) "清空" else "删除"
@@ -183,8 +288,7 @@ internal fun ProfileHistoryDeleteDialog(
         dismissButton = { TextButton(onClick = ::dismiss, enabled = !busy && !isClosing) { Text("取消") } },
         confirmButton = {
             TextButton(enabled = !busy && !isClosing, onClick = {
-                busy = true
-                onDeleting(true)
+                list.deleting = true
                 error = null
                 scope.launch {
                     communityResult {
@@ -194,21 +298,13 @@ internal fun ProfileHistoryDeleteDialog(
                     }.onSuccess {
                         list.posts = if (target == null) emptyList() else list.posts.filterNot { it.id == target.id }
                         if (target == null) list.cursor = null
+                        else if (list.cursor != null && list.posts.size < PROFILE_HISTORY_PREVIEW_LIMIT) list.request++
                         list.loadError = null
                         closeWith(onDismiss)
                     }.onFailure { error = communityErrorMessage(it, "${label}失败，请重试") }
-                    busy = false
-                    onDeleting(false)
+                    list.deleting = false
                 }
             }) { Text(if (busy) "处理中…" else label, color = AppColors.Danger) }
         },
     )
-}
-
-private val profileActivityTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
-
-private fun formatProfileActivityTime(time: String): String = try {
-    profileActivityTimeFormat.format(Instant.parse(time))
-} catch (_: java.time.format.DateTimeParseException) {
-    time
 }

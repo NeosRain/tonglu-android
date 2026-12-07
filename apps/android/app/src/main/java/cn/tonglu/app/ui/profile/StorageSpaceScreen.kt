@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.english.EnglishBookStore
 import cn.tonglu.app.data.english.intensive.CetLocalTranslator
+import cn.tonglu.app.data.speech.CourseAsrStore
 import cn.tonglu.app.data.speech.TtsModelStore
 import cn.tonglu.app.data.storage.AppStorageUsage
 import cn.tonglu.app.data.storage.ImageEditCache
@@ -45,12 +46,13 @@ import java.util.Locale
 private data class StorageSnapshot(
     val usage: AppStorageUsage?,
     val voices: List<StoredDownload>?,
+    val courseAsrBytes: Long?,
     val translations: List<String>?,
     val books: List<StoredDownload>?,
     val noteBytes: Long?,
     val imageEditBytes: Long?,
 ) {
-    val hasReadFailure get() = usage == null || voices == null || translations == null ||
+    val hasReadFailure get() = usage == null || voices == null || courseAsrBytes == null || translations == null ||
         books == null || noteBytes == null || imageEditBytes == null
 }
 
@@ -122,6 +124,21 @@ internal fun StorageSpaceScreen(origin: ContainerOrigin?, onClose: () -> Unit, o
                 StorageRow(model.name, formatSize(model.bytes), "删除", busy) {
                     pending = StorageAction(model.name, "使用这条离线声线时，需要在声音设置中重新下载模型。") {
                         TtsModelStore.removeStoredModel(context, model.id)
+                    }
+                }
+            }
+        }
+        item {
+            ProfileCard {
+                val bytes = current.courseAsrBytes
+                val detail = when (bytes) {
+                    null -> "暂时无法读取"
+                    0L -> "没有下载的语音识别模型"
+                    else -> formatSize(bytes)
+                }
+                StorageRow("语音识别模型", detail, "删除".takeIf { bytes != null && bytes > 0 }, busy) {
+                    pending = StorageAction("语音识别模型", "再次使用语音加课时需要重新下载模型。") {
+                        CourseAsrStore.remove(context)
                     }
                 }
             }
@@ -227,6 +244,7 @@ private suspend fun readStorage(context: Context): StorageSnapshot = withContext
     StorageSnapshot(
         usage = readPart("总览") { appStorageUsage(context) },
         voices = readPart("朗读语音模型") { TtsModelStore.storedModels(context) },
+        courseAsrBytes = readPart("语音识别模型") { CourseAsrStore.storedSize(context) },
         translations = readPart("翻译模型") { CetLocalTranslator.downloadedLanguages() },
         books = readPart("离线英语书") { EnglishBookStore.storedBooks(context) },
         noteBytes = readPart("课堂笔记附件") { ClassNoteStore.attachmentBytes(context) },

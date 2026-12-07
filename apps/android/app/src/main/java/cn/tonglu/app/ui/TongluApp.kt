@@ -3,7 +3,11 @@ package cn.tonglu.app.ui
 import cn.tonglu.app.ui.profile.AccountSettingsScreen
 import cn.tonglu.app.ui.profile.MyLevelScreen
 import cn.tonglu.app.ui.profile.NoticesScreen
+import cn.tonglu.app.ui.profile.ProfileActivityKind
+import cn.tonglu.app.ui.profile.ProfileActivityPage
 import cn.tonglu.app.ui.profile.ProfileScreen
+import cn.tonglu.app.ui.profile.ProfileSettingsScreen
+import cn.tonglu.app.ui.profile.rememberProfileActivity
 import cn.tonglu.app.ui.profile.ProfilePostTarget
 import cn.tonglu.app.ui.profile.StaffReviewScreen
 import cn.tonglu.app.data.canReviewCommunity
@@ -737,12 +741,18 @@ private fun TongluAppContent(
     var profileContent by remember(state.session?.sessionId) { mutableStateOf<ProfileCommunityContent?>(null) }
     var profilePost by remember(state.session?.sessionId) { mutableStateOf<ProfilePostTarget?>(null) }
     var profileActivityRevision by remember(state.session?.sessionId) { mutableIntStateOf(0) }
+    var profileActivityPage by rememberSaveable(state.session?.sessionId) { mutableStateOf<ProfileActivityKind?>(null) }
+    var showProfileSettings by rememberSaveable { mutableStateOf(false) }
     var showLaboratory by rememberSaveable { mutableStateOf(false) }
     var labListeningMaterial by remember { mutableStateOf<String?>(null) }
     var showNotices by rememberSaveable { mutableStateOf(false) }
     val staffSessionId = state.session?.takeIf { it.canReviewCommunity }?.sessionId
     var staffReviewOpen by remember(staffSessionId) { mutableStateOf(false) }
     val profileActive = settledTab == MainTab.Profile
+    val profileHistory = state.session?.let {
+        rememberProfileActivity(viewModel, it, profileActive || profileActivityPage == ProfileActivityKind.History,
+            ProfileActivityKind.History, profileActivityRevision + state.staffRevision)
+    }
     LaunchedEffect(state.session?.sessionId, profileActive) {
         state.session?.sessionId?.let { viewModel.refreshStaffAccess(it) }
     }
@@ -995,78 +1005,23 @@ private fun TongluAppContent(
                     }
                     MainTab.Profile -> ProfileScreen(
                         state = state,
-                        viewModel = viewModel,
                         active = mainPager.settledPage == page,
-                        activityRevision = profileActivityRevision,
+                        history = profileHistory,
                         onOpenActivityPost = { profilePost = it },
+                        onOpenHistory = { profileActivityPage = ProfileActivityKind.History },
                         onLogin = viewModel::openLogin,
-                        onChangePassword = viewModel::changePassword,
-                        onAvatar = viewModel::uploadAvatar,
-                        onAcademicSync = viewModel::syncAcademicNow,
-                        syncEnabled = profileSyncOn,
-                        onSyncEnabledChange = { enabled ->
-                            profileSyncOn = enabled
-                            viewModel.setProfileSyncEnabled(enabled)
-                            scope.launch {
-                                snackbar.showSnackbar(
-                                    if (enabled) "已开启课表与成绩同步，本机变更会自动上传"
-                                    else "已关闭同步。云端已保存的副本不会删除，需要时再打开即可",
-                                )
-                            }
-                        },
-                        onLogout = { clearSchedule -> viewModel.logout(clearSchedule) },
-                        onClearSchedule = viewModel::clearCourses,
-                        onCampusVerification = { showVerification = true },
-                        onOpenScores = { showScores = true },
                         onOpenAccountSettings = { showAccountSettings = true },
-                        onOpenCourseNotes = { courseNotesFromStorage = true; showCourseNotes = true },
                         onOpenMyLevel = { showMyLevel = true },
                         onLoadMyLevel = { viewModel.loadMyLevel() },
-                        onOpenTrustLevel = { showTrustLevel = true },
                         onOpenNotices = { showNotices = true },
+                        onOpenSettings = { showProfileSettings = true },
+                        onOpenQrLogin = openQrLogin,
                         onOpenMyPosts = { profileContent = ProfileCommunityContent.Posts },
                         onOpenFavorites = { profileContent = ProfileCommunityContent.Favorites },
+                        onOpenLikes = { profileActivityPage = ProfileActivityKind.Likes },
+                        onOpenScores = { showScores = true },
+                        onCampusVerification = { showVerification = true },
                         onOpenStaffReview = if (staffSessionId != null) ({ staffReviewOpen = true }) else null,
-                        onOpenLaboratory = { showLaboratory = true },
-                        onOpenQrLogin = openQrLogin,
-                        onLocalDataRestored = viewModel::reloadLocal,
-                        scoreCount = state.scores.size,
-                        glassNav = glassNavSetting,
-                        onGlassNavChange = onGlassNavChange,
-                        predictiveBack = predictiveBackSetting,
-                        onPredictiveBackChange = { enabled ->
-                            predictiveBackSetting = enabled
-                            OverlayMotion.setEnabled(context, enabled)
-                        },
-                        examCountdown = examCountdown,
-                        onExamCountdownChange = { enabled ->
-                            examCountdown = enabled
-                            cn.tonglu.app.data.exam.ExamSettings.setEnabled(context, enabled)
-                        },
-                        ownerKey = state.session?.userId?.takeIf { it.isNotBlank() }
-                            ?: state.session?.username?.takeIf { it.isNotBlank() }
-                            ?: cn.tonglu.app.data.SessionStore.LOCAL_OWNER,
-                        remindEnabled = remindEnabled,
-                        onRemindEnabledChange = { enabled ->
-                            remindEnabled = enabled
-                            scheduleStore.remindEnabled = enabled
-                            runCatching { cn.tonglu.app.notify.ClassReminder.scheduleAllAsync(context) }
-                        },
-                        remindLead = remindLead,
-                        onRemindLeadChange = { lead ->
-                            remindLead = lead
-                            scheduleStore.remindLeadMinutes = lead
-                            runCatching { cn.tonglu.app.notify.ClassReminder.scheduleAllAsync(context) }
-                        },
-                        onEditPeriods = { showPeriodEditor = true },
-                        onRestoreImportPrompt = {
-                            scope.launch {
-                                val ok = homePromptStore.reset()
-                                snackbar.showSnackbar(
-                                    if (ok) "首页会重新显示导入提示" else "没写成，请再点一次",
-                                )
-                            }
-                        },
                         topInset = if (useGlassNav) WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() else 0.dp,
                     )
                 }
@@ -1151,6 +1106,85 @@ private fun TongluAppContent(
             }
         }
     }
+    }
+
+    if (showProfileSettings) {
+        ProfileSettingsScreen(
+            state = state,
+            onLogin = viewModel::openLogin,
+            onClose = { closeLayer { showProfileSettings = false } },
+            onChangePassword = viewModel::changePassword,
+            onAcademicSync = viewModel::syncAcademicNow,
+            syncEnabled = profileSyncOn,
+            onSyncEnabledChange = { enabled ->
+                profileSyncOn = enabled
+                viewModel.setProfileSyncEnabled(enabled)
+                scope.launch {
+                    snackbar.showSnackbar(
+                        if (enabled) "已开启课表与成绩同步，本机变更会自动上传"
+                        else "已关闭同步。云端已保存的副本不会删除，需要时再打开即可",
+                    )
+                }
+            },
+            onLogout = { clearSchedule -> viewModel.logout(clearSchedule) },
+            onClearSchedule = viewModel::clearCourses,
+            onCampusVerification = { showVerification = true },
+            onOpenAccountSettings = { showAccountSettings = true },
+            onOpenCourseNotes = { courseNotesFromStorage = true; showCourseNotes = true },
+            onOpenTrustLevel = { showTrustLevel = true },
+            onOpenLaboratory = { showLaboratory = true },
+            onLocalDataRestored = viewModel::reloadLocal,
+            glassNav = glassNavSetting,
+            onGlassNavChange = onGlassNavChange,
+            predictiveBack = predictiveBackSetting,
+            onPredictiveBackChange = { enabled ->
+                predictiveBackSetting = enabled
+                OverlayMotion.setEnabled(context, enabled)
+            },
+            examCountdown = examCountdown,
+            onExamCountdownChange = { enabled ->
+                examCountdown = enabled
+                cn.tonglu.app.data.exam.ExamSettings.setEnabled(context, enabled)
+            },
+            ownerKey = state.session?.userId?.takeIf { it.isNotBlank() }
+                ?: state.session?.username?.takeIf { it.isNotBlank() }
+                ?: cn.tonglu.app.data.SessionStore.LOCAL_OWNER,
+            remindEnabled = remindEnabled,
+            onRemindEnabledChange = { enabled ->
+                remindEnabled = enabled
+                scheduleStore.remindEnabled = enabled
+                runCatching { cn.tonglu.app.notify.ClassReminder.scheduleAllAsync(context) }
+            },
+            remindLead = remindLead,
+            onRemindLeadChange = { lead ->
+                remindLead = lead
+                scheduleStore.remindLeadMinutes = lead
+                runCatching { cn.tonglu.app.notify.ClassReminder.scheduleAllAsync(context) }
+            },
+            onEditPeriods = { showPeriodEditor = true },
+            onRestoreImportPrompt = {
+                scope.launch {
+                    val ok = homePromptStore.reset()
+                    snackbar.showSnackbar(
+                        if (ok) "首页会重新显示导入提示" else "没写成，请再点一次",
+                    )
+                }
+            },
+        )
+    }
+
+    val activityKind = profileActivityPage
+    val activitySession = state.session
+    if (activityKind != null && activitySession != null && profileHistory != null) {
+        val activity = when (activityKind) {
+            ProfileActivityKind.History -> profileHistory
+            ProfileActivityKind.Likes -> rememberProfileActivity(viewModel, activitySession, true, activityKind,
+                profileActivityRevision + state.staffRevision)
+        }
+        OverlayLayerHost(onClose = { closeLayer { profileActivityPage = null } }, backEnabled = !activity.deleting) { requestClose ->
+            ProfileActivityPage(activityKind, activity, viewModel, activitySession.sessionId,
+                onOpenPost = { profilePost = it }, onClose = requestClose)
+        }
     }
 
     if (showPeriodEditor) PeriodEditorDialog(

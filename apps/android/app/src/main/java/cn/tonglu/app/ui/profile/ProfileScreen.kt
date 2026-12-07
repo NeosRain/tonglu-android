@@ -13,11 +13,13 @@ import cn.tonglu.app.ui.glass.topBarScrollPx
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import cn.tonglu.app.ui.OverlayEnter
 import cn.tonglu.app.ui.OverlayMotion
 import cn.tonglu.app.ui.ContainerOrigin
 import cn.tonglu.app.ui.LaunchOrigin
@@ -47,14 +49,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.AppUiState
-import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.PeriodTable
 import cn.tonglu.app.data.PersonalBackup
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.AvatarCropDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.noticeForeground
 import kotlinx.coroutines.Dispatchers
@@ -95,7 +96,6 @@ private fun ProfileCategoryRow(
     summary: String?,
     icon: ImageVector,
     color: Color,
-    unread: Int = 0,
     onOpen: (String, ContainerOrigin?) -> Unit,
 ) {
     val origin = rememberLaunchSource(title, 12.dp, surfaceColor = AppColors.SurfaceOpaque)
@@ -107,12 +107,6 @@ private fun ProfileCategoryRow(
             Text(title, style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
             summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary) }
         }
-        if (unread > 0) {
-            Surface(shape = RoundedCornerShape(12.dp), color = AppColors.Accent, contentColor = AppColors.OnAccent) {
-                Text(unread.toString(), color = AppColors.OnAccent, style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
-            }
-        }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
             tint = AppColors.TextSecondary, modifier = Modifier.size(22.dp))
     }
@@ -120,10 +114,10 @@ private fun ProfileCategoryRow(
 
 @Composable
 private fun ProfileLinkRow(
-    title: String, icon: ImageVector, color: Color, summary: String? = null, unread: Int = 0,
+    title: String, icon: ImageVector, color: Color, summary: String? = null,
     onOpen: () -> Unit,
 ) {
-    ProfileCategoryRow(title, summary, icon, color, unread) { _, origin ->
+    ProfileCategoryRow(title, summary, icon, color) { _, origin ->
         origin?.let(LaunchOrigin::arm)
         onOpen()
     }
@@ -200,13 +194,147 @@ internal fun ProfileCategoryPage(
 @Composable
 internal fun ProfileScreen(
     state: AppUiState,
-    viewModel: AppViewModel,
     active: Boolean,
-    activityRevision: Int,
+    history: ProfileActivityState?,
     onOpenActivityPost: (ProfilePostTarget) -> Unit,
+    onOpenHistory: () -> Unit,
     onLogin: () -> Unit,
+    onOpenAccountSettings: () -> Unit,
+    onOpenMyLevel: () -> Unit,
+    onLoadMyLevel: suspend () -> Unit,
+    onOpenNotices: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenQrLogin: () -> Unit,
+    onOpenMyPosts: () -> Unit,
+    onOpenFavorites: () -> Unit,
+    onOpenLikes: () -> Unit,
+    onOpenScores: () -> Unit,
+    onCampusVerification: () -> Unit,
+    onOpenStaffReview: (() -> Unit)?,
+    topInset: Dp = 0.dp,
+) {
+    val session = state.session
+    val ownProfile = LocalOwnPublicProfile.current
+    LaunchedEffect(active, ownProfile) {
+        if (active && ownProfile != null) ownProfile.attempt++
+    }
+    LaunchedEffect(session?.sessionId) {
+        if (session != null && state.myLevel == null) onLoadMyLevel()
+    }
+    val listState = rememberLazyListState()
+    BindMainTopBarScroll { listState.topBarScrollPx() }
+    val flatHeader = !LocalGlassNavigationEnabled.current
+    val header: @Composable (Modifier) -> Unit = { modifier ->
+        val foreground = if (flatHeader) AppColors.OnHeader else AppColors.TextPrimary
+        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically) {
+            if (session != null) {
+                ProfileToolbarAction("扫一扫登录电脑", Icons.Rounded.QrCodeScanner, foreground, onOpen = onOpenQrLogin)
+            }
+            ProfileToolbarAction("我的消息", Icons.Rounded.Notifications, foreground,
+                unread = state.noticeUnread.takeIf { session != null } ?: 0,
+                onOpen = if (session != null) onOpenNotices else onLogin)
+            IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.Settings, "设置", tint = foreground)
+            }
+        }
+    }
+    Column {
+        if (flatHeader) {
+            header(Modifier.background(AppColors.Header).heightIn(min = MainHeaderRowHeight).padding(horizontal = 12.dp))
+        }
+        LazyColumn(
+            Modifier.fillMaxSize().then(if (flatHeader) Modifier.clipToBounds() else Modifier.statusBarScrim(topInset)),
+            state = listState,
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp,
+                top = if (flatHeader) 8.dp else topInset + 4.dp, bottom = LocalMainNavigationBottomPadding.current),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (!flatHeader) item("profile-toolbar") { header(Modifier) }
+            item("profile-header") {
+                ProfileHeader(state, onLogin = onLogin, onEdit = onOpenAccountSettings, onOpenMyLevel = onOpenMyLevel)
+            }
+            item("profile-grid") {
+                ProfileShortcutGrid(buildList {
+                    if (session != null) {
+                        add(ProfileShortcut("我的帖子", Icons.AutoMirrored.Rounded.Article, ProfileBlue, onOpen = onOpenMyPosts))
+                        add(ProfileShortcut("收藏", Icons.Rounded.BookmarkBorder, ProfileBlue, onOpen = onOpenFavorites))
+                        add(ProfileShortcut("点赞", Icons.Rounded.FavoriteBorder, ProfileOrange, onOpen = onOpenLikes))
+                    }
+                    add(ProfileShortcut("成绩", Icons.Rounded.Assessment, ProfileBlue, onOpen = onOpenScores))
+                    if (session != null) {
+                        add(ProfileShortcut("校园认证", Icons.Rounded.VerifiedUser, ProfileGreen, onOpen = onCampusVerification))
+                        onOpenStaffReview?.let {
+                            add(ProfileShortcut("审核中心", Icons.Rounded.VerifiedUser, ProfileGreen,
+                                unread = state.staffCounts?.total ?: 0, onOpen = it))
+                        }
+                    }
+                })
+            }
+            if (history != null) {
+                item("profile-history") { ProfileHistoryCard(history, onOpenHistory, onOpenActivityPost) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileToolbarAction(
+    label: String, icon: ImageVector, tint: Color, unread: Int = 0, onOpen: () -> Unit,
+) {
+    val origin = rememberLaunchSource(label, 20.dp)
+    IconButton(onClick = { origin.launch(onOpen) }, modifier = Modifier.size(48.dp).launchOrigin(origin)) {
+        BadgedBox(badge = { ProfileUnreadBadge(unread) }) {
+            Icon(icon, if (unread > 0) "$label，$unread 条未读" else label, tint = tint)
+        }
+    }
+}
+
+@Composable
+private fun ProfileUnreadBadge(count: Int) {
+    if (count > 0) {
+        Badge(containerColor = AppColors.Danger, contentColor = AppColors.OnAccent) {
+            Text(if (count > 99) "99+" else count.toString(), color = AppColors.OnAccent,
+                style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+private data class ProfileShortcut(
+    val label: String, val icon: ImageVector, val color: Color, val unread: Int = 0, val onOpen: () -> Unit,
+)
+
+@Composable
+private fun ProfileShortcutGrid(shortcuts: List<ProfileShortcut>) {
+    ProfileGroup {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            shortcuts.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth()) {
+                    row.forEach { shortcut ->
+                        Column(Modifier.weight(1f).launchClickable(shortcut.label, 14.dp, onClick = shortcut.onOpen)
+                            .heightIn(min = 48.dp).padding(horizontal = 2.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            BadgedBox(badge = { ProfileUnreadBadge(shortcut.unread) }) {
+                                ProfileIcon(shortcut.icon, shortcut.color)
+                            }
+                            Text(shortcut.label, color = AppColors.TextPrimary, style = MaterialTheme.typography.labelMedium,
+                                textAlign = TextAlign.Center)
+                        }
+                    }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ProfileSettingsScreen(
+    state: AppUiState,
+    onLogin: () -> Unit,
+    onClose: () -> Unit,
     onChangePassword: suspend (String, String, String) -> Unit,
-    onAvatar: (android.net.Uri) -> Unit,
     onAcademicSync: () -> Unit,
     /** 课表/成绩是否跟随账号同步。0.6.47 起缺省 true（用户要求默认开启）。 */
     syncEnabled: Boolean,
@@ -214,25 +342,13 @@ internal fun ProfileScreen(
     onLogout: (Boolean) -> Unit,
     onClearSchedule: () -> Unit,
     onCampusVerification: () -> Unit,
-    onOpenScores: () -> Unit,
     /** 账号设置页（改昵称/换头像、看等级与校园身份）。点头像进来。 */
     onOpenAccountSettings: () -> Unit,
     onOpenCourseNotes: () -> Unit,
-    /** 「我的等级」全屏层（`docs/plan/66`）。**登录后才显示** —— 等级是账号的，没有账号就没有等级。 */
-    onOpenMyLevel: () -> Unit,
-    onLoadMyLevel: suspend () -> Unit,
     onOpenTrustLevel: () -> Unit,
-    /** 「我的消息」全屏层：信任等级变动、被处理内容、规则更新都走这里。 */
-    onOpenNotices: () -> Unit,
-    onOpenMyPosts: () -> Unit,
-    onOpenFavorites: () -> Unit,
-    onOpenStaffReview: (() -> Unit)? = null,
     onOpenLaboratory: () -> Unit,
-    /** 「扫一扫登录电脑」全屏层（PC 扫码登录）。**登录后才显示** —— 扫码确认的是自己的账号。 */
-    onOpenQrLogin: () -> Unit,
     /** 备份导入写回本机之后重新读一遍课表/成绩/学期，否则界面还是旧数据。 */
     onLocalDataRestored: () -> Unit,
-    scoreCount: Int,
     glassNav: Boolean,
     onGlassNavChange: (Boolean) -> Unit,
     /** 预测性返回（从左边缘往右拖时界面跟手走）。关掉只是不要跟手，进出场动画仍在。 */
@@ -254,7 +370,6 @@ internal fun ProfileScreen(
      * 所以显式给一个（plan/56 §2.2 只认这一条路，不随登录/换号重置）。
      */
     onRestoreImportPrompt: () -> Unit,
-    topInset: Dp = 0.dp,
 ) {
     var showFeedback by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -265,26 +380,6 @@ internal fun ProfileScreen(
         settingsPage = title
     }
     val session = state.session
-    var activityTab by rememberSaveable(session?.sessionId) { mutableStateOf(ProfileActivityTab.History) }
-    val activity = session?.let {
-        rememberProfileActivity(viewModel, it, active, activityTab, activityRevision + state.staffRevision)
-    }
-    var deleteHistoryOpen by remember(session?.sessionId) { mutableStateOf(false) }
-    var deleteHistoryTarget by remember(session?.sessionId) { mutableStateOf<ProfileActivityPost?>(null) }
-    var deletingHistory by remember(session?.sessionId) { mutableStateOf(false) }
-    if (session != null && activity != null && deleteHistoryOpen) {
-        ProfileHistoryDeleteDialog(deleteHistoryTarget, activity, viewModel, session.sessionId,
-            onDeleting = { deletingHistory = it },
-            onDismiss = { OverlayDismissGuard.arm(); deleteHistoryOpen = false; deleteHistoryTarget = null })
-    }
-    val ownProfile = LocalOwnPublicProfile.current
-    val openSection = LocalOpenProfileSection.current
-    LaunchedEffect(active, ownProfile) {
-        if (active && ownProfile != null) ownProfile.attempt++
-    }
-    LaunchedEffect(session?.sessionId) {
-        if (session != null && state.myLevel == null) onLoadMyLevel()
-    }
     var showPasswordChange by remember(session?.sessionId) { mutableStateOf(false) }
     var passwordOrigin by remember { mutableStateOf<ContainerOrigin?>(null) }
     var passwordChanged by remember(session?.sessionId) { mutableStateOf(false) }
@@ -310,12 +405,6 @@ internal fun ProfileScreen(
     ) { uri ->
         if (uri != null) cn.tonglu.app.ui.theme.ThemeWallpaper.save(context, uri)
     }
-    var avatarCropUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    val avatarPicker = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.GetContent(),
-    ) { uri -> avatarCropUri = uri }
-    // 这里在 ProfileScreen 内部，取不到 TongluApp 里的 closeLayer，直接调守卫。
-    // （裁剪页是全屏的，关闭时同样会穿透到顶栏。）
     var exactAlarmAllowed by remember { mutableStateOf(true) }
     LaunchedEffect(context) {
         exactAlarmAllowed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -394,115 +483,46 @@ internal fun ProfileScreen(
             else pendingRestore = parsed
         }
     }
-    val listState = rememberLazyListState()
-    BindMainTopBarScroll { listState.topBarScrollPx() }
-    val flatHeader = !LocalGlassNavigationEnabled.current
-    val header: @Composable (Modifier) -> Unit = { modifier ->
-        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("我的", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f), color = if (flatHeader) AppColors.OnHeader else AppColors.TextPrimary)
-            val origin = rememberLaunchSource("扫一扫登录电脑", 20.dp)
-            TextButton(modifier = Modifier.launchOrigin(origin), onClick = {
-                origin.launch { if (session == null) onLogin() else onOpenQrLogin() }
-            }) {
-                Text("扫一扫登录电脑", color = if (flatHeader) AppColors.OnHeader else AppColors.AccentInk)
+    val motion = rememberOverlayMotionImpl(onClose, OverlayMotion.enabledState,
+        selfDrag = false, container = false, takePending = false)
+    Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, enter = OverlayEnter.Right),
+        color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
+        ProfileListPage("设置", motion::requestClose) {
+            item(key = "account") {
+                ProfileSectionCard("账号与安全") {
+                    ProfileCategoryRow("账号与数据", session?.let { "已登录 @${it.username}" } ?: "未登录",
+                        Icons.Rounded.ManageAccounts, ProfileBlue, onOpen = ::openSettings)
+                    ProfileLinkRow("校园认证", Icons.Rounded.VerifiedUser, ProfileGreen,
+                        summary = session?.let { state.campusIdentity?.summary() ?: "校园身份待查询" },
+                        onOpen = onCampusVerification)
+                    ProfileLinkRow("我的信任等级", Icons.Rounded.VerifiedUser, ProfileGreen, "社区准则与晋升条件",
+                        onOpen = onOpenTrustLevel)
+                }
             }
-        }
-    }
-    Column {
-    if (flatHeader) header(Modifier.background(AppColors.Header).heightIn(min = MainHeaderRowHeight).padding(horizontal = 18.dp))
-    // 玻璃导航下本页没有顶栏，列表会滑到状态栏图标底下；裁出状态栏高度，
-    // 让页面底色自己当遮罩（非玻璃模式 topInset=0，外层已让出状态栏）。
-    LazyColumn(Modifier.fillMaxSize().then(
-        if (flatHeader) Modifier.clipToBounds() else Modifier.statusBarScrim(topInset),
-    ),
-        state = listState,
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (flatHeader) 8.dp else topInset + 18.dp, bottom = LocalMainNavigationBottomPadding.current),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!flatHeader) header(Modifier)
-                ProfileHeader(
-                    state, onLogin = onLogin, onEdit = onOpenAccountSettings,
-                    profile = ownProfile?.value, onOpenMyLevel = onOpenMyLevel,
-                )
+            item(key = "general") {
+                ProfileSectionCard("通用") {
+                    ProfileCategoryRow("课表与提醒",
+                        if (remindEnabled) "课前提醒已开启 · 提前 $remindLead 分钟" else "课前提醒已关闭",
+                        Icons.Rounded.EventNote, ProfileGreen, onOpen = ::openSettings)
+                    ProfileCategoryRow("外观与动画",
+                        if (glassNav) "液态玻璃已开启" else "液态玻璃已关闭",
+                        Icons.Rounded.Palette, ProfilePurple, onOpen = ::openSettings)
+                    ProfileCategoryRow("存储空间", "管理离线模型、词书与图片编辑缓存",
+                        Icons.Rounded.Storage, ProfileGray, onOpen = ::openSettings)
+                    ProfileLinkRow("实验室", Icons.Rounded.Science, ProfilePurple, onOpen = onOpenLaboratory)
+                }
             }
-        }
-        if (session != null) {
-            item(key = "profile-counts") {
-                val profile = ownProfile?.value
-                val id = profile?.id ?: session.userId.ifBlank { session.username }
-                val stats = profile?.ownStats ?: profile?.stats
-                ProfileGroup {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                        ProfileCount("动态", stats?.posts, Modifier.weight(1f), openSection?.let { { it(id, ProfileSection.Posts) } })
-                        ProfileCount("关注", stats?.following, Modifier.weight(1f), openSection?.let { { it(id, ProfileSection.Following) } })
-                        ProfileCount("粉丝", stats?.followers, Modifier.weight(1f), openSection?.let { { it(id, ProfileSection.Followers) } })
-                    }
-                    if (ownProfile?.error != null) {
-                        TextButton(onClick = { ownProfile.attempt++ }, modifier = Modifier.padding(horizontal = 8.dp)) {
-                            Text("${ownProfile.error}，重试")
-                        }
-                    }
+            item(key = "about") {
+                ProfileSectionCard("关于与反馈") {
+                    ProfileCategoryRow("应用更新", "当前版本 ${cn.tonglu.app.BuildConfig.VERSION_NAME}",
+                        Icons.Rounded.SystemUpdate, ProfileGray, onOpen = ::openSettings)
+                    ProfileLinkRow("反馈建议", Icons.Rounded.Feedback, ProfileOrange) { showFeedback = true }
+                    LegalDocumentLinks()
+                    Text("本应用由学生自主开发，与任何学校及教育部门无隶属关系。", color = Muted,
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
                 }
             }
         }
-        if (activity != null) {
-            profileActivityItems(activityTab, activity, deletingHistory,
-                onSelect = { activityTab = it }, onOpen = onOpenActivityPost,
-                onRemove = { deleteHistoryTarget = it; deleteHistoryOpen = true },
-                onClear = { deleteHistoryTarget = null; deleteHistoryOpen = true })
-        }
-        item(key = "content") {
-            ProfileSectionCard("内容") {
-                ProfileLinkRow("我的成绩", Icons.Rounded.Assessment, ProfileBlue, onOpen = onOpenScores)
-                if (session != null) {
-                    ProfileLinkRow("我的消息", Icons.Rounded.Notifications, ProfileBlue,
-                        unread = state.noticeUnread, onOpen = onOpenNotices)
-                    ProfileLinkRow("我的内容", Icons.Rounded.Article, ProfileBlue, onOpen = onOpenMyPosts)
-                    ProfileLinkRow("我的收藏", Icons.Rounded.BookmarkBorder, ProfileBlue, onOpen = onOpenFavorites)
-                    onOpenStaffReview?.let {
-                        ProfileLinkRow("审核中心", Icons.Rounded.VerifiedUser, ProfileGreen,
-                            unread = state.staffCounts?.total ?: 0, onOpen = it)
-                    }
-                }
-            }
-        }
-        item(key = "account") {
-            ProfileSectionCard("账号与安全") {
-                ProfileCategoryRow("账号与数据", session?.let { "已登录 @${it.username}" } ?: "未登录",
-                    Icons.Rounded.ManageAccounts, ProfileBlue, onOpen = ::openSettings)
-                ProfileLinkRow("校园认证", Icons.Rounded.VerifiedUser, ProfileGreen,
-                    summary = session?.let { state.campusIdentity?.summary() ?: "校园身份待查询" },
-                    onOpen = onCampusVerification)
-                ProfileLinkRow("我的信任等级", Icons.Rounded.VerifiedUser, ProfileGreen, "社区准则与晋升条件",
-                    onOpen = onOpenTrustLevel)
-            }
-        }
-        item(key = "general") {
-            ProfileSectionCard("通用") {
-                ProfileCategoryRow("课表与提醒",
-                    if (remindEnabled) "课前提醒已开启 · 提前 $remindLead 分钟" else "课前提醒已关闭",
-                    Icons.Rounded.EventNote, ProfileGreen, onOpen = ::openSettings)
-                ProfileCategoryRow("外观与动画",
-                    if (glassNav) "液态玻璃已开启" else "液态玻璃已关闭",
-                    Icons.Rounded.Palette, ProfilePurple, onOpen = ::openSettings)
-                ProfileCategoryRow("存储空间", "管理离线模型、词书与图片编辑缓存",
-                    Icons.Rounded.Storage, ProfileGray, onOpen = ::openSettings)
-                ProfileLinkRow("实验室", Icons.Rounded.Science, ProfilePurple, onOpen = onOpenLaboratory)
-            }
-        }
-        item(key = "about") {
-            ProfileSectionCard("关于与反馈") {
-                ProfileCategoryRow("应用更新", "当前版本 ${cn.tonglu.app.BuildConfig.VERSION_NAME}",
-                    Icons.Rounded.SystemUpdate, ProfileGray, onOpen = ::openSettings)
-                ProfileLinkRow("反馈建议", Icons.Rounded.Feedback, ProfileOrange) { showFeedback = true }
-                LegalDocumentLinks()
-                Text("本应用由学生自主开发，与任何学校及教育部门无隶属关系。", color = Muted,
-                    style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
-            }
-        }
-    }
     }
 
     settingsPage?.let { page ->
@@ -837,7 +857,7 @@ internal fun ProfileScreen(
         }
     }
 
-    // 确认框及反馈/裁剪层在分类窗口之后创建，保持在全屏子页上方。
+    // 确认框及反馈层在分类窗口之后创建，保持在全屏子页上方。
     if (session != null && showPasswordChange) ChangePasswordDialog(
         origin = passwordOrigin,
         onChangePassword = { old, new -> onChangePassword(session.sessionId, old, new) },
@@ -845,8 +865,6 @@ internal fun ProfileScreen(
         onClose = { showPasswordChange = false; passwordOrigin = null },
     )
     if (showFeedback) FeedbackDialog(onClose = { OverlayDismissGuard.arm(); showFeedback = false })
-    avatarCropUri?.let { uri -> AvatarCropDialog(uri, onClose = { OverlayDismissGuard.arm(); avatarCropUri = null },
-        onConfirm = { cropped -> OverlayDismissGuard.arm(); avatarCropUri = null; onAvatar(cropped) }) }
     if (confirmAcademicSync) OriginAlertDialog(onDismissRequest = { OverlayDismissGuard.arm(); confirmAcademicSync = false },
         title = { Text("立即同步课表与成绩") },
         text = { Text("把本机与云端两份记录合并后重新上传，用于换机恢复。示例数据和学校登录 Cookie 不会上传。同一门课两边都改过时保留本机记录。") },

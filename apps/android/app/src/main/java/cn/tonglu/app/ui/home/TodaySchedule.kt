@@ -26,6 +26,11 @@ internal data class TodaySchedule(
     val holiday: Holidays.HolidaySpan?,
 )
 
+internal fun todayCourseProgress(start: Int?, end: Int?, now: Int): Float? {
+    if (start == null || end == null || end <= start) return null
+    return (now.coerceIn(start, end) - start).toFloat() / (end - start)
+}
+
 internal fun todaySchedule(
     courses: List<CourseDto>,
     periods: List<PeriodSlot>,
