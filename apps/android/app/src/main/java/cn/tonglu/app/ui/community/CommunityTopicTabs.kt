@@ -5,16 +5,14 @@ import cn.tonglu.app.data.community.TopicDto
 import retrofit2.HttpException
 
 /**
- * 社区首页固定的话题标签。
+ * 推荐页固定的话题筛选。
  *
  * 12-03 决定不再为「食堂 / 吐槽 / 找搭子」单独建圈子，改用同名话题；
- * 标签始终显示，有没有话题、有没有帖子由内容区表达。
+ * 胶囊始终显示，有没有话题、有没有帖子由内容区表达。
  */
 internal val feedTopicNames = listOf("食堂", "吐槽", "找搭子")
 
-internal const val FEED_TOPIC_TAB_PREFIX = "topic:"
-
-internal fun topicTab(name: String): String = FEED_TOPIC_TAB_PREFIX + name
+private const val FEED_TOPIC_TAB_PREFIX = "topic:"
 
 internal fun feedTopicNameOf(tab: String): String? =
     tab.takeIf { it.startsWith(FEED_TOPIC_TAB_PREFIX) }

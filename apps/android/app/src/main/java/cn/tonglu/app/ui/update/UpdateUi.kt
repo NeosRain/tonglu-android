@@ -39,9 +39,9 @@ internal fun AppUpdateHost() {
     val release = state.release ?: return
     if (hidden == release.versionCode || AppUpdates.dismissed(c, release.versionCode)) return
     fun close() { OverlayDismissGuard.arm(); hidden = release.versionCode; AppUpdates.dismiss(c, release.versionCode) }
-    OriginAlertDialog(containerColor = AppColors.SurfaceOpaque, onDismissRequest = { close() },
+    OriginAlertDialog(containerColor = AppColors.SurfaceOpaque, onDismissRequest = { close() }, useLaunchOrigin = false,
         title = { Text("瓶盖校区 ${release.versionName} 可以更新", color = AppColors.TextPrimary) },
-        text = { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(release.notes, color = AppColors.TextSecondary)
             UpdateTransferStatus(state)
             Text("下载后由系统确认安装", color = AppColors.TextMuted)

@@ -53,15 +53,12 @@ internal enum class PostReportCategory(val label: String) {
 }
 
 internal const val MAX_POST_TOPICS = 3
-internal const val COMMUNITY_PREF = "community"
 
 internal fun addPostTopic(ids: List<String>, id: String): List<String> =
     if (id in ids || ids.size >= MAX_POST_TOPICS) ids else ids + id
 
 internal fun officialBoardForCategory(category: String, boards: List<BoardDto>): BoardDto? =
     boards.firstOrNull { it.id == "official:$category" && it.type == "OFFICIAL" && it.status == "ACTIVE" }
-
-internal fun communityEnabled(saved: Boolean?, square: Boolean, clubs: Boolean) = saved ?: (square || clubs)
 
 /** 只有公开、固定的入口可以判定旧服务。圈子或帖子的 404 仍是资源错误。 */
 internal suspend fun TongluApi.supportsCommunity(): Boolean = try {

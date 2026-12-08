@@ -57,6 +57,7 @@ internal fun HomeScreen(
     scoreDemo: Boolean = false,
     onOpenScores: () -> Unit = {},
     onTimetableAppearance: (() -> Unit)? = null,
+    communityHighlights: @Composable () -> Unit,
 ) {
     // 今天周几、放假横幅都得跟着跨天刷新 —— 写死成 remember{} 的话，
     // 进程活到第二天，「今天」这一列和假期横幅都还停在昨天（与周次不自动切换同源）。
@@ -234,6 +235,7 @@ internal fun HomeScreen(
                     onAppearance = onTimetableAppearance,
                 )
             }
+            item(key = "community_highlights") { communityHighlights() }
             item(key = "tools") {
                 HomeToolShortcuts(shortcuts, onOpenTool, openingServiceId)
             }

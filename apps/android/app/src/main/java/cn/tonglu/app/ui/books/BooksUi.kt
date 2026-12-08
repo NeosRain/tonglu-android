@@ -16,8 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cn.tonglu.app.R
 import cn.tonglu.app.data.books.*
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -156,14 +158,50 @@ internal fun BookLoading() {
     }
 }
 
-internal data class BookLoad<T>(val value: T? = null, val error: BookError? = null)
+@Composable
+internal fun BookIsbnSummary(book: BookMetadata) {
+    Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
+        val cover = book.coverUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
+        val coverSize = Modifier.width(60.dp)
+        if (cover == null) {
+            BookPosterCover(bookPoster(book.isbn, book.title, book.edition.orEmpty()), coverSize)
+        } else {
+            BookImage(cover, null, coverSize.aspectRatio(4f / 5f))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(book.title, style = MaterialTheme.typography.titleMedium)
+            val description = listOfNotNull(book.author, book.publisher, book.edition)
+                .filter(String::isNotBlank).joinToString(" · ")
+            if (description.isNotEmpty()) Text(description, color = BooksColors.secondary)
+            book.listPrice?.let { Text("定价 ¥${formatBookYuan(it)}", color = BooksColors.secondary) }
+        }
+    }
+}
 
 @Composable
-internal fun <T> bookLoad(vararg keys: Any?, load: suspend () -> T): BookLoad<T> {
+internal fun BookIsbnMissing() {
+    Text(stringResource(R.string.books_isbn_missing), color = BooksColors.secondary)
+}
+
+@Composable
+internal fun BookIsbnResult(result: BookLoad<BookMetadata>, onRetry: () -> Unit) {
+    val book = result.value
+    when {
+        book != null -> BookIsbnSummary(book)
+        result.error != null -> BookErrorText(result.error.message, onRetry)
+        result.loaded -> BookIsbnMissing()
+        else -> BookLoading()
+    }
+}
+
+internal data class BookLoad<T>(val value: T? = null, val error: BookError? = null, val loaded: Boolean = value != null)
+
+@Composable
+internal fun <T> bookLoad(vararg keys: Any?, load: suspend () -> T?): BookLoad<T> {
     var result by remember(*keys) { mutableStateOf(BookLoad<T>()) }
     LaunchedEffect(*keys) {
         result = bookResult(load).fold(
-            onSuccess = { BookLoad(value = it) },
+            onSuccess = { BookLoad(value = it, loaded = true) },
             onFailure = { BookLoad(error = it.toBookError()) },
         )
     }

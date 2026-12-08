@@ -12,11 +12,14 @@ import cn.tonglu.app.ui.profile.rememberProfileActivity
 import cn.tonglu.app.ui.profile.ProfilePostTarget
 import cn.tonglu.app.ui.profile.StaffReviewScreen
 import cn.tonglu.app.data.canReviewCommunity
+import cn.tonglu.app.R
+import cn.tonglu.app.ui.community.rememberCommunityResource
 import cn.tonglu.app.ui.profile.PublicProfileNavigation
+import cn.tonglu.app.ui.home.HomeCommunityHighlights
 import cn.tonglu.app.ui.home.HomeScreen
+import cn.tonglu.app.ui.home.homeCommunityHighlights
 import cn.tonglu.app.ui.learning.CourseNotesPicker
 import cn.tonglu.app.ui.nav.MainTab
-import cn.tonglu.app.ui.nav.mainTabs
 import cn.tonglu.app.ui.nav.restoreMainTab
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.diary.DiaryOpenRequest
@@ -125,6 +128,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -148,6 +152,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -385,40 +390,22 @@ private fun TongluAppContent(
         )
     }
 
-    // initialPage 取自 ViewModel 而不是硬编码 0：进登录页时整棵主界面子树会被拆掉，
-    // `rememberPagerState` 随之销毁，不这样接就永远落在「首页」（见 AppUiState.lastMainTab）。
-    val labContext = androidx.compose.ui.platform.LocalContext.current
-    val labPrefs = remember { labContext.getSharedPreferences("laboratory", 0) }
-    var labRevision by remember { mutableIntStateOf(0) }
-    androidx.compose.runtime.DisposableEffect(labPrefs) {
-        labPrefs.migrateCommunityPreference()
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> labRevision++ }
-        labPrefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { labPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
     // 帖子深链（App Links / taimilin://）：
     // - postLinkId 来自 MainActivity，已在那边用 parsePostId 校验过；
     // - 真正打开仍走社区层现成的 `openPost + detailPostId`（和用户点卡片同一条路），
     //   这样登录引导、未登录预览、返回栈都沿用现有逻辑；
     // - 未登录时这段组合还没执行（上面已提前 return 到登录页），登录后 effect 再触发。
     var deepLinkPostId by remember { mutableStateOf<String?>(null) }
-    // 社区默认是实验室里手动开的。从分享链接进来时临时把它放进底栏，**不写**
-    // SharedPreferences；详情关掉后再收起 —— 用户没开过就还是没开过。
-    var communityForcedByLink by remember { mutableStateOf(false) }
-    var communityDeepLinkSeen by remember { mutableStateOf(false) }
     LaunchedEffect(postLinkId) {
         val id = postLinkId ?: return@LaunchedEffect
-        communityForcedByLink = true
         deepLinkPostId = id
         onPostLinkHandled()
     }
-    val communityTabAvailable = remember(labRevision, communityForcedByLink) {
-        labPrefs.communityEnabled() || communityForcedByLink
-    }
-    val tabs = remember(communityTabAvailable) { mainTabs(communityTabAvailable) }
+    val tabs = MainTab.entries
+    // 登录页会拆掉主界面子树，从 ViewModel 恢复上次停留的标签。
     var selectedDestination by rememberSaveable { mutableStateOf(state.lastMainTab) }
     val mainPager = androidx.compose.runtime.key(tabs) {
-        val destination = restoreMainTab(selectedDestination, communityTabAvailable)
+        val destination = restoreMainTab(selectedDestination, communityAvailable = true)
         rememberPagerState(initialPage = tabs.indexOf(destination), pageCount = { tabs.size })
     }
     val selectedTab = mainPager.currentPage
@@ -437,9 +424,9 @@ private fun TongluAppContent(
     val tabNavigator = remember(mainPager, scope) { MainTabNavigator(mainPager, scope) }
     fun selectMainTab(tab: MainTab) = tabNavigator.select(tabs.indexOf(tab))
     // 深链到达后把底栏切到「社区」：详情页是社区页内的一层，不切过去就看不见。
-    LaunchedEffect(deepLinkPostId, tabs) {
+    LaunchedEffect(deepLinkPostId) {
         if (deepLinkPostId == null) return@LaunchedEffect
-        if (communityTabAvailable) selectMainTab(MainTab.Community)
+        selectMainTab(MainTab.Community)
     }
     val filledIcons = tabs.map { when (it) {
         MainTab.Home -> Icons.Filled.Home
@@ -732,6 +719,7 @@ private fun TongluAppContent(
     }
     var profileContent by remember(state.session?.sessionId) { mutableStateOf<ProfileCommunityContent?>(null) }
     var profilePost by remember(state.session?.sessionId) { mutableStateOf<ProfilePostTarget?>(null) }
+    var homeFeaturedPostId by remember(state.session?.sessionId) { mutableStateOf<String?>(null) }
     var profileActivityRevision by remember(state.session?.sessionId) { mutableIntStateOf(0) }
     var profileActivityPage by rememberSaveable(state.session?.sessionId) { mutableStateOf<ProfileActivityKind?>(null) }
     var showTopicHistory by rememberSaveable { mutableStateOf(false) }
@@ -894,10 +882,11 @@ private fun TongluAppContent(
             val bottomBarClearance = (GlassTokens.BarPanelHeightDp + GlassTokens.BarVerticalMarginDp).dp
             val bottomBarInsets = if (useGlassNav && !navigationImeVisible) WindowInsets.safeDrawing else WindowInsets.navigationBars
             val bottomBarInset = if (useRail) 0.dp else bottomBarClearance + bottomBarInsets.asPaddingValues().calculateBottomPadding()
-            val opaqueSearchHeader: (@Composable () -> Unit)? = if (useGlassNav) null else {
-                {
+            val opaqueSearchHeader: (@Composable (MainTab) -> Unit)? = if (useGlassNav) null else {
+                { tab ->
                     TopActionRow(
                         search = search,
+                        searchHint = if (tab == MainTab.Community) stringResource(R.string.community_search) else null,
                         onSearchChange = { search = it },
                         avatarName = state.session?.displayName,
                         avatarPath = state.session?.avatarUrl,
@@ -936,7 +925,14 @@ private fun TongluAppContent(
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
                 when (tabs[page]) {
                     MainTab.Home -> Column(Modifier.fillMaxSize().padding(top = topInset)) {
-                        opaqueSearchHeader?.invoke()
+                        opaqueSearchHeader?.invoke(MainTab.Home)
+                        var visited by remember { mutableStateOf(selectedTab == page) }
+                        if (selectedTab == page && !visited) SideEffect { visited = true }
+                        val highlights = if (visited || selectedTab == page) key(state.staffRevision) {
+                            rememberCommunityResource("社区精选加载失败") {
+                                homeCommunityHighlights(viewModel.apiOrNull().communityFeed("recommended", null, 0))
+                            }
+                        } else null
                         Box(Modifier.weight(1f).fillMaxWidth().then(if (useGlassNav) Modifier else Modifier.clipToBounds())) {
                         CompositionLocalProvider(
                             LocalCourseColors provides courseColors, LocalCourseScrimUnderlay provides scrimUnderlay,
@@ -963,26 +959,28 @@ private fun TongluAppContent(
                         examStore = examStore,
                         onOpenExamCalendar = { showExamCalendar = true },
                         onOpenExam = { examDetailId = it.id },
+                        communityHighlights = {
+                            HomeCommunityHighlights(
+                                highlights = highlights,
+                                onOpenPost = { homeFeaturedPostId = it.id },
+                                onOpenCommunity = { selectMainTab(MainTab.Community) },
+                            )
+                        },
                     ) } } }
                     MainTab.Community -> LaboratoryCommunityScreen(
                         state = state, viewModel = viewModel,
                         onClose = { selectMainTab(MainTab.Home) }, onOpenMaterial = openListeningMaterial,
                         topInset = topInset,
                         mainSearch = search, visible = selectedTab == page,
-                        mainHeader = opaqueSearchHeader,
-                        initialPostId = deepLinkPostId,
+                        mainHeader = if (opaqueSearchHeader == null) null else {
+                            { opaqueSearchHeader(MainTab.Community) }
+                        },
+                        wideCommunity = useRail,
+                        initialPostId = deepLinkPostId.takeIf { mainPager.settledPage == page },
                         onInitialPostOpened = { deepLinkPostId = null },
                         bottomBarInset = bottomBarInset,
-                        onLayerVisibilityChanged = { visible ->
-                            communityLayerVisible = visible
-                            // 详情真正出现过才允许收起临时社区入口，避免打开前的 `false`
-                            // 把刚加进来的底栏又立刻拆掉（那会把详情一起销毁）。
-                            if (visible) communityDeepLinkSeen = true
-                            else if (communityDeepLinkSeen) {
-                                communityDeepLinkSeen = false
-                                communityForcedByLink = false
-                            }
-                        })
+                        onLayerVisibilityChanged = { communityLayerVisible = it },
+                    )
                     MainTab.Books -> if (booksAccess != null) {
                         // Pager 会预组合邻页，首次打开二手书标签时才加载市场。
                         var visited by rememberSaveable { mutableStateOf(false) }
@@ -1064,6 +1062,7 @@ private fun TongluAppContent(
                         value = search,
                         onValueChange = { search = it },
                         onGlass = true,
+                        hint = if (currentTab == MainTab.Community) stringResource(R.string.community_search) else "搜索当前页面",
                         backdrop = liquidBackdrop,
                         enabled = !topBarCooling,
                         modifier = Modifier.weight(1f),
@@ -1450,19 +1449,23 @@ private fun TongluAppContent(
             profileContent = content,
         )
     }
-    profilePost?.let { post -> key(post) {
+    val standalonePost = profilePost ?: homeFeaturedPostId?.let { ProfilePostTarget(it, null) }
+    standalonePost?.let { post -> key(post) {
         LaboratoryCommunityScreen(
             state, viewModel, onOpenMaterial = openListeningMaterial,
-            onClose = { profilePost = null; profileActivityRevision++ },
+            onClose = {
+                if (profilePost == null) homeFeaturedPostId = null
+                else {
+                    profilePost = null
+                    profileActivityRevision++
+                }
+            },
             profileContent = ProfileCommunityContent.Detail, initialPostId = post.id, initialPostClubRef = post.club,
         )
     } }
     if (showLaboratory) {
         OverlayLayerHost(onClose = { closeLayer { showLaboratory = false } }) { requestClose ->
-            LaboratoryScreen(state, viewModel, requestClose, onOpenMaterial = { material ->
-                closeLayer { showLaboratory = false }
-                openListeningMaterial(material)
-            })
+            LaboratoryScreen(requestClose)
         }
     }
     if (staffReviewOpen && staffSessionId != null) {
@@ -1532,6 +1535,7 @@ private fun TopBarAvatar(name: String?, path: String?, enabled: Boolean, size: D
 private fun TopActionRow(
     search: String,
     onSearchChange: (String) -> Unit,
+    searchHint: String? = null,
     avatarName: String? = null,
     avatarPath: String? = null,
     onOpenProfile: () -> Unit = {},
@@ -1546,7 +1550,7 @@ private fun TopActionRow(
         // 与玻璃模式保持同一套顺序：左头像、右搜索。
         TopBarAvatar(avatarName, avatarPath, enabled = enabled, size = 38.dp, onClick = onOpenProfile)
         SearchField(value = search, onValueChange = onSearchChange,
-            enabled = enabled, modifier = Modifier.weight(1f),
+            hint = searchHint ?: "搜索当前页面", enabled = enabled, modifier = Modifier.weight(1f),
             headerColors = headerSearchColors(AppColors.Header, AppTheme.darkState))
     }
 }

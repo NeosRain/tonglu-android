@@ -64,4 +64,23 @@
     <string name="book_wanted_card_title">缺书求购登记</string>
     <string name="book_wanted_card_summary">填 ISBN 或书名，匹配到新上架的书会收到站内消息。</string>
     <string name="book_wanted_card_action">去求购 ＋</string>
+    <string name="books_isbn_missing">书库里还没有这本，填一次后同学再扫就能自动带出</string>
+    <string name="community_search">搜索社区</string>
+    <string name="community_highlights">社区精选</string>
+    <string name="community_highlights_empty">暂时没有精选帖子</string>
+    <string name="community_see_more">去社区看更多</string>
+    <string name="community_following">关注</string>
+    <string name="community_recommended">推荐</string>
+    <string name="community_circles">圈子</string>
+    <string name="community_latest">最新</string>
+    <string name="community_sort">排序</string>
+    <string name="community_all_topics">全部</string>
+    <string name="community_following_empty">关注的作者还没有更新，可以去圈子或推荐发现内容。</string>
+    <string name="community_topic_no_recommendations">暂无 #%1$s 的推荐帖子</string>
+    <string name="community_view_latest">查看最新</string>
+    <string name="community_circles_no_match">已加载的圈子中没有匹配结果</string>
+    <string name="community_cover_failed">封面加载失败</string>
+    <string name="community_image_post">图片帖子</string>
+    <string name="community_like_count">点赞数</string>
+    <string name="laboratory_empty">暂无可试用的功能。</string>
 </resources>

@@ -10,9 +10,12 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +44,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -84,7 +88,7 @@ internal class OriginDialogScope internal constructor(
 
     fun closeWith(action: () -> Unit) {
         dismissal.request(action) { finish ->
-            if (scope.isActive) motion.requestCloseWith(finish) else finish()
+            if (scope.isActive && !motion.reducedMotion) motion.requestCloseWith(finish) else finish()
         }
     }
 
@@ -113,15 +117,30 @@ internal class OriginDialogDismissal {
 internal fun dialogBoundsAtOrigin(source: Offset, full: Rect): Rect =
     Rect(source + (full.topLeft - source) * .12f, full.size * .12f)
 
+internal data class CenteredDialogFrame(val scale: Float, val alpha: Float) {
+    fun bounds(size: Size): Rect {
+        val scaled = size * scale
+        return Rect(Offset((size.width - scaled.width) / 2f, (size.height - scaled.height) / 2f), scaled)
+    }
+}
+
+internal fun centeredDialogFrame(progress: Float, reducedMotion: Boolean): CenteredDialogFrame {
+    val visible = if (reducedMotion) 1f else progress
+    return CenteredDialogFrame(.9f + .1f * visible, visible)
+}
+
 @Composable
-private fun rememberOriginDialogScope(onDismissRequest: () -> Unit, dismissEnabled: Boolean): OriginDialogScope {
+private fun rememberOriginDialogScope(
+    onDismissRequest: () -> Unit,
+    dismissEnabled: Boolean,
+    useLaunchOrigin: Boolean = true,
+): OriginDialogScope {
     val dismiss = rememberUpdatedState(onDismissRequest)
     val enabled = rememberUpdatedState(dismissEnabled)
     val scope = rememberCoroutineScope()
-    val view = LocalView.current
-    val source = remember { LaunchOrigin.takeContainer() }
+    val source = remember { if (useLaunchOrigin) LaunchOrigin.takeContainer() else null }
     val point = remember {
-        if (source == null) LaunchOrigin.takeDialogOrigin(view.mainWindowCenterOnScreen()) else Offset.Unspecified
+        if (useLaunchOrigin && source == null) LaunchOrigin.takeDialogOrigin(Offset.Unspecified) else Offset.Unspecified
     }
     val dismissal = remember { OriginDialogDismissal() }
     val motion = rememberOverlayMotionImpl(
@@ -146,7 +165,7 @@ internal fun OriginDialog(
     content: @Composable OriginDialogScope.() -> Unit,
 ) {
     val actions = rememberOriginDialogScope(onDismissRequest, dismissEnabled)
-    OriginDialogWindow(actions, properties, dismissEnabled, containerColor, containerCorner, alignment, panelModifier) { actions.content() }
+    OriginDialogWindow(actions, properties, dismissEnabled, containerColor, containerCorner, alignment, panelModifier, content = content)
 }
 
 @Composable
@@ -164,11 +183,14 @@ internal fun OriginAlertDialog(
     titleContentColor: Color = AlertDialogDefaults.titleContentColor,
     textContentColor: Color = AlertDialogDefaults.textContentColor,
     tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
-    properties: DialogProperties = DialogProperties(),
+    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     dismissEnabled: Boolean = true,
+    useLaunchOrigin: Boolean = true,
 ) {
-    OriginDialog(onDismissRequest, properties, dismissEnabled, containerColor,
-        containerCorner = (shape as? RoundedCornerShape)?.topStart ?: CornerSize(0.dp)) {
+    val actions = rememberOriginDialogScope(onDismissRequest, dismissEnabled, useLaunchOrigin)
+    OriginDialogWindow(actions, properties, dismissEnabled, containerColor,
+        containerCorner = (shape as? RoundedCornerShape)?.topStart ?: CornerSize(0.dp),
+        boundedAlert = true) {
         val paneLabel = stringResource(androidx.compose.material3.R.string.m3c_dialog)
         Surface(
             modifier.widthIn(min = 280.dp, max = 560.dp).semantics { paneTitle = paneLabel },
@@ -200,7 +222,7 @@ internal fun OriginAlertDialog(
                     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
                         ProvideTextStyle(typography.labelLarge) {
                             OriginAlertButtons {
-                                dismissButton?.invoke(this@OriginDialog)
+                                dismissButton?.invoke(actions)
                                 confirmButton()
                             }
                         }
@@ -256,7 +278,8 @@ private fun OriginDialogWindow(
     containerCorner: CornerSize,
     alignment: Alignment = Alignment.Center,
     panelModifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    boundedAlert: Boolean = false,
+    content: @Composable OriginDialogScope.() -> Unit,
 ) {
     val motion = actions.motion
     Dialog(onDismissRequest = actions::dismiss, properties = properties) {
@@ -290,22 +313,26 @@ private fun OriginDialogWindow(
         var contentPosition by remember { mutableStateOf(Offset.Unspecified) }
         var contentSize by remember { mutableStateOf(Size.Zero) }
         val corner = with(LocalDensity.current) { containerCorner.toPx(contentSize, this).toDp() }
+        val hasSource = motion.containerOrigin != null || motion.dialogOrigin.isSpecified
+        fun usesCenteredFrame() = !hasSource || motion.reducedMotion
+        // 无来源时，沿用遮罩的开合进度，让卡片以自身中心缩放。
+        fun dialogProgress() = if (motion.reducedMotion) 1f else motion.shadeOpacity()
+        fun centeredFrame() = centeredDialogFrame(dialogProgress(), motion.reducedMotion)
         fun visibleBounds(density: Density): Rect {
             if (!rootPosition.isSpecified || !contentPosition.isSpecified) return Rect.Zero
-            val cornerPx = containerCorner.toPx(contentSize, density)
-            val gestureCorner = with(density) { maxOf(cornerPx, 24.dp.toPx()) }
-            return motion.containerFrame(contentSize, contentPosition, cornerPx, gestureCorner).bounds
-                .translate(contentPosition - rootPosition)
+            val bounds = if (usesCenteredFrame()) centeredFrame().bounds(contentSize) else {
+                val cornerPx = containerCorner.toPx(contentSize, density)
+                val gestureCorner = with(density) { maxOf(cornerPx, 24.dp.toPx()) }
+                motion.containerFrame(contentSize, contentPosition, cornerPx, gestureCorner).bounds
+            }
+            return bounds.translate(contentPosition - rootPosition)
         }
-        Box(
+        BoxWithConstraints(
             Modifier.fillMaxSize()
                 .onGloballyPositioned {
                     rootPosition = it.localToScreen(Offset.Zero)
-                    if (motion.containerOrigin == null && !motion.dialogOrigin.isSpecified) {
-                        motion.dialogOrigin = it.localToScreen(Offset(it.size.width / 2f, it.size.height / 2f))
-                    }
                 }
-                .blurredScrim(dimAmount, window) { motion.shadeOpacity(includeReduced = true) }
+                .blurredScrim(dimAmount, window, progress = ::dialogProgress)
                 .onPreviewKeyEvent { actions.isClosing }
                 .pointerInput(actions, properties.dismissOnClickOutside) {
                     awaitEachGesture {
@@ -323,17 +350,34 @@ private fun OriginDialogWindow(
                         }
                     }
                 },
-            contentAlignment = alignment,
         ) {
-            Box(
-                panelModifier.onGloballyPositioned {
-                    contentPosition = it.localToScreen(Offset.Zero)
-                    contentSize = it.size.toSize()
-                    motion.containerReady = contentPosition.isSpecified && contentSize != Size.Zero
-                    updatePomodoroDialogContentSize(window.decorView, it.size)
-                }.originContainer(motion, { contentPosition }, containerColor, corner),
-                content = { CompositionLocalProvider(LocalOriginDialogWindow provides window, content = content) },
-            )
+            val safeArea = if (boundedAlert && !properties.decorFitsSystemWindows) {
+                Modifier.safeDrawingPadding()
+            } else Modifier
+            val cardArea = if (boundedAlert) {
+                Modifier.padding(24.dp).heightIn(max = maxHeight * .8f)
+            } else Modifier
+            Box(Modifier.fillMaxSize().then(safeArea), contentAlignment = alignment) {
+                val transition = if (usesCenteredFrame()) {
+                    Modifier.graphicsLayer {
+                        val frame = centeredFrame()
+                        scaleX = frame.scale
+                        scaleY = frame.scale
+                        alpha = frame.alpha
+                    }
+                } else Modifier.originContainer(motion, { contentPosition }, containerColor, corner)
+                // 外边距在转场层外，点击判定和动效都只用实测卡片尺寸。
+                Box(cardArea) {
+                    Box(panelModifier.onGloballyPositioned {
+                        contentPosition = it.localToScreen(Offset.Zero)
+                        contentSize = it.size.toSize()
+                        motion.containerReady = contentPosition.isSpecified && contentSize != Size.Zero
+                        updatePomodoroDialogContentSize(window.decorView, it.size)
+                    }.then(transition)) {
+                        CompositionLocalProvider(LocalOriginDialogWindow provides window) { actions.content() }
+                    }
+                }
+            }
         }
     }
 }

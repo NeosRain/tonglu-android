@@ -128,15 +128,6 @@ class CommunityContractTest {
         assertEquals(three, addPostTopic(three, "d"))
     }
 
-    @Test fun communityPreferenceMigratesEitherOldSwitchAndHonorsExplicitChoice() {
-        assertFalse(communityEnabled(null, square = false, clubs = false))
-        assertTrue(communityEnabled(null, square = true, clubs = false))
-        assertTrue(communityEnabled(null, square = false, clubs = true))
-        assertTrue(communityEnabled(null, square = true, clubs = true))
-        assertFalse(communityEnabled(false, square = true, clubs = true))
-        assertTrue(communityEnabled(true, square = false, clubs = false))
-    }
-
     @Test fun missingCommunityFeedEnablesLegacyMode() = runBlocking {
         assertFalse(apiWithStatuses("/posts/feed" to 404).supportsCommunity())
     }

@@ -42,6 +42,7 @@ internal fun BookBuyback(
     var contact by remember { mutableStateOf<String?>(null) }
     var scanning by rememberSaveable { mutableStateOf(scanOnOpen) }
     var quoteAttempt by remember { mutableIntStateOf(0) }
+    var lookupAttempt by remember { mutableIntStateOf(0) }
     var sessionsAttempt by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val operation = bookPageOperation()
@@ -50,8 +51,12 @@ internal fun BookBuyback(
     val quote = queriedIsbn?.let { code ->
         bookLoad(repository, code, quoteAttempt) { repository.quoteBuyback(code) }
     }
+    val catalog = queriedIsbn?.let { code ->
+        bookLoad<BookMetadata>(repository, code, lookupAttempt) { repository.lookup(code) }
+    }
     val result = quote?.value
-    val poster = result?.let { bookPoster(it.isbn, it.title.orEmpty(), condition = condition?.label) }
+    val bookTitle = catalog?.value?.title ?: result?.title
+    val poster = queriedIsbn?.let { bookPoster(it, bookTitle.orEmpty(), condition = condition?.label) }
     val chosenCondition = condition
     val chosenPrice = chosenCondition?.let { result?.takeIf { quote -> quote.accepting }?.prices?.get(it) }
     val sessions = if (chosenPrice != null) {
@@ -85,18 +90,19 @@ internal fun BookBuyback(
                         BookActionButton("查询收价", { queriedIsbn = normalized }, enabled = normalized != null)
                     }
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (catalog?.value == null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (poster != null) BookPosterCover(poster, Modifier.width(60.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             result?.title?.takeIf(String::isNotBlank)?.let { Text(it, fontWeight = FontWeight.Medium) }
                             Text("ISBN · $queriedIsbn", color = BooksColors.secondary)
                         }
                     }
+                    catalog?.let { BookIsbnResult(it) { lookupAttempt++ } }
                     BookSecondaryButton("更换 ISBN", ::changeBook, enabled = enabled)
                     when {
                         quote?.error != null -> BookErrorText(quote.error.message) { quoteAttempt++ }
-                        result == null -> BookLoading()
-                        !result.accepting -> {
+                        result == null && (catalog?.loaded == true || catalog?.error != null) -> BookLoading()
+                        result != null && !result.accepting -> {
                             Text(buybackUnavailableLabel(result.reason), color = BooksColors.ink, fontWeight = FontWeight.Medium)
                             BookActionButton("自己挂卖", { onPublish(result.isbn) })
                         }

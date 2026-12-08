@@ -164,18 +164,11 @@ internal fun BookPublish(
                     }
                 } else {
                     Text("ISBN · $confirmedIsbn", color = BooksColors.secondary)
-                    if (metadata != null) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            BookPosterCover(bookPoster(confirmedIsbn, title, edition, condition.label), Modifier.width(60.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(title, style = MaterialTheme.typography.titleMedium)
-                                val description = listOf(author, publisher, edition).filter(String::isNotBlank).joinToString(" · ")
-                                if (description.isNotEmpty()) Text(description, color = BooksColors.secondary)
-                                if (listPrice.isNotBlank()) Text("定价 ¥$listPrice", color = BooksColors.secondary)
-                            }
-                        }
+                    val book = metadata
+                    if (book != null) {
+                        BookIsbnSummary(book)
                     } else {
-                        Text("未找到书目，请手动填写", color = BooksColors.secondary)
+                        BookIsbnMissing()
                         BookField("书名（必填）", title, { title = it }, 200, enabled = enabled)
                         BookField("作者", author, { author = it }, 120, enabled = enabled)
                         BookField("出版社", publisher, { publisher = it }, 120, enabled = enabled)

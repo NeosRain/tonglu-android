@@ -1,10 +1,8 @@
 package cn.tonglu.app.ui
 
-import android.content.SharedPreferences
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.dp
@@ -26,11 +25,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
+import cn.tonglu.app.R
 import cn.tonglu.app.data.*
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.ui.glass.LocalScrimUnderlay
@@ -42,23 +40,6 @@ import cn.tonglu.app.ui.books.BooksEntry
 import cn.tonglu.app.ui.books.LocalBooksAccess
 import cn.tonglu.app.ui.community.*
 import cn.tonglu.app.ui.square.*
-
-private data class LabFeature(val id: String, val title: String, val description: String,
-    val icon: ImageVector, val tint: Color)
-private val labFeatures = listOf(
-    LabFeature(COMMUNITY_PREF, "社区", "校园讨论、兴趣圈子与社团活动", Icons.Rounded.Forum, Color(0xFF2F9E8F)),
-)
-
-internal fun SharedPreferences.communityEnabled(): Boolean = communityEnabled(
-    getBoolean(COMMUNITY_PREF, false).takeIf { contains(COMMUNITY_PREF) },
-    getBoolean("square", false), getBoolean("clubs", false),
-)
-
-internal fun SharedPreferences.migrateCommunityPreference() {
-    if (!contains(COMMUNITY_PREF) && (contains("square") || contains("clubs"))) {
-        edit().putBoolean(COMMUNITY_PREF, communityEnabled()).apply()
-    }
-}
 
 private fun Modifier.hideCoveredCommunityLayer(covered: Boolean): Modifier =
     if (covered) clearAndSetSemantics { hideFromAccessibility() } else this
@@ -108,58 +89,15 @@ private fun ShortcutPill(label: String, icon: ImageVector, onClick: () -> Unit) 
 }
 
 @Composable
-internal fun LaboratoryScreen(state: AppUiState, viewModel: AppViewModel,
-    onClose: () -> Unit, onOpenMaterial: (String) -> Unit) {
-    val context = LocalContext.current
-    val preferences = remember(context) { context.getSharedPreferences("laboratory", 0) }
-    val enabled = remember { mutableStateMapOf<String, Boolean>().apply {
-        put(COMMUNITY_PREF, preferences.communityEnabled())
-    } }
-    var module by rememberSaveable { mutableStateOf<String?>(null) }
+internal fun LaboratoryScreen(onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding()
         .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
         IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = AppColors.TextPrimary) }
         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal = 4.dp)) {
             Text("实验室", color = AppColors.TextPrimary, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 4.dp))
-            Text("选择你想尝试的功能。关闭入口会保留已有内容，开关只在本机生效。", color = AppColors.TextSecondary,
-                fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 6.dp, bottom = 20.dp))
-            Text("可选功能", color = AppColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
-            Surface(shape = RoundedCornerShape(24.dp), color = AppColors.SurfaceOpaque) {
-                Column {
-                    labFeatures.forEachIndexed { index, feature ->
-                        val on = enabled[feature.id] == true
-                        fun toggle(checked: Boolean) {
-                            preferences.edit().putBoolean(feature.id, checked).apply()
-                            enabled[feature.id] = checked
-                        }
-                        Row(Modifier.fillMaxWidth().clickable { toggle(!on) }.padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            FeatureTile(feature.icon, feature.tint)
-                            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-                                Text(feature.title, color = AppColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
-                                Text(feature.description, color = AppColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
-                            }
-                            Switch(checked = on, onCheckedChange = ::toggle, colors = SwitchDefaults.colors(
-                                checkedTrackColor = AppColors.Accent, checkedThumbColor = AppColors.OnAccent))
-                        }
-                        androidx.compose.animation.AnimatedVisibility(on) {
-                            Row(Modifier.fillMaxWidth().launchClickable(feature.id) { module = feature.id }
-                                .padding(start = 70.dp, end = 16.dp, top = 2.dp, bottom = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text("进入${feature.title}", color = AppColors.Accent, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = AppColors.Accent)
-                            }
-                        }
-                        if (index < labFeatures.lastIndex) HorizontalDivider(Modifier.padding(start = 70.dp), color = AppColors.Divider)
-                    }
-                }
-            }
-        }
-    }
-    module?.takeIf { enabled[COMMUNITY_PREF] == true }?.let {
-        OverlayLayerHost(onClose = { OverlayDismissGuard.arm(); module = null }) { requestClose ->
-            LaboratoryCommunityScreen(state, viewModel, requestClose, onOpenMaterial)
+            Text(stringResource(R.string.laboratory_empty), color = AppColors.TextSecondary,
+                fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
@@ -181,6 +119,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     profileContent: ProfileCommunityContent? = null,
     initialPostClubRef: ClubPostRef? = null,
     initialTopicId: String? = null,
+    wideCommunity: Boolean = false,
 ) {
     fun closeLayer(action: () -> Unit) { OverlayDismissGuard.arm(); action() }
     val sessionId = state.session?.sessionId
@@ -385,12 +324,13 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             CommunityRulesLink { navigate(CommunityDestination.Rules) }
         }
     }
-    val overlayHeader = header.takeIf { glassUnderlap && legacy != null }
+    val modernMainFeed = mainSearch != null && legacy == false
+    val overlayHeader = header.takeIf { glassUnderlap && legacy != null && !modernMainFeed }
     val detailUnderlay = remember { ScrimUnderlay() }
     if (profileContent == null) Column(Modifier.fillMaxSize().blurScrimUnderlay(detailUnderlay::progress)
         .hideCoveredCommunityLayer(destinations.isNotEmpty() || showingOtherLayer || showingComposer)
         .background(if (mainSearch != null) AppColors.Canvas else AppColors.CanvasOpaque)
-        .padding(top = if (overlayHeader == null) topInset else 0.dp)
+        .padding(top = if (overlayHeader == null && !modernMainFeed) topInset else 0.dp)
         .then(if (mainSearch != null) Modifier.navigationBarsPadding() else Modifier.safeDrawingPadding())) {
         mainHeader?.invoke()
         if (overlayHeader == null) header()
@@ -411,10 +351,10 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                     if (overlayHeader != null) CommunityFeedLayout(topInset, overlayHeader, feed) else feed(0.dp)
                 }
                 false -> Column(Modifier.fillMaxSize()) {
-                    CommunityHome(viewModel, sessionId, effectiveSearch, feedRevision, actions,
+                    CommunityHome(viewModel, sessionId, state.session?.userId, effectiveSearch, feedRevision, actions,
                         banner, bannerStatus, refreshBanner, bottomBarInset,
-                        overlayHeader = overlayHeader, topInset = topInset, followingRevision = followingRevision,
-                        fixedTabs = mainHeader != null, recordTopicVisits = visible)
+                        topInset = if (modernMainFeed) topInset else 0.dp, followingRevision = followingRevision,
+                        wide = wideCommunity, visible = visible, header = overlayHeader)
                 }
                 null -> CommunityStatus(busy = capabilityError == null, error = capabilityError) { capabilityAttempt++ }
             }

@@ -42,6 +42,7 @@ internal class CommunityList<T>(
     private val pageSize: Int,
     private val id: (T) -> String,
     private val failureMessage: String,
+    private val include: (T) -> Boolean = { true },
     private val request: suspend (cursor: String?, page: Int) -> List<T>,
 ) {
     var items by mutableStateOf(emptyList<T>())
@@ -65,7 +66,8 @@ internal class CommunityList<T>(
         val replacing = reset || retryReset
         try {
             val next = request(if (replacing) null else cursor, if (replacing) 0 else page)
-            items = ((if (replacing) emptyList() else items) + next).distinctBy(id)
+            // 筛选只影响展示，分页继续按服务端原始响应推进。
+            items = ((if (replacing) emptyList() else items) + next.filter(include)).distinctBy(id)
             hasMore = next.size == pageSize
             cursor = next.lastOrNull()?.let(id)
             page = if (replacing) 1 else page + 1
@@ -86,10 +88,16 @@ internal fun <T> rememberCommunityList(
     pageSize: Int,
     id: (T) -> String,
     failureMessage: String,
+    include: (T) -> Boolean = { true },
     request: suspend (String?, Int) -> List<T>,
 ): CommunityList<T> {
     val latestRequest by rememberUpdatedState(request)
-    val list = remember { CommunityList(pageSize, id, failureMessage) { cursor, page -> latestRequest(cursor, page) } }
+    val latestInclude by rememberUpdatedState(include)
+    val list = remember {
+        CommunityList(pageSize, id, failureMessage, { latestInclude(it) }) { cursor, page ->
+            latestRequest(cursor, page)
+        }
+    }
     LaunchedEffect(list) { list.load() }
     return list
 }
@@ -146,12 +154,13 @@ internal fun CommunityGrid(
     bottom: PaddingValues = PaddingValues(bottom = 16.dp),
     feedHeaderHeight: Dp = 0.dp,
     gridState: LazyGridState = rememberLazyGridState(),
+    fixedColumns: Int? = null,
     content: LazyGridScope.() -> Unit,
 ) {
     val window = LocalConfiguration.current
     val wide = window.screenWidthDp >= 600 && window.screenHeightDp >= 480
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val columns = if (wide && maxWidth >= 520.dp) 2 else 1
+        val columns = fixedColumns ?: if (wide && maxWidth >= 520.dp) 2 else 1
         if (feedHeaderHeight > 0.dp) BindMainTopBarScroll { gridState.topBarScrollPx() }
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),

@@ -2,13 +2,9 @@ package cn.tonglu.app.ui.community
 
 import android.util.Log
 import android.widget.Toast
-import cn.tonglu.app.ui.launchOrigin
-import cn.tonglu.app.ui.rememberLaunchSource
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -19,18 +15,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.R
@@ -39,9 +32,6 @@ import cn.tonglu.app.data.LinkedPackDto
 import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
-import cn.tonglu.app.ui.SquarePullRefresh
-import cn.tonglu.app.ui.square.CategoryTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,7 +39,6 @@ import kotlinx.coroutines.withContext
 internal sealed interface CommunityDestination {
     data class Board(val id: String) : CommunityDestination
     data class Topic(val id: String) : CommunityDestination
-    data object Directory : CommunityDestination
     data object Rules : CommunityDestination
     data object Apply : CommunityDestination
 }
@@ -76,131 +65,7 @@ internal data class CommunityActions(
     val interactions: CommunityPostInteractions,
 )
 
-private val homeTabs = listOf("recommended" to "推荐", "following" to "关注", "latest" to "最新")
 private val boardTabs = listOf("latest" to "最新", "featured" to "精华", "pinned" to "置顶")
-private val boardTypes = mapOf("OFFICIAL" to "官方圈子", "USER" to "用户圈子", "CLUB" to "社团圈子")
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun CommunityHome(
-    viewModel: AppViewModel, sessionId: String?, search: String, revision: Int, actions: CommunityActions,
-    banner: (@Composable () -> Unit)?, bannerStatus: (@Composable () -> Unit)?, refreshBanner: () -> Unit,
-    bottomBarInset: Dp,
-    overlayHeader: (@Composable () -> Unit)? = null, topInset: Dp = 0.dp, followingRevision: Int = 0,
-    fixedTabs: Boolean = false, recordTopicVisits: Boolean = true,
-) {
-    val api = viewModel.apiOrNull()
-    val boards = key(revision) {
-        rememberCommunityResource("圈子标签加载失败") {
-            val catalog = mutableListOf<BoardDto>()
-            var cursor: String? = null
-            do {
-                val page = api.communityBoards(cursor)
-                catalog += page
-                cursor = page.lastOrNull()?.id
-            } while (page.size == DIRECTORY_PAGE_SIZE)
-            catalog
-        }
-    }
-    var selected by rememberSaveable { mutableStateOf("recommended") }
-    val catalog = boards.value.orEmpty()
-    val boardNames = remember(catalog) { catalog.associate { it.id to it.name } }
-    // 固定话题标签始终显示，不再按圈子名找入口。
-    val tabs = homeTabs + feedTopicNames.map { topicTab(it) to it }
-    val sort = selected.takeIf { current -> tabs.any { it.first == current } } ?: "recommended"
-    val feedTopicName = feedTopicNameOf(sort)
-    // 解析到的话题按名字缓存在本次社区会话里；没解析到的不缓存，发完第一条后能重新解析出来。
-    val topicCache = remember(sessionId) { mutableStateMapOf<String, TopicDto>() }
-    if (recordTopicVisits) RecordTopicVisit(feedTopicName?.let(topicCache::get))
-    val compose = { actions.compose(feedComposeTarget(feedTopicName, feedTopicName?.let(topicCache::get))) }
-    val controls: @Composable () -> Unit = {
-        val headerInk = AppColors.OnHeader.takeIf { fixedTabs }
-        Row(Modifier.fillMaxWidth().background(if (fixedTabs) AppColors.Header else AppColors.CanvasOpaque),
-            verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                tabs.forEach { (value, label) ->
-                    CategoryTab(label, value == sort, Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), headerInk) {
-                        selected = value
-                    }
-                }
-            }
-            IconButton(onClick = { actions.navigate(CommunityDestination.Directory) }) {
-                Icon(Icons.Rounded.Menu, "圈子目录", tint = headerInk ?: AppColors.TextPrimary)
-            }
-        }
-    }
-    val emptyAction: (@Composable () -> Unit)? = if (feedTopicName == null) null else {
-        { TextButton(onClick = compose) { Text("发第一条") } }
-    }
-    val gridState = key(sort) { rememberLazyGridState() }
-    val bottom = PaddingValues(bottom = maxOf(LocalMainNavigationBottomPadding.current, bottomBarInset + CommunityPostFabClearance))
-    val feedContent: @Composable (Dp) -> Unit = { headerHeight ->
-        val feedHeader: LazyGridScope.() -> Unit = {
-            communityFullRow("banner") { banner?.invoke() }
-            if (!fixedTabs) stickyHeader(key = "feed-tabs") {
-                val pinnedPosition = if (headerHeight == 0.dp) Modifier else Modifier.offset {
-                    val top = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "feed-tabs" }?.offset?.y ?: 0
-                    IntOffset(0, (-top).coerceIn(0, headerHeight.roundToPx()))
-                }
-                Box(pinnedPosition) { controls() }
-            }
-            if (bannerStatus != null) communityFullRow("banner-status", bannerStatus)
-        }
-        if (sessionId == null && sort == "following") {
-            CommunityGrid(bottom, headerHeight, gridState) {
-                feedHeader()
-                communityFullRow {
-                    TextButton(onClick = viewModel::openLogin) { Text("登录后查看关注的帖子") }
-                }
-            }
-        } else {
-            val feed = key(sort, sessionId, revision, followingRevision.takeIf { sort == "following" }) {
-                rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "社区帖子加载失败") { cursor, page ->
-                    when {
-                        feedTopicName != null -> {
-                            val topic = topicCache[feedTopicName]
-                                ?: resolveTopicForTab(api, feedTopicName)?.also { topicCache[feedTopicName] = it }
-                            if (topic == null) emptyList() else api.communityTopicPosts(topic.id, cursor)
-                        }
-                        sort == "following" -> viewModel.communityAuthorized(checkNotNull(sessionId)) { communityFollowing(it, cursor) }
-                        sort == "recommended" -> if (page <= 500) api.communityFeed(sort, null, page) else emptyList()
-                        else -> api.communityFeed(sort, cursor, null)
-                    }
-                }
-            }
-            SquarePullRefresh(onRefresh = { refreshBanner(); feed.load(reset = true) }, topInset = headerHeight) {
-                CommunityPostGrid(
-                    feed, actions, search,
-                    bottom = bottom,
-                    feedHeaderHeight = headerHeight,
-                    gridState = gridState,
-                    empty = when {
-                        feedTopicName != null -> "还没有 #$feedTopicName 的帖子"
-                        sort == "following" -> "关注作者、圈子或话题后，可在这里浏览更新"
-                        else -> "暂时没有帖子"
-                    },
-                    emptyAction = emptyAction,
-                    source = null,
-                    boardNames = boardNames,
-                    footer = {
-                        boards.error?.let { CommunityStatus(error = it) { boards.attempt++ } }
-                    },
-                    header = feedHeader,
-                )
-            }
-        }
-    }
-    Column(Modifier.fillMaxSize()) {
-        if (fixedTabs) controls()
-        Box(Modifier.weight(1f).fillMaxWidth().then(if (fixedTabs) Modifier.clipToBounds() else Modifier)) {
-            if (overlayHeader != null) CommunityFeedLayout(topInset, overlayHeader, feedContent) else feedContent(0.dp)
-            CommunityPostFab(gridState, bottomBarInset, Modifier.align(Alignment.BottomEnd), compose)
-        }
-    }
-}
 
 @Composable
 internal fun CommunityPage(
@@ -211,45 +76,8 @@ internal fun CommunityPage(
         when (destination) {
             is CommunityDestination.Board -> key(sessionId) { BoardPage(destination.id, viewModel, sessionId, userId, revision, actions, onBack) }
             is CommunityDestination.Topic -> TopicPage(destination.id, viewModel, sessionId, revision, actions, onBack)
-            CommunityDestination.Directory -> DirectoryPage(viewModel, sessionId, revision, actions, onBack)
             CommunityDestination.Rules -> CommunityRulesPage(viewModel, sessionId, onBack)
             CommunityDestination.Apply -> ApplyBoardPage(viewModel, sessionId, onBack)
-        }
-    }
-}
-
-@Composable
-private fun DirectoryPage(viewModel: AppViewModel, sessionId: String?, revision: Int, actions: CommunityActions, onBack: () -> Unit) {
-    CommunityPageHeader("圈子目录", onBack) {
-        TextButton(onClick = {
-            if (sessionId == null) viewModel.openLogin() else actions.navigate(CommunityDestination.Apply)
-        }) { Text(if (sessionId == null) "登录后申请建圈" else "申请建圈") }
-    }
-    val boards = key(revision) {
-        rememberCommunityList(DIRECTORY_PAGE_SIZE, BoardDto::id, "圈子目录加载失败") { cursor, _ ->
-            viewModel.apiOrNull().communityBoards(cursor)
-        }
-    }
-    CommunityGrid {
-        if (sessionId != null) communityFullRow {
-            TextButton(onClick = actions.createClub) { Text("创建社团") }
-        }
-        items(boards.items, key = BoardDto::id) { board ->
-            val origin = rememberLaunchSource(board.id, 14.dp)
-            Surface(
-                onClick = { origin.launch { actions.navigate(CommunityDestination.Board(board.id)) } },
-                modifier = Modifier.launchOrigin(origin),
-                color = AppColors.Surface, shape = RoundedCornerShape(14.dp),
-            ) {
-                CommunityDescription(
-                    board.name,
-                    listOfNotNull(boardTypes[board.type], board.description.takeIf { it.isNotBlank() }).joinToString("\n"),
-                )
-            }
-        }
-        communityFullRow {
-            CommunityListStatus(boards, "暂无开放的圈子")
-            CommunityRulesLink { actions.navigate(CommunityDestination.Rules) }
         }
     }
 }
@@ -369,7 +197,7 @@ private fun TopicPage(
 }
 
 @Composable
-private fun RecordTopicVisit(topic: TopicDto?) {
+internal fun RecordTopicVisit(topic: TopicDto?) {
     val context = LocalContext.current
     LaunchedEffect(topic?.id) {
         if (topic == null) return@LaunchedEffect
@@ -459,22 +287,19 @@ internal fun CommunityFollowButton(
 }
 
 @Composable
-private fun CommunityPostGrid(
+internal fun CommunityPostGrid(
     feed: CommunityList<PostDto>, actions: CommunityActions,
     search: String = "", bottom: PaddingValues = PaddingValues(bottom = 16.dp),
     feedHeaderHeight: Dp = 0.dp,
     empty: String, source: String? = null, onManage: ((PostDto) -> Unit)? = null,
     boardNames: Map<String, String> = emptyMap(),
     emptyAction: (@Composable () -> Unit)? = null,
-    footer: @Composable () -> Unit = {},
+    columns: Int? = null,
     gridState: LazyGridState = rememberLazyGridState(),
     header: LazyGridScope.() -> Unit = {},
 ) {
-    val posts = feed.items.filter { post ->
-        post.id !in actions.interactions.hidden && (search.isBlank() || post.title.orEmpty().contains(search, true) ||
-            post.body.contains(search, true) || post.author?.displayName.orEmpty().contains(search, true))
-    }
-    CommunityGrid(bottom, feedHeaderHeight, gridState) {
+    val posts = visibleCommunityPosts(feed.items, actions, search)
+    CommunityGrid(bottom, feedHeaderHeight, gridState, fixedColumns = columns) {
         header()
         if (search.isNotBlank()) communityFullRow {
             Text("正在筛选已加载的帖子", color = AppColors.TextSecondary, modifier = Modifier.padding(8.dp))
@@ -489,24 +314,29 @@ private fun CommunityPostGrid(
                 }
             }
         }
-        communityFullRow {
-            if (search.isNotBlank() && posts.isEmpty() && feed.items.isNotEmpty()) {
-                CommunityStatus(empty = "已加载的帖子中没有匹配内容")
-            }
-            if (emptyAction != null && feed.items.isEmpty() && !feed.busy && feed.error == null) {
-                // 固定话题标签的空状态：文案 +「发第一条」入口。
-                Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(empty, color = AppColors.TextSecondary, fontSize = 14.sp)
-                    emptyAction()
-                }
-            } else {
-                CommunityListStatus(feed, empty)
-            }
-            if (search.isBlank() && posts.isEmpty() && feed.items.isNotEmpty() && !feed.busy) {
-                CommunityStatus(empty = "暂无可显示的帖子")
-            }
-            footer()
-        }
+        communityFullRow { CommunityFeedStatus(feed, posts, search, empty, emptyAction) }
+    }
+}
+
+internal fun visibleCommunityPosts(posts: List<PostDto>, actions: CommunityActions, search: String): List<PostDto> =
+    posts.filter { post ->
+        post.id !in actions.interactions.hidden && (search.isBlank() || post.title.orEmpty().contains(search, true) ||
+            post.body.contains(search, true) || post.author?.displayName.orEmpty().contains(search, true))
+    }
+
+@Composable
+internal fun CommunityFeedStatus(
+    feed: CommunityList<PostDto>, posts: List<PostDto>, search: String, empty: String,
+    emptyAction: (@Composable () -> Unit)? = null,
+) {
+    if (posts.isEmpty() && feed.items.isNotEmpty() && !feed.busy) {
+        CommunityStatus(empty = if (search.isBlank()) "暂无可显示的帖子" else "已加载的帖子中没有匹配内容")
+    }
+    if (emptyAction != null && feed.items.isEmpty() && !feed.busy && feed.error == null && !feed.hasMore) {
+        CommunityStatus(empty = empty)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { emptyAction() }
+    } else {
+        CommunityListStatus(feed, empty)
     }
 }
 

@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">瓶盖校区</string>
+    <string name="books_isbn_missing">This book is missing from the catalog. Enter its details once so other students can scan it to fill them in.</string>
+    <string name="community_search">Search community</string>
+    <string name="community_highlights">Community highlights</string>
+    <string name="community_highlights_empty">No highlights yet</string>
+    <string name="community_see_more">See more in Community</string>
+    <string name="community_following">Following</string>
+    <string name="community_recommended">Recommended</string>
+    <string name="community_circles">Circles</string>
+    <string name="community_latest">Latest</string>
+    <string name="community_sort">Sort</string>
+    <string name="community_all_topics">All</string>
+    <string name="community_following_empty">No updates from people you follow. Explore Circles or Recommended.</string>
+    <string name="community_topic_no_recommendations">No recommended posts for #%1$s</string>
+    <string name="community_view_latest">View latest</string>
+    <string name="community_circles_no_match">No matches among loaded circles</string>
+    <string name="community_cover_failed">Could not load cover</string>
+    <string name="community_image_post">Image post</string>
+    <string name="community_like_count">Likes</string>
+    <string name="laboratory_empty">No features to try right now.</string>
 </resources>

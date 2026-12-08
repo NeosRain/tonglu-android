@@ -36,10 +36,8 @@ class CommunityTopicTabsTest {
         assertNull(findTopicByName(emptyList(), "食堂"))
     }
 
-    @Test fun topicTabRoundTrips() {
-        val tab = topicTab("找搭子")
-        assertEquals("topic:找搭子", tab)
-        assertEquals("找搭子", feedTopicNameOf(tab))
+    @Test fun readsTopicNameFromLegacyTab() {
+        assertEquals("找搭子", feedTopicNameOf("topic:找搭子"))
         assertNull(feedTopicNameOf("recommended"))
         assertNull(feedTopicNameOf("topic:"))
     }

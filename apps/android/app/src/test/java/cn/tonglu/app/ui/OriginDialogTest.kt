@@ -2,6 +2,7 @@ package cn.tonglu.app.ui
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -49,6 +50,30 @@ class OriginDialogTest {
         val source = tracker.takeDialogOrigin(screenCenter)
         val bounds = dialogBoundsAtOrigin(source, Rect(390f, 520f, 590f, 620f))
         assertEquals(Rect(346f, 652f, 370f, 664f), bounds)
+    }
+
+    @Test fun `an alert without a source starts at ninety percent of its measured size`() {
+        val size = Size(500f, 300f)
+        val start = centeredDialogFrame(progress = 0f, reducedMotion = false)
+
+        assertEquals(Rect(25f, 15f, 475f, 285f), start.bounds(size))
+        assertEquals(0f, start.alpha, 0f)
+    }
+
+    @Test fun `a centered alert settles at its measured size`() {
+        val size = Size(360f, 215f)
+        val end = centeredDialogFrame(progress = 1f, reducedMotion = false)
+
+        assertEquals(Rect(Offset.Zero, size), end.bounds(size))
+        assertEquals(1f, end.alpha, 0f)
+    }
+
+    @Test fun `reduced motion shows the measured size immediately`() {
+        val size = Size(280f, 140f)
+        val frame = centeredDialogFrame(progress = 0f, reducedMotion = true)
+
+        assertEquals(Rect(Offset.Zero, size), frame.bounds(size))
+        assertEquals(1f, frame.alpha, 0f)
     }
 
     @Test fun `close requests share one exit and callback follows the animation`() {

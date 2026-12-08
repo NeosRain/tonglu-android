@@ -17,6 +17,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.books.*
 import cn.tonglu.app.ui.OriginAlertDialog
+import cn.tonglu.app.ui.OverlayDismissGuard
+import cn.tonglu.app.ui.OverlayLayerHost
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 import java.math.BigDecimal
@@ -254,6 +256,12 @@ internal fun BookWantedForm(
     val initialIsbn = normalizeBookIsbn(seed)
     var isbn by remember { mutableStateOf(initialIsbn.orEmpty()) }
     var keyword by remember { mutableStateOf(if (initialIsbn == null) seed.take(100) else "") }
+    var scanning by remember { mutableStateOf(false) }
+    var scannedIsbn by remember { mutableStateOf<String?>(null) }
+    var lookupAttempt by remember { mutableIntStateOf(0) }
+    val catalog = scannedIsbn?.let { code ->
+        bookLoad<BookMetadata>(repository, code, lookupAttempt) { repository.lookup(code) }
+    }
     val operation = bookPageOperation()
     val mutate = rememberBookMutation(operation, onCampus)
     val normalized = normalizeBookIsbn(isbn)
@@ -265,8 +273,13 @@ internal fun BookWantedForm(
                 BookStatement("你在找哪本书？")
                 course?.let { Text("课程 · $it", fontWeight = FontWeight.Medium) }
                 Text("填写 ISBN 或书名关键词，匹配到新上架的书时会收到站内消息。", color = BooksColors.secondary)
-                BookField("ISBN", isbn, { isbn = it }, 40, enabled = !operation.busy)
+                BookField("ISBN", isbn, {
+                    isbn = it
+                    if (normalizeBookIsbn(it) != scannedIsbn) scannedIsbn = null
+                }, 40, enabled = !operation.busy)
                 if (isbn.isNotBlank() && normalized == null) BookErrorText("ISBN 格式或校验位不正确")
+                BookSecondaryButton("扫 ISBN", { scanning = true }, enabled = !operation.busy)
+                catalog?.let { BookIsbnResult(it) { lookupAttempt++ } }
                 BookField("书名关键词", keyword, { keyword = it }, 100, enabled = !operation.busy)
             }
             BookErrorText(operation.error)
@@ -279,5 +292,15 @@ internal fun BookWantedForm(
             enabled = !operation.busy && enabled && (isbn.isBlank() || normalized != null),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
         )
+    }
+    if (scanning) {
+        OverlayLayerHost(onClose = { OverlayDismissGuard.arm(); scanning = false }, dialog = true) { close ->
+            BookIsbnScanner(close) { decoded ->
+                isbn = decoded
+                scannedIsbn = decoded
+                lookupAttempt++
+                close()
+            }
+        }
     }
 }

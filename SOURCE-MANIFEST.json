@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "f6e8dbd079c5c2fc547e9df553440e0db997bb4e",
+  "sourceCommit": "99a13f982590d588400a072fa07fe22d9a969f69",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 21924,
-      "sha256": "d942c7771648357a6d3a1d9494846ebdb09c78de6cc37b136212001eb038cba9"
+      "sha256": "b9bf3279de1641d8c839be3fde9f1cfb55540c2122ae7e5608d04b205a87f4f8"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
@@ -456,8 +456,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/community/CommunityModels.kt",
-      "bytes": 4688,
-      "sha256": "297e6dfe18200905ed82a18c5c4b0e9bc1bd4e78b98f1a205f28d4a5939aee61"
+      "bytes": 4527,
+      "sha256": "77b04311c2b5018df3d9a7f8312bc875be9a918c26c24c0d44042d2155d2fdfc"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/community/EmojiFiles.kt",
@@ -1206,8 +1206,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BookBuyback.kt",
-      "bytes": 11131,
-      "sha256": "877c88081a4522dcd1348fffcd805a638aab30500aada1a6e96e7d6d05211378"
+      "bytes": 11576,
+      "sha256": "c6fc46d2eec2a1633a27f4e3b107bd4f7cbfc19d9e9e0318c25fb0507cc81bec"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BookDetail.kt",
@@ -1236,8 +1236,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BookPublish.kt",
-      "bytes": 21645,
-      "sha256": "3a12a07f6471b6762c6a3f5892186ebe7d268f10b0683c4c450852b9de84db95"
+      "bytes": 20840,
+      "sha256": "f9e51334b594368321042ab4a7bae514d3bb17acd321dec99ca7b67f883934b4"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksEntryCard.kt",
@@ -1256,8 +1256,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksMine.kt",
-      "bytes": 16271,
-      "sha256": "47dd9b148c9e6f7f4d2caad6be91b4515f16b062f310871ce674b8cafd6d21c5"
+      "bytes": 17320,
+      "sha256": "5d20bd5ba6532e525f8ca59131e53e60344b6fc1b5cb1bf39c279a0d0920e79b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksNavigation.kt",
@@ -1271,8 +1271,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksUi.kt",
-      "bytes": 8422,
-      "sha256": "9e4ab3168c6c0157ee3ba6d67ce4f12085bbd47b89aa6854505af2c9471a50c0"
+      "bytes": 10067,
+      "sha256": "5a032e388e2b3fd194112966e7fbc5bb4892faec6efe24fc750fe204a0df846b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/CampusBrowserScreen.kt",
@@ -1385,6 +1385,11 @@
       "sha256": "eb2cb341a3260f575195872ef860e6d68763690982bad8f6ec2184700c2907cb"
     },
     {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityHome.kt",
+      "bytes": 19590,
+      "sha256": "e2c40448605032d2d4faa0de4fdb43b6fae3c8dadcbfcb32bd56d35351a78328"
+    },
+    {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityPostCard.kt",
       "bytes": 16479,
       "sha256": "15b8d532efb4ddc2d807073990cfcd9c6470547dcfeb886698b49d4aa326e7a0"
@@ -1405,24 +1410,29 @@
       "sha256": "33f366a7d41fa5fc87fa4eb13ee78da281801bfa8325e5c74cca6707c90f3760"
     },
     {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityRecommendationCard.kt",
+      "bytes": 5534,
+      "sha256": "235f2d34906bbeb245d6f706d5a020254f8bb7bd434909d4f73102b9ca50a3bc"
+    },
+    {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityRules.kt",
       "bytes": 14669,
       "sha256": "636e585d9b37d9ba628e9199d4ecf446230574bb8a5174fcd3e51a3cefe18f31"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityScreen.kt",
-      "bytes": 28133,
-      "sha256": "8558f2ff51c0be7df78f512f86f38bff016c45fc4fee116582682a374b2bf194"
+      "bytes": 18883,
+      "sha256": "7e705b959a0e5a8b05cf9de53ecd1655bb0496f8cc58ad3b4fa99d776af51698"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityTopicTabs.kt",
-      "bytes": 2460,
-      "sha256": "cfdc72b2819e98704e367323efe6780fecbec36da4c83e296af38e1ddbaa68ee"
+      "bytes": 2378,
+      "sha256": "bdf2dfa189c2685e1f9691c547620b85cdb23c34482cd68d5a7757618a644c83"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityViews.kt",
-      "bytes": 10925,
-      "sha256": "d6fa1ed34901bcc63112a12890c2cf3c25b7736827b4d2730c5d4977ee53dba5"
+      "bytes": 11284,
+      "sha256": "4a72731f902a94ba23107cc0d60d2318c5199aec6013a45fac4850378a8f06d5"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/EmojiMediaPane.kt",
@@ -1740,9 +1750,14 @@
       "sha256": "875a4c9ca6402dc0037b50f50949b2b6f7ed8c6ceacc65cd63b20f8f0c38b21f"
     },
     {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeCommunityHighlights.kt",
+      "bytes": 3934,
+      "sha256": "8c7792ef98f8a945d75d1fb804915240f71b41e096a8fc0f393c5d26fbb99de4"
+    },
+    {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeScreen.kt",
-      "bytes": 13009,
-      "sha256": "6563ff8a4c800d81e33855764561deae67e15b07020612fdb507ce22a04eeee7"
+      "bytes": 13133,
+      "sha256": "4b224bccb78a02df62dfb78d846927db5a6cdda8e159ffdfcadf02d1a6db9d7b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/TodayGlassCourses.kt",
@@ -1761,8 +1776,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/LaboratoryScreen.kt",
-      "bytes": 40355,
-      "sha256": "56426057359038aa1090b930521ac2ce6422e2cb94fcf208462571af0fd2d7e2"
+      "bytes": 36442,
+      "sha256": "9d58d6c40d889a9567de4d28558a92f3ae18bace0800ffd5a0f850811a0369ce"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/LaunchOrigin.kt",
@@ -2021,8 +2036,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/OriginDialog.kt",
-      "bytes": 16270,
-      "sha256": "3a217ae03107f89b8f70dd771dc33e959382d82825f290fed4c2984f2b036872"
+      "bytes": 18560,
+      "sha256": "64af78040db942521a5b5542ed1d9e640ef17f1f271580b6e7cbf971b4018b31"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/OverlayDismissGuard.kt",
@@ -2486,8 +2501,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 113730,
-      "sha256": "8ac2e94a005357df7463c93cb0794f2ba2ba09e1870f69fde045c907fe7d5d15"
+      "bytes": 113776,
+      "sha256": "b6db4bfdf56b70e4045dee6bde7c3f396e458ca9e838e9ca984bfc26b3bdb02a"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
@@ -2506,8 +2521,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/update/UpdateUi.kt",
-      "bytes": 9128,
-      "sha256": "01a53f4a05b3a1384207b98fc2b8c61e73024071af11cfbc78acd3f6f4071dca"
+      "bytes": 9130,
+      "sha256": "faeb19901ab4806a83866b4749513f0e8cf928d4a0ba0b0c01756ce1e2b83bec"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/WeeklyTimetablePager.kt",
@@ -2816,8 +2831,8 @@
     },
     {
       "path": "apps/android/app/src/main/res/values/strings.xml",
-      "bytes": 5041,
-      "sha256": "466f9048b15f86633c5d7ca10102056d0b337a6ff05a50c668f309fd53050cb3"
+      "bytes": 6407,
+      "sha256": "101d980bdef5fe648759afc70884994111ef7bc9f4af33385b732ab428a3269a"
     },
     {
       "path": "apps/android/app/src/main/res/values/themes.xml",
@@ -2826,8 +2841,8 @@
     },
     {
       "path": "apps/android/app/src/main/res/values-en/strings.xml",
-      "bytes": 118,
-      "sha256": "2c98183c4d738e099c75b5d60ab91f109c7059835f25a83958981e553537df48"
+      "bytes": 1520,
+      "sha256": "0511585bde2cf9a1a50b64a697d539d341641ea9c445c960dd9738cfbcb2d1fa"
     },
     {
       "path": "apps/android/app/src/main/res/values-night/colors.xml",
@@ -2896,8 +2911,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/community/CommunityContractTest.kt",
-      "bytes": 10364,
-      "sha256": "32d470be0800c5a319eb8e61700fd4aaee45c033752f36ee539d3c5bbf8a07f9"
+      "bytes": 9823,
+      "sha256": "8b6711ce6e2de22ff4c2f63d6bfbc1c6931de9d963b88ba7104389c26ec62c84"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/community/TopicHistoryStoreTest.kt",
@@ -3315,6 +3330,11 @@
       "sha256": "8a5b1fdea7b7bbaaf5e43bed49010796264a93032a33d5fac4a5ae8290628688"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/community/CommunityHomeTest.kt",
+      "bytes": 1788,
+      "sha256": "307942a8ec1015c810d57fb2839ccd5b082f9d743ff77f9fad8efe0aa3e2536b"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/community/CommunityPostFabTest.kt",
       "bytes": 782,
       "sha256": "5666d361eb42dc728938f1349916bee680c6a1ccbb7b85f46847b91dc213aa3f"
@@ -3326,8 +3346,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/community/CommunityTopicTabsTest.kt",
-      "bytes": 2337,
-      "sha256": "3618c40377d63cb04b19a295f469f62191698d88da220ab1777c7b814d94cfbf"
+      "bytes": 2273,
+      "sha256": "6d901467680d15730ecd26809c8f4998978250149189e63b49fea3dd8aeaad5f"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ComposerBackActionTest.kt",
@@ -3373,6 +3393,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/glass/DarkTabMotionTest.kt",
       "bytes": 2257,
       "sha256": "c96412fa45d9299dc784aa46a09afebadcd30f40a64ca9dbb49f260211749d8b"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/home/HomeCommunityHighlightsTest.kt",
+      "bytes": 730,
+      "sha256": "46cff6d9225e5248ae1d3452e5db047f49e0db57e55008b169c415927f51c7d0"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/home/TodayScheduleTest.kt",
@@ -3461,8 +3486,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/OriginDialogTest.kt",
-      "bytes": 2759,
-      "sha256": "2f6e3bc97d16cbbc14b71b1125f41abd1219febae179732948292f820a57312f"
+      "bytes": 3740,
+      "sha256": "9128093efbd1779d56697401deb77fe906ae81a6af3d767fb107109699618574"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/PostDetailRedesignTest.kt",
