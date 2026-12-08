@@ -194,6 +194,7 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_widget_info" />
+            <meta-data android:name="miuiWidget" android:value="true" />
         </receiver>
 
         <!-- ===== 桌面小部件：日历（2026-10-16 拆分小组件）===== -->
@@ -208,6 +209,7 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/calendar_widget_info" />
+            <meta-data android:name="miuiWidget" android:value="true" />
         </receiver>
 
         <!-- ===== 桌面小部件：完整课表（整周网格）===== -->
@@ -222,6 +224,7 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/week_widget_info" />
+            <meta-data android:name="miuiWidget" android:value="true" />
         </receiver>
 
         <!-- 小部件自己的刷新闹钟（到点重画 + 排下一次）。exported=false：

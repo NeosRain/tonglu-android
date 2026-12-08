@@ -11,5 +11,5 @@
         android:textColor="?android:attr/textColorSecondary" />
     <ImageView android:id="@+id/widget_pin_image" android:layout_width="match_parent"
         android:layout_height="100dp" android:layout_marginTop="10dp"
-        android:scaleType="fitCenter" android:contentDescription="外观示意，添加后显示本机数据" />
+        android:scaleType="fitCenter" android:contentDescription="@string/widget_preview_sample" />
 </LinearLayout>

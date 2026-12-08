@@ -1,6 +1,11 @@
 package cn.tonglu.app.ui.glass
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
+import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.AppPalette
+import cn.tonglu.app.ui.DarkPalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,13 +28,45 @@ class DarkGlassBarsTest {
     }
 
     @Test
-    fun nightNavigationSelectsTheMaterialForGlassAvailability() {
-        val glass = GlassTokens.darkNavigationSurface(glass = true)
-        val fallback = GlassTokens.darkNavigationSurface(glass = false)
-        assertEquals(Color(0xFF0E0F12), glass.copy(alpha = 1f))
-        assertEquals(.50f, glass.alpha, .004f)
-        assertEquals(Color(0xFF16171A), fallback.copy(alpha = 1f))
-        assertEquals(.92f, fallback.alpha, .004f)
+    fun navigationFallbackUsesThePaletteSurfaceInBothThemes() {
+        listOf(false, true).forEach { dark ->
+            val surface = AppPalette.Moss.colors(dark).surface
+            val fallback = GlassTokens.navigationSurface(surface, dark, glass = false)
+            assertEquals(surface, fallback.copy(alpha = 1f))
+            assertEquals(.92f, fallback.alpha, .004f)
+        }
+    }
+
+    @Test
+    fun glassNavigationLabelsContrastWithBlackAndWhiteBackdrops() {
+        AppPalette.entries.forEach { palette ->
+            listOf(false, true).forEach { dark ->
+                val colors = palette.colors(dark)
+                val tint = GlassTokens.navigationSurface(colors.surface, dark, glass = true)
+                assertTrue(tint.alpha in 0.35f..0.51f)
+                val ink = if (dark) DarkPalette.TextPrimary else AppColors.TextPrimary
+                val selected = GlassTokens.navigationGlassAccent(colors.accentInk, ink)
+                val inactive = if (dark) GlassTokens.DarkNavigationInactive else ink
+                val contrast = GlassTokens.navigationBackdropContrast(dark)
+                val brightness = GlassTokens.navigationBackdropBrightness(dark)
+                val indicator = if (dark) GlassTokens.DarkNavigationIndicator else Color.Black.copy(alpha = .14f)
+                listOf(0f, 1f).forEach { sample ->
+                    // Kyant colorControls 调整对比度、亮度后，再叠加表面染色和选中胶囊。
+                    val tone = (sample - .5f) * contrast + .5f + brightness
+                    val background = tint.compositeOver(Color(tone, tone, tone))
+                    assertReadable(inactive, background, "$palette dark=$dark sample=$sample inactive")
+                    assertReadable(selected, background, "$palette dark=$dark sample=$sample selected label")
+                    assertReadable(selected, indicator.compositeOver(background), "$palette dark=$dark sample=$sample indicator")
+                }
+            }
+        }
+    }
+
+    private fun assertReadable(ink: Color, background: Color, label: String) {
+        val inkLightness = ink.luminance()
+        val bgLightness = background.luminance()
+        val ratio = (maxOf(inkLightness, bgLightness) + .05f) / (minOf(inkLightness, bgLightness) + .05f)
+        assertTrue("$label contrast=$ratio", ratio >= 4.5f)
     }
 
     @Test

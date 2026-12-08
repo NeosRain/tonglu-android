@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -26,18 +27,16 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.DarkNavigationShadow
-import cn.tonglu.app.ui.glass.darkNavigationBorder
-import cn.tonglu.app.ui.glass.drawFrostSurface
+import cn.tonglu.app.ui.glass.navigationBackdropTone
 import cn.tonglu.app.ui.glass.rememberBottomBackdrop
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.roundToInt
@@ -74,30 +73,34 @@ internal fun TabletNavigationRail(
         spring(dampingRatio = .78f, stiffness = 420f), label = "rail-indicator")
     val position = if (dragging) previewIndex ?: selectedTab.toFloat() else animated
     val dark = GlassTokens.DarkGlass
-    val hairline = AppColors.TextPrimary.copy(alpha = .07f)
+    val hairline = if (glass) Color.White.copy(alpha = if (dark) .18f else .38f)
+        else AppColors.TextPrimary.copy(alpha = .07f)
+    val accent = if (glass) GlassTokens.navigationGlassAccent(GlassTokens.AccentOnGlass, AppColors.TextPrimary)
+        else GlassTokens.AccentOnGlass
+    val lightInactive = if (glass) AppColors.TextPrimary else AppColors.TextSecondary
+    val surfaceColor = GlassTokens.navigationSurface(AppColors.SurfaceOpaque, dark, glass)
     val indicatorColor = if (dark) GlassTokens.DarkNavigationIndicator else AppColors.Accent.copy(alpha = .14f)
 
     val surface = if (glass) Modifier.drawBackdrop(
         backdrop = rememberBottomBackdrop(backdrop),
         shape = { RectangleShape },
         effects = {
-            if (dark) colorControls(saturation = GlassTokens.DarkNavigationSaturation) else vibrancy()
-            blur(28.dp.toPx())
+            navigationBackdropTone(dark)
+            blur(GlassTokens.NavigationGlassBlurDp.dp.toPx())
         },
         highlight = { Highlight.Default.copy(alpha = 0f) },
         shadow = { if (dark) DarkNavigationShadow else Shadow(alpha = 0f) },
-        onDrawSurface = {
-            if (dark) drawRect(GlassTokens.darkNavigationSurface(glass = true))
-            else drawFrostSurface(GlassTokens.ContainerLight, .42f)
-        },
-    ) else Modifier.background(if (dark) GlassTokens.darkNavigationSurface(glass = false) else AppColors.SurfaceOpaque)
+        onDrawSurface = { drawRect(surfaceColor) },
+    ) else Modifier.background(surfaceColor)
 
     Column(
         modifier.fillMaxHeight()
             .then(surface)
-            .then(if (dark) Modifier.darkNavigationBorder(RectangleShape) else Modifier.drawBehind {
-                drawLine(hairline, Offset(size.width, 0f), Offset(size.width, size.height), 1f)
-            })
+            .drawBehind {
+                val stroke = .5.dp.toPx()
+                val edge = if (layoutDirection == LayoutDirection.Ltr) size.width - stroke / 2f else stroke / 2f
+                drawLine(hairline, Offset(edge, 0f), Offset(edge, size.height), stroke)
+            }
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
             .width(TabletRailWidth)
             .semantics { contentDescription = "主导航侧栏" },
@@ -135,10 +138,10 @@ internal fun TabletNavigationRail(
                 tabs.forEachIndexed { index, title ->
                     val selected = (if (dark) position.roundToInt() else previewIndex?.roundToInt() ?: selectedTab) == index
                     val tint = if (dark) {
-                        GlassTokens.darkNavigationTabTint(GlassTokens.AccentOnGlass, position, index)
+                        GlassTokens.darkNavigationTabTint(accent, position, index)
                     } else {
                         val lightTint by animateColorAsState(
-                            if (selected) GlassTokens.AccentOnGlass else AppColors.TextSecondary,
+                            if (selected) accent else lightInactive,
                             label = "rail-icon",
                         )
                         lightTint

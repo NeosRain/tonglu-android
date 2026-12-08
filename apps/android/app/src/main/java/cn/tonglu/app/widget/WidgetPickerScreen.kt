@@ -38,7 +38,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import cn.tonglu.app.ui.OriginAlertDialog
 
 internal enum class WidgetKind(
     val title: String,
@@ -59,11 +58,9 @@ internal enum class WidgetKind(
 internal fun WidgetPickerScreen(
     pinSupported: Boolean,
     busy: Boolean,
-    error: String?,
     status: String?,
     onClose: () -> Unit,
-    onHome: () -> Unit,
-    onSettings: () -> Unit,
+    onManualAdd: () -> Unit,
     onAdd: (WidgetKind) -> Unit,
 ) {
     var selectedName by rememberSaveable { mutableStateOf(WidgetKind.Today.name) }
@@ -97,7 +94,6 @@ internal fun WidgetPickerScreen(
             finally { savingStyle = false }
         }
     }
-    var showHelp by rememberSaveable { mutableStateOf(false) }
     val preview = rememberWidgetPreviewData()
     Surface(Modifier.fillMaxSize(), color = AppColors.Canvas) {
         Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -152,27 +148,21 @@ internal fun WidgetPickerScreen(
                 Spacer(Modifier.height(18.dp))
             }
             Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp)) {
-                if (error != null) Text(error, color = AppColors.Danger, modifier = Modifier.padding(bottom = 10.dp),
-                    style = MaterialTheme.typography.bodySmall)
                 if (status != null) Text(status, color = AppColors.Accent, modifier = Modifier.padding(bottom = 10.dp),
                     style = MaterialTheme.typography.bodySmall)
-                Button(onClick = { if (pinSupported) saveStyle { onAdd(selected) } else showHelp = true },
+                Button(onClick = { if (pinSupported) saveStyle { onAdd(selected) } else onManualAdd() },
                     enabled = !busy && !savingStyle, shape = RoundedCornerShape(18.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
                     Text(if (!pinSupported) "查看添加方法" else if (busy) "等待桌面确认…" else "添加${selected.title}", fontSize = 16.sp)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    if (pinSupported) TextButton(onClick = { showHelp = true }) { Text("从桌面添加") }
-                    if (error != null) TextButton(onClick = onSettings) { Text("应用设置") }
+                if (pinSupported) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        TextButton(onClick = onManualAdd, enabled = !busy && !savingStyle) { Text("手动添加") }
+                    }
                 }
             }
         }
     }
-    if (showHelp) OriginAlertDialog(onDismissRequest = { showHelp = false },
-        title = { Text("从桌面添加") },
-        text = { Text("返回桌面，长按空白处 → 小组件 → 瓶盖校区，选择样式并拖到桌面。\n\n如果列表区分系统和 Android 小组件，请在 Android 小组件里查找。") },
-        confirmButton = { TextButton(onClick = { closeWith { showHelp = false; onHome() } }) { Text("去桌面") } },
-        dismissButton = { TextButton(onClick = this::dismiss) { Text("关闭") } })
 }
 
 @Composable

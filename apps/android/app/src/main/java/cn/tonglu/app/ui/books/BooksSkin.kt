@@ -11,21 +11,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -41,48 +39,51 @@ internal data class BooksPalette(
     val chip: Color,
     val line: Color,
     val slip: Color,
-    val pill: Color,
+    val moss: Color,
+    val mossSurface: Color,
 ) {
-    val pillInk: Color get() = if (dark) ink else ground
-    val slipSecondary: Color get() = if (dark) ink.copy(alpha = .60f) else secondary
+    val pill: Color get() = if (dark) moss else ink
+    val pillInk: Color get() = ground
 }
 
-private val Midnight = BooksPalette(
+private val NocturnePine = BooksPalette(
     dark = true,
-    ground = Color(0xFF030303),
-    ink = Color(0xFFF2F0EB),
-    secondary = Color(0xFF8E8E8E),
-    dim = Color(0xFF6C6C6C),
-    chip = Color(0xFF262626),
-    line = Color(0xFF1E1E1E),
-    slip = Color(0xFF0E0E0E),
-    pill = Color(0xFF0A0A0A),
+    ground = Color(0xFF0D120F),
+    ink = Color(0xFFF0F3EF),
+    secondary = Color(0xFFA5B2AA),
+    dim = Color(0xFF86958C),
+    chip = Color(0xFF1E2822),
+    line = Color(0xFF222D26),
+    slip = Color(0xFF151D18),
+    moss = Color(0xFF6EE2A8),
+    mossSurface = Color(0xFF193026),
 )
-private val Daylight = BooksPalette(
+private val DaylightGallery = BooksPalette(
     dark = false,
-    ground = Color(0xFFF4F1EA),
-    ink = Color(0xFF141414),
-    secondary = Color(0xFF6F6C66),
-    dim = Color(0xFF9A968E),
-    chip = Color(0xFFE6E2D8),
-    line = Color(0xFFDDD8CC),
+    ground = Color(0xFFF5F6F2),
+    ink = Color(0xFF121815),
+    secondary = Color(0xFF46524B),
+    dim = Color(0xFF59655E),
+    chip = Color(0xFFE6EBE5),
+    line = Color(0xFFDCE2DC),
     slip = Color(0xFFFFFFFF),
-    pill = Color(0xFF141414),
+    moss = Color(0xFF1E6346),
+    mossSurface = Color(0xFFE1EFE8),
 )
 
 internal val BooksColors: BooksPalette
-    @Composable get() = if (AppTheme.darkState) Midnight else Daylight
+    @Composable get() = if (AppTheme.darkState) NocturnePine else DaylightGallery
 
 private fun bookType(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontFamily = FontFamily.SansSerif, fontWeight = weight, fontSize = size.sp, lineHeight = lineHeight.sp)
 
 private val BookTypography = Typography(
-    headlineLarge = bookType(34, 40, FontWeight.Light),
+    headlineLarge = bookType(32, 38, FontWeight.Bold),
     headlineMedium = bookType(31, 37),
     headlineSmall = bookType(25, 31, FontWeight.Light),
     titleLarge = bookType(20, 26, FontWeight.Medium),
     titleMedium = bookType(16, 21, FontWeight.Medium),
-    titleSmall = bookType(15, 20, FontWeight.Medium),
+    titleSmall = bookType(15, 20, FontWeight.SemiBold),
     bodyLarge = bookType(16, 23),
     bodyMedium = bookType(15, 22),
     bodySmall = bookType(13, 18),
@@ -97,8 +98,8 @@ internal fun BooksSkin(content: @Composable () -> Unit) {
     val scheme = remember(palette) {
         val base = if (palette.dark) darkColorScheme() else lightColorScheme()
         base.copy(
-            primary = palette.ink, onPrimary = palette.ground,
-            primaryContainer = palette.ink, onPrimaryContainer = palette.ground,
+            primary = palette.moss, onPrimary = if (palette.dark) palette.ground else palette.slip,
+            primaryContainer = palette.mossSurface, onPrimaryContainer = palette.moss,
             secondary = palette.ink, onSecondary = palette.ground,
             secondaryContainer = palette.chip, onSecondaryContainer = palette.ink,
             background = palette.ground, onBackground = palette.ink,
@@ -124,6 +125,7 @@ internal fun BookChip(
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
     enabled: Boolean = true,
+    leading: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val palette = BooksColors
@@ -141,7 +143,8 @@ internal fun BookChip(
         ) {
             val ink = if (selected == true) palette.ground else palette.ink
             CompositionLocalProvider(LocalContentColor provides if (enabled) ink else ink.copy(alpha = .70f)) {
-                Text(label, style = MaterialTheme.typography.labelLarge)
+                leading?.invoke()
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 trailing?.invoke()
             }
         }
@@ -174,7 +177,6 @@ internal fun BookFigureTrio(figures: List<Pair<String, String>>) {
 
 @Composable
 internal fun BookSlip(
-    hue: Color,
     tearWidth: Dp,
     modifier: Modifier = Modifier,
     radius: Dp = 16.dp,
@@ -200,17 +202,18 @@ internal fun BookSlip(
     }
     Row(
         modifier.fillMaxWidth().heightIn(min = 96.dp)
-            .bookEdgeLight(shape, hue, palette)
             .clip(shape).background(palette.slip)
-            .then(if (palette.dark) Modifier.background(Brush.verticalGradient(
-                0f to Color.White.copy(alpha = .12f), .55f to Color.White.copy(alpha = .055f),
-            )) else Modifier)
-            .border(1.dp, hue.copy(alpha = if (palette.dark) .70f else .45f), shape)
+            .border(1.dp, palette.moss.copy(alpha = .30f), shape)
+            .drawBehind {
+                val tear = tearWidth.toPx()
+                val x = if (layoutDirection == LayoutDirection.Ltr) size.width - tear else 0f
+                drawRect(palette.mossSurface, Offset(x, 0f), Size(tear, size.height))
+            }
             .drawWithContent {
                 drawContent()
                 val x = if (layoutDirection == LayoutDirection.Ltr) size.width - tearWidth.toPx()
                 else tearWidth.toPx()
-                drawLine(hue.copy(alpha = .55f), Offset(x, 12.dp.toPx()), Offset(x, size.height - 12.dp.toPx()),
+                drawLine(palette.moss.copy(alpha = .42f), Offset(x, 8.dp.toPx()), Offset(x, size.height - 8.dp.toPx()),
                     strokeWidth = 1.dp.toPx(),
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(2.5.dp.toPx(), 4.dp.toPx())))
             },
@@ -218,10 +221,3 @@ internal fun BookSlip(
         content = content,
     )
 }
-
-internal fun Modifier.bookEdgeLight(shape: Shape, hue: Color, palette: BooksPalette): Modifier = dropShadow(
-    shape,
-    Shadow(radius = if (palette.dark) 9.dp else 18.dp,
-        color = hue.copy(alpha = if (palette.dark) .45f else .18f),
-        offset = DpOffset(0.dp, if (palette.dark) 0.dp else 6.dp)),
-)

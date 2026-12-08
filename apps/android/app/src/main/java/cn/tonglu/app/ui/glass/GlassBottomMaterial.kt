@@ -17,8 +17,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.ui.AppColors
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.shadow.Shadow
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 
@@ -27,13 +29,26 @@ internal val LocalGlassBaseBackdrop = staticCompositionLocalOf<Backdrop?> { null
 
 internal val LocalGlassNavigationEnabled = staticCompositionLocalOf { false }
 
+internal const val NAVIGATION_GLASS_PREF_KEY = "glass_nav_v2"
+
+internal fun readNavigationGlassPreference(getBoolean: (String, Boolean) -> Boolean): Boolean =
+    getBoolean(NAVIGATION_GLASS_PREF_KEY, true)
+
 internal fun canUseNavigationGlass(enabled: Boolean, sdk: Int, shaderSupported: () -> Boolean): Boolean =
     enabled && sdk >= 33 && shaderSupported()
 
 internal fun Modifier.darkNavigationBorder(shape: Shape): Modifier =
-    border(.75.dp, GlassTokens.DarkNavigationOutline, shape)
+    border(.5.dp, GlassTokens.DarkNavigationOutline, shape)
 
 internal val DarkNavigationShadow = Shadow(radius = 20.dp, color = Color.Black, alpha = .40f)
+
+/** 限制极亮或极暗图片的影响，保留轮廓，同时让文字直接绘制在玻璃上方。 */
+internal fun BackdropEffectScope.navigationBackdropTone(dark: Boolean) {
+    colorControls(
+        brightness = GlassTokens.navigationBackdropBrightness(dark),
+        contrast = GlassTokens.navigationBackdropContrast(dark),
+    )
+}
 
 /** Transparent text layers need the actual page background underneath the blurred copy. */
 @Composable

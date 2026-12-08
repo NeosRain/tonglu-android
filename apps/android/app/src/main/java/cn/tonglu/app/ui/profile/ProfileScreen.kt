@@ -47,11 +47,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cn.tonglu.app.R
 import cn.tonglu.app.data.AppUiState
 import cn.tonglu.app.data.PeriodTable
 import cn.tonglu.app.data.PersonalBackup
@@ -198,6 +200,7 @@ internal fun ProfileScreen(
     history: ProfileActivityState?,
     onOpenActivityPost: (ProfilePostTarget) -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenTopicHistory: () -> Unit,
     onLogin: () -> Unit,
     onOpenAccountSettings: () -> Unit,
     onOpenMyLevel: () -> Unit,
@@ -273,6 +276,9 @@ internal fun ProfileScreen(
             }
             if (history != null) {
                 item("profile-history") { ProfileHistoryCard(history, onOpenHistory, onOpenActivityPost) }
+            }
+            item("profile-topic-history") {
+                ProfileGroup { ProfileHistoryLink(stringResource(R.string.topic_history_title), onOpenTopicHistory) }
             }
         }
     }

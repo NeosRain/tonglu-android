@@ -6,11 +6,9 @@ import cn.tonglu.app.ui.AppPalette
 /**
  * 老用户外观一次性迁移（2026-12-03 真机走查，截图 `work/ui-review-20261203/30–41`）。
  *
- * 痛点：手机上还留着旧的自定义主题色（蓝）和「液态玻璃」开启，新外观（苔林绿、
- * 磨砂关）完全看不到。这里在 [ThemeAccent.load] 读偏好之前跑一次：
+ * 手机上还留着旧的自定义主题色（蓝）时，在 [ThemeAccent.load] 读偏好之前跑一次：
  * - 主题色切成苔林绿，清掉旧自定义色；
- * - 液态玻璃关掉；
- * - 主题模式（跟随系统 / 浅 / 深）不动 —— 那是用户明确的明暗选择。
+ * - 保留用户的主题模式。液态玻璃由主界面读写 `glass_nav_v2`，旧 `glass_nav` 不迁入新键。
  *
  * 🔴 只跑一次：用 [VERSION_KEY] 做版本标记。迁移后用户再改任何设置都按用户的来，
  * 二次启动绝不覆盖。新用户首次启动也会走同一遍，但写入的正好是默认外观，观感不变。
@@ -23,7 +21,6 @@ internal object AppearanceMigration {
     internal const val PALETTE_KEY = "theme_palette"
     internal const val CUSTOM_KEY = "theme_custom_accent"
     internal const val ACCENT_KEY = "theme_accent_argb"
-    internal const val GLASS_KEY = "glass_nav"
 
     private const val PREF_FILE = "tonglu_settings"
 
@@ -41,7 +38,6 @@ internal object AppearanceMigration {
             // 旧自定义色只做缓存保留没有意义：迁移后 isCustom=false，色值不再生效；
             // 清零避免「自定义编辑器」一打开又拿旧蓝色当初始值。
             ACCENT_KEY to 0,
-            GLASS_KEY to false,
         )
 
     /** 从本机偏好读版本号；未迁移过就写入新外观。返回 true 表示本次确实迁移了。 */

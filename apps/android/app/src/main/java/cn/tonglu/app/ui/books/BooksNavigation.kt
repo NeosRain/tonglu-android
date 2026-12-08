@@ -25,6 +25,7 @@ internal data class BooksEntry(
     val id: String? = null,
     val requestWanted: Boolean = false,
     val action: BooksAction? = null,
+    val scanBuybackOnOpen: Boolean = false,
 )
 
 internal sealed interface BooksAction {
@@ -47,7 +48,11 @@ private sealed interface BooksRoute {
     data object Verify : BooksRoute
     data class Detail(val id: String) : BooksRoute
     data class Publish(val listing: BookListing? = null, val isbn: String? = null) : BooksRoute
-    data class Buyback(val isbn: String? = null, val condition: BookCondition? = null) : BooksRoute
+    data class Buyback(
+        val isbn: String? = null,
+        val condition: BookCondition? = null,
+        val scanOnOpen: Boolean = false,
+    ) : BooksRoute
     data class Wanted(val seed: String, val course: String?) : BooksRoute
 }
 
@@ -95,7 +100,7 @@ internal fun BooksHost(
         mutableStateOf<BooksRoute?>(when (entry.action) {
             null -> entry.id?.let { BooksRoute.Detail(it) } ?: BooksRoute.Home
             BooksAction.Mine -> BooksRoute.Mine()
-            BooksAction.Buyback -> BooksRoute.Buyback()
+            BooksAction.Buyback -> BooksRoute.Buyback(scanOnOpen = entry.scanBuybackOnOpen)
             else -> null
         })
     }
@@ -167,6 +172,7 @@ internal fun BooksHost(
                 onDetail = { layers.add(BooksRoute.Detail(it)) },
                 onWanted = { seed, course -> verifiedAction { layers.add(BooksRoute.Wanted(seed, course)) } },
                 onBuyback = { if (repository == null) onLogin() else layers.add(BooksRoute.Buyback()) },
+                onScan = { if (repository == null) onLogin() else layers.add(BooksRoute.Buyback(scanOnOpen = true)) },
             )
         } else when (route) {
             BooksRoute.Home -> Unit
@@ -225,6 +231,7 @@ internal fun BooksHost(
                     if (layers.isEmpty()) rootRoute = BooksRoute.Mine(showBuyback = true)
                     else layers[layers.lastIndex] = BooksRoute.Mine(showBuyback = true)
                 },
+                scanOnOpen = route.scanOnOpen,
             )
             is BooksRoute.Wanted -> BookWantedForm(repository, route.seed, route.course, back, onCampus) {
                 onChanged()

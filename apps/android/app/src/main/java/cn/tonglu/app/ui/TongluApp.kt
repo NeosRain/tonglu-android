@@ -7,6 +7,7 @@ import cn.tonglu.app.ui.profile.ProfileActivityKind
 import cn.tonglu.app.ui.profile.ProfileActivityPage
 import cn.tonglu.app.ui.profile.ProfileScreen
 import cn.tonglu.app.ui.profile.ProfileSettingsScreen
+import cn.tonglu.app.ui.profile.ProfileTopicHistory
 import cn.tonglu.app.ui.profile.rememberProfileActivity
 import cn.tonglu.app.ui.profile.ProfilePostTarget
 import cn.tonglu.app.ui.profile.StaffReviewScreen
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.only
@@ -218,10 +220,11 @@ import cn.tonglu.app.ui.glass.ScrimUnderlay
 import cn.tonglu.app.ui.glass.blurScrimUnderlay
 import cn.tonglu.app.ui.glass.LocalMainTopBarScroll
 import cn.tonglu.app.ui.glass.MainTopBarScroll
+import cn.tonglu.app.ui.glass.NAVIGATION_GLASS_PREF_KEY
 import cn.tonglu.app.ui.glass.canUseNavigationGlass
 import cn.tonglu.app.ui.glass.darkNavigationBorder
-import cn.tonglu.app.ui.glass.drawFrostSurface
 import cn.tonglu.app.ui.glass.navigationTabSpring
+import cn.tonglu.app.ui.glass.readNavigationGlassPreference
 import cn.tonglu.app.ui.competition.CompetitionScreen
 import cn.tonglu.app.ui.exam.ExamCalendarScreen
 import cn.tonglu.app.ui.exam.ExamDetailSheet
@@ -234,19 +237,8 @@ import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import com.kyant.backdrop.backdrops.layerBackdrop as liquidLayerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberLiquidLayerBackdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
 import com.kyant.shapes.Capsule
 
 /** 保留全部主标签页，跨标签切换时避免重建目标页（`docs/regression/U5.md`）。 */
@@ -279,7 +271,7 @@ internal fun TongluApp(
     val settingsPrefs = remember { context.getSharedPreferences("tonglu_settings", android.content.Context.MODE_PRIVATE) }
     val timetableAppearance = remember(context) { cn.tonglu.app.ui.timetable.TimetableAppearanceState(context) }
     timetableAppearance.LoadPhoto()
-    var glassNavSetting by remember { mutableStateOf(settingsPrefs.getBoolean("glass_nav", false)) }
+    var glassNavSetting by remember { mutableStateOf(readNavigationGlassPreference(settingsPrefs::getBoolean)) }
     val useGlassNav = remember(glassNavSetting) {
         canUseNavigationGlass(glassNavSetting, Build.VERSION.SDK_INT) { isRuntimeShaderSupported() }
     }
@@ -318,7 +310,7 @@ internal fun TongluApp(
                     onBooksChanged = { booksRevision++ },
                     onGlassNavChange = { enabled ->
                         glassNavSetting = enabled
-                        settingsPrefs.edit().putBoolean("glass_nav", enabled).apply()
+                        settingsPrefs.edit().putBoolean(NAVIGATION_GLASS_PREF_KEY, enabled).apply()
                     },
                 )
             }
@@ -742,6 +734,7 @@ private fun TongluAppContent(
     var profilePost by remember(state.session?.sessionId) { mutableStateOf<ProfilePostTarget?>(null) }
     var profileActivityRevision by remember(state.session?.sessionId) { mutableIntStateOf(0) }
     var profileActivityPage by rememberSaveable(state.session?.sessionId) { mutableStateOf<ProfileActivityKind?>(null) }
+    var showTopicHistory by rememberSaveable { mutableStateOf(false) }
     var showProfileSettings by rememberSaveable { mutableStateOf(false) }
     var showLaboratory by rememberSaveable { mutableStateOf(false) }
     var labListeningMaterial by remember { mutableStateOf<String?>(null) }
@@ -898,7 +891,9 @@ private fun TongluAppContent(
             // Use the actual window: split-screen and landscape phones must not be treated as tablets by model name.
             val useRail = maxWidth >= 600.dp && maxHeight >= 480.dp
             val railSpace = if (useRail) TabletRailWidth else 0.dp
-            val bottomBarHeight = (GlassTokens.BarPanelHeightDp + GlassTokens.BarVerticalMarginDp * 2).dp
+            val bottomBarClearance = (GlassTokens.BarPanelHeightDp + GlassTokens.BarVerticalMarginDp).dp
+            val bottomBarInsets = if (useGlassNav && !navigationImeVisible) WindowInsets.safeDrawing else WindowInsets.navigationBars
+            val bottomBarInset = if (useRail) 0.dp else bottomBarClearance + bottomBarInsets.asPaddingValues().calculateBottomPadding()
             val opaqueSearchHeader: (@Composable () -> Unit)? = if (useGlassNav) null else {
                 {
                     TopActionRow(
@@ -915,7 +910,7 @@ private fun TongluAppContent(
                 Box(Modifier.fillMaxWidth().height(statusBarTop).background(AppColors.Header))
             }
             CompositionLocalProvider(LocalMainNavigationBottomPadding provides
-                if (useRail) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 20.dp else 116.dp) {
+                if (useRail) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 20.dp else bottomBarInset + 12.dp) {
             Column(
                 Modifier
                     .fillMaxSize()
@@ -923,7 +918,7 @@ private fun TongluAppContent(
                     // 底栏「上滑隐藏 / 下滑出现」：在内容之上拦一层滚动位移
                     .nestedScroll(barAutoHide.connection)
                     .then(if (useGlassNav) Modifier.liquidLayerBackdrop(liquidBackdrop) else Modifier)
-                    .padding(start = railSpace)
+                    .padding(start = if (useGlassNav) 0.dp else railSpace)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(
                         if (useGlassNav) WindowInsetsSides.Horizontal
                         else WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
@@ -934,7 +929,9 @@ private fun TongluAppContent(
                 androidx.compose.runtime.key(tabs) {
                 HorizontalPager(state = mainPager, modifier = Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !communityInDetail,
                     beyondViewportPageCount = BEYOND_PAGES, key = { tabs[it] }) { page ->
-                Box(Modifier.fillMaxSize().graphicsLayer(), contentAlignment = Alignment.TopCenter) {
+                // 页内给侧栏让位，Pager 的视口仍铺到边缘，翻页时内容可以经过侧栏背后。
+                Box(Modifier.fillMaxSize().graphicsLayer().padding(start = if (useGlassNav) railSpace else 0.dp),
+                    contentAlignment = Alignment.TopCenter) {
                 Box(Modifier.widthIn(max = if (tabs[page] == MainTab.Home) windowWidth else 960.dp).fillMaxSize()) {
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
                 when (tabs[page]) {
@@ -975,7 +972,7 @@ private fun TongluAppContent(
                         mainHeader = opaqueSearchHeader,
                         initialPostId = deepLinkPostId,
                         onInitialPostOpened = { deepLinkPostId = null },
-                        bottomBarInset = if (useRail) 0.dp else bottomBarHeight,
+                        bottomBarInset = bottomBarInset,
                         onLayerVisibilityChanged = { visible ->
                             communityLayerVisible = visible
                             // 详情真正出现过才允许收起临时社区入口，避免打开前的 `false`
@@ -990,9 +987,7 @@ private fun TongluAppContent(
                         // Pager 会预组合邻页，首次打开二手书标签时才加载市场。
                         var visited by rememberSaveable { mutableStateOf(false) }
                         LaunchedEffect(currentTab) { if (currentTab == MainTab.Books) visited = true }
-                        if (visited || currentTab == MainTab.Books) Box(
-                            Modifier.fillMaxSize().padding(bottom = if (useRail) 0.dp else bottomBarHeight),
-                        ) {
+                        if (visited || currentTab == MainTab.Books) {
                             BooksHome(
                                 booksAccess.repository, null, booksAccess.revision, onBack = null,
                                 onLogin = viewModel::openLogin,
@@ -1004,6 +999,8 @@ private fun TongluAppContent(
                                     if (booksAccess.repository == null) viewModel.openLogin()
                                     else booksAccess.open(BooksEntry(action = BooksAction.Buyback))
                                 },
+                                // BooksPage 已处理系统安全区，这里只预留应用底栏本身。
+                                navigationBottomInset = if (useRail) 0.dp else bottomBarClearance,
                             )
                         }
                     }
@@ -1013,6 +1010,7 @@ private fun TongluAppContent(
                         history = profileHistory,
                         onOpenActivityPost = { profilePost = it },
                         onOpenHistory = { profileActivityPage = ProfileActivityKind.History },
+                        onOpenTopicHistory = { showTopicHistory = true },
                         onLogin = viewModel::openLogin,
                         onOpenAccountSettings = { showAccountSettings = true },
                         onOpenMyLevel = { showMyLevel = true },
@@ -1189,6 +1187,9 @@ private fun TongluAppContent(
             ProfileActivityPage(activityKind, activity, viewModel, activitySession.sessionId,
                 onOpenPost = { profilePost = it }, onClose = requestClose)
         }
+    }
+    if (showTopicHistory) {
+        ProfileTopicHistory(state, viewModel, openListeningMaterial, onClose = { closeLayer { showTopicHistory = false } })
     }
 
     if (showPeriodEditor) PeriodEditorDialog(
@@ -1571,7 +1572,7 @@ internal fun CoolapkNavigationBar(
             .widthIn(max = (tabs.size * GlassBottomTokens.NavigationSlotWidthDp + 8f).dp)
             .fillMaxWidth()
             .then(if (dark) Modifier.darkNavigationBorder(shape) else Modifier),
-        color = if (dark) GlassTokens.darkNavigationSurface(glass = false) else GlassTokens.ContainerLight,
+        color = GlassTokens.navigationSurface(AppColors.SurfaceOpaque, dark, glass = false),
         shape = shape,
         shadowElevation = 4.dp,
     ) {
@@ -1595,8 +1596,6 @@ internal fun CoolapkNavigationBar(
                 } else Modifier),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 酷安风底栏是 Surface(color = Color.White) —— 白底，图标必须保持深色，
-            // 按系统夜间转白会变成「白底白图标」，什么都看不见（2026-09-30 踩过）。
             tabs.forEachIndexed { index, title ->
                 Column(
                     Modifier
@@ -1667,7 +1666,7 @@ internal fun GlassBottomBar(
             )
             .height(GlassTokens.BarPanelHeightDp.dp),
     ) { visualSelection, visualPosition ->
-        val accent = GlassTokens.AccentOnGlass
+        val accent = GlassTokens.navigationGlassAccent(GlassTokens.AccentOnGlass, AppColors.TextPrimary)
         tabs.forEachIndexed { index, title ->
             val selected = (visualSelection ?: selectedTab) == index
             LiquidBottomTab(index = index, onClick = { onSelect(index) }) {
@@ -1676,7 +1675,7 @@ internal fun GlassBottomBar(
                         derivedStateOf { GlassTokens.darkNavigationTabTint(accent, visualPosition(), index) }
                     }
                     animatedTint
-                } else if (selected) accent else NavInactive
+                } else if (selected) accent else AppColors.TextPrimary
                 Icon(
                     if (selected) filledIcons[index] else outlinedIcons[index],
                     contentDescription = title,

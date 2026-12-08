@@ -2,15 +2,17 @@ package cn.tonglu.app.ui.books
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BookPosterTest {
     @Test
-    fun normalizedIsbnKeepsFamilyAndMotifAcrossTitleEdits() {
+    fun normalizedIsbnKeepsDesignAcrossMetadataEdits() {
         val first = bookPoster("9787040396621", "高等数学（下）")
-        val edited = bookPoster("978-7-04-039662-1", "高等数学 第七版")
+        val edited = bookPoster("978-7-04-039662-1", "高等数学（下）", "第七版", "良好")
 
-        assertEquals(first, edited)
+        assertEquals(first.copy(caption = "第七版 · 良好"), edited)
+        assertEquals(first, bookPoster("9787040396621", "高等数学（下）"))
     }
 
     @Test
@@ -24,6 +26,17 @@ class BookPosterTest {
     }
 
     @Test
+    fun volumeAndEditionUseSeparateLabels() {
+        val math = bookPoster(null, "高等数学（下） 第七版", condition = "近全新")
+        assertEquals("高数", math.shortTitle)
+        assertEquals("MATH·02", math.codeTag)
+        assertEquals("下册", math.subTag)
+        assertEquals("第七版 · 近全新", math.caption)
+        assertEquals("读写2", bookPoster(null, "大学英语 读写 2").subTag)
+        assertEquals("Ⅲ", bookPoster(null, "材料力学（Ⅲ）").subTag)
+    }
+
+    @Test
     fun collisionResolutionSeparatesAdjacentCoversInBrowseOrder() {
         val sameIsbn = bookPoster("9787040396621", "高等数学（下）")
         val posters = listOf(sameIsbn, sameIsbn, sameIsbn, bookPoster(null, "文学"))
@@ -32,9 +45,22 @@ class BookPosterTest {
         assertEquals(sameIsbn, shelf.first())
         assertEquals(posters.map(BookPoster::shortTitle), shelf.map(BookPoster::shortTitle))
         shelf.zipWithNext().forEach { (left, right) ->
-            assertNotEquals(left.family, right.family)
+            assertNotEquals(left.palette, right.palette)
             assertNotEquals(left.motif, right.motif)
+            assertNotEquals(left.layout, right.layout)
+            assertTrue(!left.palette.lightPaper || !right.palette.lightPaper)
         }
         assertEquals(shelf, distinctBookPosters(posters))
+    }
+
+    @Test
+    fun fourColumnGridSeparatesCoversFromTheirUpperNeighbors() {
+        val poster = bookPoster(null, "材料力学").copy(palette = BookPosterPalette.PENGUIN_CREAM)
+        val grid = distinctBookPosters(List(11) { poster }, columns = 4)
+
+        for (index in 4 until grid.size) {
+            assertNotEquals(grid[index - 4].palette, grid[index].palette)
+            assertNotEquals(grid[index - 4].motif, grid[index].motif)
+        }
     }
 }

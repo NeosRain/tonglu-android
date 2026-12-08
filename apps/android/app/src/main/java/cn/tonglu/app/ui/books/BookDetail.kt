@@ -20,7 +20,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
@@ -298,11 +297,9 @@ internal fun BookDetailContent(
     val reservationActive = listing.status == BookListingStatus.RESERVED && remaining > 0
     val book = listing.book
     val poster = listing.poster()
-    val inks = poster.inks
     val palette = BooksColors
-    val deep = if (palette.dark) inks.deep else lerp(palette.ground, inks.lend, .12f)
-    val floor = if (palette.dark) inks.floor else palette.ground
-    val meta = if (palette.dark) palette.ink.copy(alpha = .72f) else lerp(palette.ink, floor, .29f)
+    val floor = palette.ground
+    val meta = palette.secondary
     val scroll = rememberScrollState()
     val scrolled by remember(scroll) { derivedStateOf { scroll.value > 0 } }
     val scope = rememberCoroutineScope()
@@ -337,11 +334,8 @@ internal fun BookDetailContent(
             Column(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
                     Box(Modifier.fillMaxWidth()) {
-                        BookPosterCover(poster, listing.posterCaption(), Modifier.fillMaxWidth(),
+                        BookPosterCover(poster, Modifier.fillMaxWidth(),
                             fullBleed = true, topPadding = topInset)
-                        Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
-                            0f to Color.Transparent, .52f to Color.Transparent, .86f to deep.copy(alpha = .88f), 1f to deep,
-                        )))
                         if (topInset > 0.dp) {
                             Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
                                 0f to palette.ground.copy(alpha = .85f),
@@ -352,8 +346,7 @@ internal fun BookDetailContent(
                         }
                     }
                     Column(
-                        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(deep, floor)))
-                            .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                        Modifier.fillMaxWidth().padding(20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -472,7 +465,7 @@ internal fun BookDetailContent(
                     }
                 }
                 if (mainLabel != null) {
-                    BookDetailSlip(listing, inks.lend, if (busy) "处理中…" else mainLabel, !busy, mainAction)
+                    BookDetailSlip(listing, if (busy) "处理中…" else mainLabel, !busy, mainAction)
                 }
             }
             val barFill = if (scrolled) floor else Color.Transparent
@@ -502,15 +495,15 @@ internal fun BookDetailContent(
 }
 
 @Composable
-private fun BookDetailSlip(listing: BookListing, hue: Color, label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun BookDetailSlip(listing: BookListing, label: String, enabled: Boolean, onClick: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
         val tearWidth = (maxWidth * .44f).coerceAtMost(160.dp)
-        BookSlip(hue, tearWidth, radius = 20.dp) {
+        BookSlip(tearWidth, radius = 20.dp) {
             Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 8.dp)) {
-                Text("二手价", color = BooksColors.slipSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("二手价", color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
                 Text(bookPriceLabel(listing.price), style = MaterialTheme.typography.headlineSmall)
                 listing.book?.listPrice?.let {
-                    Text("原价 ¥${formatBookYuan(it)}", color = BooksColors.slipSecondary, style = MaterialTheme.typography.bodySmall,
+                    Text("原价 ¥${formatBookYuan(it)}", color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall,
                         textDecoration = TextDecoration.LineThrough)
                 }
             }
@@ -519,9 +512,9 @@ private fun BookDetailSlip(listing: BookListing, hue: Color, label: String, enab
                 OutlinedButton(
                     onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
                     shape = CircleShape, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    border = BorderStroke(1.dp, hue.copy(alpha = .55f)),
+                    border = BorderStroke(1.dp, palette.moss.copy(alpha = .55f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = hue.copy(alpha = .12f), contentColor = palette.ink,
+                        containerColor = palette.mossSurface, contentColor = palette.ink,
                         disabledContainerColor = palette.chip, disabledContentColor = palette.ink.copy(alpha = .70f),
                     ),
                 ) { Text(label, textAlign = TextAlign.Center) }

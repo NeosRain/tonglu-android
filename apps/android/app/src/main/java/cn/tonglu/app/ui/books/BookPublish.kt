@@ -166,7 +166,7 @@ internal fun BookPublish(
                     Text("ISBN · $confirmedIsbn", color = BooksColors.secondary)
                     if (metadata != null) {
                         Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
-                            BookPosterCover(bookPoster(confirmedIsbn, title), edition, Modifier.width(60.dp))
+                            BookPosterCover(bookPoster(confirmedIsbn, title, edition, condition.label), Modifier.width(60.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(title, style = MaterialTheme.typography.titleMedium)
                                 val description = listOf(author, publisher, edition).filter(String::isNotBlank).joinToString(" · ")
@@ -304,7 +304,6 @@ internal fun BookPublish(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = enabled && !example && readyProblem == null,
-                hue = title.takeIf { ready && it.isNotBlank() }?.let { bookPoster(confirmedIsbn, it).inks.lend },
                 onClick = {
                     val repo = checkNotNull(repository) { "提交二手书需要登录" }
                     val cents = checkNotNull(priceCents) { "提交二手书需要有效价格" }

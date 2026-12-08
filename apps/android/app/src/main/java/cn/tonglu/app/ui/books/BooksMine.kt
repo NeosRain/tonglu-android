@@ -131,7 +131,9 @@ internal fun BooksMine(
                         val received = if (paidAmounts.size != paid.size) "—" else
                             BigDecimal.valueOf(paidAmounts.sumOf(Int::toLong), 2).stripTrailingZeros().toPlainString()
                         val history = orders.filterNot { it.id == next?.id }
-                        val posters = distinctBookPosters((listOfNotNull(next) + history).map { bookPoster(it.isbn, it.title) })
+                        val posters = distinctBookPosters((listOfNotNull(next) + history).map {
+                            bookPoster(it.isbn, it.title, condition = it.condition.label)
+                        })
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                                 BookStatement("你的收书记录。")
@@ -198,22 +200,22 @@ internal fun BooksMine(
 private fun BuybackTicket(order: BuybackOrder, poster: BookPoster) {
     val session = order.session
     val tearWidth = 84.dp
-    BookSlip(poster.inks.lend, tearWidth) {
+    BookSlip(tearWidth) {
         Row(Modifier.weight(1f).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            BookPosterCover(poster, order.condition.label, Modifier.width(60.dp))
+            BookPosterCover(poster, Modifier.width(60.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(order.title, style = MaterialTheme.typography.titleMedium)
-                Text(bookSessionTime(session.startsAt, session.endsAt), color = BooksColors.slipSecondary,
+                Text(bookSessionTime(session.startsAt, session.endsAt), color = BooksColors.secondary,
                     style = MaterialTheme.typography.bodySmall)
-                Text(session.place, color = BooksColors.slipSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(session.place, color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
                 Text("${order.status.label} · ${order.condition.label}", style = MaterialTheme.typography.labelSmall)
-                order.rejectReason?.takeIf(String::isNotBlank)?.let { Text("拒收原因 · $it", color = BooksColors.slipSecondary) }
+                order.rejectReason?.takeIf(String::isNotBlank)?.let { Text("拒收原因 · $it", color = BooksColors.secondary) }
             }
         }
         Column(Modifier.width(tearWidth).padding(horizontal = 6.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("预估", color = BooksColors.slipSecondary, style = MaterialTheme.typography.labelSmall)
+            Text("预估", color = BooksColors.moss, style = MaterialTheme.typography.labelSmall)
             Text(formatBuybackPrice(order.quotedPrice), style = MaterialTheme.typography.headlineSmall)
             order.finalPrice?.let { Text("实收 ${formatBuybackPrice(it)}", style = MaterialTheme.typography.labelSmall) }
         }
@@ -226,7 +228,7 @@ private fun BuybackOrderRow(order: BuybackOrder, poster: BookPoster, busy: Boole
     val canCancel = order.status == BuybackOrderStatus.BOOKED &&
         bookTimestampMillis(session.startsAt)?.let { it > System.currentTimeMillis() } == true
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-        BookPosterCover(poster, order.condition.label, Modifier.width(60.dp))
+        BookPosterCover(poster, Modifier.width(60.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(order.title, style = MaterialTheme.typography.titleMedium)
             val received = order.finalPrice?.let { " · 实收 ${formatBuybackPrice(it)}" }.orEmpty()

@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.DarkPalette
 import kotlin.math.abs
 
 /**
@@ -187,12 +188,24 @@ internal object GlassTokens {
     /** 按住时胶囊放大到多少倍（官方取 78/56 ≈ 1.39） */
     const val PressedScale = 78f / 56f
 
-    // 夜间主导航独用，其他底部面板仍使用原来的材质。
-    val DarkNavigationTint = Color(0xFF0E0F12).copy(alpha = .50f)
-    val DarkNavigationFallback = Color(0xFF16171A).copy(alpha = .92f)
+    // 主导航独用，评论和其他底部面板仍使用原来的材质。
+    const val NavigationGlassBlurDp = 24f
+    const val NavigationGlassPressedBlurDp = 28f
+    fun navigationBackdropContrast(dark: Boolean): Float = if (dark) .49f else .60f
+    fun navigationBackdropBrightness(dark: Boolean): Float =
+        (1f - navigationBackdropContrast(dark)) * if (dark) -.5f else .5f
+
+    fun navigationSurface(surface: Color, dark: Boolean, glass: Boolean): Color =
+        surface.copy(alpha = when {
+            !glass -> .92f
+            dark -> .50f
+            else -> .40f
+        })
+
+    fun navigationGlassAccent(accent: Color, foreground: Color): Color = lerp(accent, foreground, .82f)
+
     val DarkNavigationIndicator = Color.White.copy(alpha = .11f)
-    val DarkNavigationInactive = Color.White.copy(alpha = .64f)
-    const val DarkNavigationSaturation = 1.3f
+    val DarkNavigationInactive = lerp(DarkPalette.TextSecondary, DarkPalette.TextPrimary, .65f)
     const val DarkNavigationPressWashAlpha = .015f
     const val DarkNavigationPressGlowAlpha = .06f
     const val DarkNavigationLensShadowAlpha = .28f
@@ -205,8 +218,6 @@ internal object GlassTokens {
 
     fun navigationLensMaterial(dark: Boolean): NavigationLensMaterial =
         if (dark) DarkNavigationLens else LightNavigationLens
-
-    fun darkNavigationSurface(glass: Boolean): Color = if (glass) DarkNavigationTint else DarkNavigationFallback
 
     fun darkNavigationTabTint(accent: Color, position: Float, index: Int): Color =
         when (val fraction = (1f - abs(position - index)).coerceIn(0f, 1f)) {

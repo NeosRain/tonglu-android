@@ -58,15 +58,14 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
+import cn.tonglu.app.ui.AppColors
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
 import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
@@ -103,7 +102,8 @@ fun LiquidBottomTabs(
     content: @Composable RowScope.(visualSelection: Int?, visualPosition: (() -> Float)?) -> Unit
 ) {
     val isLightTheme = !GlassTokens.DarkGlass
-    val accentColor = GlassTokens.AccentOnGlass
+    val accentColor = GlassTokens.navigationGlassAccent(GlassTokens.AccentOnGlass, AppColors.TextPrimary)
+    val surfaceColor = GlassTokens.navigationSurface(AppColors.SurfaceOpaque, dark = !isLightTheme, glass = true)
     val lensMaterial = GlassTokens.navigationLensMaterial(dark = !isLightTheme)
 
     val latestSelectedIndex by rememberUpdatedState(selectedTabIndex)
@@ -268,10 +268,9 @@ fun LiquidBottomTabs(
                         exportedBackdrop = panelBackdrop,
                         shape = { Capsule() },
                         effects = {
-                            if (isLightTheme) vibrancy()
-                            else colorControls(saturation = GlassTokens.DarkNavigationSaturation)
+                            navigationBackdropTone(dark = !isLightTheme)
                             val press = dampedDragAnimation.pressProgress
-                            blur(lerp(GlassBottomTokens.BlurDp, GlassBottomTokens.PressedBlurDp, press).dp.toPx())
+                            blur(lerp(GlassTokens.NavigationGlassBlurDp, GlassTokens.NavigationGlassPressedBlurDp, press).dp.toPx())
                             lens(
                                 lerp(GlassBottomTokens.RefractionHeightDp, GlassBottomTokens.PressedRefractionHeightDp, press).dp.toPx(),
                                 lerp(GlassBottomTokens.RefractionAmountDp, GlassBottomTokens.PressedRefractionAmountDp, press).dp.toPx(),
@@ -298,13 +297,7 @@ fun LiquidBottomTabs(
                             scaleX = scale
                             scaleY = scale
                         },
-                        onDrawSurface = {
-                            if (isLightTheme) {
-                                drawFrostSurface(GlassTokens.ContainerLight, lerp(GlassBottomTokens.SurfaceAlpha, GlassBottomTokens.PressedSurfaceAlpha, dampedDragAnimation.pressProgress))
-                            } else {
-                                drawRect(GlassTokens.darkNavigationSurface(glass = true))
-                            }
-                        }
+                        onDrawSurface = { drawRect(surfaceColor) },
                     )
                     .then(if (isLightTheme) Modifier else Modifier.darkNavigationBorder(Capsule()))
                     .then(interactiveHighlight.modifier)

@@ -113,13 +113,7 @@ internal fun ProfileHistoryCard(
     list: ProfileActivityState, onOpenHistory: () -> Unit, onOpenPost: (ProfilePostTarget) -> Unit,
 ) {
     ProfileGroup {
-        Row(Modifier.fillMaxWidth().launchClickable("浏览历史", 16.dp, onClick = onOpenHistory)
-            .heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("浏览历史", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold, color = AppColors.TextPrimary)
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
-                tint = AppColors.TextSecondary)
-        }
+        ProfileHistoryLink(ProfileActivityKind.History.label, onOpenHistory)
         profileHistoryPreview(list.posts).forEach { post ->
             key(post.id) { ProfileActivityRow(post, onOpenPost) }
         }
@@ -134,6 +128,17 @@ internal fun ProfileHistoryCard(
         } else {
             Spacer(Modifier.height(6.dp))
         }
+    }
+}
+
+@Composable
+internal fun ProfileHistoryLink(label: String, onOpen: () -> Unit) {
+    Row(Modifier.fillMaxWidth().launchClickable(label, 16.dp, onClick = onOpen)
+        .heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold, color = AppColors.TextPrimary)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
+            tint = AppColors.TextSecondary)
     }
 }
 
@@ -236,20 +241,28 @@ private fun ProfileActivityRow(
     }
     val summary = remember(post.body) { profileHistorySummary(post.body) }
     val time = remember(post.time) { relativeIsoTime(post.time, compactDate = true) }
+    ProfileHistoryRowContent(actions, profileHistoryTitle(post.title, post.author), time,
+        thumbnail.initial, thumbnail.url, summary)
+}
+
+@Composable
+internal fun ProfileHistoryRowContent(
+    actions: Modifier, title: String, time: String, icon: String, imageUrl: String? = null, summary: String = "",
+) {
     Row(Modifier.fillMaxWidth().then(actions).padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(AppColors.Accent.copy(alpha = .12f)),
             contentAlignment = Alignment.Center) {
-            Text(thumbnail.initial, color = AppColors.AccentInk, fontWeight = FontWeight.Bold,
+            Text(icon, color = AppColors.AccentInk, fontWeight = FontWeight.Bold,
                 style = MaterialTheme.typography.titleMedium)
-            thumbnail.url?.let {
+            imageUrl?.let {
                 AsyncImage(it, contentDescription = null, modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop)
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(profileHistoryTitle(post.title, post.author), Modifier.weight(1f),
+                Text(title, Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyMedium, color = AppColors.TextPrimary,
                     fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (time.isNotEmpty()) {

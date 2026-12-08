@@ -1,6 +1,8 @@
 package cn.tonglu.app.ui.theme
 
 import cn.tonglu.app.ui.AppPalette
+import cn.tonglu.app.ui.glass.NAVIGATION_GLASS_PREF_KEY
+import cn.tonglu.app.ui.glass.readNavigationGlassPreference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,17 +10,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 一次性外观迁移的三条硬规则（2026-12-03 真机走查）：
- * 1. 老用户首次启动 → 苔林绿 + 清自定义色 + 磨砂关；
- * 2. 二次启动不再覆盖 —— 用户迁移后改的设置必须保留；
- * 3. 新用户默认外观不变（苔林绿、磨砂关本来就是默认）。
- *
- * 用纯决策 [AppearanceMigration.pendingWrites] 钉住，不依赖 SharedPreferences。
+ * 一次性外观迁移重置调色板和自定义色，明暗模式和新液态玻璃偏好独立保存。
  */
 class AppearanceMigrationTest {
 
     @Test
-    fun `首次迁移把老用户切到苔林绿并关闭液态玻璃`() {
+    fun `首次迁移把老用户切到苔林绿并清除自定义色`() {
         val writes = AppearanceMigration.pendingWrites(storedVersion = 0)
         requireNotNull(writes) { "未迁移过时必须产出写入计划" }
 
@@ -26,7 +23,6 @@ class AppearanceMigrationTest {
         assertEquals(AppPalette.Moss.name, writes[AppearanceMigration.PALETTE_KEY])
         assertEquals(false, writes[AppearanceMigration.CUSTOM_KEY])
         assertEquals(0, writes[AppearanceMigration.ACCENT_KEY])
-        assertEquals(false, writes[AppearanceMigration.GLASS_KEY])
     }
 
     @Test
@@ -49,21 +45,22 @@ class AppearanceMigrationTest {
     }
 
     @Test
-    fun `新用户默认外观不变`() {
-        // 新装用户本来就没有偏好：写入的值必须正好等于默认值，不能出现「首次启动变了个样」。
+    fun `迁移不写入液态玻璃偏好`() {
         val writes = requireNotNull(AppearanceMigration.pendingWrites(0))
-        assertEquals(AppPalette.Moss.name, writes[AppearanceMigration.PALETTE_KEY])
-        assertEquals(false, writes[AppearanceMigration.CUSTOM_KEY])
-        assertEquals(false, writes[AppearanceMigration.GLASS_KEY])
-        assertTrue(
-            "迁移只写版本标记和外观键，不动其它偏好",
-            writes.keys.all { it in setOf(
-                AppearanceMigration.VERSION_KEY,
-                AppearanceMigration.PALETTE_KEY,
-                AppearanceMigration.CUSTOM_KEY,
-                AppearanceMigration.ACCENT_KEY,
-                AppearanceMigration.GLASS_KEY,
-            ) },
-        )
+        assertFalse(writes.containsKey("glass_nav"))
+        assertFalse(writes.containsKey(NAVIGATION_GLASS_PREF_KEY))
+    }
+
+    @Test
+    fun `新版液态玻璃未设置时开启 包括旧键为关闭的用户`() {
+        for (saved in listOf(emptyMap(), mapOf("glass_nav" to false))) {
+            assertTrue(readNavigationGlassPreference { key, default -> saved.getOrDefault(key, default) })
+        }
+    }
+
+    @Test
+    fun `新版设置中手动关闭液态玻璃后继续关闭`() {
+        val saved = mapOf("glass_nav" to true, "glass_nav_v2" to false)
+        assertFalse(readNavigationGlassPreference { key, default -> saved.getOrDefault(key, default) })
     }
 }

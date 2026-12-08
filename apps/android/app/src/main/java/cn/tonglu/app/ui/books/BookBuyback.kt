@@ -7,6 +7,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -32,13 +33,14 @@ internal fun BookBuyback(
     onBack: () -> Unit,
     onPublish: (String) -> Unit,
     onBooked: () -> Unit,
+    scanOnOpen: Boolean = false,
 ) {
     var isbn by remember { mutableStateOf(initialIsbn.orEmpty()) }
     var queriedIsbn by remember { mutableStateOf(initialIsbn) }
     var condition by remember { mutableStateOf(initialCondition) }
     var sessionId by remember { mutableStateOf<String?>(null) }
     var contact by remember { mutableStateOf<String?>(null) }
-    var scanning by remember { mutableStateOf(false) }
+    var scanning by rememberSaveable { mutableStateOf(scanOnOpen) }
     var quoteAttempt by remember { mutableIntStateOf(0) }
     var sessionsAttempt by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
@@ -49,7 +51,7 @@ internal fun BookBuyback(
         bookLoad(repository, code, quoteAttempt) { repository.quoteBuyback(code) }
     }
     val result = quote?.value
-    val poster = result?.let { bookPoster(it.isbn, it.title.orEmpty()) }
+    val poster = result?.let { bookPoster(it.isbn, it.title.orEmpty(), condition = condition?.label) }
     val chosenCondition = condition
     val chosenPrice = chosenCondition?.let { result?.takeIf { quote -> quote.accepting }?.prices?.get(it) }
     val sessions = if (chosenPrice != null) {
@@ -84,7 +86,7 @@ internal fun BookBuyback(
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (poster != null) BookPosterCover(poster, condition?.label.orEmpty(), Modifier.width(60.dp))
+                        if (poster != null) BookPosterCover(poster, Modifier.width(60.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             result?.title?.takeIf(String::isNotBlank)?.let { Text(it, fontWeight = FontWeight.Medium) }
                             Text("ISBN · $queriedIsbn", color = BooksColors.secondary)
@@ -96,7 +98,7 @@ internal fun BookBuyback(
                         result == null -> BookLoading()
                         !result.accepting -> {
                             Text(buybackUnavailableLabel(result.reason), color = BooksColors.ink, fontWeight = FontWeight.Medium)
-                            BookActionButton("自己挂卖", { onPublish(result.isbn) }, hue = poster?.inks?.lend)
+                            BookActionButton("自己挂卖", { onPublish(result.isbn) })
                         }
                     }
                 }
@@ -168,7 +170,6 @@ internal fun BookBuyback(
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
                 enabled = enabled && contactValue.isNotBlank(),
-                hue = poster?.inks?.lend,
             )
         }
     }

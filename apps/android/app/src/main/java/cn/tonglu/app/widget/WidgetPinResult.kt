@@ -27,15 +27,6 @@ internal object WidgetPinResult {
             if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
         return PendingIntent.getBroadcast(context, 0, intent, flags)
     }
-
-    fun confirmed(context: Context, token: String, kind: WidgetKind): Boolean {
-        val prefs = store(context)
-        if (prefs.getString(TOKEN, null) != token || prefs.getString(KIND, null) != kind.name) return false
-        val id = prefs.getInt(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        val manager = AppWidgetManager.getInstance(context)
-        return manager.getAppWidgetInfo(id)?.provider == ComponentName(context, kind.receiver) &&
-            manager.getAppWidgetIds(ComponentName(context, kind.receiver)).contains(id)
-    }
 }
 
 class WidgetPinReceiver : BroadcastReceiver() {
@@ -51,8 +42,7 @@ class WidgetPinReceiver : BroadcastReceiver() {
                 Log.w("WidgetPin", "桌面回调的小组件尚未绑定，未判为成功")
                 return
             }
-            WidgetPinResult.store(context).edit().putString(WidgetPinResult.TOKEN, token)
-                .putString(WidgetPinResult.KIND, kind.name).putInt(AppWidgetManager.EXTRA_APPWIDGET_ID, id).apply()
+            WidgetPinResult.store(context).edit().putString(WidgetPinResult.TOKEN, token).apply()
         } catch (error: RuntimeException) {
             Log.w("WidgetPin", "添加结果读取失败：${error.javaClass.simpleName}")
         }

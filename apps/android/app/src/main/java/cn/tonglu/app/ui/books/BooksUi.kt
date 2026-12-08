@@ -1,6 +1,5 @@
 package cn.tonglu.app.ui.books
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -72,16 +71,11 @@ internal fun BookActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    hue: Color? = null,
 ) {
     val palette = BooksColors
-    val lighting = if (enabled && hue != null) Modifier.bookEdgeLight(CircleShape, hue, palette) else Modifier
     Button(
-        onClick = onClick, modifier = modifier.heightIn(min = 56.dp).then(lighting), enabled = enabled,
+        onClick = onClick, modifier = modifier.heightIn(min = 56.dp), enabled = enabled,
         shape = CircleShape, elevation = null,
-        border = if (palette.dark || hue != null) BorderStroke(1.dp,
-            if (enabled && hue != null) hue.copy(alpha = if (palette.dark) .70f else .45f)
-            else palette.ink.copy(alpha = .14f)) else null,
         colors = ButtonDefaults.buttonColors(
             containerColor = palette.pill, contentColor = palette.pillInk,
             disabledContainerColor = palette.chip,

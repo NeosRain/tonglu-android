@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui.community
 
+import android.util.Log
+import android.widget.Toast
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 
@@ -25,11 +27,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.tonglu.app.R
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.LinkedPackDto
 import cn.tonglu.app.data.PostDto
@@ -38,7 +42,9 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 import cn.tonglu.app.ui.SquarePullRefresh
 import cn.tonglu.app.ui.square.CategoryTab
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal sealed interface CommunityDestination {
     data class Board(val id: String) : CommunityDestination
@@ -81,7 +87,7 @@ internal fun CommunityHome(
     banner: (@Composable () -> Unit)?, bannerStatus: (@Composable () -> Unit)?, refreshBanner: () -> Unit,
     bottomBarInset: Dp,
     overlayHeader: (@Composable () -> Unit)? = null, topInset: Dp = 0.dp, followingRevision: Int = 0,
-    fixedTabs: Boolean = false,
+    fixedTabs: Boolean = false, recordTopicVisits: Boolean = true,
 ) {
     val api = viewModel.apiOrNull()
     val boards = key(revision) {
@@ -105,6 +111,7 @@ internal fun CommunityHome(
     val feedTopicName = feedTopicNameOf(sort)
     // 解析到的话题按名字缓存在本次社区会话里；没解析到的不缓存，发完第一条后能重新解析出来。
     val topicCache = remember(sessionId) { mutableStateMapOf<String, TopicDto>() }
+    if (recordTopicVisits) RecordTopicVisit(feedTopicName?.let(topicCache::get))
     val compose = { actions.compose(feedComposeTarget(feedTopicName, feedTopicName?.let(topicCache::get))) }
     val controls: @Composable () -> Unit = {
         val headerInk = AppColors.OnHeader.takeIf { fixedTabs }
@@ -341,6 +348,7 @@ private fun TopicPage(
         CommunityStatus(busy = source.error == null, error = source.error) { source.attempt++ }
         return
     }
+    RecordTopicVisit(topic)
     val feed = key(revision) {
         rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "话题帖子加载失败") { cursor, _ ->
             viewModel.apiOrNull().communityTopicPosts(id, cursor)
@@ -357,6 +365,20 @@ private fun TopicPage(
                 }) { Text("参与话题") }
             }
         }
+    }
+}
+
+@Composable
+private fun RecordTopicVisit(topic: TopicDto?) {
+    val context = LocalContext.current
+    LaunchedEffect(topic?.id) {
+        if (topic == null) return@LaunchedEffect
+        val visit = TopicVisit(topic.id, topic.name, System.currentTimeMillis())
+        communityResult { withContext(Dispatchers.IO) { topicHistoryStore(context).record(visit) } }
+            .onFailure {
+                Log.w("TopicHistory", "本机话题浏览记录写入失败（${it.javaClass.simpleName}）")
+                Toast.makeText(context, R.string.topic_history_save_failed, Toast.LENGTH_SHORT).show()
+            }
     }
 }
 

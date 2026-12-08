@@ -22,6 +22,7 @@
     android:minResizeWidth="180dp"
     android:minWidth="180dp"
     android:previewImage="@drawable/ic_widget_preview"
+    android:previewLayout="@layout/widget_today_preview"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="3"
     android:targetCellHeight="2"

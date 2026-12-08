@@ -180,10 +180,15 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     bottomBarInset: Dp = 0.dp,
     profileContent: ProfileCommunityContent? = null,
     initialPostClubRef: ClubPostRef? = null,
+    initialTopicId: String? = null,
 ) {
     fun closeLayer(action: () -> Unit) { OverlayDismissGuard.arm(); action() }
     val sessionId = state.session?.sessionId
-    val destinations = remember(sessionId) { mutableStateListOf<CommunityDestination>() }
+    val destinations = remember(sessionId, initialTopicId) {
+        mutableStateListOf<CommunityDestination>().apply {
+            initialTopicId?.let { add(CommunityDestination.Topic(it)) }
+        }
+    }
     var legacy by remember { mutableStateOf<Boolean?>(null) }
     val modernCommunity = legacy == false || communityClub
     var capabilityError by remember { mutableStateOf<String?>(null) }
@@ -249,8 +254,8 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             loadMyRsvps = { viewModel.myClubRsvps() },
             rsvp = { id, status -> viewModel.rsvpClubActivity(id, status) })
     }
-    LaunchedEffect(clubsOnly, capabilityAttempt, showMyPosts) {
-        if (clubsOnly || showMyPosts) return@LaunchedEffect
+    LaunchedEffect(clubsOnly, capabilityAttempt, showMyPosts, initialTopicId) {
+        if (clubsOnly || showMyPosts || initialTopicId != null) return@LaunchedEffect
         capabilityError = null
         communityResult { viewModel.apiOrNull().supportsCommunity() }
             .onSuccess { legacy = !it }
@@ -409,7 +414,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                     CommunityHome(viewModel, sessionId, effectiveSearch, feedRevision, actions,
                         banner, bannerStatus, refreshBanner, bottomBarInset,
                         overlayHeader = overlayHeader, topInset = topInset, followingRevision = followingRevision,
-                        fixedTabs = mainHeader != null)
+                        fixedTabs = mainHeader != null, recordTopicVisits = visible)
                 }
                 null -> CommunityStatus(busy = capabilityError == null, error = capabilityError) { capabilityAttempt++ }
             }
