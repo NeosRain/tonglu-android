@@ -1,10 +1,15 @@
 package cn.tonglu.app.ui.books
 
 import android.util.Log
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
@@ -13,18 +18,23 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.ui.glass.GlassModalBottomSheet
 import cn.tonglu.app.data.books.*
-import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.ParseException
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -146,7 +156,7 @@ internal fun BookDetail(
         },
     )
 
-    confirmation?.let { action ->
+    confirmation?.let { action -> BooksSkin {
         val label = when (action) {
             BookAction.SOLD -> "确认已成交"
             BookAction.OFF -> "确认下架"
@@ -179,9 +189,9 @@ internal fun BookDetail(
             },
             dismissButton = { TextButton(onClick = { closeWith { confirmation = null } }) { Text("返回") } },
         )
-    }
+    } }
 
-    form?.let { active ->
+    form?.let { active -> BooksSkin {
         val draftText = drafts[active].orEmpty()
         val fieldLimit = if (active == DetailForm.REPORT) 300 else 200
         val title = when (active) {
@@ -192,7 +202,7 @@ internal fun BookDetail(
         val sheet = rememberModalBottomSheetState(confirmValueChange = { it != SheetValue.Hidden || !operation.busy })
         GlassModalBottomSheet(onDismissRequest = { if (!operation.busy) { closeForm(clearDraft = true); operation.error = null } },
             sheetState = sheet,
-            containerColor = AppColors.SurfaceOpaque) {
+            containerColor = BooksColors.slip) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -243,9 +253,10 @@ internal fun BookDetail(
                 )
             }
         }
-    }
+    } }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BookDetailContent(
     listing: BookListing,
@@ -286,137 +297,204 @@ internal fun BookDetailContent(
     }
     val reservationActive = listing.status == BookListingStatus.RESERVED && remaining > 0
     val book = listing.book
+    val poster = listing.poster()
+    val inks = poster.inks
+    val palette = BooksColors
+    val deep = if (palette.dark) inks.deep else lerp(palette.ground, inks.lend, .12f)
+    val floor = if (palette.dark) inks.floor else palette.ground
+    val meta = if (palette.dark) palette.ink.copy(alpha = .72f) else lerp(palette.ink, floor, .29f)
+    val scroll = rememberScrollState()
+    val scrolled by remember(scroll) { derivedStateOf { scroll.value > 0 } }
+    val scope = rememberCoroutineScope()
+    val contactRequester = remember { BringIntoViewRequester() }
+    val sellerContact = listing.contact?.takeIf { it.isNotBlank() && !seller &&
+        (reservationActive && accepted != null || listing.status == BookListingStatus.SOLD) }
+    val primary = when {
+        BookAction.SOLD in actions && reservationActive -> BookAction.SOLD
+        BookAction.REVIEW in actions -> BookAction.REVIEW
+        BookAction.REQUEST in actions && requestsLoaded -> BookAction.REQUEST
+        else -> null
+    }
+    val mainLabel = when (primary) {
+        BookAction.SOLD -> "已成交"
+        BookAction.REVIEW -> "评价"
+        BookAction.REQUEST -> if (listing.official) "预约取书" else "我想要"
+        else -> if (sellerContact != null) "联系卖家" else null
+    }
+    val mainAction = {
+        if (primary != null) onAction(primary, null)
+        else scope.launch { contactRequester.bringIntoView() }
+        Unit
+    }
+    val canCancel = reservationActive && BookAction.CANCEL in actions
+    val offInFooter = !reservationActive && BookAction.OFF in actions
     val editOrigin = rememberLaunchSource("book-edit", 20.dp)
-    BooksPage("书籍详情", onBack, example = example, actions = {
-        if (onRefresh != null) IconButton(onClick = onRefresh, enabled = !busy) {
-            Icon(Icons.Outlined.Refresh, contentDescription = "刷新书籍详情")
-        }
-        if (BookAction.EDIT in actions) TextButton(
-            enabled = !busy,
-            onClick = { editOrigin.launch { onAction(BookAction.EDIT, null) } },
-            modifier = Modifier.launchOrigin(editOrigin),
-        ) { Text("编辑") }
-        if (BookAction.REPORT in actions) TextButton(enabled = !busy, onClick = { onAction(BookAction.REPORT, null) }) { Text("举报") }
-        if (reservationActive && BookAction.OFF in actions) {
-            TextButton(enabled = !busy, onClick = { onAction(BookAction.OFF, null) }) { Text("下架") }
-        }
-    }) {
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (reservationActive && (seller || accepted != null)) {
-                BookTradeStatusCard(
-                    title = if (seller) {
-                        accepted?.buyer?.displayName?.let { "已预订给 $it" } ?: "已预订"
-                    } else "已预订给你",
-                    remaining = remaining,
-                    sellerContact = listing.contact.takeUnless { seller },
-                )
-            } else if (listing.status == BookListingStatus.SOLD && !seller && !listing.contact.isNullOrBlank()) {
-                BookTradeStatusCard(title = "已成交", sellerContact = listing.contact)
-            }
-            val photos = listing.photos.orEmpty()
-            val imageCount = photos.size + if (book?.coverUrl != null) 1 else 0
-            if (imageCount > 0) {
-                val pager = rememberPagerState { imageCount }
-                HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { index ->
-                    val cover = book?.coverUrl
-                    val mediaId = photos.getOrNull(index - if (cover == null) 0 else 1)
-                    val photo = if (mediaId == null || repository == null) null else bookLoad(repository, mediaId) { repository.photoUrl(mediaId) }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        BookImage(photo?.value ?: cover.takeIf { index == 0 }, "书籍图片 ${index + 1}",
-                            Modifier.fillMaxWidth().height(230.dp), ContentScale.Fit)
-                        BookErrorText(photo?.error?.message)
-                    }
-                }
-                if (imageCount > 1) Text("${pager.currentPage + 1} / $imageCount", Modifier.align(Alignment.CenterHorizontally),
-                    color = AppColors.TextSecondary, style = MaterialTheme.typography.labelMedium)
-            }
-            BookSection {
-                Text(book?.title ?: "已移除的二手书", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                if (listing.official) BookOfficialBadge()
-                Text("${bookPriceLabel(listing.price)}  ·  ${listing.status.label}", color = AppColors.Accent,
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                if (book != null) {
-                    BookDetailLine("作者", book.author)
-                    BookDetailLine("出版社", book.publisher)
-                    BookDetailLine("版次", book.edition)
-                    BookDetailLine("ISBN", book.isbn)
-                    BookDetailLine("定价", book.listPrice?.let { "¥${formatBookYuan(it)}" })
-                    BookDetailLine("课程", book.courseTags.orEmpty().joinToString(" · ") { it.courseName })
-                }
-                BookDetailLine("成色", listing.condition?.label)
-                Text(if (listing.hasNotes) "有笔记" else "无笔记", color = AppColors.TextSecondary)
-                BookDetailLine("备注", listing.note)
-                BookDetailLine("建议交易地点", listing.spot)
-                if (listing.official) BookDetailLine("取书说明", listing.pickup)
-            }
-            listing.seller?.let { owner ->
-                BookSection {
-                    Text("卖家 · ${owner.displayName}", fontWeight = FontWeight.SemiBold)
-                    if (stats != null) {
-                        val average = stats.averageScore?.let { String.format(Locale.CHINA, "%.1f", it) } ?: "暂无"
-                        Text("成交 ${stats.tradeCount} 笔  ·  评分 $average", color = AppColors.TextSecondary)
-                        Text("爽约 ${stats.noShows} 次  ·  反悔 ${stats.sellerBackouts} 次", color = AppColors.TextSecondary)
-                    }
-                    if (seller) listing.contact?.let { BookContactLine("我的联系方式", it) }
-                }
-            }
-            if (seller) {
-                BookSection {
-                    Text("买家请求", fontWeight = FontWeight.SemiBold)
-                    if (requestsLoaded && requests.isEmpty()) Text("暂无买家请求", color = AppColors.TextSecondary)
-                    if (!requestsLoaded && error == null) BookLoading()
-                }
-                requests.forEach { row ->
-                    val rowActions = bookDetailActions(listing.status, true, row.status)
-                    BookSection {
-                        Text(row.buyer?.displayName ?: "买家", fontWeight = FontWeight.SemiBold)
-                        Text(row.status.label, color = AppColors.TextSecondary)
-                        BookDetailLine("留言", row.message)
-                        row.buyerContact?.let { BookContactLine("买家联系方式", it) }
-                        if (BookAction.ACCEPT in rowActions || BookAction.DECLINE in rowActions) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (BookAction.ACCEPT in rowActions) TextButton(enabled = !busy, onClick = { onAction(BookAction.ACCEPT, row) }) { Text("接受") }
-                                if (BookAction.DECLINE in rowActions) TextButton(enabled = !busy, onClick = { onAction(BookAction.DECLINE, row) }) { Text("拒绝") }
-                            }
+    BooksSkin {
+        val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val statusFadeEnd = with(LocalDensity.current) { (topInset + 24.dp).toPx() }
+        Box(Modifier.fillMaxSize().background(floor)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))) {
+            Column(Modifier.fillMaxSize()) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
+                    Box(Modifier.fillMaxWidth()) {
+                        BookPosterCover(poster, listing.posterCaption(), Modifier.fillMaxWidth(),
+                            fullBleed = true, topPadding = topInset)
+                        Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
+                            0f to Color.Transparent, .52f to Color.Transparent, .86f to deep.copy(alpha = .88f), 1f to deep,
+                        )))
+                        if (topInset > 0.dp) {
+                            Spacer(Modifier.matchParentSize().background(Brush.verticalGradient(
+                                0f to palette.ground.copy(alpha = .85f),
+                                .60f to palette.ground.copy(alpha = .85f),
+                                1f to Color.Transparent,
+                                endY = statusFadeEnd,
+                            )))
                         }
                     }
+                    Column(
+                        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(deep, floor)))
+                            .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (example) BookExampleMark()
+                        Text(book?.title ?: "已移除的二手书", style = MaterialTheme.typography.headlineMedium,
+                            textAlign = TextAlign.Center)
+                        Text(listOfNotNull("平台自营".takeIf { listing.official }, listing.status.label).joinToString(" · "),
+                            color = meta, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                        if (mainLabel == null) Text(bookPriceLabel(listing.price), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        if (reservationActive && (seller || accepted != null)) {
+                            BookTradeStatus(
+                                title = if (seller) {
+                                    accepted?.buyer?.displayName?.let { "已预订给 $it" } ?: "已预订"
+                                } else "已预订给你",
+                                remaining = remaining,
+                                sellerContact = sellerContact,
+                                modifier = Modifier.bringIntoViewRequester(contactRequester),
+                            )
+                        } else if (listing.status == BookListingStatus.SOLD && sellerContact != null) {
+                            BookTradeStatus("已成交", sellerContact, Modifier.bringIntoViewRequester(contactRequester))
+                        }
+                        val photos = listing.photos.orEmpty()
+                        val imageCount = photos.size + if (book?.coverUrl != null) 1 else 0
+                        if (imageCount > 0) {
+                            BookSection {
+                                BookSectionLabel("书籍图片")
+                                val pager = rememberPagerState { imageCount }
+                                HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth()) { index ->
+                                    val cover = book?.coverUrl
+                                    val mediaId = photos.getOrNull(index - if (cover == null) 0 else 1)
+                                    val photo = if (mediaId == null || repository == null) null else
+                                        bookLoad(repository, mediaId) { repository.photoUrl(mediaId) }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        BookImage(photo?.value ?: cover.takeIf { index == 0 }, "书籍图片 ${index + 1}",
+                                            Modifier.fillMaxWidth().height(230.dp), ContentScale.Fit)
+                                        BookErrorText(photo?.error?.message)
+                                    }
+                                }
+                                if (imageCount > 1) Text("${pager.currentPage + 1} / $imageCount",
+                                    Modifier.align(Alignment.CenterHorizontally),
+                                    color = meta, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        BookSection {
+                            BookSectionLabel("书目信息")
+                            if (book != null) {
+                                BookDetailLine("作者", book.author)
+                                BookDetailLine("出版社", book.publisher)
+                                BookDetailLine("版次", book.edition)
+                                BookDetailLine("ISBN", book.isbn)
+                                BookDetailLine("定价", book.listPrice?.let { "¥${formatBookYuan(it)}" })
+                                BookDetailLine("课程", book.courseTags.orEmpty().joinToString(" · ") { it.courseName })
+                            }
+                            BookDetailLine("成色", listing.condition?.label)
+                            Text(if (listing.hasNotes) "有笔记" else "无笔记", color = BooksColors.secondary)
+                            BookDetailLine("备注", listing.note)
+                            BookDetailLine("建议交易地点", listing.spot)
+                            if (listing.official) BookDetailLine("取书说明", listing.pickup)
+                        }
+                        listing.seller?.let { owner ->
+                            BookSection {
+                                BookSectionLabel("卖家 · ${owner.displayName}")
+                                if (stats != null) {
+                                    val average = stats.averageScore?.let { String.format(Locale.CHINA, "%.1f", it) } ?: "暂无"
+                                    Text("成交 ${stats.tradeCount} 笔  ·  评分 $average", color = BooksColors.secondary)
+                                    Text("爽约 ${stats.noShows} 次  ·  反悔 ${stats.sellerBackouts} 次", color = BooksColors.secondary)
+                                }
+                                if (seller) listing.contact?.let { BookContactLine("我的联系方式", it) }
+                            }
+                        }
+                        if (seller) {
+                            BookSection {
+                                BookSectionLabel("买家请求")
+                                if (requestsLoaded && requests.isEmpty()) Text("暂无买家请求", color = BooksColors.secondary)
+                                if (!requestsLoaded && error == null) BookLoading()
+                            }
+                            requests.forEach { row ->
+                                val rowActions = bookDetailActions(listing.status, true, row.status)
+                                BookSection {
+                                    BookSectionLabel(row.buyer?.displayName ?: "买家")
+                                    Text(row.status.label, color = BooksColors.secondary)
+                                    BookDetailLine("留言", row.message)
+                                    row.buyerContact?.let { BookContactLine("买家联系方式", it) }
+                                    if (BookAction.ACCEPT in rowActions || BookAction.DECLINE in rowActions) {
+                                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (BookAction.ACCEPT in rowActions) TextButton(enabled = !busy,
+                                                onClick = { onAction(BookAction.ACCEPT, row) }) { Text("接受") }
+                                            if (BookAction.DECLINE in rowActions) TextButton(enabled = !busy,
+                                                onClick = { onAction(BookAction.DECLINE, row) }) { Text("拒绝") }
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (request != null) {
+                            BookSection {
+                                BookSectionLabel("我的请求 · ${request.status.label}")
+                                BookDetailLine("留言", request.message)
+                            }
+                        }
+                        BookErrorText(error, onRetry)
+                        notice?.let { Text(it, color = BooksColors.secondary) }
+                        if (reviewed) Text("已评价", color = BooksColors.secondary)
+                    }
                 }
-            } else if (request != null) {
-                BookSection {
-                    Text("我的请求 · ${request.status.label}", fontWeight = FontWeight.SemiBold)
-                    BookDetailLine("留言", request.message)
+
+                if (canCancel || BookAction.WITHDRAW in actions || offInFooter) {
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                        if (offInFooter) TextButton(enabled = !busy, onClick = { onAction(BookAction.OFF, null) }) { Text("下架") }
+                        if (BookAction.WITHDRAW in actions) TextButton(enabled = !busy,
+                            onClick = { onAction(BookAction.WITHDRAW, request) }) { Text("撤回") }
+                        if (canCancel) BookSecondaryButton("取消预订", { onAction(BookAction.CANCEL, accepted) }, enabled = !busy)
+                    }
+                }
+                if (mainLabel != null) {
+                    BookDetailSlip(listing, inks.lend, if (busy) "处理中…" else mainLabel, !busy, mainAction)
                 }
             }
-            BookErrorText(error, onRetry)
-            notice?.let { Text(it, color = AppColors.TextSecondary) }
-            if (reviewed) Text("已评价", color = AppColors.TextSecondary)
-        }
-        val primary = when {
-            BookAction.SOLD in actions && reservationActive -> BookAction.SOLD
-            BookAction.REVIEW in actions -> BookAction.REVIEW
-            BookAction.REQUEST in actions && requestsLoaded -> BookAction.REQUEST
-            else -> null
-        }
-        val canCancel = reservationActive && BookAction.CANCEL in actions
-        val offInFooter = !reservationActive && BookAction.OFF in actions
-        if (primary != null || canCancel || BookAction.WITHDRAW in actions || offInFooter) {
+            val barFill = if (scrolled) floor else Color.Transparent
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                Modifier.fillMaxWidth().background(barFill).statusBarsPadding()
+                    .padding(start = 12.dp, end = 20.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (offInFooter) TextButton(enabled = !busy, onClick = { onAction(BookAction.OFF, null) }) { Text("下架") }
-                if (BookAction.WITHDRAW in actions) TextButton(enabled = !busy, onClick = { onAction(BookAction.WITHDRAW, request) }) { Text("撤回") }
-                if (canCancel) BookSecondaryButton("取消预订", { onAction(BookAction.CANCEL, accepted) }, enabled = !busy)
-                primary?.let { action ->
-                    val label = when (action) {
-                        BookAction.SOLD -> "已成交"
-                        BookAction.REVIEW -> "评价"
-                        else -> "我想要"
-                    }
-                    BookActionButton(if (busy) "处理中…" else label, { onAction(action, null) }, enabled = !busy)
+                BookBackButton(onBack, fill = palette.slip)
+                Spacer(Modifier.weight(1f))
+                if (onRefresh != null) IconButton(
+                    onClick = onRefresh, enabled = !busy,
+                    modifier = Modifier.size(48.dp).background(palette.slip, CircleShape),
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = "刷新书籍详情")
+                }
+                if (BookAction.EDIT in actions) BookChip("编辑", { editOrigin.launch { onAction(BookAction.EDIT, null) } },
+                    Modifier.launchOrigin(editOrigin), enabled = !busy)
+                if (BookAction.REPORT in actions) BookChip("举报", { onAction(BookAction.REPORT, null) }, enabled = !busy)
+                if (reservationActive && BookAction.OFF in actions) {
+                    BookChip("下架", { onAction(BookAction.OFF, null) }, enabled = !busy)
                 }
             }
         }
@@ -424,38 +502,60 @@ internal fun BookDetailContent(
 }
 
 @Composable
-private fun BookTradeStatusCard(title: String, sellerContact: String?, remaining: Long? = null) {
+private fun BookDetailSlip(listing: BookListing, hue: Color, label: String, enabled: Boolean, onClick: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+        val tearWidth = (maxWidth * .44f).coerceAtMost(160.dp)
+        BookSlip(hue, tearWidth, radius = 20.dp) {
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 8.dp)) {
+                Text("二手价", color = BooksColors.slipSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(bookPriceLabel(listing.price), style = MaterialTheme.typography.headlineSmall)
+                listing.book?.listPrice?.let {
+                    Text("原价 ¥${formatBookYuan(it)}", color = BooksColors.slipSecondary, style = MaterialTheme.typography.bodySmall,
+                        textDecoration = TextDecoration.LineThrough)
+                }
+            }
+            Box(Modifier.width(tearWidth).padding(horizontal = 8.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+                val palette = BooksColors
+                OutlinedButton(
+                    onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
+                    shape = CircleShape, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    border = BorderStroke(1.dp, hue.copy(alpha = .55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = hue.copy(alpha = .12f), contentColor = palette.ink,
+                        disabledContainerColor = palette.chip, disabledContentColor = palette.ink.copy(alpha = .70f),
+                    ),
+                ) { Text(label, textAlign = TextAlign.Center) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookTradeStatus(title: String, sellerContact: String?, modifier: Modifier, remaining: Long? = null) {
     val heading = if (remaining == null) title else {
         val minutes = (remaining + 59_999) / 60_000
         val time = if (minutes >= 60) "剩 ${minutes / 60} 小时 ${minutes % 60} 分钟" else "剩 $minutes 分钟"
         "$title · $time"
     }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
-        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)) {
-            Text(heading, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            sellerContact?.let { BookContactLine("卖家联系方式", it) }
-        }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        BookSectionLabel(heading)
+        sellerContact?.let { BookContactLine("卖家联系方式", it) }
     }
 }
 
 @Composable
 private fun BookDetailLine(label: String, text: String?) {
-    if (!text.isNullOrBlank()) Text("$label · $text", color = AppColors.TextSecondary)
+    if (!text.isNullOrBlank()) Text("$label · $text", color = BooksColors.secondary)
 }
 
 @Composable
 private fun BookContactLine(label: String, text: String) {
     val clipboard = LocalClipboardManager.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("$label · $text", Modifier.weight(1f), color = AppColors.TextPrimary)
+        Text("$label · $text", Modifier.weight(1f), color = BooksColors.ink)
         TextButton(
             onClick = { clipboard.setText(AnnotatedString(text)) },
-            colors = ButtonDefaults.textButtonColors(contentColor = AppColors.TextPrimary),
+            colors = ButtonDefaults.textButtonColors(contentColor = BooksColors.ink),
         ) { Text("复制") }
     }
 }

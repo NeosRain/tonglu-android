@@ -23,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.books.*
-import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayLayerHost
 import cn.tonglu.app.ui.launchOrigin
@@ -148,29 +147,35 @@ internal fun BookPublish(
     }
     BooksPage(if (edit) "编辑二手书" else "发布二手书", { if (!operation.busy) onBack() }, example = example) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
+            BookStatement(if (edit) "更新你的挂书。" else "给旧书找个新主人。")
             if (!edit) BookSection {
-                Text("书目信息", fontWeight = FontWeight.SemiBold)
+                BookSectionLabel("书目信息")
                 if (!ready) {
                     BookField("ISBN（必填）", isbn, { isbn = it; operation.error = null }, 40, enabled = enabled)
                     val scanOrigin = rememberLaunchSource("book-isbn-scan", 20.dp)
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(enabled = enabled, onClick = { scanOrigin.launch { scanning = true } },
-                            modifier = Modifier.launchOrigin(scanOrigin)) { Text("扫 ISBN") }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        BookSecondaryButton("扫 ISBN", { scanOrigin.launch { scanning = true } },
+                            enabled = enabled, modifier = Modifier.launchOrigin(scanOrigin))
                         BookActionButton(if (operation.busy) "查找中…" else "查找书目", { lookup(isbn) },
                             enabled = enabled && isbn.isNotBlank())
                     }
                 } else {
-                    Text("ISBN · $confirmedIsbn", color = AppColors.TextSecondary)
+                    Text("ISBN · $confirmedIsbn", color = BooksColors.secondary)
                     if (metadata != null) {
-                        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        val description = listOf(author, publisher, edition).filter(String::isNotBlank).joinToString(" · ")
-                        if (description.isNotEmpty()) Text(description, color = AppColors.TextSecondary)
-                        if (listPrice.isNotBlank()) Text("定价 ¥$listPrice", color = AppColors.TextSecondary)
+                        Row(horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                            BookPosterCover(bookPoster(confirmedIsbn, title), edition, Modifier.width(60.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(title, style = MaterialTheme.typography.titleMedium)
+                                val description = listOf(author, publisher, edition).filter(String::isNotBlank).joinToString(" · ")
+                                if (description.isNotEmpty()) Text(description, color = BooksColors.secondary)
+                                if (listPrice.isNotBlank()) Text("定价 ¥$listPrice", color = BooksColors.secondary)
+                            }
+                        }
                     } else {
-                        Text("未找到书目，请手动填写", color = AppColors.TextSecondary)
+                        Text("未找到书目，请手动填写", color = BooksColors.secondary)
                         BookField("书名（必填）", title, { title = it }, 200, enabled = enabled)
                         BookField("作者", author, { author = it }, 120, enabled = enabled)
                         BookField("出版社", publisher, { publisher = it }, 120, enabled = enabled)
@@ -184,7 +189,7 @@ internal fun BookPublish(
             }
             if (edit || ready) {
                 BookSection {
-                    if (edit) Text(initialBook?.title.orEmpty(), fontWeight = FontWeight.SemiBold)
+                    if (edit) Text(initialBook?.title.orEmpty(), fontWeight = FontWeight.Medium)
                     val book = metadata
                     val buybackPrice = book?.buyback?.takeIf { it.accepting }?.prices?.get(condition)
                     if (!edit && !example && book != null && buybackPrice != null && onBuyback != null) {
@@ -198,22 +203,14 @@ internal fun BookPublish(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
                     if (price.isNotBlank() && priceCents == null) BookErrorText("请输入 0–1000 元，最多两位小数")
                     if (!edit) {
-                        Text("成色", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        Text("成色", color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
                         FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BookCondition.entries.forEach { choice ->
-                                FilterChip(
-                                    selected = condition == choice,
+                                BookChip(
+                                    choice.label,
                                     onClick = { condition = choice },
                                     enabled = enabled,
-                                    modifier = Modifier.heightIn(min = 48.dp),
-                                    label = { Text(choice.label) },
-                                    shape = RoundedCornerShape(50),
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        labelColor = AppColors.TextPrimary,
-                                        selectedContainerColor = AppColors.Accent,
-                                        selectedLabelColor = AppColors.OnAccent,
-                                    ),
-                                    border = if (condition == choice) null else BorderStroke(1.dp, AppColors.TextSecondary),
+                                    selected = condition == choice,
                                 )
                             }
                         }
@@ -229,7 +226,7 @@ internal fun BookPublish(
                 }
                 if (!edit) {
                     BookSection {
-                        Text("照片（${photos.size}/$MAX_BOOK_PHOTOS）", fontWeight = FontWeight.SemiBold)
+                        BookSectionLabel("照片（${photos.size}/$MAX_BOOK_PHOTOS）")
                         photos.forEachIndexed { index, photo ->
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 BookImage(photo.uri, "第 ${index + 1} 张照片", Modifier.size(56.dp)
@@ -237,7 +234,7 @@ internal fun BookPublish(
                                         previewImageId = photo.id
                                     })
                                 Column(Modifier.weight(1f)) {
-                                    Text(if (photo.media != null) "已上传" else "照片 ${index + 1}", color = AppColors.TextSecondary)
+                                    Text(if (photo.media != null) "已上传" else "照片 ${index + 1}", color = BooksColors.secondary)
                                     BookErrorText(photo.error?.message)
                                 }
                                 TextButton(enabled = enabled, onClick = { photos = photos.filterNot { it.uri == photo.uri } }) {
@@ -254,9 +251,9 @@ internal fun BookPublish(
                                 enabled = enabled,
                                 modifier = Modifier.size(80.dp),
                                 shape = RoundedCornerShape(12.dp),
-                                color = AppColors.CanvasOpaque,
-                                contentColor = if (enabled) AppColors.TextPrimary else AppColors.TextSecondary,
-                                border = BorderStroke(1.dp, if (enabled) AppColors.TextSecondary else AppColors.Divider),
+                                color = BooksColors.ground,
+                                contentColor = if (enabled) BooksColors.ink else BooksColors.secondary,
+                                border = BorderStroke(1.dp, if (enabled) BooksColors.secondary else BooksColors.line),
                             ) {
                                 Column(
                                     Modifier.fillMaxSize(),
@@ -270,7 +267,7 @@ internal fun BookPublish(
                         }
                     }
                     BookSection {
-                        Text("课程（${courseNames.size}/$MAX_BOOK_COURSES）", fontWeight = FontWeight.SemiBold)
+                        BookSectionLabel("课程（${courseNames.size}/$MAX_BOOK_COURSES）")
                         courseNames.forEach { name ->
                             TextButton(enabled = enabled, onClick = { courseNames = courseNames - name }) { Text("$name  ×") }
                         }
@@ -294,9 +291,9 @@ internal fun BookPublish(
             BookErrorText(operation.error)
         }
 
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (!operation.busy && readyProblem != null) {
-                Text(readyProblem, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                Text(readyProblem, color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
             }
             BookActionButton(
                 when {
@@ -307,6 +304,7 @@ internal fun BookPublish(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 enabled = enabled && !example && readyProblem == null,
+                hue = title.takeIf { ready && it.isNotBlank() }?.let { bookPoster(confirmedIsbn, it).inks.lend },
                 onClick = {
                     val repo = checkNotNull(repository) { "提交二手书需要登录" }
                     val cents = checkNotNull(priceCents) { "提交二手书需要有效价格" }

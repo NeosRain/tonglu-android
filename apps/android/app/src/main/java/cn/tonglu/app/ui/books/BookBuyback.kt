@@ -13,7 +13,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.books.*
-import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayLayerHost
 import kotlinx.coroutines.launch
@@ -50,6 +49,7 @@ internal fun BookBuyback(
         bookLoad(repository, code, quoteAttempt) { repository.quoteBuyback(code) }
     }
     val result = quote?.value
+    val poster = result?.let { bookPoster(it.isbn, it.title.orEmpty()) }
     val chosenCondition = condition
     val chosenPrice = chosenCondition?.let { result?.takeIf { quote -> quote.accepting }?.prices?.get(it) }
     val sessions = if (chosenPrice != null) {
@@ -70,9 +70,10 @@ internal fun BookBuyback(
 
     BooksPage("卖给平台", { if (enabled) onBack() }) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
+            BookStatement("把用完的书，\n卖给平台。")
             BookSection {
                 if (queriedIsbn == null) {
                     BookField("ISBN（必填）", isbn, { isbn = it }, 40)
@@ -83,10 +84,10 @@ internal fun BookBuyback(
                     }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (result != null) BookImage(result.coverUrl, null, Modifier.size(width = 64.dp, height = 84.dp))
+                        if (poster != null) BookPosterCover(poster, condition?.label.orEmpty(), Modifier.width(60.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            result?.title?.takeIf(String::isNotBlank)?.let { Text(it, fontWeight = FontWeight.SemiBold) }
-                            Text("ISBN · $queriedIsbn", color = AppColors.TextSecondary)
+                            result?.title?.takeIf(String::isNotBlank)?.let { Text(it, fontWeight = FontWeight.Medium) }
+                            Text("ISBN · $queriedIsbn", color = BooksColors.secondary)
                         }
                     }
                     BookSecondaryButton("更换 ISBN", ::changeBook, enabled = enabled)
@@ -94,17 +95,17 @@ internal fun BookBuyback(
                         quote?.error != null -> BookErrorText(quote.error.message) { quoteAttempt++ }
                         result == null -> BookLoading()
                         !result.accepting -> {
-                            Text(buybackUnavailableLabel(result.reason), color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
-                            BookActionButton("自己挂卖", { onPublish(result.isbn) })
+                            Text(buybackUnavailableLabel(result.reason), color = BooksColors.ink, fontWeight = FontWeight.Medium)
+                            BookActionButton("自己挂卖", { onPublish(result.isbn) }, hue = poster?.inks?.lend)
                         }
                     }
                 }
             }
             if (result?.accepting == true) {
                 BookSection {
-                    Text("选择成色", fontWeight = FontWeight.SemiBold)
+                    BookSectionLabel("选择成色")
                     Text("盗版、复印本、缺页或大面积涂写的书不收。到场验书后确认实收金额。",
-                        color = AppColors.TextSecondary)
+                        color = BooksColors.secondary)
                     Column(Modifier.selectableGroup()) {
                         BookCondition.entries.forEach { grade ->
                             val price = result.prices?.get(grade)
@@ -121,12 +122,12 @@ internal fun BookBuyback(
                     }
                 }
                 if (sessions != null) BookSection {
-                    Text("选择收书场次", fontWeight = FontWeight.SemiBold)
+                    BookSectionLabel("选择收书场次")
                     val open = sessions.value
                     when {
                         sessions.error != null -> BookErrorText(sessions.error.message) { sessionsAttempt++ }
                         open == null -> BookLoading()
-                        open.isEmpty() -> Text("暂无开放场次", color = AppColors.TextSecondary)
+                        open.isEmpty() -> Text("暂无开放场次", color = BooksColors.secondary)
                         else -> Column(Modifier.selectableGroup()) {
                             open.forEach { slot ->
                                 BuybackChoice(
@@ -144,7 +145,7 @@ internal fun BookBuyback(
                 }
                 if (session != null) BookSection {
                     BookField("联系方式（必填）", contactValue, { contact = it; operation.error = null }, 60, enabled = enabled)
-                    if (previousContact?.error != null) Text("挂书联系方式加载失败，可以手动填写。", color = AppColors.TextSecondary)
+                    if (previousContact?.error != null) Text("挂书联系方式加载失败，可以手动填写。", color = BooksColors.secondary)
                 }
             }
             BookErrorText(operation.error)
@@ -165,8 +166,9 @@ internal fun BookBuyback(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
                 enabled = enabled && contactValue.isNotBlank(),
+                hue = poster?.inks?.lend,
             )
         }
     }
@@ -192,10 +194,10 @@ private fun BuybackChoice(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RadioButton(selected, onClick = null, enabled = enabled, colors = RadioButtonDefaults.colors(selectedColor = AppColors.Accent))
-        Column {
-            Text(title, color = AppColors.TextPrimary)
-            Text(description, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+        RadioButton(selected, onClick = null, enabled = enabled)
+        Column(Modifier.weight(1f)) {
+            Text(title, color = BooksColors.ink)
+            Text(description, color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

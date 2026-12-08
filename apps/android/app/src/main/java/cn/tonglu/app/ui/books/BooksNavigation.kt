@@ -222,7 +222,8 @@ internal fun BooksHost(
                 onBooked = {
                     onChanged()
                     Toast.makeText(context, "预约成功", Toast.LENGTH_SHORT).show()
-                    layers[layers.lastIndex] = BooksRoute.Mine(showBuyback = true)
+                    if (layers.isEmpty()) rootRoute = BooksRoute.Mine(showBuyback = true)
+                    else layers[layers.lastIndex] = BooksRoute.Mine(showBuyback = true)
                 },
             )
             is BooksRoute.Wanted -> BookWantedForm(repository, route.seed, route.course, back, onCampus) {

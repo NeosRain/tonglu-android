@@ -22,7 +22,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import cn.tonglu.app.data.books.normalizeBookIsbn
-import cn.tonglu.app.ui.AppColors
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -40,10 +39,10 @@ internal fun BookIsbnScanner(onBack: () -> Unit, onIsbn: (String) -> Unit) {
     BooksPage("扫 ISBN", onBack) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (granted) {
-                Text("将书背面的 ISBN 条码放入取景框", color = AppColors.TextSecondary)
+                Text("将书背面的 ISBN 条码放入取景框", color = BooksColors.secondary)
                 BookBarcodePreview(onIsbn)
             } else {
-                Text("开启相机权限后可扫描 ISBN", color = AppColors.TextSecondary)
+                Text("开启相机权限后可扫描 ISBN", color = BooksColors.secondary)
                 TextButton(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("授权相机") }
             }
             TextButton(onClick = onBack) { Text("手动输入 ISBN") }

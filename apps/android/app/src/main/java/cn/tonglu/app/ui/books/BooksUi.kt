@@ -1,9 +1,10 @@
 package cn.tonglu.app.ui.books
 
 import androidx.compose.foundation.BorderStroke
-
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -14,17 +15,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.books.*
-import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.MainHeaderRowHeight
-import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 
 @Composable
 internal fun BooksPage(
@@ -32,61 +29,77 @@ internal fun BooksPage(
     onBack: (() -> Unit)?,
     example: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
-    headerContent: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val band = onBack == null && !LocalGlassNavigationEnabled.current
-    Column(Modifier.fillMaxSize().background(if (onBack == null) AppColors.Canvas else AppColors.CanvasOpaque)
-        .safeDrawingPadding().imePadding()) {
-        Column(Modifier.fillMaxWidth().then(if (band) Modifier.background(AppColors.Header) else Modifier)) {
+    BooksSkin {
+        Column(Modifier.fillMaxSize().background(BooksColors.ground).safeDrawingPadding().imePadding()) {
             Row(
-                Modifier.fillMaxWidth()
-                    // 一级页的色带行与首页搜索行同高；二级页保持原来的 48dp。
-                    .heightIn(min = if (band) MainHeaderRowHeight else 48.dp)
-                    .padding(start = if (onBack == null) 16.dp else 4.dp, end = 12.dp),
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .padding(start = if (onBack == null) 20.dp else 12.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-                    color = if (band) AppColors.OnHeader else AppColors.TextPrimary)
+                if (onBack != null) BookBackButton(onBack)
+                Text(title, Modifier.weight(1f).padding(start = if (onBack == null) 0.dp else 4.dp),
+                    style = MaterialTheme.typography.titleMedium)
                 actions()
             }
-            if (band) headerContent?.invoke(this)
-        }
-        if (band) {
-            Column(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-                if (example) Text("示例数据 · 界面预览", Modifier.padding(16.dp, 4.dp), color = AppColors.TextPrimary)
-                content()
-            }
-        } else {
-            if (example) Text("示例数据 · 界面预览", Modifier.padding(16.dp, 4.dp), color = AppColors.TextSecondary)
+            if (example) BookExampleMark()
             content()
         }
     }
 }
 
 @Composable
-internal fun BookActionButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    Button(
-        onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled,
-        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent),
-    ) { Text(label) }
+internal fun BookExampleMark() {
+    Text("示例数据 · 界面预览", Modifier.padding(20.dp, 4.dp), color = BooksColors.secondary,
+        style = MaterialTheme.typography.bodySmall)
 }
 
 @Composable
-internal fun BookSecondaryButton(label: String, onClick: () -> Unit, enabled: Boolean = true) {
-    OutlinedButton(
-        onClick = onClick, modifier = Modifier.heightIn(min = 48.dp), enabled = enabled,
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.TextPrimary),
-        border = BorderStroke(1.dp, if (enabled) AppColors.TextSecondary else AppColors.Divider),
-    ) { Text(label) }
+internal fun BookBackButton(onBack: () -> Unit, fill: Color = BooksColors.slip) {
+    val ink = BooksColors.ink
+    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+        Box(Modifier.size(38.dp).background(fill, CircleShape)
+            .border(1.dp, ink.copy(alpha = .22f), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", Modifier.size(19.dp), tint = ink)
+        }
+    }
+}
+
+@Composable
+internal fun BookActionButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    hue: Color? = null,
+) {
+    val palette = BooksColors
+    val lighting = if (enabled && hue != null) Modifier.bookEdgeLight(CircleShape, hue, palette) else Modifier
+    Button(
+        onClick = onClick, modifier = modifier.heightIn(min = 56.dp).then(lighting), enabled = enabled,
+        shape = CircleShape, elevation = null,
+        border = if (palette.dark || hue != null) BorderStroke(1.dp,
+            if (enabled && hue != null) hue.copy(alpha = if (palette.dark) .70f else .45f)
+            else palette.ink.copy(alpha = .14f)) else null,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = palette.pill, contentColor = palette.pillInk,
+            disabledContainerColor = palette.chip,
+            disabledContentColor = palette.ink.copy(alpha = .70f),
+        ),
+    ) { Text(label, style = MaterialTheme.typography.titleMedium) }
+}
+
+@Composable
+internal fun BookSecondaryButton(label: String, onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {
+    BookChip(label, onClick, modifier, enabled = enabled)
 }
 
 @Composable
 internal fun <T> BookOptions(options: List<T>, selected: T, label: (T) -> String, enabled: Boolean = true, onSelect: (T) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(enabled = enabled, onClick = { expanded = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text(label(selected)) }
+        BookChip(label(selected), { expanded = true }, enabled = enabled)
         DropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
             options.forEach { value ->
                 DropdownMenuItem(text = { Text(label(value)) }, onClick = { expanded = false; onSelect(value) })
@@ -105,16 +118,17 @@ internal fun BookField(
     enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
 ) {
+    val palette = BooksColors
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+        Text(label, color = palette.secondary, style = MaterialTheme.typography.bodySmall)
         TextField(
             value = value, onValueChange = { if (it.length <= limit) onChange(it) },
             modifier = Modifier.fillMaxWidth(), singleLine = !multiline, minLines = if (multiline) 3 else 1,
             maxLines = if (multiline) 5 else 1, enabled = enabled, keyboardOptions = keyboardOptions,
-            shape = RoundedCornerShape(12.dp),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = AppColors.Surface, unfocusedContainerColor = AppColors.Surface,
-                disabledContainerColor = AppColors.Surface,
+                focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+                disabledContainerColor = Color.Transparent,
+                focusedIndicatorColor = palette.ink, unfocusedIndicatorColor = palette.dim,
             ),
         )
     }
@@ -122,23 +136,13 @@ internal fun BookField(
 
 @Composable
 internal fun BookSection(content: @Composable ColumnScope.() -> Unit) {
-    MiuixCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-    }
-}
-
-@Composable
-internal fun BookOfficialBadge() {
-    Surface(color = AppColors.ChipIdle, shape = MaterialTheme.shapes.small) {
-        Text("平台自营", Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-            color = AppColors.TextPrimary, style = MaterialTheme.typography.labelSmall)
-    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
 }
 
 @Composable
 internal fun BookImage(model: Any?, description: String?, modifier: Modifier, fit: ContentScale = ContentScale.Crop) {
-    Box(modifier.clip(RoundedCornerShape(12.dp)).background(AppColors.ChipIdle), contentAlignment = Alignment.Center) {
-        if (model == null) Icon(Icons.Outlined.MenuBook, contentDescription = description, tint = AppColors.TextMuted)
+    Box(modifier.clip(RoundedCornerShape(4.dp)).background(BooksColors.chip), contentAlignment = Alignment.Center) {
+        if (model == null) Icon(Icons.Outlined.MenuBook, contentDescription = description, tint = BooksColors.secondary)
         else AsyncImage(model = model, contentDescription = description, modifier = Modifier.matchParentSize(), contentScale = fit)
     }
 }
@@ -146,7 +150,7 @@ internal fun BookImage(model: Any?, description: String?, modifier: Modifier, fi
 @Composable
 internal fun BookErrorText(message: String?, onRetry: (() -> Unit)? = null) {
     if (message != null) {
-        Text(message, color = AppColors.Danger, style = MaterialTheme.typography.bodyMedium)
+        Text(message, color = BooksColors.ink, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
         if (onRetry != null) TextButton(onClick = onRetry) { Text("重试") }
     }
 }
@@ -154,7 +158,7 @@ internal fun BookErrorText(message: String?, onRetry: (() -> Unit)? = null) {
 @Composable
 internal fun BookLoading() {
     Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = AppColors.Accent)
+        CircularProgressIndicator(color = BooksColors.ink)
     }
 }
 
