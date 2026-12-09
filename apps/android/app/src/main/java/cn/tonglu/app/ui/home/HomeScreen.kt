@@ -5,9 +5,10 @@ import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import cn.tonglu.app.ui.glass.BindMainTopBarScroll
+import cn.tonglu.app.ui.glass.topBarScrollPx
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,13 +16,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.*
 import cn.tonglu.app.ui.*
-import cn.tonglu.app.ui.diary.DiaryState
-import cn.tonglu.app.ui.home.widgets.*
 import cn.tonglu.app.ui.tools.HomeToolShortcuts
 import cn.tonglu.app.ui.tools.ToolCatalog
 import cn.tonglu.app.ui.tools.ToolTile
@@ -59,11 +59,6 @@ internal fun HomeScreen(
     scoreDemo: Boolean = false,
     onOpenScores: () -> Unit = {},
     onTimetableAppearance: (() -> Unit)? = null,
-    editor: HomeWidgetEditor,
-    active: Boolean,
-    columns: Int,
-    diary: DiaryState,
-    onOpenDiary: (String) -> Unit,
     communityHighlights: @Composable () -> Unit,
 ) {
     // 今天周几、放假横幅都得跟着跨天刷新 —— 写死成 remember{} 的话，
@@ -71,6 +66,7 @@ internal fun HomeScreen(
     var today by remember { mutableIntStateOf(ScheduleText.todayWeekday()) }
     var holidayToday by remember { mutableStateOf(Holidays.holidayAt(System.currentTimeMillis())) }
     var epochDay by remember { mutableLongStateOf(ScheduleText.todayEpochDay()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var weekFilter by rememberSaveable { mutableIntStateOf(state.currentWeek ?: 0) }
     LaunchedEffect(state.termStart, state.currentWeek, state.scheduleImportRevision) {
         // 导入完成、读到学期日期或进入新的教学周时默认看当前周。
@@ -185,77 +181,25 @@ internal fun HomeScreen(
         )
     } else courseEditor()
 
-    var showWeeklyPreview by rememberSaveable { mutableStateOf(false) }
-    val searchingCourses = search.isNotBlank()
-    val layout = editor.layout
-    val hasClassroom = layout.items.any { it.type == HomeWidgetType.CLASSROOM }
-    val calendar = layout.items.firstOrNull { it.type == HomeWidgetType.CALENDAR }
-    val hasExam = layout.items.any { it.type == HomeWidgetType.EXAM }
-    val calendarHasExam = calendar?.size == HomeWidgetSize.MEDIUM
-    val now = rememberHomeMinute()
-    val loadWidgets = active && editor.loaded
-    val meta = if (loadWidgets && (hasClassroom || calendar != null)) rememberHomeClassroomMeta(now) else null
-    val classroom = if (loadWidgets && hasClassroom) rememberHomeClassroomSummary(now, meta?.value) else null
-    if (active && (hasExam || calendarHasExam)) {
-        LaunchedEffect(examStore) { examStore.reload() }
-    }
-    val recentExam = if (calendarHasExam) rememberHomeExam(examStore, now, pinnedOnly = false) else null
-    val pinnedExam = if (hasExam) rememberHomeExam(examStore, now, pinnedOnly = true) else null
-    val weeklyPreview: @Composable () -> Unit = {
-        TimetableCard(
-            courses = visible,
-            allCourses = state.courses, termStart = state.termStart, search = search,
-            emptyMessage = emptyMessage,
-            semesterFinished = semesterFinished,
-            weekLabel = weekLabel,
-            weekFilter = weekFilter,
-            currentWeek = state.currentWeek,
-            onWeekChange = { weekFilter = it },
-            onSetTermStart = { showTermStartDialog = true },
-            onExpand = { bounds -> timetableOrigin = bounds; fullscreenTimetable = true },
-            onBoundsChanged = { timetableBounds = it },
-            nowMinutes = nowMinutes,
-            onImport = onImport,
-            onAdd = onAdd,
-            onEditCourse = onEditCourse,
-            today = todayForGrid,
-            weekStartMillis = gridWeekStart,
-            onEditPeriods = onEditPeriods,
-            onDeleteCourse = deleteCourse,
-            onAppearance = onTimetableAppearance,
-            onOpenScores = onOpenScores.takeIf { searchingCourses },
-            scoreDemo = scoreDemo,
-        )
-    }
+    // 一级页面仅广场有下拉刷新；首页和学习使用本地状态，社团频道后续接入实时更新。
+    val listState = rememberLazyListState()
+    BindMainTopBarScroll { listState.topBarScrollPx() }
     Box(modifier = Modifier.fillMaxSize()) {
-        HomeWidgetGrid(
-            editor = editor, active = active, columns = columns, topInset = topInset,
-            beforeWidgets = {
-                if (ToolCatalog.classroomMatch(search)) item(key = "classroom_search_result", span = { GridItemSpan(2) }) {
-                    ToolTile(ToolCatalog.classroom, onOpenTool, Modifier.fillMaxWidth())
-                }
-                holidayToday?.let { span -> item(key = "holiday", span = { GridItemSpan(maxLineSpan) }) { HolidayBanner(span) } }
-                if (showImportPrompt) item(key = "academic_import_prompt", span = { GridItemSpan(maxLineSpan) }) {
-                    ImportPromptCard(onImportBoth, onDismissImportPrompt)
-                }
-                if (searchingCourses) item(key = "weekly_search", span = { GridItemSpan(maxLineSpan) }) { weeklyPreview() }
-            },
-            afterWidgets = {
-                if (!searchingCourses) {
-                    item(key = "course_entries", span = { GridItemSpan(maxLineSpan) }) {
-                        Row {
-                            TextButton(onClick = { showWeeklyPreview = !showWeeklyPreview }) {
-                                Text(if (showWeeklyPreview) "收起周课表" else "周课表")
-                            }
-                            TextButton(onClick = onOpenScores) { TimetableScoreLabel(scoreDemo) }
-                        }
-                    }
-                    if (showWeeklyPreview) item(key = "weekly_preview", span = { GridItemSpan(maxLineSpan) }) { weeklyPreview() }
-                }
-            },
-        ) { item ->
-            when (item.type) {
-                HomeWidgetType.SCHEDULE -> TodayClassesCard(
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            state = listState,
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset, bottom = LocalMainNavigationBottomPadding.current),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (ToolCatalog.classroomMatch(search)) item(key = "classroom_search_result") {
+                ToolTile(ToolCatalog.classroom, onOpenTool, Modifier.widthIn(min = 72.dp))
+            }
+            holidayToday?.let { span -> item { HolidayBanner(span) } }
+            if (showImportPrompt) item(key = "academic_import_prompt") {
+                ImportPromptCard(onImportBoth, onDismissImportPrompt)
+            }
+            item(key = "today") {
+                TodayClassesCard(
                     courses = state.courses,
                     semesterFinished = state.currentWeek != null && lastCourseWeek != null && state.currentWeek > lastCourseWeek,
                     termStart = state.termStart,
@@ -265,38 +209,40 @@ internal fun HomeScreen(
                     onEditCourse = onEditCourse,
                     deletionWeek = state.currentWeek,
                     onDeleteCourse = deleteCourse,
-                    onOpenWeek = {
-                        timetableOrigin = Rect.Zero
-                        timetableBounds = Rect.Zero
-                        fullscreenTimetable = true
-                    },
-                )
-                HomeWidgetType.CLASSROOM -> ClassroomWidget(classroom) { onOpenTool(ToolCatalog.classroom) }
-                HomeWidgetType.CALENDAR -> CalendarWidget(
-                    now, meta, item.size, recentExam, onOpenExamCalendar, onOpenExam,
-                )
-                HomeWidgetType.EXAM -> Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp),
-                    verticalArrangement = Arrangement.Center,
                 ) {
-                    HomeExamSummary(pinnedExam, onOpenExamCalendar, onOpenExam)
+                    ExamCountdownSection(examStore, onOpenExamCalendar, onOpenExam)
                 }
-                HomeWidgetType.COMMUNITY -> communityHighlights()
-                HomeWidgetType.TOOLS -> Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    HomeToolShortcuts(shortcuts, onOpenTool, openingServiceId)
-                }
-                HomeWidgetType.DIARY -> {
-                    val data = diary.data
-                    if (data != null) DiaryHomeCard(data, diary.now, item.size == HomeWidgetSize.MEDIUM, onOpenDiary)
-                    else Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.Center) {
-                        WidgetCaption("日记／习惯")
-                        WidgetCaption(diary.error ?: "正在读取…",
-                            if (diary.error == null) AppColors.TextSecondary else AppColors.Danger)
-                    }
-                }
+            }
+            item {
+                TimetableCard(
+                    courses = visible,
+                    allCourses = state.courses, termStart = state.termStart, search = search,
+                    emptyMessage = emptyMessage,
+                    semesterFinished = semesterFinished,
+                    weekLabel = weekLabel,
+                    weekFilter = weekFilter,
+                    currentWeek = state.currentWeek,
+                    onWeekChange = { weekFilter = it },
+                    onSetTermStart = { showTermStartDialog = true },
+                    onExpand = { bounds -> timetableOrigin = bounds; fullscreenTimetable = true },
+                    onBoundsChanged = { timetableBounds = it },
+                    nowMinutes = nowMinutes,
+                    onImport = onImport,
+                    onAdd = onAdd,
+                    onEditCourse = onEditCourse,
+                    today = todayForGrid,
+                    weekStartMillis = gridWeekStart,
+                    onEditPeriods = onEditPeriods,
+                    onDeleteCourse = deleteCourse,
+                    // 成绩入口：§2.4 从首页独立卡片降为「周课表」标题旁的「成绩 ›」（功能保留）。
+                    onOpenScores = onOpenScores,
+                    scoreDemo = scoreDemo,
+                    onAppearance = onTimetableAppearance,
+                )
+            }
+            item(key = "community_highlights") { communityHighlights() }
+            item(key = "tools") {
+                HomeToolShortcuts(shortcuts, onOpenTool, openingServiceId)
             }
         }
         if (!fullscreenTimetable) {

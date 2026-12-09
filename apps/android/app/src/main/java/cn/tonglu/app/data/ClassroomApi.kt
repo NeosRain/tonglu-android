@@ -25,7 +25,6 @@ internal data class ClassroomMeta(
     val code: String?,
     val bigPeriods: List<ClassroomBigPeriod>?,
     val buildings: List<ClassroomBuilding>?,
-    val currentWeek: Int? = null,
 )
 
 internal data class ClassroomBigPeriod(val no: Int?, val start: String?, val end: String?)

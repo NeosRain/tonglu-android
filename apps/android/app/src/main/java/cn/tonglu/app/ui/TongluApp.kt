@@ -21,9 +21,6 @@ import cn.tonglu.app.ui.profile.PublicProfileNavigation
 import cn.tonglu.app.ui.home.HomeCommunityHighlights
 import cn.tonglu.app.ui.home.HomeScreen
 import cn.tonglu.app.ui.home.homeCommunityHighlights
-import cn.tonglu.app.ui.home.widgets.HomeWidgetEditButton
-import cn.tonglu.app.ui.home.widgets.HomeWidgetType
-import cn.tonglu.app.ui.home.widgets.rememberHomeWidgetEditor
 import cn.tonglu.app.ui.learning.CourseNotesPicker
 import cn.tonglu.app.ui.nav.MainTab
 import cn.tonglu.app.ui.nav.restoreMainTab
@@ -417,19 +414,6 @@ private fun TongluAppContent(
     }
     val selectedTab = mainPager.currentPage
     val currentTab = tabs[selectedTab]
-    val homeWidgetEditor = rememberHomeWidgetEditor()
-    var loadHomeHighlights by remember { mutableStateOf(false) }
-    val showHomeHighlights by remember(homeWidgetEditor) {
-        derivedStateOf { homeWidgetEditor.layout.items.any { it.type == HomeWidgetType.COMMUNITY } }
-    }
-    if (!loadHomeHighlights && currentTab == MainTab.Home && homeWidgetEditor.loaded && showHomeHighlights) {
-        SideEffect { loadHomeHighlights = true }
-    }
-    val homeHighlights = if (loadHomeHighlights) key(state.session, state.staffRevision) {
-        rememberCommunityResource("社区精选加载失败") {
-            homeCommunityHighlights(viewModel.apiOrNull().communityFeed("recommended", null, 0))
-        }
-    } else null
     var communityLayerVisible by remember { mutableStateOf(false) }
     val communityInDetail = currentTab == MainTab.Community && communityLayerVisible
     val showMainSearch = currentTab.hasSearch && !communityInDetail
@@ -920,16 +904,10 @@ private fun TongluAppContent(
                         avatarPath = state.session?.avatarUrl,
                         onOpenProfile = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
                         enabled = !OverlayDismissGuard.cooling(),
-                        trailing = when {
-                            tab == MainTab.Home -> {
-                                { HomeWidgetEditButton(homeWidgetEditor, !OverlayDismissGuard.cooling(), AppColors.OnHeader) }
-                            }
-                            tab == MainTab.Community && !communityInDetail -> {
-                                { NotificationBell(notificationInbox?.unread?.total ?: 0, !OverlayDismissGuard.cooling(),
-                                    AppColors.OnHeader, openNotifications) }
-                            }
-                            else -> null
-                        },
+                        trailing = if (tab == MainTab.Community && !communityInDetail) {
+                            { NotificationBell(notificationInbox?.unread?.total ?: 0, !OverlayDismissGuard.cooling(),
+                                AppColors.OnHeader, openNotifications) }
+                        } else null,
                     )
                 }
             }
@@ -954,8 +932,7 @@ private fun TongluAppContent(
             ) {
                 val topInset = if (useGlassNav) glassTopInset else 0.dp
                 androidx.compose.runtime.key(tabs) {
-                HorizontalPager(state = mainPager, modifier = Modifier.weight(1f).fillMaxWidth(),
-                    userScrollEnabled = !communityInDetail && !(currentTab == MainTab.Home && homeWidgetEditor.editing),
+                HorizontalPager(state = mainPager, modifier = Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !communityInDetail,
                     beyondViewportPageCount = BEYOND_PAGES, key = { tabs[it] }) { page ->
                 // 页内给侧栏让位，Pager 的视口仍铺到边缘，翻页时内容可以经过侧栏背后。
                 Box(Modifier.fillMaxSize().graphicsLayer().padding(start = if (useGlassNav) railSpace else 0.dp),
@@ -965,6 +942,13 @@ private fun TongluAppContent(
                 when (tabs[page]) {
                     MainTab.Home -> Column(Modifier.fillMaxSize().padding(top = topInset)) {
                         opaqueSearchHeader?.invoke(MainTab.Home)
+                        var visited by remember { mutableStateOf(selectedTab == page) }
+                        if (selectedTab == page && !visited) SideEffect { visited = true }
+                        val highlights = if (visited || selectedTab == page) key(state.staffRevision) {
+                            rememberCommunityResource("社区精选加载失败") {
+                                homeCommunityHighlights(viewModel.apiOrNull().communityFeed("recommended", null, 0))
+                            }
+                        } else null
                         Box(Modifier.weight(1f).fillMaxWidth().then(if (useGlassNav) Modifier else Modifier.clipToBounds())) {
                         CompositionLocalProvider(
                             LocalCourseColors provides courseColors, LocalCourseScrimUnderlay provides scrimUnderlay,
@@ -991,14 +975,9 @@ private fun TongluAppContent(
                         examStore = examStore,
                         onOpenExamCalendar = { showExamCalendar = true },
                         onOpenExam = { examDetailId = it.id },
-                        editor = homeWidgetEditor,
-                        active = selectedTab == page,
-                        columns = if (windowWidth >= 600.dp) 8 else 4,
-                        diary = diary,
-                        onOpenDiary = openDiary,
                         communityHighlights = {
                             HomeCommunityHighlights(
-                                highlights = homeHighlights,
+                                highlights = highlights,
                                 onOpenPost = { homeFeaturedPostId = it.id },
                                 onOpenCommunity = { selectMainTab(MainTab.Community) },
                             )
@@ -1104,9 +1083,7 @@ private fun TongluAppContent(
                         enabled = !topBarCooling,
                         modifier = Modifier.weight(1f),
                     )
-                    if (currentTab == MainTab.Home) {
-                        HomeWidgetEditButton(homeWidgetEditor, !topBarCooling, AppColors.TextPrimary)
-                    } else if (currentTab == MainTab.Community) {
+                    if (currentTab == MainTab.Community) {
                         NotificationBell(notificationInbox?.unread?.total ?: 0, !topBarCooling, AppColors.TextPrimary, openNotifications)
                     }
                     }
