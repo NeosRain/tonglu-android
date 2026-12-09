@@ -1,6 +1,10 @@
 package cn.tonglu.app.ui.community
 
+import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,23 +21,24 @@ import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridS
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.R
@@ -43,24 +48,23 @@ import cn.tonglu.app.data.community.BoardDto
 import cn.tonglu.app.data.community.TopicDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
+import cn.tonglu.app.ui.OverlayDismissGuard
+import cn.tonglu.app.ui.SearchField
 import cn.tonglu.app.ui.SquarePullRefresh
+import cn.tonglu.app.ui.components.BackButton
+import cn.tonglu.app.ui.glass.AppSurface
+import cn.tonglu.app.ui.glass.AppSurfaceCapsule
+import cn.tonglu.app.ui.glass.AppSurfaceCorner
+import cn.tonglu.app.ui.glass.AppSurfaceShape
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
+import cn.tonglu.app.ui.glass.appSurface
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
-import cn.tonglu.app.ui.square.CategoryTab
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import retrofit2.HttpException
-
-internal enum class CommunityHomeTab(val savedValue: String, val label: Int) {
-    Following("following", R.string.community_following),
-    Recommended("recommended", R.string.community_recommended),
-    Circles("circles", R.string.community_circles),
-}
-
-internal fun restoreCommunityHomeTab(saved: String?): CommunityHomeTab =
-    CommunityHomeTab.entries.firstOrNull { it.savedValue == saved } ?: CommunityHomeTab.Recommended
+import kotlin.math.abs
 
 @Composable
 internal fun CommunityHome(
@@ -68,9 +72,10 @@ internal fun CommunityHome(
     sessionId: String?,
     userId: String?,
     search: String,
+    onSearchChange: (String) -> Unit,
     revision: Int,
     actions: CommunityActions,
-    banner: (@Composable () -> Unit)?,
+    banner: (@Composable (footer: (@Composable (onImage: Boolean) -> Unit)?) -> Unit)?,
     bannerStatus: (@Composable () -> Unit)?,
     refreshBanner: () -> Unit,
     bottomBarInset: Dp,
@@ -78,14 +83,31 @@ internal fun CommunityHome(
     followingRevision: Int,
     wide: Boolean,
     visible: Boolean,
-    header: (@Composable () -> Unit)?,
+    notifications: (@Composable () -> Unit)?,
 ) {
     var savedTab by rememberSaveable { mutableStateOf(CommunityHomeTab.Recommended.savedValue) }
-    val tab = restoreCommunityHomeTab(savedTab)
-    val selectTab: (CommunityHomeTab) -> Unit = { savedTab = it.savedValue }
     var sort by rememberSaveable { mutableStateOf(if (savedTab == "latest") "latest" else "recommended") }
     var topicName by rememberSaveable {
         mutableStateOf(feedTopicNameOf(savedTab)?.takeIf { it in feedTopicNames })
+    }
+    var showCircles by rememberSaveable { mutableStateOf(savedTab == CommunityHomeTab.Circles.savedValue) }
+    var showSearch by rememberSaveable { mutableStateOf(search.isNotBlank()) }
+    val selectedFeed = restoreCommunityHomeTab(savedTab)
+        .takeUnless { it == CommunityHomeTab.Circles } ?: CommunityHomeTab.Recommended
+    val tab = if (showCircles) CommunityHomeTab.Circles else selectedFeed
+    val selectTab: (CommunityHomeTab) -> Unit = {
+        showCircles = it == CommunityHomeTab.Circles
+        if (!showCircles) savedTab = it.savedValue
+    }
+    val closeSearch = {
+        OverlayDismissGuard.arm()
+        showSearch = false
+        onSearchChange("")
+    }
+    val toggleSearch = { if (showSearch) closeSearch() else showSearch = true }
+    val closeCircles = { OverlayDismissGuard.arm(); showCircles = false }
+    BackHandler(visible && (showSearch || showCircles)) {
+        if (showSearch) closeSearch() else closeCircles()
     }
     var visited by remember { mutableStateOf(visible) }
     if (visible && !visited) SideEffect { visited = true }
@@ -93,7 +115,9 @@ internal fun CommunityHome(
 
     val api = viewModel.apiOrNull()
     val topicCache = remember(sessionId) { mutableStateMapOf<String, TopicDto>() }
-    val activeTopicName = topicName.takeIf { tab == CommunityHomeTab.Recommended }
+    // 今日热榜走独立接口；接口不存在或失败时退回推荐流，标签旁不显示错误。
+    val hotFallback = remember(sessionId, revision) { mutableStateOf(false) }
+    val activeTopicName = topicName.takeUnless { showCircles }
     val activeTopic = activeTopicName?.let(topicCache::get)
     if (visible) RecordTopicVisit(activeTopic)
 
@@ -106,33 +130,39 @@ internal fun CommunityHome(
     val catalog = circles.items
     val boardNames = remember(catalog) { catalog.associate { it.id to it.name } }
     val recommendations = key(sort, topicName) { rememberLazyStaggeredGridState() }
+    val hot = key(topicName) { rememberLazyStaggeredGridState() }
     val following = rememberLazyGridState()
     val circleGrid = rememberLazyGridState()
     val bottom = PaddingValues(bottom = maxOf(LocalMainNavigationBottomPadding.current, bottomBarInset + CommunityPostFabClearance))
     val compose = { actions.compose(feedComposeTarget(activeTopicName, activeTopic)) }
-    Box(Modifier.fillMaxSize()) {
-        CommunityFeedLayout(topInset, header = {
-            header?.invoke()
-            Row(
-                Modifier.fillMaxWidth().selectableGroup().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
-            ) {
-                CommunityHomeTab.entries.forEach { entry ->
-                    val isSelected = tab == entry
-                    CategoryTab(
-                        stringResource(entry.label), isSelected,
-                        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics {
-                            selected = isSelected
-                            role = Role.Tab
-                        },
-                        headerInk = if (isSelected) AppColors.TextPrimary else AppColors.TextSecondary,
-                    ) {
-                        selectTab(entry)
-                    }
+    Column(Modifier.fillMaxSize().padding(top = topInset)) {
+        if (showCircles) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                BackButton(onClick = closeCircles)
+                Text(stringResource(R.string.community_circles), fontWeight = FontWeight.SemiBold, fontSize = 18.sp,
+                    modifier = Modifier.weight(1f), color = AppColors.TextPrimary)
+                CommunitySearchButton(toggleSearch)
+                notifications?.invoke()
+            }
+        } else {
+            CommunityFeaturedHeader(tab, selectTab, banner.takeUnless { showSearch },
+                bannerStatus.takeUnless { showSearch })
+            CommunityFeedFilters(topicName, { topicName = it }, { selectTab(CommunityHomeTab.Circles) },
+                toggleSearch, notifications,
+                sort = sort.takeIf { tab == CommunityHomeTab.Recommended }, onSort = { sort = it })
+        }
+        if (showSearch) {
+            Row(Modifier.padding(horizontal = 14.dp).fillMaxWidth().appSurface(),
+                verticalAlignment = Alignment.CenterVertically) {
+                SearchField(search, onSearchChange, modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    hint = stringResource(R.string.community_search), appGlass = true, focusOnOpen = true)
+                IconButton(onClick = closeSearch) {
+                    Icon(Icons.Rounded.Close, stringResource(R.string.community_close_search), tint = AppColors.TextPrimary)
                 }
             }
-            HorizontalDivider(color = AppColors.Divider)
-        }) { headerHeight ->
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            val headerHeight = 0.dp
             when (tab) {
                 CommunityHomeTab.Recommended -> {
                     val feed = key(sort, activeTopicName, sessionId, revision) {
@@ -146,22 +176,50 @@ internal fun CommunityHome(
                             when {
                                 activeTopicName != null && topic == null -> emptyList()
                                 topic != null && sort == "latest" -> api.communityTopicPosts(topic.id, cursor)
-                                sort == "recommended" -> if (page <= 500) api.communityFeed(sort, null, page) else emptyList()
-                                else -> api.communityFeed(sort, cursor, null)
+                                else -> loadCommunityFeedPage(api::communityFeed, sort, cursor, page)
                             }
                         }
                     }
                     SquarePullRefresh(onRefresh = { refreshBanner(); feed.load(reset = true) }, topInset = headerHeight) {
                         CommunityRecommendations(
                             feed, actions, search, boardNames, recommendations, wide, headerHeight, bottom,
-                            sort, { sort = it }, activeTopicName, activeTopic != null, { topicName = it },
-                            compose, banner, bannerStatus,
+                            sort, { sort = it }, activeTopicName, activeTopic != null, compose,
+                        )
+                    }
+                }
+                CommunityHomeTab.Hot -> {
+                    val feed = key(sessionId, revision, activeTopicName) {
+                        rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "热榜加载失败",
+                            include = { matchesFeedTopic(it, activeTopicName) },
+                            moreAvailable = { hotFallback.value && it.size == POST_PAGE_SIZE },
+                        ) { cursor, page ->
+                            if (hotFallback.value) {
+                                loadCommunityFeedPage(api::communityFeed, "recommended", cursor, page)
+                            } else {
+                                loadHotWithFallback(api::communityHotToday, {
+                                    loadCommunityFeedPage(api::communityFeed, "recommended", null, 0)
+                                }) { failure ->
+                                    Log.w("Community", "今日热榜加载失败，退回推荐流（${failure.javaClass.simpleName}）")
+                                    hotFallback.value = true
+                                }
+                            }
+                        }
+                    }
+                    SquarePullRefresh(onRefresh = {
+                        // 下次刷新再试一次热榜接口；恢复了就不用一直停在降级流。
+                        hotFallback.value = false
+                        refreshBanner()
+                        feed.load(reset = true)
+                    }, topInset = headerHeight) {
+                        CommunityRecommendations(
+                            feed, actions, search, boardNames, hot, wide, headerHeight, bottom,
+                            CommunityHomeTab.Hot.savedValue, {}, activeTopicName, false, compose,
                         )
                     }
                 }
                 CommunityHomeTab.Following -> CommunityFollowing(
                     viewModel, sessionId, userId, revision, followingRevision, actions, search, boardNames,
-                    following, headerHeight, bottom, selectTab,
+                    following, headerHeight, bottom, selectTab, activeTopicName, refreshBanner,
                 )
                 CommunityHomeTab.Circles -> {
                     val joinedError = stringResource(R.string.community_joined_boards_failed)
@@ -175,15 +233,75 @@ internal fun CommunityHome(
                     }
                 }
             }
+            CommunityPostFab(
+                when (tab) {
+                    CommunityHomeTab.Recommended -> recommendations
+                    CommunityHomeTab.Hot -> hot
+                    CommunityHomeTab.Following -> following
+                    CommunityHomeTab.Circles -> circleGrid
+                },
+                bottomBarInset, Modifier.align(Alignment.BottomEnd), compose,
+            )
         }
-        CommunityPostFab(
-            when (tab) {
-                CommunityHomeTab.Recommended -> recommendations
-                CommunityHomeTab.Following -> following
-                CommunityHomeTab.Circles -> circleGrid
-            },
-            bottomBarInset, Modifier.align(Alignment.BottomEnd), compose,
-        )
+    }
+}
+
+private fun matchesFeedTopic(post: PostDto, name: String?): Boolean =
+    name == null || post.topics.orEmpty().any { normalizeTopicName(it.topic.name) == normalizeTopicName(name) }
+
+@Composable
+private fun CommunityFeaturedHeader(
+    tab: CommunityHomeTab, onSelect: (CommunityHomeTab) -> Unit,
+    banner: (@Composable (footer: (@Composable (onImage: Boolean) -> Unit)?) -> Unit)?,
+    bannerStatus: (@Composable () -> Unit)?,
+) {
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val select by rememberUpdatedState(onSelect)
+    val currentTab by rememberUpdatedState(tab)
+    val tabs: @Composable (Boolean) -> Unit = { onImage -> CommunityFeedTabRow(tab, onSelect, onImage) }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        AppSurface(Modifier.padding(horizontal = 14.dp).widthIn(max = 560.dp).fillMaxWidth()
+            .pointerInput(rtl) {
+                var distance = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { distance = 0f },
+                    onDragEnd = {
+                        if (abs(distance) >= 32.dp.toPx()) {
+                            select(communityFeedTabAfterSwipe(currentTab, forward = (distance < 0f) != rtl))
+                        }
+                    },
+                ) { _, delta -> distance += delta }
+            }) {
+            // 横幅把标签叠在图片下沿；没有横幅时标签直接落在同一块玻璃上。
+            if (banner != null) banner(tabs) else tabs(false)
+            bannerStatus?.invoke()
+        }
+    }
+}
+
+@Composable
+private fun CommunityFeedTabRow(
+    tab: CommunityHomeTab, onSelect: (CommunityHomeTab) -> Unit, onImage: Boolean,
+) {
+    val activeInk = if (onImage) Color.White else AppColors.TextPrimary
+    val idleInk = if (onImage) Color.White.copy(alpha = .86f) else AppColors.TextSecondary
+    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        communityFeedTabs.forEach { entry ->
+            val active = entry == tab
+            Column(
+                Modifier.heightIn(min = 48.dp)
+                    .selectable(active, role = Role.Tab, onClick = { onSelect(entry) })
+                    .padding(vertical = 5.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(stringResource(entry.label), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    color = if (active) activeInk else idleInk,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                Spacer(Modifier.height(3.dp))
+                Box(Modifier.width(24.dp).height(2.dp)
+                    .then(if (active) Modifier.background(activeInk, AppSurfaceCapsule) else Modifier))
+            }
+        }
     }
 }
 
@@ -192,8 +310,7 @@ private fun CommunityRecommendations(
     feed: CommunityList<PostDto>, actions: CommunityActions, search: String, boardNames: Map<String, String>,
     state: LazyStaggeredGridState, wide: Boolean, headerHeight: Dp, bottom: PaddingValues,
     sort: String, onSort: (String) -> Unit, topicName: String?, topicExists: Boolean,
-    onTopic: (String?) -> Unit, compose: () -> Unit,
-    banner: (@Composable () -> Unit)?, bannerStatus: (@Composable () -> Unit)?,
+    compose: () -> Unit,
 ) {
     val posts = visibleCommunityPosts(feed.items, actions, search)
     BindMainTopBarScroll {
@@ -209,24 +326,21 @@ private fun CommunityRecommendations(
         verticalItemSpacing = 10.dp,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item(key = "filters", span = StaggeredGridItemSpan.FullLine) {
-            RecommendationControls(sort, onSort, topicName, onTopic)
-        }
-        if (banner != null) item(key = "banner", span = StaggeredGridItemSpan.FullLine) { banner() }
-        if (bannerStatus != null) item(key = "banner-status", span = StaggeredGridItemSpan.FullLine) { bannerStatus() }
         if (search.isNotBlank()) item(key = "search", span = StaggeredGridItemSpan.FullLine) {
             Text("仅在当前列表中查找，没找到可滑到底加载更多", color = AppColors.TextSecondary, modifier = Modifier.padding(8.dp))
         }
         items(posts, key = PostDto::id) { post ->
-            CommunityRecommendationCard(post, post.boardId?.let(boardNames::get), actions)
+            CommunityRecommendationCard(post, post.boardId?.let(boardNames::get), actions, appGlass = true)
         }
         item(key = "status", span = StaggeredGridItemSpan.FullLine) {
             val empty = when {
+                sort == CommunityHomeTab.Hot.savedValue -> stringResource(R.string.community_hot_empty)
                 topicName == null -> "这里还没有帖子，点右下角发第一条吧"
                 topicExists && sort == "recommended" -> stringResource(R.string.community_topic_no_recommendations, topicName)
                 else -> "还没有 #$topicName 的帖子"
             }
             val emptyAction: (@Composable () -> Unit)? = when {
+                sort == CommunityHomeTab.Hot.savedValue -> null
                 topicName == null -> null
                 topicExists && sort == "recommended" -> {
                     { TextButton(onClick = { onSort("latest") }) { Text(stringResource(R.string.community_view_latest)) } }
@@ -241,8 +355,11 @@ private fun CommunityRecommendations(
 }
 
 @Composable
-private fun RecommendationControls(sort: String, onSort: (String) -> Unit, topicName: String?, onTopic: (String?) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun CommunityFeedFilters(
+    topicName: String?, onTopic: (String?) -> Unit, onCircles: () -> Unit, onSearch: () -> Unit,
+    notifications: (@Composable () -> Unit)?, sort: String?, onSort: (String) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).selectableGroup().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -255,33 +372,58 @@ private fun RecommendationControls(sort: String, onSort: (String) -> Unit, topic
                     ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        name ?: stringResource(R.string.community_all_topics),
-                        modifier = Modifier.clip(RoundedCornerShape(50))
-                            .background(if (selected) communitySoftTint(AppColors.Accent) else AppColors.ChipIdle)
-                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                        color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
-                        fontSize = 12.sp, maxLines = 1,
-                    )
+                    Box(Modifier.height(28.dp).then(if (selected) Modifier.background(AppColors.Accent, AppSurfaceCapsule)
+                        else Modifier).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            when (name) {
+                                null -> stringResource(R.string.community_all_topics)
+                                "学习" -> stringResource(R.string.community_learning_topic)
+                                else -> name
+                            },
+                            color = if (selected) AppColors.OnAccent else AppColors.TextPrimary,
+                            fontSize = 12.sp, maxLines = 1,
+                        )
+                    }
                 }
+            }
+            Row(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onCircles).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.community_more_circles), color = AppColors.TextPrimary, fontSize = 12.sp)
+                Text(" ›", color = AppColors.TextPrimary, fontSize = 14.sp)
             }
         }
-        var menu by remember { mutableStateOf(false) }
-        val sortLabels = listOf("recommended" to R.string.community_recommended, "latest" to R.string.community_latest)
-        Box {
-            TextButton(onClick = { menu = true }, modifier = Modifier.heightIn(min = 48.dp),
-                contentPadding = PaddingValues(start = 8.dp, end = 0.dp)) {
-                Text(stringResource(if (sort == "latest") R.string.community_latest else R.string.community_recommended),
-                    color = AppColors.TextPrimary, maxLines = 1)
-                Icon(Icons.Rounded.ArrowDropDown, stringResource(R.string.community_sort), tint = AppColors.TextSecondary)
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = AppColors.SurfaceOpaque) {
-                sortLabels.forEach { (value, label) ->
-                    DropdownMenuItem(text = { Text(stringResource(label), color = AppColors.TextPrimary) }, onClick = {
-                        onSort(value)
-                        menu = false
-                    })
-                }
+        if (sort != null) CommunitySortControl(sort, onSort)
+        CommunitySearchButton(onSearch)
+        notifications?.invoke()
+    }
+}
+
+@Composable
+private fun CommunitySearchButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = !OverlayDismissGuard.cooling(), modifier = Modifier.size(48.dp)) {
+        Icon(Icons.Rounded.Search, stringResource(R.string.community_search), tint = AppColors.TextPrimary)
+    }
+}
+
+@Composable
+private fun CommunitySortControl(sort: String, onSort: (String) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    val sortLabels = listOf("recommended" to R.string.community_recommended, "latest" to R.string.community_latest)
+    Box {
+        TextButton(onClick = { menu = true }, modifier = Modifier.heightIn(min = 48.dp),
+            contentPadding = PaddingValues(start = 8.dp, end = 0.dp)) {
+            Text(stringResource(if (sort == "latest") R.string.community_latest else R.string.community_recommended),
+                color = AppColors.TextPrimary, maxLines = 1)
+            Icon(Icons.Rounded.ArrowDropDown, stringResource(R.string.community_sort), tint = AppColors.TextSecondary)
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false },
+            modifier = Modifier.appSurface(backdrop = null), shape = AppSurfaceShape,
+            containerColor = androidx.compose.ui.graphics.Color.Transparent, tonalElevation = 0.dp, shadowElevation = 0.dp) {
+            sortLabels.forEach { (value, label) ->
+                DropdownMenuItem(text = { Text(stringResource(label), color = AppColors.TextPrimary) }, onClick = {
+                    onSort(value)
+                    menu = false
+                })
             }
         }
     }
@@ -292,11 +434,14 @@ private fun CommunityFollowing(
     viewModel: AppViewModel, sessionId: String?, userId: String?, revision: Int, followingRevision: Int,
     actions: CommunityActions, search: String, boardNames: Map<String, String>,
     grid: LazyGridState, headerHeight: Dp, bottom: PaddingValues, selectTab: (CommunityHomeTab) -> Unit,
+    topicName: String?, refreshBanner: () -> Unit,
 ) {
     val discover: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.Center) {
             TextButton(onClick = { selectTab(CommunityHomeTab.Circles) }) { Text(stringResource(R.string.community_circles)) }
-            TextButton(onClick = { selectTab(CommunityHomeTab.Recommended) }) { Text(stringResource(R.string.community_recommended)) }
+            TextButton(onClick = { selectTab(CommunityHomeTab.Recommended) }) {
+                Text(stringResource(CommunityHomeTab.Recommended.label))
+            }
         }
     }
     if (sessionId == null) {
@@ -311,11 +456,11 @@ private fun CommunityFollowing(
         }
         return
     }
-    val feed = key(sessionId, revision, followingRevision) {
+    val feed = key(sessionId, revision, followingRevision, topicName) {
         val followedAuthors = remember { mutableMapOf<String, Boolean>() }
         var joinedIds by remember { mutableStateOf(emptySet<String>()) }
         rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "关注的帖子加载失败", include = {
-            it.boardId in joinedIds || it.author?.id?.let(followedAuthors::get) == true
+            (it.boardId in joinedIds || it.author?.id?.let(followedAuthors::get) == true) && matchesFeedTopic(it, topicName)
         }) { cursor, _ ->
             viewModel.communityAuthorized(sessionId) { bearer ->
                 if (cursor == null) {
@@ -341,11 +486,11 @@ private fun CommunityFollowing(
             }
         }
     }
-    SquarePullRefresh(onRefresh = { feed.load(reset = true) }, topInset = headerHeight) {
+    SquarePullRefresh(onRefresh = { refreshBanner(); feed.load(reset = true) }, topInset = headerHeight) {
         CommunityPostGrid(
             feed, actions, search, bottom, headerHeight,
             empty = stringResource(R.string.community_following_empty), boardNames = boardNames,
-            emptyAction = discover, gridState = grid, columns = 1,
+            emptyAction = discover, gridState = grid, columns = 1, appGlass = true,
         )
     }
 }
@@ -360,11 +505,10 @@ private fun CommunityCircles(
     CommunityGrid(bottom, headerHeight, grid, fixedColumns = if (wide) 3 else 2) {
         communityFullRow("joined") { JoinedBoards(joined, login, actions) }
         items(boards, key = BoardDto::id) { board ->
-            val origin = rememberLaunchSource(board.id, 14.dp, AppColors.Surface)
-            Surface(
+            val origin = rememberLaunchSource(board.id, AppSurfaceCorner, AppColors.SurfaceOpaque)
+            AppSurface(
                 onClick = { origin.launch { actions.navigate(CommunityDestination.Board(board.id)) } },
                 modifier = Modifier.fillMaxWidth().launchOrigin(origin),
-                color = AppColors.Surface, shape = RoundedCornerShape(14.dp),
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     BoardIdentityIcon(board)
@@ -406,11 +550,10 @@ private fun JoinedBoards(joined: CommunityResource<List<BoardDto>>?, login: () -
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(boards, key = BoardDto::id) { board ->
-                    val origin = rememberLaunchSource(board.id, 14.dp, AppColors.Surface)
-                    Surface(
+                    val origin = rememberLaunchSource(board.id, AppSurfaceCorner, AppColors.SurfaceOpaque)
+                    AppSurface(
                         onClick = { origin.launch { actions.navigate(CommunityDestination.Board(board.id)) } },
                         modifier = Modifier.width(86.dp).launchOrigin(origin),
-                        color = AppColors.Surface, shape = RoundedCornerShape(14.dp),
                     ) {
                         Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {

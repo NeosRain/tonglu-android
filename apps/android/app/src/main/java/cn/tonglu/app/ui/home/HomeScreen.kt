@@ -52,6 +52,7 @@ internal fun HomeScreen(
     onOpenTool: (ToolEntry) -> Unit,
     openingServiceId: String? = null,
     topInset: Dp = 0.dp,
+    active: Boolean = true,
     examStore: cn.tonglu.app.data.exam.ExamStore,
     onOpenExamCalendar: () -> Unit,
     onOpenExam: (cn.tonglu.app.data.exam.ExamEvent) -> Unit,
@@ -74,6 +75,7 @@ internal fun HomeScreen(
         weekFilter = state.currentWeek ?: 0
     }
     var showTermStartDialog by remember { mutableStateOf(false) }
+    var quickRefreshKey by remember { mutableIntStateOf(0) }
     var fullscreenTimetable by rememberSaveable { mutableStateOf(false) }
     var timetableOrigin by remember { mutableStateOf(Rect.Zero) }
     var timetableBounds by remember { mutableStateOf(Rect.Zero) }
@@ -181,10 +183,11 @@ internal fun HomeScreen(
         )
     } else courseEditor()
 
-    // 一级页面仅广场有下拉刷新；首页和学习使用本地状态，社团频道后续接入实时更新。
+    // 首页下拉刷新只重查「空教室 · 现在」这类实时数据；课表本身仍读本机状态。
     val listState = rememberLazyListState()
     BindMainTopBarScroll { listState.topBarScrollPx() }
-    Box(modifier = Modifier.fillMaxSize()) {
+    PullRefreshQuote(quote = null, onRefresh = { quickRefreshKey++ },
+        idleHint = "下拉刷新", modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = listState,
@@ -239,6 +242,12 @@ internal fun HomeScreen(
                     scoreDemo = scoreDemo,
                     onAppearance = onTimetableAppearance,
                 )
+            }
+            item(key = "home_quick_cards") {
+                HomeQuickCards(state.courses, state.termStart, todayEpochDay = epochDay,
+                    refreshKey = quickRefreshKey, active = active) {
+                    onOpenTool(ToolCatalog.classroom)
+                }
             }
             item(key = "community_highlights") { communityHighlights() }
             item(key = "tools") {

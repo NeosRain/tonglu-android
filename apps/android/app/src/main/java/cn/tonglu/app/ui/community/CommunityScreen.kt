@@ -217,6 +217,7 @@ internal fun CommunityPostGrid(
     emptyAction: (@Composable () -> Unit)? = null,
     columns: Int? = null,
     gridState: LazyGridState = rememberLazyGridState(),
+    appGlass: Boolean = false,
     header: LazyGridScope.() -> Unit = {},
 ) {
     val posts = visibleCommunityPosts(feed.items, actions, search)
@@ -227,7 +228,7 @@ internal fun CommunityPostGrid(
         }
         items(posts, key = PostDto::id) { post ->
             Column {
-                CommunityPostCard(post, source ?: post.boardId?.let(boardNames::get), actions)
+                CommunityPostCard(post, source ?: post.boardId?.let(boardNames::get), actions, appGlass)
                 if (onManage != null) {
                     TextButton(onClick = { onManage(post) }, modifier = Modifier.align(Alignment.End).padding(end = 8.dp)) {
                         Text("管理帖子")

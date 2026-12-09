@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.community
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableState
@@ -19,6 +20,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +45,8 @@ internal class CommunityList<T>(
     private val id: (T) -> String,
     private val failureMessage: String,
     private val include: (T) -> Boolean = { true },
+    /** 单页接口（如今日热榜）可以覆盖「还有下一页」的判断。 */
+    private val moreAvailable: (List<T>) -> Boolean = { it.size == pageSize },
     private val request: suspend (cursor: String?, page: Int) -> List<T>,
 ) {
     var items by mutableStateOf(emptyList<T>())
@@ -68,7 +72,7 @@ internal class CommunityList<T>(
             val next = request(if (replacing) null else cursor, if (replacing) 0 else page)
             // 筛选只影响展示，分页继续按服务端原始响应推进。
             items = ((if (replacing) emptyList() else items) + next.filter(include)).distinctBy(id)
-            hasMore = next.size == pageSize
+            hasMore = moreAvailable(next)
             cursor = next.lastOrNull()?.let(id)
             page = if (replacing) 1 else page + 1
             retryReset = false
@@ -89,12 +93,14 @@ internal fun <T> rememberCommunityList(
     id: (T) -> String,
     failureMessage: String,
     include: (T) -> Boolean = { true },
+    moreAvailable: (List<T>) -> Boolean = { it.size == pageSize },
     request: suspend (String?, Int) -> List<T>,
 ): CommunityList<T> {
     val latestRequest by rememberUpdatedState(request)
     val latestInclude by rememberUpdatedState(include)
+    val latestMoreAvailable by rememberUpdatedState(moreAvailable)
     val list = remember {
-        CommunityList(pageSize, id, failureMessage, { latestInclude(it) }) { cursor, page ->
+        CommunityList(pageSize, id, failureMessage, { latestInclude(it) }, { latestMoreAvailable(it) }) { cursor, page ->
             latestRequest(cursor, page)
         }
     }
@@ -259,16 +265,24 @@ internal fun CommunityField(
     limit: Int,
     enabled: Boolean = true,
     lines: Int = 1,
+    appGlass: Boolean = false,
 ) {
     Text(label, color = AppColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+    val shape = RoundedCornerShape(14.dp)
+    val colors = if (appGlass) TextFieldDefaults.colors(
+        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+        disabledContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
+    ) else TextFieldDefaults.colors(
+        focusedContainerColor = AppColors.SurfaceOpaque, unfocusedContainerColor = AppColors.SurfaceOpaque,
+        disabledContainerColor = AppColors.SurfaceOpaque, focusedIndicatorColor = AppColors.SurfaceOpaque,
+        unfocusedIndicatorColor = AppColors.SurfaceOpaque, disabledIndicatorColor = AppColors.SurfaceOpaque,
+    )
     TextField(
         value, { onChange(it.take(limit)) }, enabled = enabled, singleLine = lines == 1, minLines = lines,
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = AppColors.SurfaceOpaque, unfocusedContainerColor = AppColors.SurfaceOpaque,
-            disabledContainerColor = AppColors.SurfaceOpaque, focusedIndicatorColor = AppColors.SurfaceOpaque,
-            unfocusedIndicatorColor = AppColors.SurfaceOpaque, disabledIndicatorColor = AppColors.SurfaceOpaque,
-        ),
+        modifier = Modifier.fillMaxWidth().then(if (appGlass)
+            Modifier.border(Dp.Hairline, AppColors.TextPrimary.copy(alpha = .30f), shape) else Modifier),
+        shape = shape, colors = colors,
     )
 }
 

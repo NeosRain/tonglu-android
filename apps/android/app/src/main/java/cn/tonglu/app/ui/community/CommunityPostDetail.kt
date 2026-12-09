@@ -118,12 +118,14 @@ internal fun TrackCommunityRead(
 @Composable
 internal fun CommunityReportDialog(
     post: PostDto, onDismiss: () -> Unit,
+    appGlass: Boolean = false,
     onSubmit: (PostReportCategory, String?, (String?) -> Unit) -> Unit,
-) = CommunityReportDialog(post.id, "举报内容", post.title ?: post.body, onDismiss, onSubmit)
+) = CommunityReportDialog(post.id, "举报内容", post.title ?: post.body, onDismiss, appGlass, onSubmit)
 
 @Composable
 internal fun CommunityReportDialog(
     targetId: String, title: String, subject: String, onDismiss: () -> Unit,
+    appGlass: Boolean = false,
     onSubmit: (PostReportCategory, String?, (String?) -> Unit) -> Unit,
 ) {
     var category by remember(targetId) { mutableStateOf<PostReportCategory?>(null) }
@@ -133,6 +135,7 @@ internal fun CommunityReportDialog(
     OriginAlertDialog(
         onDismissRequest = { onDismiss() }, dismissEnabled = !busy,
         containerColor = AppColors.SurfaceOpaque,
+        appGlass = appGlass,
         title = { Text(title) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -147,7 +150,7 @@ internal fun CommunityReportDialog(
                         Text(option.label, color = AppColors.TextPrimary)
                     }
                 }
-                CommunityField(details, { details = it }, "补充说明（可选）", 1000, !busy, lines = 2)
+                CommunityField(details, { details = it }, "补充说明（可选）", 1000, !busy, lines = 2, appGlass = appGlass)
                 error?.let { Text(it, color = AppColors.Danger) }
             }
         },

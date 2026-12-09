@@ -112,7 +112,7 @@ internal fun rememberProfileActivity(
 internal fun ProfileHistoryCard(
     list: ProfileActivityState, onOpenHistory: () -> Unit, onOpenPost: (ProfilePostTarget) -> Unit,
 ) {
-    ProfileGroup {
+    ProfileGroup(glass = true) {
         ProfileHistoryLink(ProfileActivityKind.History.label, onOpenHistory)
         profileHistoryPreview(list.posts).forEach { post ->
             key(post.id) { ProfileActivityRow(post, onOpenPost) }

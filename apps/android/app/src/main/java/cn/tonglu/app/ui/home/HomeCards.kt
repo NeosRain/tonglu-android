@@ -1,8 +1,8 @@
 package cn.tonglu.app.ui.home
 
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.glass.AppSurface
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
@@ -25,21 +25,21 @@ internal val HomeMuted get() = AppColors.TextMuted
  * 实现挪到了 `ScheduleViews.kt` 的 `TimetableCard` 标题行 —— **入口仍在首页，只是不再独占一张卡**。
  */
 
-/** 「是否导入课表和成绩？」提示卡（蓝色，可关）。 */
+/** 「是否导入课表和成绩？」提示卡，可关。 */
 @Composable
 internal fun ImportPromptCard(onImportBoth: () -> Unit, onDismissImportPrompt: () -> Unit) {
-    Surface(color = HomeAccent, shape = RoundedCornerShape(16.dp)) {
+    AppSurface {
         Row(
             Modifier.fillMaxWidth().padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("顺手把这学期的课表和成绩导进来？", color = AppColors.OnAccent,
+            Text("顺手把这学期的课表和成绩导进来？", color = AppColors.TextPrimary,
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = onImportBoth) {
-                Text("去导入", color = AppColors.OnAccent, fontWeight = FontWeight.Bold)
+                Text("去导入", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold)
             }
             IconButton(onClick = onDismissImportPrompt) {
-                Icon(Icons.Outlined.Close, "关闭导入提示", tint = AppColors.OnAccent, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Close, "关闭导入提示", tint = AppColors.TextSecondary, modifier = Modifier.size(18.dp))
             }
         }
     }

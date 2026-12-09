@@ -72,6 +72,15 @@
     <string name="community_see_more">逛逛社区</string>
     <string name="community_following">关注</string>
     <string name="community_recommended">推荐</string>
+    <string name="community_headlines">头条</string>
+    <string name="community_hot">热榜</string>
+    <string name="community_more_circles">更多圈子</string>
+    <string name="community_learning_topic">学习</string>
+    <string name="community_choose_banner">查看第 %1$d 条精选</string>
+    <string name="community_close_search">关闭搜索</string>
+    <string name="community_hot_empty">近期还没有热门帖子</string>
+    <string name="profile_browsing_history">浏览历史</string>
+    <string name="profile_my_books">我的二手书</string>
     <string name="community_circles">圈子</string>
     <string name="community_latest">最新</string>
     <string name="community_sort">排序</string>

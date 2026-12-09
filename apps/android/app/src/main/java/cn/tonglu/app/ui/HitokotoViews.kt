@@ -127,6 +127,7 @@ internal fun PullRefreshQuote(
     onRefresh: suspend () -> Unit,
     topInset: Dp = 0.dp,
     modifier: Modifier = Modifier,
+    idleHint: String = "下拉换一条",
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -233,7 +234,7 @@ internal fun PullRefreshQuote(
             }
             Spacer(Modifier.height(9.dp))
             MiuixText(
-                quote?.text?.trim().orEmpty().ifBlank { "下拉换一条" },
+                quote?.text?.trim().orEmpty().ifBlank { idleHint },
                 color = SvInk,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,

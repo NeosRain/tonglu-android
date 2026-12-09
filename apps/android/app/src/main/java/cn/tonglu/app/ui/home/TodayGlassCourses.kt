@@ -38,6 +38,7 @@ import cn.tonglu.app.ui.CourseSelection
 import cn.tonglu.app.ui.LaunchOrigin
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
+import cn.tonglu.app.ui.glass.appSurface
 import cn.tonglu.app.ui.shortPlace
 import cn.tonglu.app.ui.timetable.LocalTimetableAppearance
 import cn.tonglu.app.ui.timetable.LocalTimetablePaint
@@ -47,8 +48,6 @@ import cn.tonglu.app.ui.timetable.timetableInk
 import cn.tonglu.app.ui.timetable.timetablePaint
 import kotlinx.coroutines.delay
 import java.util.Calendar
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
-import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 
 @Composable
 internal fun TodayClassesCard(
@@ -91,10 +90,7 @@ internal fun TodayClassesCard(
     }
 
     val appearance = LocalTimetableAppearance.current
-    MiuixCard(
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        colors = MiuixCardDefaults.defaultColors(color = AppColors.Surface, contentColor = AppColors.TextPrimary),
-    ) {
+    Column(Modifier.fillMaxWidth().appSurface().padding(horizontal = 14.dp, vertical = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("今日", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(ScheduleText.todayLabel(), style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)

@@ -894,7 +894,7 @@ internal fun TimetableGrid(
 /** 今天放假时主页顶部的「放假中」横幅 */
 @Composable
 internal fun HolidayBanner(span: Holidays.HolidaySpan) {
-    Surface(color = themeColor(Color(0xFFF0F2F5), AppColors.ChipIdle), shape = RoundedCornerShape(14.dp)) {
+    cn.tonglu.app.ui.glass.AppSurface {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -907,7 +907,7 @@ internal fun HolidayBanner(span: Holidays.HolidaySpan) {
                 )
                 MiuixText(
                     "${span.rangeLabel()} · 法定假期，上课安排以学校通知为准",
-                    color = SvMuted,
+                    color = AppColors.TextSecondary,
                     style = MaterialTheme.typography.bodySmall,
                 )
             }

@@ -1,6 +1,5 @@
 package cn.tonglu.app.ui.clubs
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,14 +22,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.ClubActivityDto
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.glass.appSurface
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -106,8 +103,7 @@ internal fun ClubActivityBannerCard(
         // ---- 图位（固定比例；当前是主题色版式，不是假图）----
         Box(
             Modifier.fillMaxWidth().aspectRatio(BANNER_ASPECT)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.linearGradient(listOf(AppColors.Accent.copy(alpha = .22f), AppColors.Surface)))
+                .appSurface()
                 .then(coverModifier)
                 .padding(12.dp),
             contentAlignment = Alignment.BottomStart,

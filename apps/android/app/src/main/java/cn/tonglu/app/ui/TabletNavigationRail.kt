@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.DarkNavigationShadow
+import cn.tonglu.app.ui.glass.appSurface
 import cn.tonglu.app.ui.glass.navigationBackdropTone
 import cn.tonglu.app.ui.glass.rememberBottomBackdrop
 import com.kyant.backdrop.Backdrop
@@ -63,6 +64,7 @@ internal fun TabletNavigationRail(
     tabs: List<String>, filledIcons: List<ImageVector>, outlinedIcons: List<ImageVector>,
     selectedTab: Int, onSelect: (Int) -> Unit, backdrop: Backdrop, glass: Boolean,
     modifier: Modifier = Modifier,
+    appGlass: Boolean = false,
     header: @Composable () -> Unit = {},
 ) {
     val slotPx = with(LocalDensity.current) { (SlotHeight + SlotGap).toPx() }
@@ -81,7 +83,9 @@ internal fun TabletNavigationRail(
     val surfaceColor = GlassTokens.navigationSurface(AppColors.SurfaceOpaque, dark, glass)
     val indicatorColor = if (dark) GlassTokens.DarkNavigationIndicator else AppColors.Accent.copy(alpha = .14f)
 
-    val surface = if (glass) Modifier.drawBackdrop(
+    val surface = if (appGlass) {
+        Modifier.appSurface(RectangleShape, if (glass) rememberBottomBackdrop(backdrop) else null)
+    } else if (glass) Modifier.drawBackdrop(
         backdrop = rememberBottomBackdrop(backdrop),
         shape = { RectangleShape },
         effects = {
@@ -96,11 +100,11 @@ internal fun TabletNavigationRail(
     Column(
         modifier.fillMaxHeight()
             .then(surface)
-            .drawBehind {
+            .then(if (appGlass) Modifier else Modifier.drawBehind {
                 val stroke = .5.dp.toPx()
                 val edge = if (layoutDirection == LayoutDirection.Ltr) size.width - stroke / 2f else stroke / 2f
                 drawLine(hairline, Offset(edge, 0f), Offset(edge, size.height), stroke)
-            }
+            })
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
             .width(TabletRailWidth)
             .semantics { contentDescription = "主导航侧栏" },
@@ -130,14 +134,18 @@ internal fun TabletNavigationRail(
             )
         }) {
             // 唯一一枚选中胶囊，跟随 position 连续移动：切页是「滑过去」，不是「这里灭、那里亮」。
-            Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
-                .graphicsLayer { translationY = position * slotPx }
-                .size(IndicatorWidth, IndicatorHeight)
-                .background(indicatorColor, RoundedCornerShape(50)))
+            if (!appGlass) {
+                Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
+                    .graphicsLayer { translationY = position * slotPx }
+                    .size(IndicatorWidth, IndicatorHeight)
+                    .background(indicatorColor, RoundedCornerShape(50)))
+            }
             Column(verticalArrangement = Arrangement.spacedBy(SlotGap), horizontalAlignment = Alignment.CenterHorizontally) {
                 tabs.forEachIndexed { index, title ->
-                    val selected = (if (dark) position.roundToInt() else previewIndex?.roundToInt() ?: selectedTab) == index
-                    val tint = if (dark) {
+                    val selected = (if (dark || appGlass) position.roundToInt() else previewIndex?.roundToInt() ?: selectedTab) == index
+                    val tint = if (appGlass) {
+                        if (selected) AppColors.TextPrimary else AppColors.TextSecondary
+                    } else if (dark) {
                         GlassTokens.darkNavigationTabTint(accent, position, index)
                     } else {
                         val lightTint by animateColorAsState(

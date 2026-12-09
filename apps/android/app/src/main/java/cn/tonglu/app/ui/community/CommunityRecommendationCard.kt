@@ -26,6 +26,9 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AppPalette
 import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.UserAvatar
+import cn.tonglu.app.ui.glass.AppSurfaceCorner
+import cn.tonglu.app.ui.glass.AppSurfaceShape
+import cn.tonglu.app.ui.glass.appSurface
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.markdownExcerpt
 import cn.tonglu.app.ui.rememberLaunchSource
@@ -39,23 +42,26 @@ internal fun communitySoftTint(accent: Color): Color =
     accent.copy(alpha = .12f).compositeOver(AppColors.SurfaceOpaque)
 
 @Composable
-internal fun CommunityRecommendationCard(post: PostDto, boardName: String?, actions: CommunityActions) {
+internal fun CommunityRecommendationCard(
+    post: PostDto, boardName: String?, actions: CommunityActions, appGlass: Boolean = false,
+) {
     val media = remember(post.body) { parseCommunityPostMedia(decodeCommunityPostLayout(post.body).markdown) }
     val excerpt = remember(media.markdown) { markdownExcerpt(media.markdown) }
     val cover = media.images.firstOrNull()
     val title = post.title?.takeIf { it.isNotBlank() }
     val name = post.topics?.firstOrNull()?.topic?.name ?: boardName ?: post.category.toCategoryName()
-    val color = if (cover == null) {
+    val color = if (appGlass) Color.Transparent else if (cover == null) {
         communitySoftTint(communityTextCardPalette(name).colors(AppTheme.darkState).accent)
     } else AppColors.Surface
-    val origin = rememberLaunchSource(post.id, 14.dp, color)
+    val origin = rememberLaunchSource(post.id, if (appGlass) AppSurfaceCorner else 14.dp,
+        if (appGlass) AppColors.SurfaceOpaque else color)
     Surface(
         onClick = { origin.launch { actions.openPost(post) } },
-        modifier = Modifier.fillMaxWidth().launchOrigin(origin),
-        color = color, shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth().launchOrigin(origin).then(if (appGlass) Modifier.appSurface() else Modifier),
+        color = color, shape = if (appGlass) AppSurfaceShape else RoundedCornerShape(14.dp),
     ) {
         Column {
-            if (cover != null) CommunityCover(cover)
+            if (cover != null) CommunityCover(cover, appGlass)
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (cover != null || title != null) {
                     Text(
@@ -83,11 +89,11 @@ internal fun CommunityRecommendationCard(post: PostDto, boardName: String?, acti
 }
 
 @Composable
-private fun CommunityCover(url: String) {
+private fun CommunityCover(url: String, appGlass: Boolean) {
     var aspect by remember(url) { mutableFloatStateOf(1f) }
     var failed by remember(url) { mutableStateOf(false) }
     Box(
-        Modifier.fillMaxWidth().aspectRatio(aspect).background(AppColors.ChipIdle),
+        Modifier.fillMaxWidth().aspectRatio(aspect).then(if (appGlass) Modifier else Modifier.background(AppColors.ChipIdle)),
         contentAlignment = Alignment.Center,
     ) {
         if (failed) {

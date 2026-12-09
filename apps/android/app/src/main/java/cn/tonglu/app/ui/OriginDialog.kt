@@ -1,5 +1,8 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.AppSurfaceShape
+import cn.tonglu.app.ui.glass.appSurface
+
 import android.graphics.drawable.ColorDrawable
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.Window
@@ -186,15 +189,18 @@ internal fun OriginAlertDialog(
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     dismissEnabled: Boolean = true,
     useLaunchOrigin: Boolean = true,
+    appGlass: Boolean = false,
 ) {
     val actions = rememberOriginDialogScope(onDismissRequest, dismissEnabled, useLaunchOrigin)
+    val panelShape = if (appGlass) AppSurfaceShape else shape
     OriginDialogWindow(actions, properties, dismissEnabled, containerColor,
-        containerCorner = (shape as? RoundedCornerShape)?.topStart ?: CornerSize(0.dp),
+        containerCorner = (panelShape as? RoundedCornerShape)?.topStart ?: CornerSize(0.dp),
         boundedAlert = true) {
         val paneLabel = stringResource(androidx.compose.material3.R.string.m3c_dialog)
         Surface(
-            modifier.widthIn(min = 280.dp, max = 560.dp).semantics { paneTitle = paneLabel },
-            shape = shape, color = containerColor, tonalElevation = tonalElevation,
+            modifier.widthIn(min = 280.dp, max = 560.dp).semantics { paneTitle = paneLabel }
+                .then(if (appGlass) Modifier.appSurface(backdrop = null) else Modifier),
+            shape = panelShape, color = if (appGlass) Color.Transparent else containerColor, tonalElevation = tonalElevation,
         ) {
             val typography = MaterialTheme.typography
             Column(Modifier.padding(24.dp)) {

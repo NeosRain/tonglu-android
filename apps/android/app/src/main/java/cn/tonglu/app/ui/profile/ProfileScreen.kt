@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.LegalDocumentLinks
@@ -15,6 +16,7 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.window.Dialog
@@ -32,6 +34,7 @@ import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 import cn.tonglu.app.ui.MainHeaderRowHeight
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import cn.tonglu.app.ui.statusBarScrim
 
 import android.os.Build
@@ -47,6 +50,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -198,6 +204,7 @@ internal fun ProfileScreen(
     history: ProfileActivityState?,
     onOpenActivityPost: (ProfilePostTarget) -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenMyBooks: (() -> Unit)?,
     onOpenTopicHistory: () -> Unit,
     onLogin: () -> Unit,
     onOpenAccountSettings: () -> Unit,
@@ -226,7 +233,7 @@ internal fun ProfileScreen(
     BindMainTopBarScroll { listState.topBarScrollPx() }
     val flatHeader = !LocalGlassNavigationEnabled.current
     val header: @Composable (Modifier) -> Unit = { modifier ->
-        val foreground = if (flatHeader) AppColors.OnHeader else AppColors.TextPrimary
+        val foreground = AppColors.TextPrimary
         Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically) {
             if (session != null) {
@@ -242,13 +249,15 @@ internal fun ProfileScreen(
     }
     Column {
         if (flatHeader) {
-            header(Modifier.background(AppColors.Header).heightIn(min = MainHeaderRowHeight).padding(horizontal = 12.dp))
+            header(Modifier.heightIn(min = MainHeaderRowHeight).padding(horizontal = 12.dp))
         }
+        val bottomPadding = LocalMainNavigationBottomPadding.current
         LazyColumn(
-            Modifier.fillMaxSize().then(if (flatHeader) Modifier.clipToBounds() else Modifier.statusBarScrim(topInset)),
+            Modifier.fillMaxSize().profileListFade(bottomPadding)
+                .then(if (flatHeader) Modifier.clipToBounds() else Modifier.statusBarScrim(topInset)),
             state = listState,
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp,
-                top = if (flatHeader) 8.dp else topInset + 4.dp, bottom = LocalMainNavigationBottomPadding.current),
+                top = if (flatHeader) 8.dp else topInset + 4.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             if (!flatHeader) item("profile-toolbar") { header(Modifier) }
@@ -266,8 +275,14 @@ internal fun ProfileScreen(
                     if (session != null) {
                         add(ProfileShortcut("校园认证", Icons.Rounded.VerifiedUser, ProfileGreen, onOpen = onCampusVerification))
                         onOpenStaffReview?.let {
-                            add(ProfileShortcut("审核中心", Icons.Rounded.VerifiedUser, ProfileGreen,
+                            add(ProfileShortcut("审核中心", Icons.Rounded.Gavel, ProfilePurple,
                                 unread = state.staffCounts?.total ?: 0, onOpen = it))
+                        }
+                        add(ProfileShortcut(stringResource(R.string.profile_browsing_history), Icons.Rounded.History,
+                            ProfileGray, onOpen = onOpenHistory))
+                        if (onOpenMyBooks != null) {
+                            add(ProfileShortcut(stringResource(R.string.profile_my_books), Icons.AutoMirrored.Rounded.MenuBook,
+                                ProfileOrange, onOpen = onOpenMyBooks))
                         }
                     }
                 })
@@ -276,11 +291,23 @@ internal fun ProfileScreen(
                 item("profile-history") { ProfileHistoryCard(history, onOpenHistory, onOpenActivityPost) }
             }
             item("profile-topic-history") {
-                ProfileGroup { ProfileHistoryLink(stringResource(R.string.topic_history_title), onOpenTopicHistory) }
+                ProfileGroup(glass = true) { ProfileHistoryLink(stringResource(R.string.topic_history_title), onOpenTopicHistory) }
             }
         }
     }
 }
+
+private fun Modifier.profileListFade(bottomPadding: Dp): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val start = (size.height - bottomPadding.toPx() + 4.dp.toPx()).coerceAtLeast(0f)
+            drawRect(
+                brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent),
+                    startY = start, endY = start + 24.dp.toPx()),
+                blendMode = BlendMode.DstIn,
+            )
+        }
 
 @Composable
 private fun ProfileToolbarAction(
@@ -289,7 +316,7 @@ private fun ProfileToolbarAction(
     val origin = rememberLaunchSource(label, 20.dp)
     IconButton(onClick = { origin.launch(onOpen) }, modifier = Modifier.size(48.dp).launchOrigin(origin)) {
         BadgedBox(badge = { ProfileUnreadBadge(unread) }) {
-            Icon(icon, if (unread > 0) "$label，$unread 条未读" else label, tint = tint)
+            Icon(icon, if (unread > 0) "$label，$unread 条未读" else label, tint = tint, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -310,7 +337,7 @@ private data class ProfileShortcut(
 
 @Composable
 private fun ProfileShortcutGrid(shortcuts: List<ProfileShortcut>) {
-    ProfileGroup {
+    ProfileGroup(glass = true) {
         Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
             shortcuts.chunked(4).forEach { row ->
                 Row(Modifier.fillMaxWidth()) {
@@ -320,7 +347,12 @@ private fun ProfileShortcutGrid(shortcuts: List<ProfileShortcut>) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             BadgedBox(badge = { ProfileUnreadBadge(shortcut.unread) }) {
-                                ProfileIcon(shortcut.icon, shortcut.color)
+                                Box(Modifier.size(44.dp).border(Dp.Hairline,
+                                    AppColors.TextPrimary.copy(alpha = .22f), RoundedCornerShape(14.dp)),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(shortcut.icon, contentDescription = null, tint = shortcut.color,
+                                        modifier = Modifier.size(24.dp))
+                                }
                             }
                             Text(shortcut.label, color = AppColors.TextPrimary, style = MaterialTheme.typography.labelMedium,
                                 textAlign = TextAlign.Center)

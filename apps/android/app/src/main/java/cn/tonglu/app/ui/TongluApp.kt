@@ -216,6 +216,11 @@ import cn.tonglu.app.ui.books.BooksHome
 import cn.tonglu.app.ui.books.BooksHost
 import cn.tonglu.app.ui.books.LocalBooksAccess
 import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.glass.AppSurfaceCapsule
+import cn.tonglu.app.ui.glass.appSurface
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import cn.tonglu.app.ui.glass.GlassBottomTokens
 import cn.tonglu.app.ui.glass.LiquidBottomTabs
 import cn.tonglu.app.ui.glass.LiquidBottomTab
@@ -416,8 +421,10 @@ private fun TongluAppContent(
     val currentTab = tabs[selectedTab]
     var communityLayerVisible by remember { mutableStateOf(false) }
     val communityInDetail = currentTab == MainTab.Community && communityLayerVisible
-    val showMainSearch = currentTab.hasSearch && !communityInDetail
+    val showMainSearch = currentTab == MainTab.Home
+    val appGlass = currentTab != MainTab.Books
     var search by rememberSaveable { mutableStateOf("") }
+    var communitySearch by rememberSaveable { mutableStateOf("") }
     var toolsAiQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var showCourseDialog by remember { mutableStateOf(false) }
     var editingCourse by remember { mutableStateOf<CourseDto?>(null) }
@@ -536,7 +543,8 @@ private fun TongluAppContent(
     val statusBarTop = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     val timetableAppearance = cn.tonglu.app.ui.timetable.LocalTimetableAppearance.current
     var timetableAppearanceOpen by rememberSaveable { mutableStateOf(false) }
-    ThemeSystemBars(lightStatusIcons = if (timetableAppearanceOpen || useGlassNav) AppTheme.darkState else AppColors.OnHeader == Color.White)
+    ThemeSystemBars(lightStatusIcons = if (timetableAppearanceOpen || useGlassNav || appGlass) AppTheme.darkState
+        else AppColors.OnHeader == Color.White)
     val topBarScroll = remember(tabs) { List(tabs.size) { MainTopBarScroll() } }
     // IME 缩小可用窗口时，全局导航不能被布局到底部键盘上方。
     val navigationImeVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
@@ -894,24 +902,23 @@ private fun TongluAppContent(
             val bottomBarClearance = (GlassTokens.BarPanelHeightDp + GlassTokens.BarVerticalMarginDp).dp
             val bottomBarInsets = if (useGlassNav && !navigationImeVisible) WindowInsets.safeDrawing else WindowInsets.navigationBars
             val bottomBarInset = if (useRail) 0.dp else bottomBarClearance + bottomBarInsets.asPaddingValues().calculateBottomPadding()
-            val opaqueSearchHeader: (@Composable (MainTab) -> Unit)? = if (useGlassNav) null else {
-                { tab ->
+            val mainSearchHeader: @Composable (MainTab) -> Unit = { tab ->
                     TopActionRow(
-                        search = search,
+                        search = if (tab == MainTab.Community) communitySearch else search,
                         searchHint = if (tab == MainTab.Community) stringResource(R.string.community_search) else null,
-                        onSearchChange = { search = it },
+                        onSearchChange = { if (tab == MainTab.Community) communitySearch = it else search = it },
                         avatarName = state.session?.displayName,
                         avatarPath = state.session?.avatarUrl,
                         onOpenProfile = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
                         enabled = !OverlayDismissGuard.cooling(),
+                        appGlass = tab == MainTab.Home,
                         trailing = if (tab == MainTab.Community && !communityInDetail) {
                             { NotificationBell(notificationInbox?.unread?.total ?: 0, !OverlayDismissGuard.cooling(),
                                 AppColors.OnHeader, openNotifications) }
                         } else null,
                     )
-                }
             }
-            if (!useGlassNav) {
+            if (!useGlassNav && !appGlass) {
                 Box(Modifier.fillMaxWidth().height(statusBarTop).background(AppColors.Header))
             }
             CompositionLocalProvider(LocalMainNavigationBottomPadding provides
@@ -941,7 +948,7 @@ private fun TongluAppContent(
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
                 when (tabs[page]) {
                     MainTab.Home -> Column(Modifier.fillMaxSize().padding(top = topInset)) {
-                        opaqueSearchHeader?.invoke(MainTab.Home)
+                        if (!useGlassNav) mainSearchHeader(MainTab.Home)
                         var visited by remember { mutableStateOf(selectedTab == page) }
                         if (selectedTab == page && !visited) SideEffect { visited = true }
                         val highlights = if (visited || selectedTab == page) key(state.staffRevision) {
@@ -955,6 +962,7 @@ private fun TongluAppContent(
                         ) { HomeScreen(
                         state = state,
                         search = search,
+                        active = selectedTab == page,
                         onAdd = { editingCourse=null;courseSaveError=null;showCourseDialog = true },
                         onEditCourse = { editingCourse=it;courseSaveError=null;showCourseDialog=true },
                         courseEditor = courseEditor,
@@ -986,10 +994,13 @@ private fun TongluAppContent(
                     MainTab.Community -> LaboratoryCommunityScreen(
                         state = state, viewModel = viewModel,
                         onClose = { selectMainTab(MainTab.Home) }, onOpenMaterial = openListeningMaterial,
-                        topInset = topInset,
-                        mainSearch = search, visible = selectedTab == page,
-                        mainHeader = if (opaqueSearchHeader == null) null else {
-                            { opaqueSearchHeader(MainTab.Community) }
+                        topInset = if (useGlassNav) statusBarTop else 0.dp,
+                        mainSearch = communitySearch, visible = selectedTab == page,
+                        mainHeader = { mainSearchHeader(MainTab.Community) },
+                        onMainSearchChange = { communitySearch = it },
+                        mainNotification = {
+                            NotificationBell(notificationInbox?.unread?.total ?: 0, !OverlayDismissGuard.cooling(),
+                                AppColors.TextPrimary, openNotifications)
                         },
                         wideCommunity = useRail,
                         initialPostId = deepLinkPostId.takeIf { mainPager.settledPage == page },
@@ -1024,6 +1035,9 @@ private fun TongluAppContent(
                         history = profileHistory,
                         onOpenActivityPost = { profilePost = it },
                         onOpenHistory = { profileActivityPage = ProfileActivityKind.History },
+                        onOpenMyBooks = booksAccess?.let { access ->
+                            { access.open(BooksEntry(action = BooksAction.Mine)) }
+                        },
                         onOpenTopicHistory = { showTopicHistory = true },
                         onLogin = viewModel::openLogin,
                         onOpenAccountSettings = { showAccountSettings = true },
@@ -1058,6 +1072,7 @@ private fun TongluAppContent(
                         .padding(start = railSpace),
                     contentPadding = if (useRail) 24.dp else 12.dp,
                     scrollOffsetPx = { topBarScroll[selectedTab].readOffset?.invoke() ?: 0f },
+                    appGlass = true,
                 ) {
                     // 返回穿透冷却期：整条顶栏这一小会儿点不动（见 OverlayDismissGuard）。
                     // 判一次、传给三个控件，而不是各自去读 —— 免得出现「搜索框解禁了、头像还没有」的错位。
@@ -1078,14 +1093,11 @@ private fun TongluAppContent(
                         value = search,
                         onValueChange = { search = it },
                         onGlass = true,
-                        hint = if (currentTab == MainTab.Community) stringResource(R.string.community_search) else "搜索当前页面",
-                        backdrop = liquidBackdrop,
+                        hint = "搜索当前页面",
+                        appGlass = true,
                         enabled = !topBarCooling,
                         modifier = Modifier.weight(1f),
                     )
-                    if (currentTab == MainTab.Community) {
-                        NotificationBell(notificationInbox?.unread?.total ?: 0, !topBarCooling, AppColors.TextPrimary, openNotifications)
-                    }
                     }
                     }
                 }
@@ -1098,6 +1110,7 @@ private fun TongluAppContent(
                     backdrop = liquidBackdrop,
                     hiddenFraction = { barAutoHide.hiddenFraction },
                     modifier = Modifier.align(Alignment.BottomCenter),
+                    appGlass = appGlass,
                 )
             } else {
                 if (!useRail && !navigationImeVisible && !communityInDetail) CoolapkNavigationBar(
@@ -1107,12 +1120,14 @@ private fun TongluAppContent(
                     selectedTab = if (GlassTokens.DarkGlass) mainPager.targetPage else selectedTab,
                     onSelect = tabNavigator::select,
                     modifier = Modifier.align(Alignment.BottomCenter),
+                    appGlass = appGlass,
                 )
             }
             if (useRail && !navigationImeVisible) TabletNavigationRail(
                 tabTitles, filledIcons, filledIcons, mainPager.targetPage,
                 { if (!communityInDetail) tabNavigator.select(it) }, liquidBackdrop, useGlassNav,
                 Modifier.align(Alignment.TopStart),
+                appGlass = appGlass,
                 header = {
                     if (useGlassNav) TopBarAvatar(
                         name = state.session?.displayName,
@@ -1573,10 +1588,12 @@ private fun TopActionRow(
     avatarPath: String? = null,
     onOpenProfile: () -> Unit = {},
     enabled: Boolean = true,
+    appGlass: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        Modifier.fillMaxWidth().background(AppColors.Header).heightIn(min = MainHeaderRowHeight)
+        Modifier.fillMaxWidth().then(if (appGlass) Modifier.appSurface(RectangleShape, backdrop = null)
+            else Modifier.background(AppColors.Header)).heightIn(min = MainHeaderRowHeight)
             .padding(horizontal = 12.dp, vertical = if (trailing == null) 6.dp else 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1585,7 +1602,8 @@ private fun TopActionRow(
         TopBarAvatar(avatarName, avatarPath, enabled = enabled, size = 38.dp, onClick = onOpenProfile)
         SearchField(value = search, onValueChange = onSearchChange,
             hint = searchHint ?: "搜索当前页面", enabled = enabled, modifier = Modifier.weight(1f),
-            headerColors = headerSearchColors(AppColors.Header, AppTheme.darkState))
+            headerColors = if (appGlass) null else headerSearchColors(AppColors.Header, AppTheme.darkState),
+            appGlass = appGlass)
         trailing?.invoke()
     }
 }
@@ -1598,6 +1616,7 @@ internal fun CoolapkNavigationBar(
     selectedTab: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    appGlass: Boolean = false,
 ) {
     val dark = GlassTokens.DarkGlass
     val shape = RoundedCornerShape(GlassBottomTokens.CornerDp.dp)
@@ -1610,16 +1629,17 @@ internal fun CoolapkNavigationBar(
             .padding(horizontal = GlassTokens.BarSideMarginDp.dp, vertical = GlassTokens.BarVerticalMarginDp.dp)
             .widthIn(max = (tabs.size * GlassBottomTokens.NavigationSlotWidthDp + 8f).dp)
             .fillMaxWidth()
-            .then(if (dark) Modifier.darkNavigationBorder(shape) else Modifier),
-        color = GlassTokens.navigationSurface(AppColors.SurfaceOpaque, dark, glass = false),
+            .then(if (appGlass) Modifier.appSurface(AppSurfaceCapsule, backdrop = null)
+                else if (dark) Modifier.darkNavigationBorder(shape) else Modifier),
+        color = if (appGlass) Color.Transparent else GlassTokens.navigationSurface(AppColors.SurfaceOpaque, dark, glass = false),
         shape = shape,
-        shadowElevation = 4.dp,
+        shadowElevation = if (appGlass) 0.dp else 4.dp,
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(GlassTokens.BarPanelHeightDp.dp)
-                .then(if (position != null) Modifier.drawBehind {
+                .then(if (position != null && !appGlass) Modifier.drawBehind {
                     val slotWidth = size.width / tabs.size
                     val index = if (layoutDirection == LayoutDirection.Ltr) position.value
                         else tabs.lastIndex - position.value
@@ -1648,7 +1668,9 @@ internal fun CoolapkNavigationBar(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     val selected = (position?.value?.roundToInt() ?: selectedTab) == index
-                    val tint = if (position != null) {
+                    val tint = if (appGlass) {
+                        if (selected) AppColors.TextPrimary else AppColors.TextSecondary
+                    } else if (position != null) {
                         GlassTokens.darkNavigationTabTint(GlassTokens.AccentOnGlass, position.value, index)
                     } else if (selected) NavAccent else NavInactive
                     Icon(
@@ -1680,12 +1702,14 @@ internal fun GlassBottomBar(
     backdrop: com.kyant.backdrop.Backdrop,
     hiddenFraction: () -> Float,
     modifier: Modifier = Modifier,
+    appGlass: Boolean = false,
 ) {
     LiquidBottomTabs(
         selectedTabIndex = { selectedTab },
         onTabSelected = onSelect,
         backdrop = backdrop,
         tabsCount = tabs.size,
+        appGlass = appGlass,
         modifier = modifier
             .graphicsLayer {
                 // 上滑隐藏 / 下滑出现：整条往下推出屏幕（面板高 + 上下外边距，再留点余量）。
@@ -1709,7 +1733,9 @@ internal fun GlassBottomBar(
         tabs.forEachIndexed { index, title ->
             val selected = (visualSelection ?: selectedTab) == index
             LiquidBottomTab(index = index, onClick = { onSelect(index) }) {
-                val tint = if (visualPosition != null) {
+                val tint = if (appGlass) {
+                    if (selected) AppColors.TextPrimary else AppColors.TextSecondary
+                } else if (visualPosition != null) {
                     val animatedTint by remember(visualPosition, accent, index) {
                         derivedStateOf { GlassTokens.darkNavigationTabTint(accent, visualPosition(), index) }
                     }
@@ -1725,6 +1751,7 @@ internal fun GlassBottomBar(
                     title,
                     color = tint,
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (appGlass && selected) FontWeight.SemiBold else null,
                 )
             }
         }
@@ -1760,6 +1787,8 @@ internal fun SearchField(
     enabled: Boolean = true,
     hint: String = "搜索当前页面",
     headerColors: HeaderSearchColors? = null,
+    appGlass: Boolean = false,
+    focusOnOpen: Boolean = false,
 ) {
     // 聚焦时把占位文案收掉，否则光标会压在第一个字上
     var focused by remember { mutableStateOf(false) }
@@ -1767,8 +1796,10 @@ internal fun SearchField(
     val dark = GlassTokens.DarkGlass
     val flat = if (dark) Color(0xFF2A2C31) else Color(0xFFF0F1F4)
     val shape = RoundedCornerShape(GlassTokens.SearchCornerDp.dp)
-    val hintInk = headerColors?.ink ?: if (onGlass) AppColors.TextSecondary else Muted
-    val decor: Modifier = if (onGlass && backdrop != null) {
+    val hintInk = headerColors?.ink ?: if (onGlass || appGlass) AppColors.TextSecondary else Muted
+    val decor: Modifier = if (appGlass) {
+        Modifier.clip(shape).border(Dp.Hairline, AppColors.TextPrimary.copy(alpha = .30f), shape)
+    } else if (onGlass && backdrop != null) {
         // The outer bar supplies the frost; keep the field a quiet rounded inset.
         Modifier.clip(shape).background(if (dark) Color.White.copy(alpha = .08f) else GlassTokens.ContainerLight.copy(alpha = .46f))
     } else {
@@ -1776,6 +1807,14 @@ internal fun SearchField(
         Modifier.clip(shape).background(headerColors?.fill ?: fieldColor(onGlass, flat))
     }
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val focusRequester = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(focusOnOpen) {
+        if (focusOnOpen) {
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
+    }
     val canSubmit = onSubmit != null
     Box(modifier, contentAlignment = Alignment.Center) {
         if (canSubmit) Box(Modifier.matchParentSize().padding(vertical = 6.dp).then(decor))
@@ -1807,6 +1846,7 @@ internal fun SearchField(
                     enabled = enabled,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(focusRequester)
                         .onFocusChanged { focused = it.isFocused }
                         .semantics { if (value.isEmpty()) contentDescription = hint },
                     singleLine = true,
@@ -1825,14 +1865,15 @@ internal fun SearchField(
                     Modifier
                         .size(GlassTokens.SearchClearSizeDp.dp)
                         .clip(CircleShape)
-                        .then(if (headerColors == null) Modifier.background(
+                        .then(if (headerColors == null && !appGlass) Modifier.background(
                             if (dark) Color(0xFF4A4E57) else Color(0xFF9AA1AC),
                         ) else Modifier)
                         .clickable(enabled = enabled) { onValueChange("") },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = "清空",
-                        modifier = Modifier.size(GlassTokens.SearchClearIconDp.dp), tint = headerColors?.ink ?: Color.White)
+                        modifier = Modifier.size(GlassTokens.SearchClearIconDp.dp),
+                        tint = headerColors?.ink ?: if (appGlass) AppColors.TextSecondary else Color.White)
                 }
             }
         }

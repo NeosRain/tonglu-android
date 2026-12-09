@@ -49,10 +49,14 @@ internal fun PostPackCard(
     busyText: String = "",
     onAction: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
+    transparentContainer: Boolean = false,
 ) {
     if (pack == null || pack.packageId.isNullOrBlank()) return
     val available = pack.available != false
-    OutlinedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+    val colors = if (transparentContainer) androidx.compose.material3.CardDefaults.outlinedCardColors(
+        containerColor = androidx.compose.ui.graphics.Color.Transparent, contentColor = AppColors.TextPrimary,
+    ) else androidx.compose.material3.CardDefaults.outlinedCardColors()
+    OutlinedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = colors) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(

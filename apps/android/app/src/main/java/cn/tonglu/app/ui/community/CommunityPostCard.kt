@@ -1,5 +1,8 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.ui.glass.AppSurfaceShape
+import cn.tonglu.app.ui.glass.appSurface
+
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -23,6 +26,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -177,14 +181,15 @@ internal fun CommunityPostMenu(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CommunityTopics(topics: List<PostTopicDto>, onOpen: (String) -> Unit) {
+internal fun CommunityTopics(topics: List<PostTopicDto>, appGlass: Boolean = false, onOpen: (String) -> Unit) {
     if (topics.isEmpty()) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         topics.forEach { (topic) ->
             Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(topic.id) },
                 contentAlignment = Alignment.Center) {
                 Text("#${topic.name}", color = AppColors.TextSecondary, fontSize = 12.sp,
-                    modifier = Modifier.clip(RoundedCornerShape(50)).background(AppColors.ChipIdle)
+                    modifier = Modifier.clip(RoundedCornerShape(50))
+                        .then(if (appGlass) Modifier else Modifier.background(AppColors.ChipIdle))
                         .padding(horizontal = 10.dp, vertical = 5.dp))
             }
         }
@@ -217,7 +222,7 @@ internal fun PostInteractionCount(
 }
 
 @Composable
-internal fun CommunityPostCard(post: PostDto, source: String?, actions: CommunityActions) {
+internal fun CommunityPostCard(post: PostDto, source: String?, actions: CommunityActions, appGlass: Boolean = false) {
     val context = LocalContext.current
     val interactions = actions.interactions
     val origin = rememberLaunchSource(post.id, 16.dp, AppColors.Surface)
@@ -236,7 +241,9 @@ internal fun CommunityPostCard(post: PostDto, source: String?, actions: Communit
     val time = remember(post.createdAt) { relativeIsoTime(post.createdAt) }
     val sourceName = source ?: post.category.toCategoryName()
     val like = interactions.likes[post.id]
-    Surface(Modifier.fillMaxWidth().launchOrigin(origin), shape = RoundedCornerShape(16.dp), color = AppColors.Surface) {
+    Surface(Modifier.fillMaxWidth().launchOrigin(origin).then(if (appGlass) Modifier.appSurface() else Modifier),
+        shape = AppSurfaceShape, color = if (appGlass) Color.Transparent else AppColors.Surface,
+        contentColor = AppColors.TextPrimary) {
         Column(Modifier.clickable(onClick = open).padding(start = 14.dp, end = 14.dp, top = 7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 UserAvatar(post.author?.displayName, post.author?.avatarUrl,
@@ -246,14 +253,16 @@ internal fun CommunityPostCard(post: PostDto, source: String?, actions: Communit
                         color = AppColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.publicProfileLink(post.author?.id))
                     Text(listOf("来自 $sourceName", time).filter(String::isNotBlank).joinToString(" · "),
-                        color = AppColors.TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        color = if (appGlass) AppColors.TextSecondary else AppColors.TextMuted,
+                        fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 CommunityPostMenu(post.id, { actions.reportPost(post) }, { interactions.hidden[post.id] = Unit }, share)
             }
             val labels = listOfNotNull("置顶".takeIf { post.pinnedAt != null }, "精华".takeIf { post.featuredAt != null })
             if (labels.isNotEmpty()) {
-                Text(labels.joinToString(" · "), color = AppColors.AccentInk, fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp).background(AppColors.ChipIdle, RoundedCornerShape(50))
+                Text(labels.joinToString(" · "), color = if (appGlass) AppColors.TextPrimary else AppColors.AccentInk, fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 4.dp)
+                        .then(if (appGlass) Modifier else Modifier.background(AppColors.ChipIdle, RoundedCornerShape(50)))
                         .padding(horizontal = 8.dp, vertical = 2.dp))
             }
             if (headline.isNotBlank()) Text(headline, fontWeight = FontWeight.Bold, fontSize = 17.sp,
@@ -263,9 +272,9 @@ internal fun CommunityPostCard(post: PostDto, source: String?, actions: Communit
             if (excerpt.isNotBlank()) Text(excerpt, fontSize = 14.sp, lineHeight = 21.sp,
                 color = AppColors.TextPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp))
-            CommunityTopics(post.topics.orEmpty()) { actions.navigate(CommunityDestination.Topic(it)) }
+            CommunityTopics(post.topics.orEmpty(), appGlass) { actions.navigate(CommunityDestination.Topic(it)) }
             post.linkedPack?.let { pack ->
-                PostPackCard(pack = pack, onAction = { actions.openPack(pack) })
+                PostPackCard(pack = pack, onAction = { actions.openPack(pack) }, transparentContainer = appGlass)
             }
             Row(Modifier.fillMaxWidth()) {
                 val liked = like?.liked == true

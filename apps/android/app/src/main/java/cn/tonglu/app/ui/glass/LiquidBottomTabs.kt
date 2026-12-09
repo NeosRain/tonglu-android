@@ -99,6 +99,7 @@ fun LiquidBottomTabs(
     backdrop: Backdrop,
     tabsCount: Int,
     modifier: Modifier = Modifier,
+    appGlass: Boolean = false,
     content: @Composable RowScope.(visualSelection: Int?, visualPosition: (() -> Float)?) -> Unit
 ) {
     val isLightTheme = !GlassTokens.DarkGlass
@@ -249,6 +250,22 @@ fun LiquidBottomTabs(
             derivedStateOf { dampedDragAnimation.value.fastRoundToInt() }
         }
         val visualPosition = remember(dampedDragAnimation) { { dampedDragAnimation.value } }
+
+        if (appGlass) {
+            CompositionLocalProvider(LocalSelectTab provides selectTab, LocalPressTab provides pressTab) {
+                Row(
+                    Modifier.fillMaxWidth().then(dampedDragAnimation.modifier)
+                        .graphicsLayer { translationX = panelOffset }
+                        .appSurface(AppSurfaceCapsule, bottomBackdrop)
+                        .height(GlassTokens.BarPanelHeightDp.dp)
+                        .padding(horizontal = GlassTokens.BarCapsulePaddingHorizontalDp.dp,
+                            vertical = GlassTokens.BarCapsulePaddingVerticalDp.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = { content(visualSelection, visualPosition) },
+                )
+            }
+            return@BoxWithConstraints
+        }
 
         // 手势坐标固定在整条底栏上；按下任何标签就把胶囊移到手指处。
         // 不能挂在会平移、形变的胶囊上，否则其他标签只在松手点击后才移动。

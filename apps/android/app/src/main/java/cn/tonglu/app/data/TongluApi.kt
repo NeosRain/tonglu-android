@@ -90,6 +90,10 @@ interface TongluApi : BooksApi {
     @GET("posts/feed")
     suspend fun communityFeed(@Query("sort") sort: String, @Query("cursor") cursor: String?, @Query("page") page: Int?): List<PostDto>
 
+    /** 今日热榜，与推荐流一样直接返回帖子数组（最多 20 条，不分页）。 */
+    @GET("hot/today")
+    suspend fun communityHotToday(): List<PostDto>
+
     @GET("posts/feed/following")
     suspend fun communityFollowing(@Header("Authorization") bearer: String, @Query("cursor") cursor: String?): List<PostDto>
 

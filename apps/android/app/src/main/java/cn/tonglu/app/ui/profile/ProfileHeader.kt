@@ -24,6 +24,7 @@ import cn.tonglu.app.data.AppUiState
 import cn.tonglu.app.data.MyLevelDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.UserAvatar
+import cn.tonglu.app.ui.glass.AppSurface
 import cn.tonglu.app.ui.launchClickable
 
 @Composable
@@ -38,7 +39,7 @@ internal fun ProfileHeader(
     val openEditor = LocalOpenProfileEditor.current
     val openSection = LocalOpenProfileSection.current
     val profileKey = session?.let { it.userId.ifBlank { it.username } }
-    ProfileGroup {
+    ProfileGroup(glass = true) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -165,9 +166,13 @@ internal fun ProfileAvatar(name: String?, url: String?, size: Dp, modifier: Modi
 }
 
 @Composable
-internal fun ProfileGroup(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-        color = AppColors.SurfaceOpaque, contentColor = AppColors.TextPrimary) {
-        Column(content = content)
+internal fun ProfileGroup(glass: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    if (glass) {
+        AppSurface(Modifier.fillMaxWidth(), content = content)
+    } else {
+        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+            color = AppColors.SurfaceOpaque, contentColor = AppColors.TextPrimary) {
+            Column(content = content)
+        }
     }
 }

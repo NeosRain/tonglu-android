@@ -79,9 +79,21 @@ fun GlassTopBar(
     barHeight: Dp = GlassTokens.TopBarHeightDp.dp,
     contentPadding: Dp = 12.dp,
     scrollOffsetPx: (() -> Float)? = null,
+    appGlass: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val safeInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    if (appGlass) {
+        Row(
+            modifier.appSurface(RectangleShape, rememberBottomBackdrop(backdrop))
+                .fillMaxWidth().windowInsetsPadding(safeInsets)
+                .padding(top = GlassTokens.TopBarVerticalMarginDp.dp)
+                .height(barHeight).padding(horizontal = contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+        return
+    }
     val glassEnabled = LocalGlassNavigationEnabled.current
     if (GlassTokens.DarkGlass && (scrollOffsetPx != null || !glassEnabled)) {
         Box(modifier.fillMaxWidth()) {

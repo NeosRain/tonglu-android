@@ -18,13 +18,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.constrainHeight
@@ -34,20 +38,25 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import cn.tonglu.app.data.ApiFactory
+import cn.tonglu.app.R
 import cn.tonglu.app.data.ClubActivityDto
 import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.clubs.BANNER_ASPECT
 import cn.tonglu.app.ui.clubs.ClubActivityBannerCard
+import cn.tonglu.app.ui.clubs.activityPhase
+import cn.tonglu.app.ui.clubs.activityTimeLabel
 import cn.tonglu.app.ui.clubs.animationsDisabledFrom
 import cn.tonglu.app.ui.clubs.nextBannerIndex
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.markdownExcerpt
 import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.square.toCategoryName
+import cn.tonglu.app.ui.glass.AppSurfaceCorner
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import retrofit2.http.GET
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -90,13 +99,19 @@ internal fun CommunityBanner(
     visible: Boolean,
     onPost: (PostDto) -> Unit,
     onActivity: (ClubActivityDto) -> Unit,
+    appGlass: Boolean = false,
+    footer: (@Composable (onImage: Boolean) -> Unit)? = null,
 ) {
     val pages = remember(posts, activities) {
         posts.map { BannerPage.Featured(it) } + activities.distinctBy(ClubActivityDto::id)
             .take(BannerItemsPerSource).map { BannerPage.Activity(it) }
     }
-    if (pages.isEmpty()) return
+    if (pages.isEmpty()) {
+        if (appGlass) footer?.invoke(false)
+        return
+    }
     val pager = rememberPagerState { pages.size }
+    val scope = rememberCoroutineScope()
     val pageHeights = remember(pages) { mutableStateMapOf<String, Int>() }
     var held by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -112,6 +127,70 @@ internal fun CommunityBanner(
             pager.animateScrollToPage(nextBannerIndex(pager.settledPage, pages.size, animationsDisabled))
         }
     }
+    if (appGlass) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // 横幅上要留出标题和标签，比纯图片卡再高一点。
+            val bannerHeight = maxOf(maxWidth / BANNER_ASPECT + 24.dp, 152.dp)
+            Box(Modifier.fillMaxWidth().height(bannerHeight)) {
+                HorizontalPager(
+                    state = pager,
+                    userScrollEnabled = false,
+                    key = { pages[it].key },
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxSize().pointerInput(Unit) {
+                        // 观察按住和抬起；横滑切换信息流由外层手势处理。
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                            held = true
+                            try {
+                                do {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                } while (event.changes.any { it.pressed })
+                            } finally {
+                                held = false
+                            }
+                        }
+                    },
+                ) { index ->
+                    val page = pages[index]
+                    val origin = rememberLaunchSource(page.key, AppSurfaceCorner, AppColors.SurfaceOpaque)
+                    val modifier = Modifier.fillMaxSize().launchOrigin(origin).clickable(role = Role.Button) {
+                        origin.launch {
+                            when (page) {
+                                is BannerPage.Featured -> onPost(page.post)
+                                is BannerPage.Activity -> onActivity(page.activity)
+                            }
+                        }
+                    }
+                    GlassBannerPage(page, modifier)
+                }
+                footer?.let { tabs ->
+                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                        .padding(start = 16.dp, end = 92.dp, bottom = 2.dp)) {
+                        tabs(true)
+                    }
+                }
+                if (pages.size > 1) {
+                    Row(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 4.dp)) {
+                        pages.indices.forEach { index ->
+                            val label = stringResource(R.string.community_choose_banner, index + 1)
+                            Box(
+                                Modifier.size(32.dp).semantics { contentDescription = label }
+                                    .clickable(role = Role.Button) { scope.launch { pager.animateScrollToPage(index) } },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val selected = index == pager.currentPage
+                                Box(Modifier.width(if (selected) 14.dp else 5.dp).height(5.dp)
+                                    .background(Color.White.copy(alpha = if (selected) 1f else .45f), CircleShape))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)) {
         HorizontalPager(
             state = pager,
@@ -169,6 +248,73 @@ internal fun CommunityBanner(
 }
 
 @Composable
+private fun GlassBannerPage(page: BannerPage, modifier: Modifier) {
+    when (page) {
+        is BannerPage.Featured -> GlassFeaturedBanner(page.post, modifier)
+        is BannerPage.Activity -> GlassActivityBanner(page.activity, modifier)
+    }
+}
+
+@Composable
+private fun GlassFeaturedBanner(post: PostDto, modifier: Modifier) {
+    val media = remember(post.body) { parseCommunityPostMedia(post.body) }
+    val title = remember(post.title, media.markdown) {
+        post.title?.takeIf(String::isNotBlank) ?: markdownExcerpt(media.markdown).ifBlank { "精选帖" }
+    }
+    val topic = post.topics?.firstOrNull()?.topic?.name ?: when (post.category) {
+        "ACTIVITY" -> "活动"
+        "QUESTION" -> "问答"
+        else -> post.category.toCategoryName()
+    }
+    val image = featuredBannerCover(media)
+    Box(modifier) {
+        if (image == null) {
+            Box(Modifier.matchParentSize().background(AppColors.Accent))
+        } else {
+            Box(Modifier.matchParentSize().background(AppColors.Accent)) {
+                AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize())
+            }
+            // 顶部轻压暗保证标题可读；底部 40% 渐暗给标签。
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0f to Color.Black.copy(alpha = .20f),
+                0.55f to Color.Transparent,
+            )))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                0.60f to Color.Transparent,
+                1f to Color.Black.copy(alpha = .35f),
+            )))
+        }
+        Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 52.dp),
+            verticalArrangement = Arrangement.Bottom) {
+            Text("精选 · $topic", color = Color.White.copy(alpha = .92f), fontSize = 11.sp, maxLines = 1,
+                overflow = TextOverflow.Ellipsis)
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp,
+                lineHeight = 23.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun GlassActivityBanner(activity: ClubActivityDto, modifier: Modifier) {
+    val meta = listOfNotNull(activity.clubName, activityTimeLabel(activity.startAt, activity.endAt))
+        .filter(String::isNotBlank).joinToString(" · ")
+    Box(modifier.background(AppColors.Accent)) {
+        Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 52.dp),
+            verticalArrangement = Arrangement.Bottom) {
+            Text(activityPhase(activity.startAt, activity.endAt, System.currentTimeMillis()).label,
+                color = Color.White.copy(alpha = .92f), fontSize = 11.sp, maxLines = 1)
+            Text(activity.title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 18.sp,
+                lineHeight = 23.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp))
+            if (meta.isNotBlank()) Text(meta, color = Color.White.copy(alpha = .88f), fontSize = 11.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+        }
+    }
+}
+
+@Composable
 private fun FeaturedBannerCard(post: PostDto, modifier: Modifier) {
     val media = remember(post.body) { parseCommunityPostMedia(post.body) }
     val title = remember(post.title, media.markdown) {
@@ -210,6 +356,6 @@ private fun FeaturedBannerText(title: String, subtitle: String, modifier: Modifi
     Column(modifier) {
         Text(title, color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
             minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, color = AppColors.TextMuted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(subtitle, color = AppColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

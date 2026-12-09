@@ -9,6 +9,15 @@
     <string name="community_see_more">See more in Community</string>
     <string name="community_following">Following</string>
     <string name="community_recommended">Recommended</string>
+    <string name="community_headlines">Headlines</string>
+    <string name="community_hot">Trending</string>
+    <string name="community_more_circles">More circles</string>
+    <string name="community_learning_topic">Study</string>
+    <string name="community_choose_banner">Show featured item %1$d</string>
+    <string name="community_close_search">Close search</string>
+    <string name="community_hot_empty">No recent trending posts</string>
+    <string name="profile_browsing_history">Browsing history</string>
+    <string name="profile_my_books">My used books</string>
     <string name="community_circles">Circles</string>
     <string name="community_latest">Latest</string>
     <string name="community_sort">Sort</string>

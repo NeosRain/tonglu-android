@@ -10,7 +10,7 @@ import retrofit2.HttpException
  * 12-03 决定不再为「食堂 / 吐槽 / 找搭子」单独建圈子，改用同名话题；
  * 胶囊始终显示，有没有话题、有没有帖子由内容区表达。
  */
-internal val feedTopicNames = listOf("食堂", "吐槽", "找搭子")
+internal val feedTopicNames = listOf("食堂", "吐槽", "找搭子", "学习")
 
 private const val FEED_TOPIC_TAB_PREFIX = "topic:"
 

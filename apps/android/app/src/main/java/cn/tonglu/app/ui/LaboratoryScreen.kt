@@ -32,6 +32,7 @@ import cn.tonglu.app.data.*
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.LocalScrimUnderlay
+import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.glass.ScrimUnderlay
 import cn.tonglu.app.ui.glass.blurScrimUnderlay
 import cn.tonglu.app.ui.clubs.*
@@ -110,6 +111,8 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     onLayerVisibilityChanged: ((Boolean) -> Unit)? = null,
     glassUnderlap: Boolean = false,
     mainHeader: (@Composable () -> Unit)? = null,
+    onMainSearchChange: ((String) -> Unit)? = null,
+    mainNotification: (@Composable () -> Unit)? = null,
     /** App Links / taimilin:// 带进来的帖子 id；打开后回调 [onInitialPostOpened]。 */
     initialPostId: String? = null,
     onInitialPostOpened: () -> Unit = {},
@@ -265,13 +268,18 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     } else null
     val featuredPosts = featured?.value.orEmpty().filterNot { it.id in interactions.hidden }
     val upcomingActivities = activities?.value.orEmpty()
-    val banner: (@Composable () -> Unit)? = if (featuredPosts.isEmpty() && upcomingActivities.isEmpty()) null else {
-        {
+    val banner: (@Composable (footer: (@Composable (onImage: Boolean) -> Unit)?) -> Unit)? =
+        if (featuredPosts.isEmpty() && upcomingActivities.isEmpty()) null else {
+        { footer ->
             CommunityBanner(featuredPosts, upcomingActivities,
                 visible = visible && !showingOtherLayer && destinations.isEmpty() && !showingComposer && reportTarget == null,
-                onPost = actions.openPost, onActivity = { activeActivity = it })
+                onPost = actions.openPost, onActivity = { activeActivity = it },
+                appGlass = onMainSearchChange != null && legacy == false,
+                footer = footer)
         }
     }
+    // 旧版广场的横幅列表不需要玻璃标签槽，仍按无 footer 的旧布局渲染。
+    val legacyBanner: (@Composable () -> Unit)? = banner?.let { content -> { content(null) } }
     val bannerStatus: (@Composable () -> Unit)? = if (featured?.error == null && activities?.error == null) null else {
         {
             featured?.error?.let { CommunityStatus(error = it) { featured.attempt++ } }
@@ -326,10 +334,10 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     val detailUnderlay = remember { ScrimUnderlay() }
     if (profileContent == null) Column(Modifier.fillMaxSize().blurScrimUnderlay(detailUnderlay::progress)
         .hideCoveredCommunityLayer(destinations.isNotEmpty() || showingOtherLayer || showingComposer)
-        .background(if (mainSearch != null) AppColors.Canvas else AppColors.CanvasOpaque)
+        .background(if (modernMainFeed) Color.Transparent else if (mainSearch != null) AppColors.Canvas else AppColors.CanvasOpaque)
         .padding(top = if (overlayHeader == null && !modernMainFeed) topInset else 0.dp)
         .then(if (mainSearch != null) Modifier.navigationBarsPadding() else Modifier.safeDrawingPadding())) {
-        mainHeader?.invoke()
+        if (!modernMainFeed) mainHeader?.invoke()
         if (overlayHeader == null) header()
         Box(Modifier.weight(1f)) {
             if (!clubsOnly) when (legacy) {
@@ -340,18 +348,19 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                             onOpen = ::openPost, onOpenPack = { openedPack = it },
                             onPullRefresh = { category -> viewModel.refreshPosts(category); capabilityAttempt++; refreshBanner() },
                             feedHeaderHeight = headerHeight,
-                            banner = banner, bannerStatus = bannerStatus, bottomBarInset = bottomBarInset,
-                            fixedTabs = mainHeader != null,
+                            banner = legacyBanner, bannerStatus = bannerStatus, bottomBarInset = bottomBarInset,
+                            fixedTabs = mainHeader != null && !LocalGlassNavigationEnabled.current,
                             onCompose = { actions.compose(CommunityComposeTarget()) },
                         )
                     }
                     if (overlayHeader != null) CommunityFeedLayout(topInset, overlayHeader, feed) else feed(0.dp)
                 }
                 false -> Column(Modifier.fillMaxSize()) {
-                    CommunityHome(viewModel, sessionId, state.session?.userId, effectiveSearch, feedRevision, actions,
+                    CommunityHome(viewModel, sessionId, state.session?.userId, effectiveSearch,
+                        onMainSearchChange ?: { search = it }, feedRevision, actions,
                         banner, bannerStatus, refreshBanner, bottomBarInset,
                         topInset = if (modernMainFeed) topInset else 0.dp, followingRevision = followingRevision,
-                        wide = wideCommunity, visible = visible, header = overlayHeader)
+                        wide = wideCommunity, visible = visible, notifications = mainNotification)
                 }
                 null -> CommunityStatus(busy = capabilityError == null, error = capabilityError) { capabilityAttempt++ }
             }
@@ -629,7 +638,8 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         },
     )
     reportTarget?.let { post ->
-        if (modernCommunity) CommunityReportDialog(post, onDismiss = { closeLayer { reportTarget = null } }) { category, details, done ->
+        if (modernCommunity) CommunityReportDialog(post, onDismiss = { closeLayer { reportTarget = null } },
+            appGlass = modernMainFeed && detailPostId == null && destinations.isEmpty()) { category, details, done ->
             val clubId = post.clubId?.takeIf { post.visibility == "MEMBERS" || post.visibility == "COHORT" }
             viewModel.reportPost(post.id, category.label, details, category.name, clubId) { error ->
                 done(error)
