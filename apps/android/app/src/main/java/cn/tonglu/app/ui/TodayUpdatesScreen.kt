@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,6 +25,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import cn.tonglu.app.data.LearningArticle
 import cn.tonglu.app.data.LearningCatalog
+import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.launch
 
 /** Own window keeps the parent global search and floating navigation below this page. */
@@ -65,7 +65,7 @@ internal fun TodayUpdatesScreen(catalog: LearningCatalog, recent: LearningArticl
             }) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { dismiss() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回学习页") }
+                    BackButton(onClick = { dismiss() }, contentDescription = "返回学习页")
                     Text("最近收录", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

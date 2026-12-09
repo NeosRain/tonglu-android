@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -51,6 +50,7 @@ import cn.tonglu.app.data.speech.SpeechPurpose
 import cn.tonglu.app.data.speech.SpeechRequest
 import cn.tonglu.app.data.speech.SpeechService
 import cn.tonglu.app.data.speechHint
+import cn.tonglu.app.ui.components.BackButton
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -380,7 +380,7 @@ internal fun EnglishStudyScreen(
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, onBack = { back() }, backEnabled = !saving), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { back() }, enabled = !saving) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+                    BackButton(onClick = { back() }, enabled = !saving)
                     Text(if (directSessionExit) "单词卡" else if (route == "practice") "单词练习" else "英语学习", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     IconButton(onClick = { aboutOpen = true }) { Icon(Icons.Outlined.Info, "来源与许可") }
                 }

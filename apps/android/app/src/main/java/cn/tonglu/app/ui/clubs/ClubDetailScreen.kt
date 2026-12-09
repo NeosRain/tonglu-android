@@ -35,7 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Info
@@ -70,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayLayerHost
+import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Text
@@ -85,10 +85,8 @@ internal fun ClubWorkspaceHeader(workspace: ClubWorkspaceState, signedIn: Boolea
     /** 我在这个社团的身份。未知是最诚实的默认值（顶栏不能替用户下结论）。 */
     membership: ClubMembership = ClubMembership.UNKNOWN) {
     val target = workspace.target ?: return
-    Row(modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = workspace::close, enabled = !workspace.closing) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回社团列表", tint = AppColors.TextPrimary)
-        }
+    Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        BackButton(onClick = workspace::close, enabled = !workspace.closing, contentDescription = "返回社团列表")
         Surface(color = Accent.copy(alpha = .12f), shape = CircleShape, modifier = Modifier.size(34.dp)) {
             Box(contentAlignment = Alignment.Center) { Text(target.avatarLabel(), color = Accent, fontWeight = FontWeight.Bold) }
         }
@@ -341,9 +339,7 @@ internal fun ClubTopics(target: ClubDetailTarget, showInfo: Boolean, bottomInset
             OverlayLayerHost(onClose = { expandedChannelId = null }) { requestClose ->
                 Column(Modifier.fillMaxSize().background(Canvas).imePadding()) {
                     Row(Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = requestClose) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回频道列表", tint = AppColors.TextPrimary)
-                        }
+                        BackButton(onClick = requestClose, contentDescription = "返回频道列表")
                         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                             Text(channel?.name ?: preview!!.name, fontWeight = FontWeight.SemiBold)
                             Text(if (preview != null) "本地示例 · 只读" else target.name, color = Muted, fontSize = 12.sp)

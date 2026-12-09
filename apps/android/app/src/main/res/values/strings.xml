@@ -8,6 +8,7 @@
   只能引用资源，写不了 Compose 里的字面量 —— 所以这里必须有。
 -->
 <resources>
+    <string name="navigate_back">返回</string>
     <string name="app_name">瓶盖校区</string>
     <string name="startup_skip_animation">跳过开屏动画</string>
     <string name="shortcut_add_widgets">添加小组件</string>
@@ -187,23 +188,26 @@
     <string name="classroom_no_rooms">这个时段没找到空教室，换栋楼或别的节次看看</string>
     <string name="classroom_source_first">数据来自教室门口课表（2026-12 拍摄），调课、考试、临时占用不在其中。</string>
     <string name="classroom_source">数据来自教室门口课表，调课、考试、临时占用不在其中。</string>
-    <string name="classroom_floor">%1$d 楼</string>
-    <string name="classroom_unknown_floor">楼层未标注</string>
+    <string name="classroom_floor">%1$dF</string>
+    <string name="classroom_unknown_floor">其他</string>
+    <string name="classroom_free_count">空闲 %1$d 间</string>
+    <string name="classroom_no_schedule_count">另有 %1$d 间没贴课表</string>
+    <string name="classroom_expanded">已展开</string>
+    <string name="classroom_collapsed">已收起</string>
     <string name="classroom_free">空闲</string>
     <string name="classroom_likely_free">大概率空闲</string>
-    <string name="classroom_likely_short">大概率</string>
-    <string name="classroom_no_schedule">无课表</string>
+    <string name="classroom_likely_legend">大概率空闲（课表有待核实的格子）</string>
+    <string name="classroom_no_schedule">没贴课表</string>
     <string name="classroom_closed">关门</string>
     <string name="classroom_free_until">空到第 %1$d 大节（%2$s）</string>
+    <string name="classroom_free_until_period">空到第 %1$d 大节</string>
     <string name="classroom_free_until_after_class">空到课后</string>
     <string name="classroom_free_unconfirmed">空闲时段待核实</string>
     <string name="classroom_unverified">待核实</string>
     <string name="classroom_locked_night">晚上锁门</string>
     <string name="classroom_locked">常锁</string>
-    <string name="classroom_password">密码锁</string>
-    <string name="classroom_password_short">密码</string>
+    <string name="classroom_password">要密码</string>
     <string name="classroom_not_recommended">不建议进</string>
-    <string name="classroom_not_recommended_short">慎</string>
     <string name="classroom_open_ok">能开门</string>
     <string name="classroom_evening_study">疑似晚自习</string>
     <string name="classroom_lecture_hall">阶梯教室</string>

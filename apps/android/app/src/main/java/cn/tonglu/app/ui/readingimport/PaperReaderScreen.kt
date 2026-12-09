@@ -1,8 +1,6 @@
 package cn.tonglu.app.ui.readingimport
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +16,7 @@ import cn.tonglu.app.data.english.MyReadingArticle
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 import kotlinx.coroutines.CancellationException
@@ -127,9 +126,7 @@ fun PaperReaderScreen(owner: String, documentId: String, onClose: () -> Unit) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { motion.requestClose() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级")
-                    }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "返回上一级")
                     Column(Modifier.weight(1f)) {
                         Text("试卷原版 · 待校对", fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(book?.documentTitle ?: "个人导入试卷",

@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +18,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.ui.*
 import cn.tonglu.app.ui.community.CommunityPostLayout
+import cn.tonglu.app.ui.components.BackButton
 import coil3.compose.AsyncImage
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
@@ -90,7 +89,7 @@ internal fun PostMediaGrid(
             Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = AppColors.Canvas) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { motion.requestClose() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回帖子", tint = AppColors.TextPrimary) }
+                        BackButton(onClick = { motion.requestClose() }, contentDescription = "返回帖子")
                         Text("${pager.currentPage + 1} / ${urls.size}", color = AppColors.TextPrimary)
                     }
                     HorizontalPager(pager, Modifier.weight(1f)) { page -> MediaImage(urls[page], ContentScale.Fit, Modifier.fillMaxSize()) }

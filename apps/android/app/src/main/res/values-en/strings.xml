@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="navigate_back">Back</string>
     <string name="app_name">瓶盖校区</string>
     <string name="books_isbn_missing">This book is missing from the catalog. Enter its details once so other students can scan it to fill them in.</string>
     <string name="community_search">Search community</string>
@@ -124,23 +125,26 @@
     <string name="classroom_no_rooms">No classrooms match these filters.</string>
     <string name="classroom_source_first">From schedules posted outside classrooms (photographed Dec 2026). Room changes, exams and temporary bookings are excluded.</string>
     <string name="classroom_source">From schedules posted outside classrooms. Room changes, exams and temporary bookings are excluded.</string>
-    <string name="classroom_floor">Floor %1$d</string>
-    <string name="classroom_unknown_floor">Floor unknown</string>
+    <string name="classroom_floor">%1$dF</string>
+    <string name="classroom_unknown_floor">Other</string>
+    <string name="classroom_free_count">Free rooms: %1$d</string>
+    <string name="classroom_no_schedule_count">Rooms with no posted schedule: %1$d</string>
+    <string name="classroom_expanded">Expanded</string>
+    <string name="classroom_collapsed">Collapsed</string>
     <string name="classroom_free">Free</string>
     <string name="classroom_likely_free">Likely free</string>
-    <string name="classroom_likely_short">Likely</string>
-    <string name="classroom_no_schedule">No schedule</string>
+    <string name="classroom_likely_legend">Likely free (some schedule entries need checking)</string>
+    <string name="classroom_no_schedule">No posted schedule</string>
     <string name="classroom_closed">Closed</string>
     <string name="classroom_free_until">Free through block %1$d (%2$s)</string>
+    <string name="classroom_free_until_period">Free through block %1$d</string>
     <string name="classroom_free_until_after_class">Free through after-class hours</string>
     <string name="classroom_free_unconfirmed">Availability unconfirmed</string>
     <string name="classroom_unverified">Unconfirmed</string>
     <string name="classroom_locked_night">Locked at night</string>
     <string name="classroom_locked">Usually locked</string>
     <string name="classroom_password">Passcode required</string>
-    <string name="classroom_password_short">Passcode</string>
     <string name="classroom_not_recommended">Avoid using this room</string>
-    <string name="classroom_not_recommended_short">Caution</string>
     <string name="classroom_open_ok">Door can be opened</string>
     <string name="classroom_evening_study">Possible evening study</string>
     <string name="classroom_lecture_hall">Lecture hall</string>

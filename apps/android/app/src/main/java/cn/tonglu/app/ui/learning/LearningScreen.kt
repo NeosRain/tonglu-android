@@ -6,6 +6,7 @@ import cn.tonglu.app.ui.*
 import androidx.activity.compose.BackHandler
 
 import cn.tonglu.app.ui.LaunchOrigin
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -21,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -440,7 +440,7 @@ internal fun LearningScreen(
         ) {
             if (onCloseLibrary == null) item(key = "library-heading") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { closeLibrary() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级") }
+                    BackButton(onClick = { closeLibrary() }, contentDescription = "返回上一级")
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("书库", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                         Text("让好内容，离你近一点", style = MaterialTheme.typography.bodyMedium, color = AppColors.TextSecondary)

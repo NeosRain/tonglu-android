@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
@@ -75,6 +74,7 @@ import cn.tonglu.app.data.listening.splitSentences
 import cn.tonglu.app.ui.OriginDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 import kotlinx.coroutines.delay
@@ -167,10 +167,7 @@ fun ListeningScreen(
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { back() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack,
-                            if (studioId != null || importing || libraryOpen) "返回" else "关闭")
-                    }
+                    BackButton(onClick = { back() }, contentDescription = if (studioId != null || importing || libraryOpen) "返回" else "关闭")
                     Text(
                         when {
                             libraryOpen -> "资料库 · 一键加入"

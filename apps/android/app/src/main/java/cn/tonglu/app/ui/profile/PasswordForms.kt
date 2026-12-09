@@ -8,8 +8,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,6 +31,7 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.ContainerOrigin
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import kotlinx.coroutines.CancellationException
@@ -289,9 +288,7 @@ private fun PasswordFormDialog(
                 Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight().padding(horizontal = 24.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { if (canClose()) motion.requestClose() else onBlocked() }) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
-                        }
+                        BackButton(onClick = { if (canClose()) motion.requestClose() else onBlocked() })
                         Text(title, style = MaterialTheme.typography.headlineSmall)
                     }
                     content { motion.requestClose() }

@@ -10,8 +10,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +29,7 @@ import cn.tonglu.app.BuildConfig
 import cn.tonglu.app.data.AppBrand
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 
@@ -56,7 +55,7 @@ internal fun FeedbackDialog(onClose: () -> Unit) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("反馈与建议", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    IconButton(onClick = { motion.requestClose() }) { Icon(Icons.Outlined.Close, "关闭反馈") }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "关闭反馈")
                 }
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Text("哪里不顺手？告诉我们。", style = MaterialTheme.typography.headlineSmall)

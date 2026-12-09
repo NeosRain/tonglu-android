@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -27,6 +26,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.ContainerOrigin
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.dialogWindow
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
@@ -116,7 +116,7 @@ internal fun CommunityDraftList(
     OverlayLayerHost(dialog = true, onClose = { pendingEdit?.let(onEdit) ?: onClose() }) { close ->
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = close) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+                BackButton(onClick = close)
                 Text("草稿", style = MaterialTheme.typography.titleLarge)
             }
             if (drafts.isEmpty()) Text("暂无草稿", color = AppColors.TextSecondary, modifier = Modifier.padding(16.dp))

@@ -14,7 +14,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -41,6 +40,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.R
 import cn.tonglu.app.data.*
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.profile.PasswordResetDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -213,9 +213,7 @@ internal fun EmailLoginScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { back() }, enabled = !state.busy && !sending) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (register) "返回登录" else "返回")
-                }
+                BackButton(onClick = { back() }, enabled = !state.busy && !sending, contentDescription = if (register) "返回登录" else "返回")
                 TextButton(onClick = onPreview, enabled = !state.busy && !sending) { Text("暂不登录") }
             }
             Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {

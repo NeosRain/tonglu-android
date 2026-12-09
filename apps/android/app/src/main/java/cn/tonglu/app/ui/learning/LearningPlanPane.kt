@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.ui.draw.rotate
 import cn.tonglu.app.ui.OriginAlertDialog
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -25,7 +26,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.CancellationException
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.*
@@ -349,7 +349,7 @@ internal fun LearningPlanPane(
                     }
                 }
                 GlassTopBar(backdrop, Modifier.align(Alignment.TopCenter), scrollOffsetPx = { listState.topBarScrollPx() }) {
-                    IconButton(onClick = { motion.requestClose() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回英语") }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "返回英语")
                     Text("学习计划", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 }
             }

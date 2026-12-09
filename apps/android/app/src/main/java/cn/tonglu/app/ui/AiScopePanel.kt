@@ -7,7 +7,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
@@ -29,6 +28,7 @@ import cn.tonglu.app.data.english.EnglishAiConfig
 import cn.tonglu.app.data.english.EnglishAiException
 import cn.tonglu.app.data.english.EnglishAiTurn
 import cn.tonglu.app.data.english.aiScopeTurns
+import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.launch
 
 /**
@@ -125,7 +125,7 @@ internal fun AiScopeDialog(
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { motion.requestClose() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+                    BackButton(onClick = { motion.requestClose() })
                     Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = {
                         // 顺序要紧：先把在飞的那条掐掉、再清会话。反过来的话，

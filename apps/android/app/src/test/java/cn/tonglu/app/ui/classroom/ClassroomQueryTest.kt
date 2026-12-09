@@ -46,13 +46,44 @@ class ClassroomQueryTest {
         val rooms = listOf(
             room("301", tags = listOf("LOCKED")),
             room("304", tags = listOf("LOCKED_NIGHT")),
-            room("201", floor = 2),
             room("303", warn = "LOCKED_NIGHT"),
             room("302"),
         )
         val floors = classroomFloorGroups(rooms)
-        assertEquals(listOf(3, 2), floors.keys.toList())
         assertEquals(listOf("304", "302", "301", "303"), floors[3]?.map { it.room })
+    }
+
+    @Test fun floorsSortNumericallyWithUnknownLast() {
+        val floors = classroomFloorGroups(listOf(null, 10, 6, 2, 6, -1).mapIndexed { index, floor -> room("$index", floor) })
+        assertEquals(listOf(-1, 2, 6, 10, null), floors.keys.toList())
+        assertEquals(listOf("2", "4"), floors[6]?.map { it.room })
+    }
+
+    @Test fun missingSchedulesHaveTheirOwnFloorGroupsIncludingLockedRooms() {
+        val layout = classroomBuildingLayout(listOf(
+            room("601", floor = 6, status = "NO_SCHEDULE"),
+            room("201", floor = 2),
+            room("202", floor = 2, tags = listOf("LOCKED"), status = "NO_SCHEDULE"),
+            room("203", floor = 2, status = "NO_SCHEDULE"),
+        ))
+        assertEquals(listOf(listOf("201")), layout.floors.values.map { rooms -> rooms.map { it.room } })
+        assertEquals(listOf(listOf("203", "202"), listOf("601")), layout.noScheduleFloors.values.map { rooms -> rooms.map { it.room } })
+        assertEquals(3, layout.noScheduleCount)
+    }
+
+    @Test fun freeCountIncludesOnlyFreeOrLikelyFreeRoomsThatAreOpen() {
+        val layout = classroomBuildingLayout(listOf(
+            room("301"),
+            room("302", tags = listOf("LOCKED_NIGHT"), status = "LIKELY_FREE"),
+            room("303", status = "NO_SCHEDULE"),
+            room("304", tags = listOf("LOCKED")),
+            room("305", warn = "LOCKED_NIGHT", status = "LIKELY_FREE"),
+        ))
+        assertEquals(2, layout.freeCount)
+    }
+
+    @Test fun lockedWarningTakesPrecedenceOverMissingScheduleInDetails() {
+        assertEquals(ClassroomRoomState.Locked, room("301", warn = "LOCKED_NIGHT", status = "NO_SCHEDULE").state())
     }
 
     @Test fun noActiveTerm() {
@@ -85,7 +116,7 @@ class ClassroomQueryTest {
         fun result(term: String? = "2026-2027-1", outOfTerm: Boolean = false, dayOver: Boolean = false) =
             ClassroomResults(term, 14, 3, null, null, outOfTerm, dayOver, listOf(ClassroomBuildingResults("b1", "一号楼", emptyList())))
 
-        fun room(number: String, floor: Int = 3, tags: List<String> = emptyList(), warn: String? = null) =
-            ClassroomRoom(number, number, floor, null, null, tags, null, "FREE", 6, warn)
+        fun room(number: String, floor: Int? = 3, tags: List<String> = emptyList(), warn: String? = null, status: String = "FREE") =
+            ClassroomRoom(number, number, floor, null, null, tags, null, status, 6, warn)
     }
 }

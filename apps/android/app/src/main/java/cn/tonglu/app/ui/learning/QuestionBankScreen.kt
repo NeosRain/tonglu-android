@@ -2,6 +2,7 @@ package cn.tonglu.app.ui.learning
 
 import androidx.activity.compose.BackHandler
 import cn.tonglu.app.ui.ContainerOrigin
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.rememberOverlayMotionImpl
@@ -47,7 +48,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -60,7 +60,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -512,7 +511,7 @@ internal fun QuestionBankScreen(
                 }
                 }
                 GlassTopBar(backdrop, Modifier.align(Alignment.TopCenter), scrollOffsetPx = { listState.topBarScrollPx() }) {
-                    IconButton(onClick = { motion.requestClose() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回英语", tint = AppColors.TextPrimary) }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "返回英语")
                     Text("做题", fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
                 }
             }
@@ -890,9 +889,7 @@ internal fun BankQuizPane(
                 }
                 }
                 GlassTopBar(backdrop, Modifier.align(Alignment.TopCenter), scrollOffsetPx = { listState.topBarScrollPx() }, barHeight = barHeight) {
-                    IconButton(onClick = { motion.requestClose() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回题组列表", tint = AppColors.TextPrimary)
-                    }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "返回题组列表")
                     Column(Modifier.weight(1f)) {
                         Text(bank.title, fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.titleSmall, color = AppColors.TextPrimary,

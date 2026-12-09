@@ -6,8 +6,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -24,6 +22,7 @@ import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.ThemeMode
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 import kotlin.math.roundToInt
@@ -93,9 +92,7 @@ internal fun WallpaperPreviewDialog(onClose: () -> Unit) {
                 Surface(color = AppColors.SurfaceOpaque) {
                     Column {
                     Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { motion.requestClose() }) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回外观设置")
-                        }
+                        BackButton(onClick = { motion.requestClose() }, contentDescription = "返回外观设置")
                         Column(Modifier.weight(1f)) {
                             Text("壁纸效果预览", color = AppColors.TextPrimary,
                                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)

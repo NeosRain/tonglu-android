@@ -18,12 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
@@ -45,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.ClubActivityDto
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -139,7 +136,7 @@ internal fun ClubActivityScreen(
     Column(Modifier.fillMaxSize().background(AppColors.Canvas).safeDrawingPadding()) {
         // 顶栏：返回 + 标题（宿主负责跟手返回，这里只是一个按钮）
         Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", tint = AppColors.TextPrimary) }
+            BackButton(onClick = onBack)
             Text("活动", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
             Surface(color = AppColors.ChipIdle, shape = RoundedCornerShape(8.dp)) {
                 Text(phase.label, color = AppColors.TextMuted, fontSize = 11.sp,

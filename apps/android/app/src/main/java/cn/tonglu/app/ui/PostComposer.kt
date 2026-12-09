@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.blurredScrim
 import cn.tonglu.app.data.POST_BODY_MAX
 import cn.tonglu.app.data.PostBodyLimit
@@ -26,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Send
@@ -150,9 +150,7 @@ internal fun PostComposerDialog(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { if (!submitting) closeComposer() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
-                    }
+                    BackButton(onClick = { if (!submitting) closeComposer() })
                     Text(
                         if (submitting) "审核中…" else heading,
                         fontWeight = FontWeight.SemiBold,

@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -40,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.MyPostDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OriginAlertDialog
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.noticeForeground
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -75,7 +75,7 @@ internal fun MyPostsScreen(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+                BackButton(onClick = onBack)
                 Text("我的内容", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f))
                 IconButton(onClick = onRefresh, enabled = !loading) { Icon(Icons.Outlined.Refresh, "刷新") }

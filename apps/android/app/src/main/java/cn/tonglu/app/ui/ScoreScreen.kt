@@ -30,10 +30,8 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -63,6 +61,7 @@ import cn.tonglu.app.data.CourseScore
 import cn.tonglu.app.data.ScoreBoard
 import cn.tonglu.app.data.ScoreRecord
 import cn.tonglu.app.data.ScoreSummary
+import cn.tonglu.app.ui.components.BackButton
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import java.util.Locale
@@ -157,9 +156,11 @@ internal fun ScoreScreen(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onBack != null) {
-                    IconButton(onClick = onBack, modifier = Modifier.padding(end = 2.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", tint = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary))
-                    }
+                    BackButton(
+                        onClick = onBack,
+                        modifier = Modifier.padding(end = 2.dp),
+                        tint = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary),
+                    )
                 }
                 Column(Modifier.weight(1f)) {
                     Text("我的成绩", color = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)

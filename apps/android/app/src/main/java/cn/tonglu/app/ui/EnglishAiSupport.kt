@@ -9,7 +9,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -28,6 +27,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.data.ai.AssistantPersona
 import cn.tonglu.app.data.english.*
+import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.launch
 
 /**
@@ -120,7 +120,7 @@ internal fun EnglishAiDialog(
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { motion.requestClose() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+                    BackButton(onClick = { motion.requestClose() })
                     Text(word.english, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = {
                         // 顺序要紧：先把在飞的那条掐掉、会话代号 +1，**再**清历史
@@ -242,7 +242,7 @@ internal fun EnglishAiSettingsDialog(
         Surface(Modifier.fillMaxSize().overlayMotion(motion,fade=false),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    IconButton(onClick={motion.requestClose()}) { Icon(Icons.AutoMirrored.Outlined.ArrowBack,"关闭 AI 设置") }
+                    BackButton(onClick = {motion.requestClose()}, contentDescription = "关闭 AI 设置")
                     Text("AI 设置",style=MaterialTheme.typography.titleLarge)
                 }
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -332,7 +332,7 @@ private fun AiModelPicker(models:List<EnglishAi.Model>,onSelect:(EnglishAi.Model
         Surface(Modifier.fillMaxSize().overlayMotion(motion,fade=false),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
-                    IconButton(onClick={motion.requestClose()}) { Icon(Icons.AutoMirrored.Outlined.ArrowBack,"关闭模型列表") }
+                    BackButton(onClick = {motion.requestClose()}, contentDescription = "关闭模型列表")
                     Text("选择模型",style=MaterialTheme.typography.titleLarge)
                 }
                 OutlinedTextField(filter,onValueChange={filter=it},label={Text("搜索模型名称或标识")},singleLine=true,

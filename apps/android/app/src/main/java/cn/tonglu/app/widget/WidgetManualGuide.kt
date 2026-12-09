@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.R
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.components.BackButton
 
 @Composable
 internal fun WidgetManualGuide(
@@ -65,7 +66,7 @@ internal fun WidgetManualGuide(
                 Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+                BackButton(onClick = onBack)
                 Text("手动添加小组件", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             }
             Column(

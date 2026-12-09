@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -14,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.LearningArticle
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 
@@ -24,7 +23,7 @@ internal enum class LibraryPage(val title: String) {
 @Composable
 internal fun LibraryPageHeader(selected: LibraryPage, onSelect: (LibraryPage) -> Unit, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级") }
+        BackButton(onClick = onBack, contentDescription = "返回上一级")
         Text("书库", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     }
     Row(

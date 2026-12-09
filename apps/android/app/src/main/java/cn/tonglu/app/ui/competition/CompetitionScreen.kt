@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui.competition
 
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.themeColor
 import cn.tonglu.app.ui.noticeForeground
 import androidx.compose.foundation.background
@@ -23,12 +24,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -123,7 +122,7 @@ internal fun CompetitionScreen(
             Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", tint = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary)) }
+            BackButton(onClick = onClose, tint = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary))
             Text("竞赛与日程", color = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             TextButton(enabled = !loading, onClick = { scope.launch { refresh() } }) { Text(if (loading) "同步中…" else "刷新") }
         }

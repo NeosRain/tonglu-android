@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -66,6 +65,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.GlassModalBottomSheet
 import cn.tonglu.app.data.LearningArticle
 import cn.tonglu.app.data.LearningBlockTranslation
@@ -693,7 +693,7 @@ private fun ArticleReaderPage(article: LearningArticle, store: ReadingStore, fav
                                     else -> false
                                 }
                     }.focusRequester(readerFocus).focusable()) {
-                    ReaderHeader(currentHeading?.title ?: article.title, close, paper.fg,
+                    ReaderHeader(currentHeading?.title ?: article.title, close, paper.fg, paper.bg,
                         onSearch = { showSearch = !showSearch }, onAttrib = { showAttrib = true }, onAiSearch = onAiSearch,
                         onOriginal = { openReadingLink(context, article.documentUrl) },
                         onTranslate = onTranslate?.let { { requestTranslate() } },
@@ -929,12 +929,12 @@ private fun ArticleReaderPage(article: LearningArticle, store: ReadingStore, fav
 }
 
 @Composable
-private fun ReaderHeader(title: String, onClose: () -> Unit, fg: Color, onSearch: () -> Unit, onAttrib: () -> Unit,
+private fun ReaderHeader(title: String, onClose: () -> Unit, fg: Color, paperBackground: Color, onSearch: () -> Unit, onAttrib: () -> Unit,
     onAiSearch: () -> Unit, onOriginal: () -> Unit, onTranslate: (() -> Unit)? = null,
     onAskSection: (() -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回学习页", tint = fg) }
+        BackButton(onClick = onClose, contentDescription = "返回学习页", tint = fg, fill = paperBackground)
         Text(title, fontSize = 13.sp, color = fg.copy(alpha = 0.65f), maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "文章内搜索", tint = fg.copy(alpha = 0.75f)) }

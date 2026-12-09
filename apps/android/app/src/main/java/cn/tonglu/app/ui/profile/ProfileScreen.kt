@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.LegalDocumentLinks
 import cn.tonglu.app.ui.OriginAlertDialog
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
 import cn.tonglu.app.ui.glass.DarkTopBarBackground
 import cn.tonglu.app.ui.glass.GlassTokens
@@ -12,7 +13,6 @@ import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
@@ -156,9 +156,7 @@ internal fun ProfileCategoryPage(
             val listState = rememberLazyListState()
             val header: @Composable () -> Unit = {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-                    IconButton(onClick = { motion.requestClose() }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回我的", tint = AppColors.TextPrimary)
-                    }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "返回我的")
                 }
             }
             Box(Modifier.fillMaxSize().windowInsetsPadding(insets),

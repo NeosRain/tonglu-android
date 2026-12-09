@@ -13,8 +13,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,6 +41,7 @@ import cn.tonglu.app.ui.community.CommunityReportDialog
 import cn.tonglu.app.ui.community.CommunityResource
 import cn.tonglu.app.ui.community.CommunityStatus
 import cn.tonglu.app.ui.community.rememberCommunityResource
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.DarkTopBarBackground
 import cn.tonglu.app.ui.glass.topBarFadeFraction
 import cn.tonglu.app.ui.glass.topBarScrollPx
@@ -452,9 +451,7 @@ internal fun PublicProfilePage(
             else Box(Modifier.matchParentSize().graphicsLayer { alpha = fraction() }
                 .background(Brush.verticalGradient(listOf(canvas, canvas.copy(alpha = .94f), canvas.copy(alpha = 0f)))))
             Row(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = back, modifier = Modifier.background(canvas.copy(alpha = .94f), CircleShape)) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = AppColors.TextPrimary)
-                }
+                BackButton(onClick = back, fill = canvas.copy(alpha = .94f))
                 Text(profile.displayName, modifier = Modifier.padding(start = 8.dp).graphicsLayer { alpha = fraction() },
                     color = AppColors.TextPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

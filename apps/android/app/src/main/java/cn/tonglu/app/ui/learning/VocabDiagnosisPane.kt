@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.GenericShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -32,6 +30,7 @@ import cn.tonglu.app.data.question.Difficulty
 import cn.tonglu.app.data.question.QuestionBank
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 import cn.tonglu.app.ui.AppColors
@@ -212,9 +211,7 @@ internal fun VocabDiagnosisPane(
                     }
                 }
                 GlassTopBar(backdrop, Modifier.align(Alignment.TopCenter), barHeight = barHeight) {
-                    IconButton(onClick = { motion.requestClose() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回题组列表", tint = AppColors.TextPrimary)
-                    }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "返回题组列表")
                     Column(Modifier.weight(1f)) {
                         Text("词汇自测", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall,
                             color = AppColors.TextPrimary)

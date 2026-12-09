@@ -30,13 +30,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,6 +62,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import cn.tonglu.app.data.ScoreBoard
 import cn.tonglu.app.data.ScoreParsers
 import cn.tonglu.app.data.ScoreRecord
+import cn.tonglu.app.ui.components.BackButton
 import org.json.JSONObject
 
 private const val SCORE_TAG = "TongluScore"
@@ -395,7 +392,7 @@ fun ScoreImportScreen(
             Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+            BackButton(onClick = onClose)
             Column(Modifier.weight(1f)) {
                 Text("从教务导入成绩", fontWeight = FontWeight.SemiBold)
                 Text(status, color = themeColor(Color(0xFF6B7280), AppColors.TextMuted), style = MaterialTheme.typography.bodySmall, maxLines = 3)

@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui.learning
 
 import androidx.activity.compose.BackHandler
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 import androidx.compose.foundation.layout.*
@@ -18,7 +19,6 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.EventNote
 import androidx.compose.material.icons.outlined.Bookmarks
@@ -318,9 +318,7 @@ internal fun EnglishHubScreen(
                 }
                 }
                 GlassTopBar(backdrop, Modifier.align(Alignment.TopCenter), scrollOffsetPx = { listState.topBarScrollPx() }) {
-                    IconButton(onClick = { motion.requestClose() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回学习页", tint = AppColors.TextPrimary)
-                    }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "返回学习页")
                     Text("英语", fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, modifier = Modifier.weight(1f))
                     TextButton(onClick = { navigate("voice") }) { Text("声音设置", color = AppColors.TextPrimary) }
                 }
@@ -398,7 +396,7 @@ private fun EnglishToolDirectory(title: String, subtitle: String, entries: List<
                     }
                 }
                 GlassTopBar(backdrop, Modifier.align(Alignment.TopCenter), scrollOffsetPx = { listState.topBarScrollPx() }) {
-                    IconButton(onClick = { motion.requestClose() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一页", tint = AppColors.TextPrimary) }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "返回上一页")
                     Text(title, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary, modifier = Modifier.weight(1f))
                 }
             }

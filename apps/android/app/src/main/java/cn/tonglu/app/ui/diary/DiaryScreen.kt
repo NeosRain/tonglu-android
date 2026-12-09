@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +24,7 @@ import cn.tonglu.app.data.diary.DiaryDates
 import cn.tonglu.app.data.diary.DiaryStore
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayLayerHost
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
@@ -264,9 +264,7 @@ internal fun DiaryLayout(
 
 @Composable
 private fun RowScope.DiaryHeader(title: String, close: () -> Unit, actions: (@Composable RowScope.() -> Unit)?) {
-    IconButton(onClick = close) {
-        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", tint = AppColors.TextPrimary)
-    }
+    BackButton(onClick = close)
     if (actions == null) Text(title, style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
     else Text(
         title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary,

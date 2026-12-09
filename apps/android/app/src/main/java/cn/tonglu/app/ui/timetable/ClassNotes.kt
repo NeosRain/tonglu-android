@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -45,6 +44,7 @@ import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.data.notes.ClassNoteExport
 import cn.tonglu.app.data.notes.ClassNoteExportData
 import cn.tonglu.app.data.notes.ClassNoteExportFormat
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.GlassActionPanel
 import cn.tonglu.app.ui.glass.GlassBottomActionPanel
 import cn.tonglu.app.ui.glass.GlassPanelStyle
@@ -566,9 +566,7 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
                     style = GlassPanelStyle.Default.copy(highlightAlpha = 0f, innerShadowAlpha = 0f)) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = { if (imeShowing) hideKeyboard() else requestBack() }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
-                            }
+                            BackButton(onClick = { if (imeShowing) hideKeyboard() else requestBack() })
                             Column(Modifier.weight(1f)) {
                                 Text(when {
                                     trashOpen -> "回收站"

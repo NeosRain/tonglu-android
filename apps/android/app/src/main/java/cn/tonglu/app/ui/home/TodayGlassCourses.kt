@@ -2,10 +2,11 @@ package cn.tonglu.app.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.progressSemantics
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -47,8 +48,6 @@ import cn.tonglu.app.ui.timetable.timetableInk
 import cn.tonglu.app.ui.timetable.timetablePaint
 import kotlinx.coroutines.delay
 import java.util.Calendar
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
-import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 
 @Composable
 internal fun TodayClassesCard(
@@ -61,7 +60,7 @@ internal fun TodayClassesCard(
     onEditCourse: (CourseDto) -> Unit,
     deletionWeek: Int?,
     onDeleteCourse: ((CourseDeletion) -> Unit)?,
-    footer: @Composable () -> Unit,
+    onOpenWeek: () -> Unit,
 ) {
     // 分钟刷新留在今日卡，课表网格继续使用自己的时间线。
     val now by produceState(System.currentTimeMillis()) {
@@ -76,9 +75,6 @@ internal fun TodayClassesCard(
     var detail by remember { mutableStateOf<CourseSelection?>(null) }
     var notes by remember { mutableStateOf<CourseDto?>(null) }
     var overlapping by remember { mutableStateOf<CourseOverlapSelection?>(null) }
-    val onLongPressCourse: (CourseDto) -> Unit = {
-        if (onDeleteCourse != null) detail = CourseSelection(it, startsWithDelete = true)
-    }
     val openDetails: (CourseDto, ContainerOrigin?) -> Unit = { course, origin ->
         detail = CourseSelection(course, origin)
     }
@@ -91,18 +87,17 @@ internal fun TodayClassesCard(
     }
 
     val appearance = LocalTimetableAppearance.current
-    MiuixCard(
-        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-        colors = MiuixCardDefaults.defaultColors(color = AppColors.Surface, contentColor = AppColors.TextPrimary),
-    ) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("今日", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("今日课表", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(ScheduleText.todayLabel(), style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+            TextButton(onClick = onOpenWeek) { Text("完整课表") }
         }
         Spacer(Modifier.height(8.dp))
         val paint = timetablePaint(appearance?.settings ?: TimetableAppearance(), AppColors.Surface)
         CompositionLocalProvider(LocalTimetablePaint provides paint) {
-            Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
                 val primary = AppColors.TextPrimary
                 val secondary = AppColors.TextSecondary
                 val holiday = schedule.holiday
@@ -135,14 +130,14 @@ internal fun TodayClassesCard(
                         TodayCourseHighlight(focus.course, label, focus.timing.countdown, onTap = { origin ->
                             if (focus.overlapping.size > 1) overlapping = CourseOverlapSelection(focus.overlapping, origin)
                             else openToday(focus.course, origin)
-                        }, onLongPress = { onLongPressCourse(focus.course) }, overlappingCount = focus.overlapping.size,
+                        }, overlappingCount = focus.overlapping.size,
                             progress = progress)
                     }
                     is TodayScheduleFocus.Tomorrow -> {
                         val first = focus.firstCourse
                         if (first == null) Text("明天没有课", color = primary, style = MaterialTheme.typography.bodyMedium)
                         else TodayCourseHighlight(first, "明天首节", "时间待定".takeIf { first.timeText().isBlank() },
-                            onTap = { openDetails(first, it) }, onLongPress = { onLongPressCourse(first) })
+                            onTap = { openDetails(first, it) })
                     }
                     TodayScheduleFocus.NoCourseToday -> when {
                         semesterFinished -> Text("本学期已上完", color = primary, style = MaterialTheme.typography.bodyMedium)
@@ -154,7 +149,7 @@ internal fun TodayClassesCard(
                         schedule.untimed.isNotEmpty() || schedule.holidayCourses.isNotEmpty())) {
                     Spacer(Modifier.height(8.dp))
                 }
-                TodayCourseRows(schedule.laterToday, openDetails, onLongPressCourse)
+                TodayCourseRows(schedule.laterToday, openDetails)
                 if (schedule.finished.isNotEmpty()) {
                     val topPadding = if (hasHighlight && schedule.laterToday.isEmpty()) 0.dp else 4.dp
                     Row(
@@ -170,20 +165,19 @@ internal fun TodayClassesCard(
                         val arrow = if (finishedExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown
                         Icon(arrow, null, tint = secondary, modifier = Modifier.size(20.dp))
                     }
-                    if (finishedExpanded) TodayCourseRows(schedule.finished, openDetails, onLongPressCourse, alpha = .55f)
+                    if (finishedExpanded) TodayCourseRows(schedule.finished, openDetails, alpha = .55f)
                 }
                 if (schedule.untimed.isNotEmpty()) {
                     Text("时间待定", color = secondary, style = MaterialTheme.typography.labelSmall)
-                    TodayCourseRows(schedule.untimed, openDetails, onLongPressCourse, untimed = true)
+                    TodayCourseRows(schedule.untimed, openDetails, untimed = true)
                 }
-                TodayCourseRows(schedule.holidayCourses, openDetails, onLongPressCourse)
+                TodayCourseRows(schedule.holidayCourses, openDetails)
                 if (busy) {
                     Spacer(Modifier.height(6.dp))
                     Text("正在同步课表…", color = secondary, style = MaterialTheme.typography.labelSmall)
                 }
             }
         }
-        footer()
     }
     overlapping?.let { selection ->
         CourseOverlapDialog(selection, onSelect = openToday, onDismiss = { overlapping = null })
@@ -200,7 +194,6 @@ private fun TodayCourseHighlight(
     label: String,
     countdown: String?,
     onTap: (ContainerOrigin?) -> Unit,
-    onLongPress: () -> Unit,
     overlappingCount: Int = 1,
     progress: Float? = null,
 ) {
@@ -213,7 +206,7 @@ private fun TodayCourseHighlight(
     val origin = rememberLaunchSource(course.id, corner, fill)
     Column(
         Modifier.fillMaxWidth().launchOrigin(origin).clip(shape).background(fill)
-            .combinedClickable(role = Role.Button, onClick = { onTap(origin.capture()) }, onLongClick = onLongPress)
+            .clickable(role = Role.Button, onClick = { onTap(origin.capture()) })
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -252,7 +245,6 @@ private fun TodayCourseHighlight(
 private fun TodayCourseRows(
     courses: List<CourseDto>,
     onTap: (CourseDto, ContainerOrigin?) -> Unit,
-    onLongPress: (CourseDto) -> Unit,
     alpha: Float = 1f,
     untimed: Boolean = false,
 ) {
@@ -269,7 +261,7 @@ private fun TodayCourseRows(
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).height(IntrinsicSize.Min).launchOrigin(origin)
                     .alpha(alpha).clip(RoundedCornerShape(10.dp))
-                    .combinedClickable(role = Role.Button, onClick = { onTap(course, origin.capture()) }, onLongClick = { onLongPress(course) }),
+                    .clickable(role = Role.Button, onClick = { onTap(course, origin.capture()) }),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

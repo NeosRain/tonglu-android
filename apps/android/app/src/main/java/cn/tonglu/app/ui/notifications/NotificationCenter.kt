@@ -12,7 +12,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,6 +35,7 @@ import cn.tonglu.app.data.community.communityResult
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayLayerHost
 import cn.tonglu.app.ui.UserAvatar
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.profile.LocalOpenPublicProfile
 import cn.tonglu.app.ui.relativeIsoTime
@@ -88,10 +88,7 @@ internal fun NotificationCenter(
         Box(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = requestClose) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.community_notifications_back),
-                            tint = AppColors.TextPrimary)
-                    }
+                    BackButton(onClick = requestClose, contentDescription = stringResource(R.string.community_notifications_back))
                     Text(stringResource(R.string.community_notifications_title), color = AppColors.TextPrimary,
                         style = MaterialTheme.typography.titleLarge)
                 }

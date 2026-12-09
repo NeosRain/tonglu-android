@@ -9,8 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +29,7 @@ import cn.tonglu.app.data.ClassroomRoom
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.OverlayDismissGuard
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.glass.topBarScrollPx
@@ -218,9 +217,7 @@ internal fun ClassroomScreen(onClose: () -> Unit) {
             }
         }
         GlassTopBar(backdrop, scrollOffsetPx = { scroll.topBarScrollPx() }) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.classroom_back), tint = AppColors.TextPrimary)
-            }
+            BackButton(onClick = onClose, contentDescription = stringResource(R.string.classroom_back))
             Text(stringResource(R.string.classroom_title), style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
             if (!loading) {
                 Spacer(Modifier.weight(1f))

@@ -36,13 +36,45 @@ internal data class ClassroomQuery(
 }
 
 internal enum class ClassroomEmptyState { NoTerm, OutOfTerm, DayOver, NoRooms }
+internal enum class ClassroomRoomState { Free, LikelyFree, NoSchedule, Locked }
 
 internal fun ClassroomResults.periodRange(): IntRange? = from?.let { it..(to ?: it) }
 
-internal fun ClassroomRoom.isLocked() = "LOCKED" in tags.orEmpty() || warn == "LOCKED_NIGHT"
+private fun ClassroomRoom.isLocked() = "LOCKED" in tags.orEmpty() || warn == "LOCKED_NIGHT"
+
+internal fun ClassroomRoom.state(): ClassroomRoomState = when {
+    isLocked() -> ClassroomRoomState.Locked
+    status == "FREE" -> ClassroomRoomState.Free
+    status == "LIKELY_FREE" -> ClassroomRoomState.LikelyFree
+    else -> ClassroomRoomState.NoSchedule
+}
 
 internal fun classroomFloorGroups(rooms: List<ClassroomRoom>) =
-    rooms.groupBy { it.floor }.mapValues { (_, sameFloor) -> sameFloor.sortedBy { it.isLocked() } }
+    rooms.groupBy { it.floor }.entries
+        .sortedWith(compareBy(nullsLast<Int>()) { it.key })
+        .associate { (floor, sameFloor) -> floor to sameFloor.sortedBy { it.isLocked() } }
+
+internal data class ClassroomBuildingLayout(
+    val floors: Map<Int?, List<ClassroomRoom>>,
+    val noScheduleFloors: Map<Int?, List<ClassroomRoom>>,
+    val noScheduleCount: Int,
+    val freeCount: Int,
+)
+
+internal fun classroomBuildingLayout(rooms: List<ClassroomRoom>): ClassroomBuildingLayout {
+    val (noSchedule, scheduled) = rooms.partition { it.status == "NO_SCHEDULE" }
+    return ClassroomBuildingLayout(
+        floors = classroomFloorGroups(scheduled),
+        noScheduleFloors = classroomFloorGroups(noSchedule),
+        noScheduleCount = noSchedule.size,
+        freeCount = scheduled.count {
+            when (it.state()) {
+                ClassroomRoomState.Free, ClassroomRoomState.LikelyFree -> true
+                ClassroomRoomState.NoSchedule, ClassroomRoomState.Locked -> false
+            }
+        },
+    )
+}
 
 internal fun ClassroomResults.emptyState(): ClassroomEmptyState? = when {
     termCode == null -> ClassroomEmptyState.NoTerm

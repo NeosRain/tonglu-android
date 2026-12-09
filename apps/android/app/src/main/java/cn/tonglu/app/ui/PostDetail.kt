@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.profile.publicProfileLink
 
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -37,7 +38,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -440,7 +440,7 @@ internal fun PostDetailScreen(
         }
 
         GlassTopBar(backdrop, modifier = Modifier.align(Alignment.TopCenter), scrollOffsetPx = { listState.topBarScrollPx() }) {
-            IconButton(onClick = { motion.requestClose() }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+            BackButton(onClick = { motion.requestClose() })
             val authorId = post?.author?.id
             val authorName = post?.author?.displayName?.takeIf { it.isNotBlank() } ?: "帖子详情"
             val source = post?.let {

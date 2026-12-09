@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -26,6 +24,7 @@ import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.SearchField
 import cn.tonglu.app.ui.ToolEntryManagement
 import cn.tonglu.app.ui.ToolPreferences
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 
@@ -57,7 +56,7 @@ internal fun AllToolsScreen(
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+                BackButton(onClick = onClose)
                 Text("全部工具", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 TextButton(
                     modifier = Modifier.launchOrigin(managementOrigin),
@@ -130,7 +129,7 @@ internal fun ToolTile(entry: ToolEntry, onOpen: (ToolEntry) -> Unit, modifier: M
 internal fun CampusWebsitesScreen(preferences: ToolPreferences, onOpen: (ToolEntry) -> Unit, onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+            BackButton(onClick = onClose)
             Text("校园网站", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {

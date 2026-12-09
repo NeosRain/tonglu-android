@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +31,7 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.community.CommunityStatus
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchClickable
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.relativeIsoTime
@@ -215,9 +215,7 @@ internal fun ProfileListPage(
             Row(Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).fillMaxWidth()
                 .windowInsetsPadding(safeTop).heightIn(min = 56.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回我的", tint = AppColors.TextPrimary)
-                }
+                BackButton(onClick = onClose, contentDescription = "返回我的")
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
                 actions()

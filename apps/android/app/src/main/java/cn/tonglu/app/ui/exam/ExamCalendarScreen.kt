@@ -3,6 +3,7 @@ package cn.tonglu.app.ui.exam
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.CampusBrowserScreen
 import cn.tonglu.app.ui.OverlayDismissGuard
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.themeColor
 import cn.tonglu.app.ui.noticeForeground
 import androidx.compose.animation.animateContentSize
@@ -50,11 +51,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
@@ -165,7 +162,7 @@ internal fun ExamCalendarScreen(
             Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 4.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", tint = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary)) }
+            BackButton(onClick = onClose, tint = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary))
             Text("考试日历", color = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             TextButton(onClick = { adding = true }) { Text("自定义") }
         }

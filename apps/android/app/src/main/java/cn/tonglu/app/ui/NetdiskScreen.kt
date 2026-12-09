@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -39,6 +38,7 @@ import cn.tonglu.app.data.netdiskHumanSize
 import cn.tonglu.app.data.netdiskPutToStorage
 import cn.tonglu.app.data.netdiskRemaining
 import cn.tonglu.app.data.netdiskSharedRemaining
+import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -698,7 +698,7 @@ internal fun NetdiskScreen(onClose: () -> Unit, viewModel: AppViewModel) {
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = close) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回首页") }
+                    BackButton(onClick = close, contentDescription = "返回首页")
                     Column(Modifier.weight(1f)) {
                         Text("网盘", style = MaterialTheme.typography.titleLarge)
                         Text(

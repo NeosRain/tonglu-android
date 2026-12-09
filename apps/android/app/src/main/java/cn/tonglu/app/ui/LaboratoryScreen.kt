@@ -24,13 +24,13 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Groups
 import cn.tonglu.app.R
 import cn.tonglu.app.data.*
 import cn.tonglu.app.data.community.*
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.LocalScrimUnderlay
 import cn.tonglu.app.ui.glass.ScrimUnderlay
 import cn.tonglu.app.ui.glass.blurScrimUnderlay
@@ -58,9 +58,7 @@ private fun CommunityHeader(title: String, subtitle: String, action: String?, ac
     onBack: (() -> Unit)?, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (onBack != null) IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = AppColors.TextPrimary)
-        }
+        if (onBack != null) BackButton(onClick = onBack)
         Column(Modifier.weight(1f)) {
             Text(title, color = AppColors.TextPrimary, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)
             Text(subtitle, color = AppColors.TextSecondary, fontSize = 13.sp, lineHeight = 18.sp)
@@ -92,7 +90,7 @@ private fun ShortcutPill(label: String, icon: ImageVector, onClick: () -> Unit) 
 internal fun LaboratoryScreen(onClose: () -> Unit) {
     Column(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding()
         .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = AppColors.TextPrimary) }
+        BackButton(onClick = onClose)
         Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal = 4.dp)) {
             Text("实验室", color = AppColors.TextPrimary, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 4.dp))
@@ -311,9 +309,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             clubWorkspace, state.session != null, viewModel::joinClub,
             membership = state.clubMembership().of(clubWorkspace.target!!.id))
         if (mainSearch == null && !clubsOnly && legacy != true) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", tint = AppColors.TextPrimary)
-            }
+            BackButton(onClick = onClose)
         }
         if (mainSearch == null) TextField(value = search, onValueChange = { search = it },
             label = { Text(if (clubsOnly) "搜索社团" else "搜索帖子") },

@@ -7,8 +7,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -18,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.transfer.*
+import cn.tonglu.app.ui.components.BackButton
 import java.util.Locale
 
 private fun fileSize(bytes: Long): String = when {
@@ -67,7 +66,7 @@ internal fun LocalSendScreen(onClose: () -> Unit) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false)) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = requestClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回首页") }
+                    BackButton(onClick = requestClose, contentDescription = "返回首页")
                     Column(Modifier.weight(1f)) {
                         Text("文件互传", style = MaterialTheme.typography.titleLarge)
                         Text("LocalSend 内置核心 · 加密局域网", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 import androidx.compose.foundation.layout.*
@@ -7,7 +8,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -93,7 +93,7 @@ internal fun PersonalLibraryShelf(
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (showHeading) item("heading") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回上一级") }
+                BackButton(onClick = onClose, contentDescription = "返回上一级")
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("我的书库", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                     Text("${groups.size} 项内容 · 留给自己的阅读空间", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)

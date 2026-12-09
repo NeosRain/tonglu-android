@@ -1,7 +1,8 @@
 package cn.tonglu.app.ui.home
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -15,9 +16,10 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.diary.DiaryPage
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
+import cn.tonglu.app.ui.home.widgets.WidgetCaption
 
 @Composable
-internal fun DiaryHomeCard(data: DiaryData, now: Long, open: (String) -> Unit) {
+internal fun DiaryHomeCard(data: DiaryData, now: Long, compact: Boolean, open: (String) -> Unit) {
     val today = DiaryDates.dayAt(now)
     val plans = data.plans.filter { it.day == today }
     val summaryDue = DiaryReminders.summaryDue(data, now)
@@ -25,30 +27,35 @@ internal fun DiaryHomeCard(data: DiaryData, now: Long, open: (String) -> Unit) {
     val quickColors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)
     val quickOrigin = rememberLaunchSource(DiaryPage.WRITE, 24.dp, surfaceColor = quickColors.containerColor)
 
-    Surface(color = AppColors.Surface, contentColor = AppColors.TextPrimary, shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
+        val summary: @Composable () -> Unit = {
+            Text(if (data.example) "灵感与计划（示例）" else "灵感与计划",
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            WidgetCaption(if (plans.isEmpty()) "暂无计划" else "已完成 ${plans.count { it.done }} / ${plans.size}")
+        }
+        val write: @Composable () -> Unit = {
+            TextButton(
+                onClick = { quickOrigin.launch { open(DiaryPage.WRITE.name) } },
+                modifier = Modifier.launchOrigin(quickOrigin).heightIn(min = 48.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = AppColors.AccentInk),
+            ) { Text(if (data.example) "记一下（示例）" else "记一下") }
+        }
+        if (compact) {
+            summary()
+            write()
+        } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("灵感与计划", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        if (plans.isEmpty()) "暂无计划" else "已完成 ${plans.count { it.done }} / ${plans.size}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppColors.TextSecondary,
-                    )
-                }
-                Button(
-                    onClick = { quickOrigin.launch { open(DiaryPage.WRITE.name) } },
-                    modifier = Modifier.launchOrigin(quickOrigin),
-                    colors = quickColors,
-                ) { Text(if (data.example) "记一下（示例）" else "记一下") }
+                Column(Modifier.weight(1f)) { summary() }
+                write()
             }
-            if (summaryDue || survey != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (summaryDue) TextButton(onClick = { open(DiaryPage.SUMMARY.name) }, modifier = Modifier.launchOrigin()) {
-                    Text("待写小结")
-                }
-                if (survey != null) TextButton(onClick = { open(DiaryPage.SURVEY.route(survey)) }, modifier = Modifier.launchOrigin()) {
-                    Text(if (survey == DiaryDates.week(today)) "本周问卷" else "上周问卷")
-                }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { open(DiaryPage.HABITS.name) }, modifier = Modifier.launchOrigin()) { Text("不做清单") }
+            if (summaryDue) TextButton(onClick = { open(DiaryPage.SUMMARY.name) }, modifier = Modifier.launchOrigin()) {
+                Text("待写小结")
+            }
+            if (survey != null) TextButton(onClick = { open(DiaryPage.SURVEY.route(survey)) }, modifier = Modifier.launchOrigin()) {
+                Text(if (survey == DiaryDates.week(today)) "本周问卷" else "上周问卷")
             }
         }
     }

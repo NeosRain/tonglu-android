@@ -20,12 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -45,6 +43,7 @@ import cn.tonglu.app.data.CreateClubRequest
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayEnter
 import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.rememberOverlayMotion
 import cn.tonglu.app.ui.overlayMotion
 
@@ -108,10 +107,7 @@ internal fun ClubCreateScreen(
                 Modifier.fillMaxWidth().height(56.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = motion::requestClose) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回",
-                        tint = AppColors.TextPrimary)
-                }
+                BackButton(onClick = motion::requestClose)
                 Text("创建社团", color = AppColors.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             }
 

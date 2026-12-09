@@ -37,6 +37,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import cn.tonglu.app.ui.OriginAlertDialog
+import cn.tonglu.app.ui.components.BackButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -106,7 +107,7 @@ internal fun PomodoroPanel(controller: PomodoroController,onClose:()->Unit,onHid
             .padding(horizontal=20.dp).padding(bottom=28.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                TextButton(onClick=onClose) { Text("返回") }
+                BackButton(onClick = onClose)
                 Text("番茄钟",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                 TextButton(onClick=onHide) { Text("收起") }
             }

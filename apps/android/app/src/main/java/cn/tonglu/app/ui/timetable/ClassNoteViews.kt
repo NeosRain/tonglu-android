@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.BackButton
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -26,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.CallSplit
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -322,7 +322,7 @@ internal fun ClassNotePhotoPreview(name: String?, mediaFile: (String) -> File, c
         label = "课堂照片预览") { photo ->
         if (photo != null) Column(Modifier.fillMaxSize().background(AppColors.CanvasOpaque)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                NoteToolButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回笔记", onClick = close)
+                BackButton(onClick = close, contentDescription = "返回笔记")
                 Text("照片", style = MaterialTheme.typography.titleMedium)
             }
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {

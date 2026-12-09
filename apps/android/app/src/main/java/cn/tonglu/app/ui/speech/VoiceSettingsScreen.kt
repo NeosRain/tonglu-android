@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Info
@@ -54,6 +53,7 @@ import cn.tonglu.app.data.speechHint
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 
@@ -261,9 +261,8 @@ internal fun VoiceSettingsScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { motion.requestClose() }) {   // 走 motion：与返回键同一条退场动画
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回英语")
-                    }
+                    // 走 motion：与返回键同一条退场动画
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "返回英语")
                     Text("声音设置", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 }
 

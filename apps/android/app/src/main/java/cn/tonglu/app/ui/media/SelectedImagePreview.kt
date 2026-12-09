@@ -17,8 +17,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import cn.tonglu.app.ui.OverlayDismissGuard
 import androidx.compose.ui.platform.LocalContext
 import cn.tonglu.app.data.decodeAvatar
+import cn.tonglu.app.ui.components.BackButton
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -225,9 +224,7 @@ internal fun ImagePreviewEditor(
                         },
                     )
                 }, contentAlignment = Alignment.Center) {
-                IconButton(onClick = ::back, enabled = !committing, modifier = Modifier.align(Alignment.CenterStart)) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "??")
-                }
+                BackButton(onClick = ::back, enabled = !committing, modifier = Modifier.align(Alignment.CenterStart))
                 Text("${page + 1}/${images.size}")
                 Checkbox(checked = current.id in selectedIds, onCheckedChange = {
                     error = onToggle(current.id)

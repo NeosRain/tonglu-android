@@ -6,17 +6,22 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -37,111 +42,133 @@ import cn.tonglu.app.ui.glass.GlassModalBottomSheet
 import cn.tonglu.app.ui.noticeForeground
 import kotlinx.coroutines.CancellationException
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun ClassroomBuildingRooms(group: ClassroomBuildingResults, onOpen: (ClassroomRoom) -> Unit) {
-    val floors = remember(group.rooms) { classroomFloorGroups(group.rooms.orEmpty()) }
+    val layout = remember(group.rooms) { classroomBuildingLayout(group.rooms.orEmpty()) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque, RoundedCornerShape(12.dp)).padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(group.name.orEmpty(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-            color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
-        floors.entries.forEachIndexed { index, (floor, rooms) ->
-            if (index > 0) HorizontalDivider(color = AppColors.Divider)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(group.name.orEmpty(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.classroom_free_count, layout.freeCount),
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = AppColors.TextSecondary)
+        }
+        ClassroomFloorRows(layout.floors, onOpen)
+        if (layout.noScheduleCount > 0) {
+            val disclosureState = stringResource(if (expanded) R.string.classroom_expanded else R.string.classroom_collapsed)
+            Row(
+                Modifier.clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .semantics { stateDescription = disclosureState }
+                    .minimumInteractiveComponentSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(stringResource(R.string.classroom_no_schedule_count, layout.noScheduleCount),
+                    Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                    contentDescription = null, modifier = Modifier.size(16.dp), tint = AppColors.TextSecondary)
+            }
+            if (expanded) ClassroomFloorRows(layout.noScheduleFloors, onOpen)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ClassroomFloorRows(floors: Map<Int?, List<ClassroomRoom>>, onOpen: (ClassroomRoom) -> Unit) {
+    floors.forEach { (floor, rooms) ->
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.width(36.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                 Text(
                     if (floor == null) stringResource(R.string.classroom_unknown_floor) else stringResource(R.string.classroom_floor, floor),
-                    modifier = Modifier.width(72.dp).padding(top = 14.dp).semantics { heading() },
-                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                     color = AppColors.TextSecondary,
                 )
-                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    rooms.forEach { room -> ClassroomRoomChip(room) { onOpen(room) } }
-                }
+            }
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                rooms.forEach { room -> ClassroomRoomChip(room) { onOpen(room) } }
             }
         }
     }
 }
 
-private enum class RoomState(val label: Int, val suffix: Int? = null) {
-    Free(R.string.classroom_free),
-    LikelyFree(R.string.classroom_likely_free, R.string.classroom_likely_short),
-    NoSchedule(R.string.classroom_no_schedule, R.string.classroom_no_schedule),
-    Locked(R.string.classroom_closed, R.string.classroom_closed);
-
-    val color get() = when (this) {
-        Free -> noticeForeground(Color(0xFF2F6F4F))
-        LikelyFree -> noticeForeground(Color(0xFF8A5A00))
-        NoSchedule, Locked -> AppColors.TextSecondary
-    }
-
-    val background get() = when (this) {
-        Free, LikelyFree -> color.copy(alpha = .08f).compositeOver(AppColors.SurfaceOpaque)
-        NoSchedule, Locked -> AppColors.ChipIdle
-    }
+private val ClassroomRoomState.label: Int get() = when (this) {
+    ClassroomRoomState.Free -> R.string.classroom_free
+    ClassroomRoomState.LikelyFree -> R.string.classroom_likely_free
+    ClassroomRoomState.NoSchedule -> R.string.classroom_no_schedule
+    ClassroomRoomState.Locked -> R.string.classroom_closed
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ClassroomRoomLegend() {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        RoomState.entries.forEach { state ->
-            Text(stringResource(state.label),
-                Modifier.background(state.background, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 3.dp),
-                color = state.color, style = MaterialTheme.typography.labelSmall)
+    val color = AppColors.TextSecondary
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Box(Modifier.size(6.dp).background(color, CircleShape))
+            Text(stringResource(R.string.classroom_likely_legend), color = color, style = MaterialTheme.typography.labelSmall)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = color)
+            Text(stringResource(R.string.classroom_closed), color = color, style = MaterialTheme.typography.labelSmall)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ClassroomRoomChip(room: ClassroomRoom, onOpen: () -> Unit) {
-    val state = when {
-        room.isLocked() -> RoomState.Locked
-        room.status == "FREE" -> RoomState.Free
-        room.status == "LIKELY_FREE" -> RoomState.LikelyFree
-        else -> RoomState.NoSchedule
+    val state = room.state()
+    val color = when (state) {
+        ClassroomRoomState.Locked, ClassroomRoomState.NoSchedule -> AppColors.TextSecondary
+        ClassroomRoomState.Free, ClassroomRoomState.LikelyFree -> AppColors.TextPrimary
     }
-    val tags = room.tags.orEmpty()
     val label = stringResource(state.label)
     Box(
-        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = onOpen).semantics { stateDescription = label },
+        Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onOpen)
+            .semantics { stateDescription = label }.minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center,
     ) {
-        FlowRow(
-            Modifier.background(state.background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 6.dp),
+        Row(
+            Modifier.heightIn(min = 36.dp).background(AppColors.ChipIdle, RoundedCornerShape(8.dp))
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(room.room.orEmpty(), fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.labelLarge, color = AppColors.TextPrimary)
-            state.suffix?.let { RoomSuffix(it, state.color) }
-            if ("PASSWORD" in tags) RoomSuffix(R.string.classroom_password_short, state.color)
-            if ("NOT_RECOMMENDED" in tags) RoomSuffix(R.string.classroom_not_recommended_short, state.color)
+            if (state == ClassroomRoomState.Locked) {
+                Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = color)
+            }
+            Text(room.room.orEmpty(), Modifier.weight(1f, fill = false), color = color,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
+            if (state == ClassroomRoomState.LikelyFree) {
+                Box(Modifier.size(6.dp).background(noticeForeground(Color(0xFF8A5A00)), CircleShape))
+            }
         }
     }
-}
-
-@Composable
-private fun RoomSuffix(label: Int, color: Color) {
-    Text(stringResource(label), color = color, style = MaterialTheme.typography.labelSmall,
-        modifier = Modifier.padding(top = 2.dp))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ClassroomRoomDetails(room: ClassroomRoom, periods: List<ClassroomBigPeriod>) {
-    val type = room.roomType ?: room.kind
-    if (type != null) Text(type, color = AppColors.TextSecondary)
+    val state = stringResource(room.state().label)
+    val freeUntil = room.freeUntil
     val until = periods.firstOrNull { it.no == room.freeUntil }
     val time = when {
-        room.freeUntil == CLASSROOM_AFTER_CLASS -> stringResource(R.string.classroom_free_until_after_class)
-        until?.no != null && until.end != null -> stringResource(R.string.classroom_free_until, until.no, until.end)
+        freeUntil == CLASSROOM_AFTER_CLASS -> stringResource(R.string.classroom_free_until_after_class)
+        freeUntil != null && until?.end != null -> stringResource(R.string.classroom_free_until, freeUntil, until.end)
+        freeUntil != null -> stringResource(R.string.classroom_free_until_period, freeUntil)
         room.status == "LIKELY_FREE" -> stringResource(R.string.classroom_free_unconfirmed)
         else -> null
     }
-    if (time != null) Text(time, color = AppColors.TextPrimary)
+    Text(if (time == null) state else "$state · $time", color = AppColors.TextPrimary)
+    val type = room.roomType ?: room.kind
+    if (type != null) Text(type, color = AppColors.TextSecondary)
     val tags = (room.tags.orEmpty() + listOfNotNull(room.warn)).distinct().mapNotNull { tag ->
         when (tag) {
             "LOCKED_NIGHT" -> R.string.classroom_locked_night

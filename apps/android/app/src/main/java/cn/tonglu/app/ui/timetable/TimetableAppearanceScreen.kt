@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,6 +54,7 @@ import cn.tonglu.app.ui.CompactTimetableFrame
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.TimetableGrid
 import cn.tonglu.app.ui.TimetableScoreLabel
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.components.FilledPillSegments
 import cn.tonglu.app.ui.theme.ThemeAccent
 import cn.tonglu.app.ui.theme.ThemeWallpaperHost
@@ -107,9 +107,7 @@ internal fun TimetableAppearanceScreen(
             val previewMaxHeight = (maxHeight - 144.dp).coerceAtLeast(80.dp)
             Column(Modifier.fillMaxSize()) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = close, enabled = !resetting) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回")
-                    }
+                    BackButton(onClick = close, enabled = !resetting)
                     Text("课表外观", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 }
                 TimetableAppearancePreview(

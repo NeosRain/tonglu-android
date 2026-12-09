@@ -4,6 +4,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.timetable.*
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -717,7 +718,7 @@ private fun CourseManagementDialog(courses:List<CourseDto>,onAdd:()->Unit,onEdit
                 Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text("课程管理",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                     IconButton(onClick=onAdd) { Icon(Icons.Outlined.Add,"添加课程") }
-                    IconButton(onClick={motion.requestClose()}) { Icon(Icons.Outlined.Close,"关闭课程管理") }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = "关闭课程管理")
                 }
                 OutlinedTextField(query,onValueChange={query=it},label={Text("搜索课程、老师或教室")},singleLine=true,
                     modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp))

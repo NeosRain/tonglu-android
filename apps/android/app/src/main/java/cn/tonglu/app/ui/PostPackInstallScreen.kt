@@ -13,12 +13,8 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
@@ -43,6 +39,7 @@ import cn.tonglu.app.data.listening.LearningPack
 import cn.tonglu.app.data.listening.LearningPacks
 import cn.tonglu.app.data.listening.ListeningLibrary
 import cn.tonglu.app.data.listening.PackStage
+import cn.tonglu.app.ui.components.BackButton
 
 /**
  * 从广场/详情里点开一张「贴附的资料」卡片 → 预览 → 加入学习 → 直接打开（47 §3 P4）。
@@ -101,7 +98,7 @@ internal fun PostPackInstallScreen(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { motion.requestClose() }, enabled = !busy) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+                BackButton(onClick = { motion.requestClose() }, enabled = !busy)
                 Text("学习资料", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
             }
             Column(
@@ -245,7 +242,7 @@ internal fun PostPackPickerScreen(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+                BackButton(onClick = onClose)
                 Text("选一份资料", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
             }
             when {

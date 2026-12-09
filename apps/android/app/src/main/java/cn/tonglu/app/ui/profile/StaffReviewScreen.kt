@@ -2,20 +2,21 @@ package cn.tonglu.app.ui.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.*
@@ -23,6 +24,7 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.MarkdownBody
 import cn.tonglu.app.ui.community.decodeCommunityPostLayout
 import cn.tonglu.app.ui.community.parseCommunityPostMedia
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.square.PostMediaGrid
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
@@ -81,7 +83,6 @@ private suspend fun AppViewModel.loadStaffQueue(sessionId: String, tab: StaffQue
         }
     }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StaffReviewScreen(
     viewModel: AppViewModel,
@@ -109,19 +110,28 @@ internal fun StaffReviewScreen(
 
     Column(Modifier.fillMaxSize().background(AppColors.Canvas).safeDrawingPadding()) {
         StaffHeader("审核中心", onClose, onRefresh = { attempt++ })
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             val tabs = StaffQueueTab.entries.filter { it != StaffQueueTab.Competitions || canReviewCompetitions }
                 .map { it to it.label } + (null to "校园身份")
             tabs.forEach { (option, label) ->
                 val active = activeTab == option
-                Surface(
-                    modifier = Modifier.semantics { this.selected = active },
-                    color = if (active) AppColors.Accent else AppColors.ChipIdle,
-                    shape = MaterialTheme.shapes.large,
-                    onClick = { tab = option; confirmation = null },
+                Box(
+                    Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(CircleShape)
+                        .selectable(selected = active, role = Role.Tab) { tab = option; confirmation = null },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                        Text(label, color = if (active) AppColors.OnAccent else AppColors.TextPrimary)
+                    Box(
+                        Modifier.heightIn(min = 36.dp)
+                            .background(if (active) AppColors.Accent else AppColors.ChipIdle, CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(label, color = if (active) AppColors.OnAccent else AppColors.TextPrimary,
+                            style = MaterialTheme.typography.bodySmall, maxLines = 1)
                     }
                 }
             }
@@ -204,9 +214,7 @@ private val StaffQueueEntry.byline: String
 @Composable
 internal fun StaffHeader(title: String, onClose: () -> Unit, onRefresh: (() -> Unit)? = null, backEnabled: Boolean = true) {
     Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose, enabled = backEnabled) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", tint = AppColors.TextPrimary)
-        }
+        BackButton(onClick = onClose, enabled = backEnabled)
         Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
         onRefresh?.let { TextButton(onClick = it) { Text("刷新", color = AppColors.AccentInk) } }
     }

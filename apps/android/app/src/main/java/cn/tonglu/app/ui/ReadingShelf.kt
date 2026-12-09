@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -40,6 +39,7 @@ import cn.tonglu.app.data.ReadingCounts
 import cn.tonglu.app.data.ReadingLibrary
 import cn.tonglu.app.data.ReadingNoteRecord
 import cn.tonglu.app.data.ReadingProgressRecord
+import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.launch
 
 /**
@@ -177,9 +177,7 @@ internal fun ReadingShelfScreen(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { dismiss() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回学习页")
-                    }
+                    BackButton(onClick = { dismiss() }, contentDescription = "返回学习页")
                     Column(Modifier.weight(1f)) {
                         Text("我的阅读", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                         Text(

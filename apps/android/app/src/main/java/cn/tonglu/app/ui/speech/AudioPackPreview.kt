@@ -20,6 +20,7 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
 import cn.tonglu.app.ui.OverlayEnter
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 import kotlinx.coroutines.CancellationException
@@ -76,7 +77,7 @@ internal fun AudioPackPreview(onClose: () -> Unit) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, enter = OverlayEnter.Right), color = AppColors.CanvasOpaque) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { close() }) { Text("返回") }
+                    BackButton(onClick = { close() })
                     TextButton(onClick = { stop() }) { Text("停止") }
                 }
                 Text("Heart / Emma 试听", style = MaterialTheme.typography.headlineSmall)

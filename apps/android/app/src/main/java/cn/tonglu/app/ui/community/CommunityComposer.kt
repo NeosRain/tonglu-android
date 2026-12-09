@@ -17,7 +17,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.AlternateEmail
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.Image
@@ -54,6 +53,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import cn.tonglu.app.R
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.dialogWindow
 import cn.tonglu.app.ui.glass.blurredScrim
 import cn.tonglu.app.data.AppViewModel
@@ -543,7 +543,7 @@ private fun CommunityComposerHeader(
     onLayout: (CommunityPostLayout) -> Unit, onPublish: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onClose, enabled = enabled) { Icon(Icons.Outlined.Close, "关闭") }
+        BackButton(onClick = onClose, enabled = enabled, contentDescription = "关闭")
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             if (draft.kind == CommunityPostKind.Article) Text("发布图文", style = MaterialTheme.typography.titleLarge)
             else Row(Modifier.clip(RoundedCornerShape(24.dp)).background(AppColors.ChipIdle).padding(horizontal = 3.dp),

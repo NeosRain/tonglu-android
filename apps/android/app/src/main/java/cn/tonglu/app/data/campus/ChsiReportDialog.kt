@@ -21,6 +21,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
@@ -48,7 +49,7 @@ internal fun ChsiReportDialog(code: String, onClose: () -> Unit, onFallback: () 
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("学信网报告", style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = onClose, enabled = !reading) { Text("关闭") }
+                    BackButton(onClick = onClose, enabled = !reading, contentDescription = "关闭学信网报告")
                 }
                 if (supported) {
                     Text("请在学信网页面完成验证码，报告显示后可读取。", Modifier.padding(horizontal = 16.dp))

@@ -5,8 +5,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,6 +20,7 @@ import cn.tonglu.app.data.readingimport.PdfPageOcr
 import cn.tonglu.app.data.readingimport.ReadingTextQuality
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 import kotlinx.coroutines.Dispatchers
@@ -103,9 +102,7 @@ fun PdfOcrProofreadDialog(
             color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { close() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回 PDF 原版")
-                    }
+                    BackButton(onClick = { close() }, contentDescription = "返回 PDF 原版")
                     Column(Modifier.weight(1f)) {
                         Text("OCR 校对 · 第 $page 页", fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(title, style = MaterialTheme.typography.bodySmall,

@@ -1,13 +1,11 @@
 package cn.tonglu.app.ui.books
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.R
 import cn.tonglu.app.data.books.*
+import cn.tonglu.app.ui.components.BackButton
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
@@ -58,13 +57,7 @@ internal fun BookExampleMark() {
 
 @Composable
 internal fun BookBackButton(onBack: () -> Unit, fill: Color = BooksColors.slip) {
-    val ink = BooksColors.ink
-    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-        Box(Modifier.size(38.dp).background(fill, CircleShape)
-            .border(1.dp, ink.copy(alpha = .22f), CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回", Modifier.size(19.dp), tint = ink)
-        }
-    }
+    BackButton(onClick = onBack, tint = BooksColors.ink, fill = fill)
 }
 
 @Composable

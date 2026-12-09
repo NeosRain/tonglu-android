@@ -150,7 +150,7 @@ internal fun BookPublish(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            BookStatement(if (edit) "更新你的挂书。" else "给旧书找个新主人。")
+            if (edit) BookStatement("更新你的挂书。")
             if (!edit) BookSection {
                 BookSectionLabel("书目信息")
                 if (!ready) {

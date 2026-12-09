@@ -74,7 +74,7 @@ class GoalDiaryPreviewActivity : ComponentActivity() {
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             DiaryNotice("示例数据 · 仅供调试预览")
-                            state.data?.let { DiaryHomeCard(it, state.now, open) }
+                            state.data?.let { DiaryHomeCard(it, state.now, compact = false, open = open) }
                             DiaryLink(DiaryPage.WRITE.title, { open(DiaryPage.WRITE.name) })
                             DiaryLink(DiaryPage.HABITS.title, { open(DiaryPage.HABITS.name) })
                         }

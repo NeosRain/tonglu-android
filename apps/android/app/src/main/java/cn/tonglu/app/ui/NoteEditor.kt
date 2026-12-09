@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -77,6 +76,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.GlassBottomActionPanel
 
 /** 笔记 / 草稿统一用的强调色（紫色）。和书架、阅读器里的那一抹紫保持一致。 */
@@ -255,7 +255,7 @@ private fun EditorTopBar(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "放弃并返回") }
+        BackButton(onClick = onBack, contentDescription = "放弃并返回")
         Column(Modifier.weight(1f)) {
             Text("笔记 · Markdown", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Text(

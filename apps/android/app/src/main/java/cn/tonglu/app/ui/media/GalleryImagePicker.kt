@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -32,6 +31,7 @@ import androidx.core.content.ContextCompat
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.ThemeSystemBars
+import cn.tonglu.app.ui.components.BackButton
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.io.IOException
@@ -129,9 +129,7 @@ internal fun GalleryImagePicker(
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = ::close, enabled = !committing) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回")
-                    }
+                    BackButton(onClick = ::close, enabled = !committing)
                     Box(Modifier.weight(1f)) {
                         TextButton(onClick = { albumMenu = true }, enabled = !committing && albums.size > 1) {
                             Text(album.label, Modifier.weight(1f, fill = false), color = AppColors.TextPrimary,

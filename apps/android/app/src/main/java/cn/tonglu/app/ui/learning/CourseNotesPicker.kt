@@ -5,14 +5,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
 import cn.tonglu.app.ui.OverlayEnter
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 import cn.tonglu.app.ui.glass.GlassTopBar
@@ -104,9 +103,7 @@ internal fun CourseNotesPicker(
                     }
                 }
                 GlassTopBar(backdrop, Modifier.align(Alignment.TopCenter), scrollOffsetPx = { listState.topBarScrollPx() }) {
-                    IconButton(onClick = { motion.requestClose() }) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, backLabel, tint = AppColors.TextPrimary)
-                    }
+                    BackButton(onClick = { motion.requestClose() }, contentDescription = backLabel)
                     Text("课堂笔记", modifier = Modifier.weight(1f), color = AppColors.TextPrimary)
                     TextButton(onClick = { openTimetableAfterClose = true; motion.requestClose() }) {
                         Text("查看课表", color = AppColors.TextPrimary)

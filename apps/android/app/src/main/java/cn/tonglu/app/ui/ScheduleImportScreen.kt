@@ -33,13 +33,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -67,6 +63,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import cn.tonglu.app.data.ParsedCourse
 import cn.tonglu.app.data.ScheduleParsers
 import cn.tonglu.app.data.ScheduleText
+import cn.tonglu.app.ui.components.BackButton
 import com.google.gson.JsonParser
 import org.json.JSONObject
 import java.io.File
@@ -398,7 +395,7 @@ internal fun LiaodongScheduleImportScreen(
             Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+            BackButton(onClick = onClose)
             Column(Modifier.weight(1f)) {
                 Text("企业微信扫码导入课表", fontWeight = FontWeight.SemiBold)
                 Text(
