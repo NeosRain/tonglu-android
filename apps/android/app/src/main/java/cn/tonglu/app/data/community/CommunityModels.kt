@@ -1,5 +1,7 @@
 package cn.tonglu.app.data.community
 
+import cn.tonglu.app.data.PostAuthorDto
+import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.TongluApi
 import cn.tonglu.app.data.toFriendlyMessage
 import kotlinx.coroutines.CancellationException
@@ -17,6 +19,14 @@ data class BoardDto(
     val status: String,
     val viewerRole: String? = null,
     val canReviewReports: Boolean? = null,
+    val icon: String? = null,
+    val coverUrl: String? = null,
+    val rules: String? = null,
+    val memberCount: Int? = null,
+    val todayPostCount: Int? = null,
+    val owner: PostAuthorDto? = null,
+    val pinned: List<PostDto>? = null,
+    val joined: Boolean? = null,
 ) {
     // 新版详情总是返回复核权限，用它区分空角色和旧版缺字段。
     internal val viewerCanManage: Boolean?
@@ -38,6 +48,8 @@ data class TrustQuizDto(
 )
 data class SubmitTrustQuizRequest(val answers: Map<String, Int>)
 data class ApplyBoardRequest(val name: String, val description: String)
+data class UpdateBoardProfileRequest(val description: String?, val coverUrl: String?, val rules: String?)
+data class BoardProfileDto(val description: String, val coverUrl: String?, val rules: String?)
 data class CreateTopicRequest(val name: String)
 data class RecordPostReadRequest(val seconds: Int)
 data class PostReadDto(val firstReadAt: String, val seconds: Int)

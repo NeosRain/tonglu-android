@@ -109,9 +109,11 @@ internal class CommunityResource<T> {
 }
 
 @Composable
-internal fun <T> rememberCommunityResource(failureMessage: String, request: suspend () -> T): CommunityResource<T> {
+internal fun <T> rememberCommunityResource(
+    failureMessage: String, refreshRevision: Int = 0, request: suspend () -> T,
+): CommunityResource<T> {
     val result = remember { CommunityResource<T>() }
-    LaunchedEffect(result.attempt) {
+    LaunchedEffect(result.attempt, refreshRevision) {
         result.error = null
         communityResult { request() }
             .onSuccess { result.value = it }

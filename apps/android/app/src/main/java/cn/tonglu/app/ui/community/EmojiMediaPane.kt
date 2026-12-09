@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 internal fun EmojiMediaPane(gateway: EmojiGateway?, sessionId: String?, source: EmojiSource,
     enabled: Boolean, localPreview: Boolean = false, onInsert: (String) -> Boolean) {
     if (gateway == null || sessionId == null) {
-        Text("图片表情需要登录应用账号", color = AppColors.TextSecondary)
+        Text("登录后就能发图片表情了", color = AppColors.TextSecondary)
         return
     }
     val controller = remember(gateway, sessionId, source) { EmojiPickerController(gateway, sessionId) }
@@ -49,7 +49,7 @@ internal fun EmojiMediaPane(gateway: EmojiGateway?, sessionId: String?, source: 
             if (source == EmojiSource.MINE) TextButton(enabled = enabled && state.capabilities?.canUploadImage == true && !state.busy && !state.loading,
                 onClick = { pendingPickerOwner = sessionId; picker() }) { Text("上传") }
         }
-        if (state.capabilities?.canUploadImage == false) Text(state.capabilities?.reason ?: "等级超过3级或学生认证后可发图片", color = AppColors.TextSecondary, fontSize = 11.sp)
+        if (state.capabilities?.canUploadImage == false) Text(state.capabilities?.reason ?: "完成学生认证或达到 TL4 后就能发图片", color = AppColors.TextSecondary, fontSize = 11.sp)
         state.error?.let { Text(it, color = AppColors.Danger, fontSize = 11.sp) }
         state.notice?.let { Text(it, color = AppColors.TextSecondary, fontSize = 11.sp) }
         state.pack?.let { pack ->
@@ -63,8 +63,8 @@ internal fun EmojiMediaPane(gateway: EmojiGateway?, sessionId: String?, source: 
         if (!state.loading && state.assets.isEmpty() && state.error == null) Text(
             when (source) {
                 EmojiSource.OFFICIAL -> "官方表情尚未上架，可先使用文字表情。"
-                EmojiSource.FAVORITES -> "还没有收藏的表情。"
-                EmojiSource.MINE -> "还没有上传的表情。"
+                EmojiSource.FAVORITES -> "还没有收藏表情，点表情下方的「收藏」就能收进来。"
+                EmojiSource.MINE -> "还没有自制表情，点右上角「上传」加一张吧。"
             }, color = AppColors.TextMuted, fontSize = 12.sp)
         LazyVerticalGrid(GridCells.Adaptive(76.dp), Modifier.fillMaxWidth().heightIn(max = 224.dp)) {
             items(state.assets, key = { it.id }) { asset ->
@@ -97,7 +97,7 @@ internal fun EmojiMediaPane(gateway: EmojiGateway?, sessionId: String?, source: 
         deleting?.let { asset ->
             // 行内确认，不增加全屏弹层；账号作用域变更自动丢弃。
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("删除后无法再引用此表情", Modifier.weight(1f), color = AppColors.TextSecondary, fontSize = 11.sp)
+                Text("删掉后就不能再发这个表情了", Modifier.weight(1f), color = AppColors.TextSecondary, fontSize = 11.sp)
                 TextButton(onClick = { deleting = null }) { Text("取消") }
                 TextButton(enabled = !state.busy, onClick = { scope.launch { controller.remove(asset); deleting = null } }) { Text("确认删除", color = AppColors.Danger) }
             }

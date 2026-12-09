@@ -62,7 +62,7 @@ internal fun ExamCountdownSection(store: ExamStore, onOpenCalendar: () -> Unit, 
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            val countdown = result.label + if (result.needsVerify) "?" else ""
+            val countdown = result.label + if (result.needsVerify) "（待核实）" else ""
             Text(
                 if (result.urgent) "临近 · $countdown" else countdown,
                 color = if (result.urgent) AppColors.Danger else AppColors.AccentInk,

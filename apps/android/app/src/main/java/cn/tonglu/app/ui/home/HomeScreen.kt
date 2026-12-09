@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.*
 import cn.tonglu.app.ui.*
 import cn.tonglu.app.ui.tools.HomeToolShortcuts
+import cn.tonglu.app.ui.tools.ToolCatalog
+import cn.tonglu.app.ui.tools.ToolTile
 import cn.tonglu.app.ui.tools.ToolEntry
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -133,7 +135,7 @@ internal fun HomeScreen(
     val emptyMessage = when {
         state.courses.isEmpty() -> "还没有导入课表"
         semesterFinished -> "本学期已上完"
-        search.isNotBlank() -> "没有匹配的课程"
+        search.isNotBlank() -> "没搜到这门课，换个词或切到全部周次看看"
         else -> "这一周没有课"
     }
     val weekLabel = when {
@@ -189,6 +191,9 @@ internal fun HomeScreen(
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset, bottom = LocalMainNavigationBottomPadding.current),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (ToolCatalog.classroomMatch(search)) item(key = "classroom_search_result") {
+                ToolTile(ToolCatalog.classroom, onOpenTool, Modifier.widthIn(min = 72.dp))
+            }
             holidayToday?.let { span -> item { HolidayBanner(span) } }
             if (showImportPrompt) item(key = "academic_import_prompt") {
                 ImportPromptCard(onImportBoth, onDismissImportPrompt)
@@ -255,7 +260,7 @@ private fun TermStartDialog(initial: String?, onDismiss: () -> Unit, onConfirm: 
         title = { Text("设置开学日期") },
         text = {
             Column {
-                Text("填写第 1 周周一的日期，用来算「第几教学周」，课表按周过滤。格式：2026-09-01", style = MaterialTheme.typography.bodySmall, color = HomeMuted)
+                Text("填本学期第 1 周周一的日期，用来算现在是第几周。例如：2026-09-01", style = MaterialTheme.typography.bodySmall, color = HomeMuted)
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = value,

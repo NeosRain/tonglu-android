@@ -100,7 +100,7 @@ internal class CommunityPostInteractions(
             }.onSuccess { shares[postId] = maxOf(shares[postId] ?: 0, it.shares) }
                 .onFailure {
                     Log.w("CommunityShare", "分享计数未记录：${it.javaClass.simpleName}")
-                    showPostMessage(context, "分享计数未记录")
+                    showPostMessage(context, "分享数暂时没加上，不影响你发出去的链接")
                 }
         }
     }

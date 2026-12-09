@@ -10,6 +10,9 @@ import cn.tonglu.app.ui.profile.ProfileSettingsScreen
 import cn.tonglu.app.ui.profile.ProfileTopicHistory
 import cn.tonglu.app.ui.profile.rememberProfileActivity
 import cn.tonglu.app.ui.profile.ProfilePostTarget
+import cn.tonglu.app.ui.notifications.NotificationBell
+import cn.tonglu.app.ui.notifications.NotificationCenter
+import cn.tonglu.app.ui.notifications.rememberNotificationInbox
 import cn.tonglu.app.ui.profile.StaffReviewScreen
 import cn.tonglu.app.data.canReviewCommunity
 import cn.tonglu.app.R
@@ -33,6 +36,7 @@ import cn.tonglu.app.ui.learning.LearningScreen
 import cn.tonglu.app.ui.map.CampusMapScreen
 import cn.tonglu.app.ui.focus.PomodoroUi
 import cn.tonglu.app.ui.tools.AllToolsScreen
+import cn.tonglu.app.ui.classroom.ClassroomScreen
 import cn.tonglu.app.ui.tools.CampusWebsitesScreen
 import cn.tonglu.app.ui.tools.ToolDestination
 import cn.tonglu.app.ui.tools.ToolEntry
@@ -543,6 +547,12 @@ private fun TongluAppContent(
         WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
     LaunchedEffect(currentTab) { barAutoHide.show() }
     val settledTab = tabs[mainPager.settledPage]
+    var notificationsOpen by remember(state.session?.sessionId) { mutableStateOf(false) }
+    val notificationInbox = rememberNotificationInbox(viewModel, state.session?.sessionId,
+        settledTab == MainTab.Community && !communityInDetail && !notificationsOpen)
+    val openNotifications = {
+        if (notificationInbox == null) viewModel.openLogin() else notificationsOpen = true
+    }
     LaunchedEffect(settledTab) {
         selectedDestination = settledTab.name
         viewModel.rememberMainTab(settledTab.name)
@@ -642,6 +652,7 @@ private fun TongluAppContent(
     var showScoreImport by rememberSaveable { mutableStateOf(false) }
     var showExamCalendar by rememberSaveable { mutableStateOf(false) }
     var showCompetitions by rememberSaveable { mutableStateOf(false) }
+    var showClassroom by rememberSaveable { mutableStateOf(false) }
     var showCampusMap by rememberSaveable { mutableStateOf(false) }
     var campusMapOrigin by remember { mutableStateOf<ContainerOrigin?>(null) }
     val toolPreferences = rememberToolPreferences()
@@ -675,6 +686,7 @@ private fun TongluAppContent(
                 ToolDestination.Page.CampusWebsites -> showCampusWebsites = true
                 ToolDestination.Page.Exams -> showExamCalendar = true
                 ToolDestination.Page.Competitions -> showCompetitions = true
+                ToolDestination.Page.EmptyClassroom -> showClassroom = true
                 ToolDestination.Page.CampusMap -> {
                     campusMapOrigin = LaunchOrigin.takeContainer()
                     campusMapOrigin?.let(LaunchOrigin::arm)
@@ -892,6 +904,10 @@ private fun TongluAppContent(
                         avatarPath = state.session?.avatarUrl,
                         onOpenProfile = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
                         enabled = !OverlayDismissGuard.cooling(),
+                        trailing = if (tab == MainTab.Community && !communityInDetail) {
+                            { NotificationBell(notificationInbox?.unread?.total ?: 0, !OverlayDismissGuard.cooling(),
+                                AppColors.OnHeader, openNotifications) }
+                        } else null,
                     )
                 }
             }
@@ -1067,6 +1083,9 @@ private fun TongluAppContent(
                         enabled = !topBarCooling,
                         modifier = Modifier.weight(1f),
                     )
+                    if (currentTab == MainTab.Community) {
+                        NotificationBell(notificationInbox?.unread?.total ?: 0, !topBarCooling, AppColors.TextPrimary, openNotifications)
+                    }
                     }
                     }
                 }
@@ -1232,6 +1251,11 @@ private fun TongluAppContent(
     if (showCampusWebsites) {
         OverlayLayerHost(onClose = { closeLayer { showCampusWebsites = false } }) { requestClose ->
             CampusWebsitesScreen(toolPreferences, openTool, requestClose)
+        }
+    }
+    if (showClassroom) {
+        OverlayLayerHost(onClose = { closeLayer { showClassroom = false } }) { requestClose ->
+            ClassroomScreen(requestClose)
         }
     }
     val closeLearningTool: () -> Unit = { closeLayer { learningTool = null } }
@@ -1449,6 +1473,15 @@ private fun TongluAppContent(
             profileContent = content,
         )
     }
+    if (notificationsOpen && notificationInbox != null) {
+        NotificationCenter(
+            inbox = notificationInbox,
+            onClose = { closeLayer { notificationsOpen = false } },
+            onOpenPost = { post ->
+                profilePost = ProfilePostTarget(post.id, post.clubId?.let { cn.tonglu.app.data.ClubPostRef(it, post.channelId) })
+            },
+        )
+    }
     val standalonePost = profilePost ?: homeFeaturedPostId?.let { ProfilePostTarget(it, null) }
     standalonePost?.let { post -> key(post) {
         LaboratoryCommunityScreen(
@@ -1540,10 +1573,11 @@ private fun TopActionRow(
     avatarPath: String? = null,
     onOpenProfile: () -> Unit = {},
     enabled: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         Modifier.fillMaxWidth().background(AppColors.Header).heightIn(min = MainHeaderRowHeight)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = if (trailing == null) 6.dp else 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1552,6 +1586,7 @@ private fun TopActionRow(
         SearchField(value = search, onValueChange = onSearchChange,
             hint = searchHint ?: "搜索当前页面", enabled = enabled, modifier = Modifier.weight(1f),
             headerColors = headerSearchColors(AppColors.Header, AppTheme.darkState))
+        trailing?.invoke()
     }
 }
 

@@ -68,6 +68,19 @@ interface TongluApi : BooksApi {
     @DELETE("users/{id}/profile/follow")
     suspend fun unfollowProfile(@Header("Authorization") bearer: String, @Path("id") id: String): CommunityFollowDto
 
+    @GET("notifications")
+    suspend fun communityNotifications(
+        @Header("Authorization") bearer: String, @Query("group") group: String, @Query("cursor") cursor: String?,
+    ): NotificationPageDto
+
+    @GET("notifications/unread")
+    suspend fun communityUnread(@Header("Authorization") bearer: String): NotificationUnreadDto
+
+    @POST("notifications/read")
+    suspend fun readCommunityNotifications(
+        @Header("Authorization") bearer: String, @Body request: ReadNotificationsRequest,
+    ): NotificationUnreadDto
+
     @GET("follows/users/{id}")
     suspend fun profileFollowState(@Header("Authorization") bearer: String, @Path("id") id: String): CommunityFollowDto
 
@@ -81,10 +94,18 @@ interface TongluApi : BooksApi {
     suspend fun communityFollowing(@Header("Authorization") bearer: String, @Query("cursor") cursor: String?): List<PostDto>
 
     @GET("boards")
-    suspend fun communityBoards(@Query("cursor") cursor: String? = null): List<BoardDto>
+    suspend fun communityBoards(@Query("cursor") cursor: String? = null,
+        @Header("Authorization") bearer: String? = null): List<BoardDto>
 
     @GET("boards/{id}")
     suspend fun communityBoard(@Path("id") id: String, @Header("Authorization") bearer: String? = null): BoardDto
+
+    @GET("boards/joined")
+    suspend fun communityJoinedBoards(@Header("Authorization") bearer: String): List<BoardDto>
+
+    @PATCH("boards/{id}/profile")
+    suspend fun updateCommunityBoardProfile(@Header("Authorization") bearer: String, @Path("id") id: String,
+        @Body request: UpdateBoardProfileRequest): BoardProfileDto
 
     @GET("boards/{id}/posts")
     suspend fun communityBoardPosts(@Header("Authorization") bearer: String, @Path("id") id: String,

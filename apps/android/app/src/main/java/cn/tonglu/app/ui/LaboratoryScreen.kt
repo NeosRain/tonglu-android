@@ -137,6 +137,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     var openedClubId by remember { mutableStateOf<String?>(null) }
     var showClubLayer by remember { mutableStateOf(false) }
     var pendingDestination by remember { mutableStateOf<CommunityDestination?>(null) }
+    var pendingBoardOrigin by remember { mutableStateOf<ContainerOrigin?>(null) }
     var detailPostId by remember { mutableStateOf<String?>(null) }
     var reportTarget by remember { mutableStateOf<PostDto?>(null) }
     var openedPack by remember { mutableStateOf<LinkedPackDto?>(null) }
@@ -546,9 +547,11 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                 }
                 val destination = pendingDestination
                 if (destination != null) {
+                    pendingBoardOrigin?.let(LaunchOrigin::arm)
                     if (onCommunityNavigate != null) onCommunityNavigate(destination) else navigate(destination)
                 } else if (profileDetail && destinations.isEmpty()) onClose()
                 pendingDestination = null
+                pendingBoardOrigin = null
             }
         },
         onRefresh = { detailPostId?.let(viewModel::refreshComments) },
@@ -574,7 +577,10 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         onToggleFavorite = viewModel::togglePostFavorite,
         community = modernCommunity,
         boardName = boardName,
-        onOpenBoard = { pendingDestination = CommunityDestination.Board(it) },
+        onOpenBoard = {
+            pendingBoardOrigin = LaunchOrigin.takeContainer()
+            pendingDestination = CommunityDestination.Board(it)
+        },
         onOpenTopic = { pendingDestination = CommunityDestination.Topic(it) },
         onRead = if ((modernCommunity || profileDetail) && sessionId != null) viewModel::reportCommunityRead else null,
         readingVisible = visible && reportTarget == null && openedPack == null,

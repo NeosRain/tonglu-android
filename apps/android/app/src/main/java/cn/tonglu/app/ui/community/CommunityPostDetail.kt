@@ -26,6 +26,8 @@ import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.community.CommunityRead
 import cn.tonglu.app.data.community.PostReportCategory
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.launchOrigin
+import cn.tonglu.app.ui.rememberLaunchSource
 import kotlinx.coroutines.delay
 import cn.tonglu.app.ui.OriginAlertDialog
 
@@ -43,7 +45,9 @@ internal fun CommunityPostLabels(
     ) {
         post.boardId?.let { id ->
             // 圈子和话题用同一种胶囊：圈子多一个图标，话题就是 # 开头。
-            CommunityLabelChip(label = boardName ?: "圈子", icon = Icons.Outlined.Groups) { onOpenBoard(id) }
+            val origin = rememberLaunchSource(id, 18.dp, AppColors.ChipIdle)
+            CommunityLabelChip(label = boardName ?: "圈子", icon = Icons.Outlined.Groups,
+                modifier = Modifier.launchOrigin(origin)) { origin.launch { onOpenBoard(id) } }
         }
         topics.forEach { (topic) ->
             CommunityLabelChip(label = "#" + topic.name) { onOpenTopic(topic.id) }
@@ -56,10 +60,11 @@ internal fun CommunityPostLabels(
 private fun CommunityLabelChip(
     label: String,
     icon: ImageVector? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Row(
-        Modifier
+        modifier
             .heightIn(min = 36.dp)
             .clip(RoundedCornerShape(50))
             .background(AppColors.ChipIdle)

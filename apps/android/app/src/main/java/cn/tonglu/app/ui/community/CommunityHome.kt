@@ -3,6 +3,8 @@ package cn.tonglu.app.ui.community
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -18,9 +20,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
-import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,6 +51,7 @@ import cn.tonglu.app.ui.square.CategoryTab
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import retrofit2.HttpException
 
 internal enum class CommunityHomeTab(val savedValue: String, val label: Int) {
     Following("following", R.string.community_following),
@@ -97,9 +97,10 @@ internal fun CommunityHome(
     val activeTopic = activeTopicName?.let(topicCache::get)
     if (visible) RecordTopicVisit(activeTopic)
 
-    val circles = key(revision) {
-        rememberCommunityList(DIRECTORY_PAGE_SIZE, BoardDto::id, "圈子目录加载失败") { cursor, _ ->
-            api.communityBoards(cursor)
+    val circles = key(sessionId, revision) {
+        rememberCommunityList(DIRECTORY_PAGE_SIZE, BoardDto::id, "圈子列表加载失败") { cursor, _ ->
+            if (sessionId == null) api.communityBoards(cursor)
+            else viewModel.communityAuthorized(sessionId) { communityBoards(cursor, it) }
         }
     }
     val catalog = circles.items
@@ -162,8 +163,16 @@ internal fun CommunityHome(
                     viewModel, sessionId, userId, revision, followingRevision, actions, search, boardNames,
                     following, headerHeight, bottom, selectTab,
                 )
-                CommunityHomeTab.Circles -> SquarePullRefresh(onRefresh = { circles.load(reset = true) }, topInset = headerHeight) {
-                    CommunityCircles(circles, actions, sessionId, viewModel::openLogin, search, circleGrid, headerHeight, bottom, wide)
+                CommunityHomeTab.Circles -> {
+                    val joinedError = stringResource(R.string.community_joined_boards_failed)
+                    val joined = if (sessionId == null) null else key(sessionId, revision) {
+                        rememberCommunityResource(joinedError) {
+                            viewModel.communityAuthorized(sessionId) { communityJoinedBoards(it) }
+                        }
+                    }
+                    SquarePullRefresh(onRefresh = { joined?.let { it.attempt++ }; circles.load(reset = true) }, topInset = headerHeight) {
+                        CommunityCircles(circles, joined, actions, sessionId, viewModel::openLogin, search, circleGrid, headerHeight, bottom, wide)
+                    }
                 }
             }
         }
@@ -206,14 +215,14 @@ private fun CommunityRecommendations(
         if (banner != null) item(key = "banner", span = StaggeredGridItemSpan.FullLine) { banner() }
         if (bannerStatus != null) item(key = "banner-status", span = StaggeredGridItemSpan.FullLine) { bannerStatus() }
         if (search.isNotBlank()) item(key = "search", span = StaggeredGridItemSpan.FullLine) {
-            Text("正在筛选已加载的帖子", color = AppColors.TextSecondary, modifier = Modifier.padding(8.dp))
+            Text("仅在当前列表中查找，没找到可滑到底加载更多", color = AppColors.TextSecondary, modifier = Modifier.padding(8.dp))
         }
         items(posts, key = PostDto::id) { post ->
             CommunityRecommendationCard(post, post.boardId?.let(boardNames::get), actions)
         }
         item(key = "status", span = StaggeredGridItemSpan.FullLine) {
             val empty = when {
-                topicName == null -> "暂时没有帖子"
+                topicName == null -> "这里还没有帖子，点右下角发第一条吧"
                 topicExists && sort == "recommended" -> stringResource(R.string.community_topic_no_recommendations, topicName)
                 else -> "还没有 #$topicName 的帖子"
             }
@@ -294,7 +303,8 @@ private fun CommunityFollowing(
         CommunityGrid(bottom, headerHeight, grid, fixedColumns = 1) {
             communityFullRow {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    TextButton(onClick = viewModel::openLogin) { Text("登录后查看关注的帖子") }
+                    Text("登录后可看关注同学的新动态", color = AppColors.TextSecondary, fontSize = 14.sp)
+                    TextButton(onClick = viewModel::openLogin) { Text("去登录") }
                     discover()
                 }
             }
@@ -303,13 +313,24 @@ private fun CommunityFollowing(
     }
     val feed = key(sessionId, revision, followingRevision) {
         val followedAuthors = remember { mutableMapOf<String, Boolean>() }
+        var joinedIds by remember { mutableStateOf(emptySet<String>()) }
         rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "关注的帖子加载失败", include = {
-            it.author?.id?.let(followedAuthors::get) == true
+            it.boardId in joinedIds || it.author?.id?.let(followedAuthors::get) == true
         }) { cursor, _ ->
             viewModel.communityAuthorized(sessionId) { bearer ->
+                if (cursor == null) {
+                    joinedIds = try {
+                        communityJoinedBoards(bearer).mapTo(mutableSetOf(), BoardDto::id)
+                    } catch (failure: HttpException) {
+                        if (failure.code() != 404) throw failure
+                        // 老服务没有加入列表，继续显示关注作者的帖子。
+                        emptySet()
+                    }
+                }
                 val page = communityFollowing(bearer, cursor)
-                // 关注流也含圈子和话题更新，逐页核实作者，翻页时复用已查状态。
-                val authorIds = page.mapNotNull { it.author?.id }.distinct().filter { it != userId }
+                // 已加入圈子的帖子直接显示，其余仍按作者关注状态过滤。
+                val authorIds = page.filterNot { it.boardId in joinedIds }
+                    .mapNotNull { it.author?.id }.distinct().filter { it != userId }
                 val unknown = if (cursor == null) authorIds else authorIds.filterNot(followedAuthors::containsKey)
                 val statuses = coroutineScope {
                     unknown.map { id -> async { id to profileFollowState(bearer, id).following } }.awaitAll()
@@ -331,29 +352,27 @@ private fun CommunityFollowing(
 
 @Composable
 private fun CommunityCircles(
-    circles: CommunityList<BoardDto>, actions: CommunityActions, sessionId: String?, login: () -> Unit, search: String,
+    circles: CommunityList<BoardDto>, joined: CommunityResource<List<BoardDto>>?, actions: CommunityActions,
+    sessionId: String?, login: () -> Unit, search: String,
     grid: LazyGridState, headerHeight: Dp, bottom: PaddingValues, wide: Boolean,
 ) {
     val boards = circles.items.filter { it.name.contains(search, true) || it.description.contains(search, true) }
     CommunityGrid(bottom, headerHeight, grid, fixedColumns = if (wide) 3 else 2) {
+        communityFullRow("joined") { JoinedBoards(joined, login, actions) }
         items(boards, key = BoardDto::id) { board ->
             val origin = rememberLaunchSource(board.id, 14.dp, AppColors.Surface)
-            val icon = when (board.type) {
-                "OFFICIAL" -> Icons.Rounded.Campaign
-                "CLUB" -> Icons.Rounded.Groups
-                else -> Icons.Rounded.Forum
-            }
             Surface(
                 onClick = { origin.launch { actions.navigate(CommunityDestination.Board(board.id)) } },
                 modifier = Modifier.fillMaxWidth().launchOrigin(origin),
                 color = AppColors.Surface, shape = RoundedCornerShape(14.dp),
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = AppColors.AccentInk)
+                    BoardIdentityIcon(board)
                     Text(board.name, color = AppColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(board.description, color = AppColors.TextSecondary, fontSize = 12.sp,
                         minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    BoardStats(board)
                 }
             }
         }
@@ -363,10 +382,46 @@ private fun CommunityCircles(
             }
             CommunityListStatus(circles, "暂无开放的圈子")
             TextButton(onClick = { if (sessionId == null) login() else actions.navigate(CommunityDestination.Apply) }) {
-                Text(if (sessionId == null) "登录后申请建圈" else "申请建圈")
+                Text("申请建圈")
             }
             if (sessionId != null) TextButton(onClick = actions.createClub) { Text("创建社团") }
             CommunityRulesLink { actions.navigate(CommunityDestination.Rules) }
+        }
+    }
+}
+
+@Composable
+private fun JoinedBoards(joined: CommunityResource<List<BoardDto>>?, login: () -> Unit, actions: CommunityActions) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(stringResource(R.string.community_joined_boards), color = AppColors.TextPrimary,
+            fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        val boards = joined?.value
+        if (joined == null) {
+            TextButton(onClick = login, contentPadding = PaddingValues(0.dp)) {
+                Text(stringResource(R.string.community_joined_boards_guest))
+            }
+        } else if (boards.isNullOrEmpty()) {
+            CommunityStatus(busy = boards == null && joined.error == null, error = joined.error,
+                empty = stringResource(R.string.community_joined_boards_empty)) { joined.attempt++ }
+        } else {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(boards, key = BoardDto::id) { board ->
+                    val origin = rememberLaunchSource(board.id, 14.dp, AppColors.Surface)
+                    Surface(
+                        onClick = { origin.launch { actions.navigate(CommunityDestination.Board(board.id)) } },
+                        modifier = Modifier.width(86.dp).launchOrigin(origin),
+                        color = AppColors.Surface, shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            BoardIdentityIcon(board)
+                            Text(board.name, color = AppColors.TextPrimary, fontSize = 12.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+            joined.error?.let { CommunityStatus(error = it) { joined.attempt++ } }
         }
     }
 }

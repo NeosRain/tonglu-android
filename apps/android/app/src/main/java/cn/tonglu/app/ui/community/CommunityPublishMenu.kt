@@ -86,7 +86,7 @@ internal fun CommunityPublishMenu(
                         }
                     }
                     if (draftCount > 0) OutlinedButton(onClick = { select(PublishMenuAction.Drafts) },
-                        modifier = Modifier.padding(top = 12.dp)) { Text("你有 ${draftCount} 篇草稿") }
+                        modifier = Modifier.padding(top = 12.dp)) { Text("草稿箱 (${draftCount})") }
                     FilledTonalButton(onClick = motion::requestClose, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(containerColor = AppColors.ChipIdle,
                             contentColor = AppColors.TextPrimary)) { Text("取消") }

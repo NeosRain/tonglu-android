@@ -78,7 +78,7 @@ internal fun WeeklyTimetablePager(
             val message = when {
                 allCourses.isEmpty() -> "还没有导入课表"
                 finished -> "本学期已上完"
-                search.isNotBlank() -> "没有匹配的课程"
+                search.isNotBlank() -> "没搜到这门课，换个词或切到全部周次看看"
                 else -> "这一周没有课"
             }
             Column(Modifier.fillMaxWidth()
@@ -96,7 +96,7 @@ internal fun WeeklyTimetablePager(
                         if (!finished && onImport != null) {
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = onImport, colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent)) {
-                                MiuixText("从教务导入", color = AppColors.OnAccent)
+                                MiuixText("教务导入", color = AppColors.OnAccent)
                             }
                         }
                     }

@@ -4,7 +4,6 @@ import android.util.Log
 import android.widget.Toast
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -65,8 +64,6 @@ internal data class CommunityActions(
     val interactions: CommunityPostInteractions,
 )
 
-private val boardTabs = listOf("latest" to "最新", "featured" to "精华", "pinned" to "置顶")
-
 @Composable
 internal fun CommunityPage(
     destination: CommunityDestination, viewModel: AppViewModel, sessionId: String?, userId: String?,
@@ -74,91 +71,12 @@ internal fun CommunityPage(
 ) {
     Column(Modifier.fillMaxSize().then(if (destination == CommunityDestination.Rules) Modifier else Modifier.safeDrawingPadding())) {
         when (destination) {
-            is CommunityDestination.Board -> key(sessionId) { BoardPage(destination.id, viewModel, sessionId, userId, revision, actions, onBack) }
+            is CommunityDestination.Board -> key(destination.id, sessionId) {
+                BoardHome(destination.id, viewModel, sessionId, userId, revision, actions, onBack)
+            }
             is CommunityDestination.Topic -> TopicPage(destination.id, viewModel, sessionId, revision, actions, onBack)
             CommunityDestination.Rules -> CommunityRulesPage(viewModel, sessionId, onBack)
             CommunityDestination.Apply -> ApplyBoardPage(viewModel, sessionId, onBack)
-        }
-    }
-}
-
-@Composable
-private fun BoardPage(
-    id: String, viewModel: AppViewModel, sessionId: String?, userId: String?, revision: Int,
-    actions: CommunityActions, onBack: () -> Unit,
-) {
-    val source = rememberCommunityResource("圈子加载失败") {
-        if (sessionId == null) viewModel.apiOrNull().communityBoard(id)
-        else viewModel.communityAuthorized(sessionId) { communityBoard(id, it) }
-    }
-    val board = source.value
-    CommunityPageHeader(board?.name ?: "圈子", onBack) {
-        if (board != null && sessionId != null) FollowButton(viewModel, sessionId, "boards", board.id, actions.refreshFeeds)
-    }
-    if (board == null) {
-        CommunityStatus(busy = source.error == null, error = source.error) { source.attempt++ }
-        return
-    }
-    var sort by rememberSaveable { mutableStateOf("latest") }
-    if (sessionId == null) {
-        BoardGuestPrompt(board, viewModel::openLogin)
-        return
-    }
-    CommunityTabs(boardTabs, sort) { sort = it }
-    val moderation = rememberBoardModeration(viewModel, sessionId, board, { source.attempt++ }, actions.refreshFeeds)
-    val feed = key(sort, revision) {
-        rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "圈子帖子加载失败") { cursor, _ ->
-            viewModel.communityAuthorized(sessionId) { communityBoardPosts(it, id, sort, cursor) }
-        }
-    }
-    CommunityPostGrid(feed, actions, empty = "这个分类暂时没有帖子", source = board.name,
-        onManage = if (moderation.canManage) ({ post -> moderation.managePost(post, userId) }) else null) {
-        communityFullRow {
-            Column {
-                if (board.description.isNotBlank()) {
-                    Text(board.description, color = AppColors.TextSecondary, modifier = Modifier.padding(8.dp))
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    if (board.clubId != null) TextButton(onClick = { actions.openClub(board.clubId) }) { Text("进入社团") }
-                    else if (board.type != "CLUB") {
-                        TextButton(onClick = { actions.compose(CommunityComposeTarget(board = board)) }) { Text("在圈子发帖") }
-                    }
-                    if (moderation.canManage) TextButton(onClick = moderation::openTrash) { Text("回收站") }
-                    if (moderation.canReview) TextButton(onClick = moderation::openReports) { Text("处理举报") }
-                }
-                moderation.error?.let { CommunityStatus(error = it, onNext = moderation::retryAccess) }
-                source.error?.let { CommunityStatus(error = it) { source.attempt++ } }
-            }
-        }
-    }
-    BoardModerationDialogs(moderation)
-}
-
-@Composable
-private fun BoardGuestPrompt(board: BoardDto, onLogin: () -> Unit) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        if (board.description.isNotBlank()) {
-            Text(board.description, color = AppColors.TextSecondary, fontSize = 14.sp, lineHeight = 21.sp)
-        }
-        Surface(
-            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = AppColors.SurfaceOpaque,
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("登录后查看圈子帖子", color = AppColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                val isClub = board.clubId != null
-                Text(
-                    if (isClub) "登录后可进入社团，查看频道和活动。" else "登录后可查看圈子讨论、关注圈子并参与交流。",
-                    color = AppColors.TextSecondary, fontSize = 14.sp, lineHeight = 21.sp,
-                )
-                Button(
-                    onClick = onLogin,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent),
-                ) { Text(if (isClub) "登录后进入社团" else "登录") }
-            }
         }
     }
 }
@@ -220,6 +138,8 @@ private fun FollowButton(viewModel: AppViewModel, sessionId: String, resource: S
             }
         },
         onChanged = onChanged,
+        followedLabel = "已订阅",
+        followLabel = "订阅",
     )
 }
 
@@ -229,15 +149,17 @@ internal fun CommunityFollowButton(
     setFollowing: suspend (Boolean) -> CommunityFollowDto,
     onChanged: () -> Unit,
     compact: Boolean = false,
+    followedLabel: String = "已关注",
+    followLabel: String = "关注",
 ) {
     val scope = rememberCoroutineScope()
-    val follow = rememberCommunityResource("关注状态加载失败", load)
+    val follow = rememberCommunityResource("加载失败", request = load)
     var busy by remember { mutableStateOf(false) }
     val current = follow.value
-    val label = follow.error?.let { if (compact) "重试关注" else "$it · 重试" } ?: when {
+    val label = if (follow.error != null) "重试" else when {
         busy || current == null -> "加载中…"
-        current.following -> "已关注"
-        else -> "关注"
+        current.following -> followedLabel
+        else -> followLabel
     }
     val toggle: () -> Unit = {
         if (follow.error != null) {
@@ -302,7 +224,7 @@ internal fun CommunityPostGrid(
     CommunityGrid(bottom, feedHeaderHeight, gridState, fixedColumns = columns) {
         header()
         if (search.isNotBlank()) communityFullRow {
-            Text("正在筛选已加载的帖子", color = AppColors.TextSecondary, modifier = Modifier.padding(8.dp))
+            Text("仅在当前列表中查找，没找到可滑到底加载更多", color = AppColors.TextSecondary, modifier = Modifier.padding(8.dp))
         }
         items(posts, key = PostDto::id) { post ->
             Column {
@@ -330,7 +252,7 @@ internal fun CommunityFeedStatus(
     emptyAction: (@Composable () -> Unit)? = null,
 ) {
     if (posts.isEmpty() && feed.items.isNotEmpty() && !feed.busy) {
-        CommunityStatus(empty = if (search.isBlank()) "暂无可显示的帖子" else "已加载的帖子中没有匹配内容")
+        CommunityStatus(empty = if (search.isBlank()) "这一页帖子都被隐藏了，下拉刷新或加载更多看看" else "当前列表没搜到，换个词或加载更多试试")
     }
     if (emptyAction != null && feed.items.isEmpty() && !feed.busy && feed.error == null && !feed.hasMore) {
         CommunityStatus(empty = empty)
@@ -354,7 +276,7 @@ internal fun CommunityPageHeader(title: String, onBack: () -> Unit, actions: @Co
 private fun ApplyBoardPage(viewModel: AppViewModel, sessionId: String?, onBack: () -> Unit) {
     CommunityPageHeader("申请创建圈子", onBack)
     if (sessionId == null) {
-        TextButton(onClick = viewModel::openLogin) { Text("登录后申请建圈") }
+        TextButton(onClick = viewModel::openLogin) { Text("去登录") }
         return
     }
     val level = rememberCommunityResource("无法读取信任等级") {
@@ -366,7 +288,7 @@ private fun ApplyBoardPage(viewModel: AppViewModel, sessionId: String?, onBack: 
         return
     }
     if (current.muted || current.trustLevel < 2) {
-        val restriction = if (current.muted) "全站禁言期间无法申请建圈" else "当前信任等级为 TL" + current.trustLevel + "，达到 TL2 后可申请建圈"
+        val restriction = if (current.muted) "全站禁言期间无法申请建圈" else "你现在是 TL" + current.trustLevel + "，升到 TL2 就能申请建圈，去「社区准则」看看怎么升级吧"
         CommunityStatus(empty = restriction)
         return
     }
@@ -391,7 +313,7 @@ private fun ApplyBoardPage(viewModel: AppViewModel, sessionId: String?, onBack: 
                 scope.launch {
                     communityResult {
                         viewModel.communityAuthorized(sessionId) { applyCommunityBoard(it, ApplyBoardRequest(name.trim(), description.trim())) }
-                    }.onSuccess { submitted = it.name }.onFailure { error = communityErrorMessage(it, "建圈申请提交失败") }
+                    }.onSuccess { submitted = it.name }.onFailure { error = communityErrorMessage(it, "申请没交上去，再点一次提交试试") }
                     busy = false
                 }
             }) { Text(if (busy) "提交中…" else "提交申请") }

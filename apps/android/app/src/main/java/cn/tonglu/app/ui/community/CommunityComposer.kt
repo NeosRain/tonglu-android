@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -47,10 +48,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import cn.tonglu.app.R
 import cn.tonglu.app.ui.dialogWindow
 import cn.tonglu.app.ui.glass.blurredScrim
 import cn.tonglu.app.data.AppViewModel
@@ -88,6 +91,7 @@ internal fun CommunityComposer(
     var pickingTopic by remember { mutableStateOf(false) }
     var pickingPack by remember { mutableStateOf(false) }
     var showRules by remember { mutableStateOf(false) }
+    var showBoardRules by remember(draft.board?.id) { mutableStateOf(false) }
     var showVisibility by remember { mutableStateOf(false) }
     var confirmExit by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<ComposerPanel?>(null) }
@@ -108,10 +112,19 @@ internal fun CommunityComposer(
     val article = draft.kind == CommunityPostKind.Article
     val images = draft.publishPhotos
     val enabled = !submitting && !preparingPhotos && !keepClosing && !published
+    val selectedBoard = draft.board?.takeUnless { legacy }
+    val boardDetails = selectedBoard?.let { board ->
+        key(board.id) {
+            rememberCommunityResource(stringResource(R.string.community_board_rules_load_failed)) {
+                viewModel.apiOrNull().communityBoard(board.id)
+            }
+        }
+    }
+    val boardRules = (boardDetails?.value ?: selectedBoard)?.rules?.takeIf(String::isNotBlank)
     val bodySize = draft.publishBody(images.associate { it.id to uploadedByUri[it.uri].orEmpty() }).length
     val inputLimitMessage = when {
         images.size > COMPOSER_PHOTO_LIMIT -> "一篇帖子最多添加 9 张图片"
-        bodySize > POST_BODY_MAX -> "正文及图片链接超过 $POST_BODY_MAX 字，请缩短后发布"
+        bodySize > POST_BODY_MAX -> "内容太长了（最多 $POST_BODY_MAX 字），删减一点再发吧"
         else -> null
     }
     val canPublish = enabled && (legacy || draft.board != null) && (draft.title.isNotBlank() || !article) &&
@@ -132,14 +145,14 @@ internal fun CommunityComposer(
                         photo.publicUrl.also { uploadedByUri[image.uri] = it }
                     }
                 }.onSuccess { links[image.id] = it }.onFailure {
-                    error = communityErrorMessage(it, "第 ${index + 1} 张图片上传失败")
+                    error = communityErrorMessage(it, "第 ${index + 1} 张图没传上去，再点一次发布试试")
                     submitting = false
                     return@launch
                 }
             }
             val body = draft.publishBody(links)
             if (body.length > POST_BODY_MAX) {
-                error = "正文及图片链接超过 $POST_BODY_MAX 字，请缩短后发布"
+                error = "内容太长了（最多 $POST_BODY_MAX 字），删减一点再发吧"
                 submitting = false
                 return@launch
             }
@@ -147,13 +160,13 @@ internal fun CommunityComposer(
             val topics = if (legacy) null else communityResult {
                 resolveComposerTopics(viewModel, sessionId, draft.topics)
             }.getOrElse {
-                error = communityErrorMessage(it, "话题创建失败")
+                error = communityErrorMessage(it, "新话题没建成功，再点一次试试")
                 submitting = false
                 return@launch
             }
             if (viewModel.state.value.session?.sessionId != sessionId) {
                 submitting = false
-                error = "登录状态已变化，请重新进入发布页"
+                error = "账号状态变了，先点左上角存好草稿，重新登录后再发"
                 return@launch
             }
             val pack = draft.linkedPack?.let { meta -> meta.packageId?.let { id -> meta.version?.let { id to it } } }
@@ -221,7 +234,7 @@ internal fun CommunityComposer(
                 DraftImage(UUID.randomUUID().toString(), saved.toString(), image.source.toString().takeIf { saved != image.source })
             } catch (failure: IOException) {
                 Log.w("CommunityDraft", "无法保存选中图片（${failure.javaClass.simpleName}）")
-                error = failure.message ?: "有图片无法保存到草稿，请重新选择"
+                error = failure.message ?: "有张图没存进草稿，换一张或重选试试"
                 null
             } catch (failure: SecurityException) {
                 Log.w("CommunityDraft", "选图读取权限失效（${failure.javaClass.simpleName}）")
@@ -341,6 +354,17 @@ internal fun CommunityComposer(
                         } else DynamicPostImages(draft, enabled && !preview, ::openPhotos, ::removeImage, ::previewImage) { from, to ->
                             fields = fields.copy(photos = movePostPhoto(fields.photos, from, to))
                         }
+                        if (boardRules != null) TextButton(
+                            onClick = { hideInput(); showBoardRules = true }, enabled = enabled,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp),
+                        ) {
+                            Text(stringResource(R.string.community_board_rules_summary, boardRules.lineSequence().first()),
+                                Modifier.fillMaxWidth(), color = AppColors.AccentInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (boardDetails != null && boardDetails.error != null) {
+                            CommunityStatus(error = boardDetails.error) { boardDetails.attempt++ }
+                        }
                         if (article || legacy) {
                             ComposerField(draft.title, { if (it.length <= 100) fields = fields.copy(title = it) },
                                 if (article) "标题（必填）" else "标题（可选）", enabled && !preview)
@@ -426,6 +450,7 @@ internal fun CommunityComposer(
                 }
             }
         }
+        if (showBoardRules && boardRules != null) BoardRulesSheet(boardRules) { showBoardRules = false }
         previewImageId?.let { id ->
             val coverSlots = if (article && draft.cover != null) 1 else 0
             SelectedImagePreview(
@@ -606,7 +631,7 @@ private fun TopicPicker(
                         Text("#" + topic.name)
                     }
                 }
-                item { CommunityListStatus(topics, "暂无话题") }
+                item { CommunityListStatus(topics, "还没有现成话题，在上方输入名称就能新建") }
             }
         },
         confirmButton = {
@@ -616,10 +641,10 @@ private fun TopicPicker(
                 scope.launch {
                     communityResult {
                         viewModel.communityAuthorized(sessionId) { createCommunityTopic(it, CreateTopicRequest(name.trim())) }
-                    }.onSuccess { closeWith { onPick(it) } }.onFailure { error = communityErrorMessage(it, "话题创建失败") }
+                    }.onSuccess { closeWith { onPick(it) } }.onFailure { error = communityErrorMessage(it, "新话题没建成功，再点一次试试") }
                     busy = false
                 }
-            }) { Text(if (busy) "创建中…" else "创建并添加") }
+            }) { Text(if (busy) "创建中…" else "新建话题") }
         },
         dismissButton = { TextButton(enabled = !busy, onClick = this::dismiss) { Text("取消") } },
     )

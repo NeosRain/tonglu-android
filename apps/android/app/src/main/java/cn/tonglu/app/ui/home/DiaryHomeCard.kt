@@ -47,7 +47,7 @@ internal fun DiaryHomeCard(data: DiaryData, now: Long, open: (String) -> Unit) {
                     Text("待写小结")
                 }
                 if (survey != null) TextButton(onClick = { open(DiaryPage.SURVEY.route(survey)) }, modifier = Modifier.launchOrigin()) {
-                    Text(if (survey == DiaryDates.week(today)) "本周问卷" else "补答上周问卷")
+                    Text(if (survey == DiaryDates.week(today)) "本周问卷" else "上周问卷")
                 }
             }
         }

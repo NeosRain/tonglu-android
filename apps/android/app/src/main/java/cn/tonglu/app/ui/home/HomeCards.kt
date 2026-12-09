@@ -33,10 +33,10 @@ internal fun ImportPromptCard(onImportBoth: () -> Unit, onDismissImportPrompt: (
             Modifier.fillMaxWidth().padding(start = 14.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("是否导入课表和成绩？", color = AppColors.OnAccent,
+            Text("顺手把这学期的课表和成绩导进来？", color = AppColors.OnAccent,
                 style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             TextButton(onClick = onImportBoth) {
-                Text("是", color = AppColors.OnAccent, fontWeight = FontWeight.Bold)
+                Text("去导入", color = AppColors.OnAccent, fontWeight = FontWeight.Bold)
             }
             IconButton(onClick = onDismissImportPrompt) {
                 Icon(Icons.Outlined.Close, "关闭导入提示", tint = AppColors.OnAccent, modifier = Modifier.size(18.dp))

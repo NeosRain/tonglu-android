@@ -91,7 +91,7 @@ internal class BoardModeration(
             .onSuccess { result(true, null) }
             .onFailure { failure ->
                 val error = if (failure is HttpException && failure.code() == 403) null
-                    else communityErrorMessage(failure, "无法确认圈子管理权限")
+                    else communityErrorMessage(failure, "没查到你的管理权限，点重试再试一下")
                 result(false, error)
             }
     }
@@ -168,7 +168,7 @@ internal fun BoardModerationDialogs(state: BoardModeration) {
     }
     if (!allowed) {
         BoardActionDialog(state, "圈子管理") {
-            if (state.actionError == null) Text(state.error ?: "你没有权限执行此操作", color = AppColors.Danger)
+            if (state.actionError == null) Text(state.error ?: "这项操作只有圈子管理员能用", color = AppColors.Danger)
         }
         return
     }
@@ -179,9 +179,9 @@ internal fun BoardModerationDialogs(state: BoardModeration) {
             is BoardTool.Mute -> BoardReasonDialog(state, "圈内禁言", "禁言", showDays = true) { days, reason ->
                 state.mute(tool.userId, days, reason, this::closeWith)
             }
-            is BoardTool.Delete -> BoardActionDialog(state, "移入回收站", "移入回收站",
+            is BoardTool.Delete -> BoardActionDialog(state, "移入回收站", "确认移入",
                 onConfirm = { state.moderate(tool.postId, ModerateBoardPostRequest("delete"), closeAfterSuccess = this::closeWith) }) {
-                Text("移入回收站后，圈子成员将无法查看此帖。管理者可以恢复。")
+                Text("移入回收站后，圈子成员将无法查看此帖。管理员可以恢复。")
             }
             is BoardTool.Decide -> BoardReasonDialog(
                 state, if (tool.confirm) "维持隐藏" else "驳回举报", "确认处理", onCancel = { state.openReports() },
@@ -209,7 +209,7 @@ private fun BoardPostActions(state: BoardModeration, tool: BoardTool.Post) {
                 TextButton(enabled = state.canManage && !state.busy, onClick = { closeWith { state.show(BoardTool.Move(post.id)) } }) { Text("移帖") }
             }
             if (tool.canMuteAuthor) post.author?.id?.let { userId ->
-                TextButton(enabled = state.canManage && !state.busy, onClick = { closeWith { state.show(BoardTool.Mute(userId)) } }) { Text("圈内禁言作者") }
+                TextButton(enabled = state.canManage && !state.busy, onClick = { closeWith { state.show(BoardTool.Mute(userId)) } }) { Text("禁言作者") }
             }
             TextButton(enabled = state.canManage && !state.busy, onClick = { closeWith { state.show(BoardTool.Delete(post.id)) } }) {
                 Text("移入回收站", color = AppColors.Danger)
@@ -249,7 +249,7 @@ private fun BoardMoveDialog(state: BoardModeration, postId: String) {
             if (access != null) {
                 CommunityStatus(
                     busy = access.value == null && access.error == null, error = access.error,
-                    empty = "你没有目标圈子的管理权限".takeIf { access.value == false },
+                    empty = "你不是这个圈子的管理员，换个你管理的圈子吧".takeIf { access.value == false },
                 ) { access.attempt++ }
             }
         }

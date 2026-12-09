@@ -74,11 +74,11 @@ internal fun CommunityRulesPage(
                     TrustLevelPanel(level, viewModel::openLogin) { showQuiz = true }
                 }
                 item {
-                    CommunityDescription("信任等级", "TL0 观察中，TL1 同窗，TL2 骨干，TL3 主理，TL4 领袖。服务端根据参与和违规记录判定等级。建圈申请需要 TL2，由管理员审核。")
-                    CommunityDescription("新人限制", "发图需要发布资格。全站禁言期间不能发帖、回复或申请建圈。")
+                    CommunityDescription("信任等级", "TL0 观察中，TL1 同窗，TL2 骨干，TL3 主理，TL4 领袖。系统会根据你的日常互动和违规记录自动评定。升到 TL2 后可申请建圈，由管理员审核。")
+                    CommunityDescription("新人限制", "完成学生认证或提升信任等级后可解锁发图。全站禁言期间不能发帖、回复或申请建圈。")
                     val categories = PostReportCategory.entries.joinToString("、") { it.label }
                     CommunityDescription("举报", "可以按$categories 五类举报。同一帖子收到至少 3 名未被禁言的 TL2 及以上成员举报后自动隐藏，等待复核。")
-                    CommunityDescription("圈子管理", "圈子管理者可置顶、加精、将帖子移入回收站或恢复、复核举报、执行最长 7 天的圈内禁言。移帖需要两个圈子的管理权限，社团圈子不能跨圈移帖。")
+                    CommunityDescription("圈子管理", "圈子管理员可置顶、加精、将帖子移入回收站或恢复、复核举报、执行最长 7 天的圈内禁言。移帖需要两个圈子的管理权限，社团圈子不能跨圈移帖。")
                 }
             }
         }
@@ -116,13 +116,13 @@ private fun TrustLevelPanel(level: CommunityResource<MyLevelDto>?, onLogin: () -
                     if (conditions.isNotEmpty()) {
                         Text("晋升 TL${current + 1} 的条件", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         conditions.forEach { TrustConditionRow(it) }
-                        if (conditions.all { it.met }) Text("条件已达成，服务端每天统一复核晋级。", color = AppColors.TextSecondary, fontSize = 13.sp)
+                        if (conditions.all { it.met }) Text("条件都达标了，等级每天自动更新一次，明天再来看看。", color = AppColors.TextSecondary, fontSize = 13.sp)
                     } else if (current == 3) {
                         Text("TL4 由管理员授予。", color = AppColors.TextSecondary, fontSize = 14.sp)
                     }
                     val origin = rememberLaunchSource("trust-quiz", 24.dp, AppColors.SurfaceOpaque)
                     TextButton(onClick = { origin.launch(onOpenQuiz) }, modifier = Modifier.heightIn(min = 48.dp).launchOrigin(origin)) {
-                        Text("社区准则小测")
+                        Text("开始小测")
                     }
                     level.error?.let { CommunityStatus(error = it) { level.attempt++ } }
                 }

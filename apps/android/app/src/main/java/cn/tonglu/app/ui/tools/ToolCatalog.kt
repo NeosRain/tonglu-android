@@ -21,6 +21,7 @@ internal sealed interface ToolDestination {
         Library("library"), English("english"), Pomodoro("pomodoro"), AllTools("all-tools"),
         PersonalLibrary("personal-library"), ResumeReading("resume-reading"), CourseNotes("course-notes"),
         Questions("questions"), StudyPlan("study-plan"), Timetable("timetable"), CampusWebsites("campus-websites"),
+        EmptyClassroom("empty-classroom"),
     }
 
     data class Service(val service: CampusService) : ToolDestination {
@@ -40,6 +41,11 @@ internal data class ToolEntry(
 
 internal object ToolCatalog {
     val allTools = ToolEntry(ToolDestination.Page.AllTools, "全部工具", Icons.Outlined.Apps, ToolGroup.Campus, ToolTone.Slate)
+    val classroom = ToolEntry(ToolDestination.Page.EmptyClassroom, "空教室", Icons.Outlined.MeetingRoom, ToolGroup.Campus, ToolTone.Teal)
+    fun classroomMatch(query: String): Boolean {
+        val keyword = query.trim()
+        return keyword.isNotEmpty() && (classroom.title.contains(keyword) || "找自习室".contains(keyword))
+    }
     val campusWebsites = ToolEntry(
         ToolDestination.Page.CampusWebsites, "校园网站", Icons.Outlined.Language, ToolGroup.Campus, ToolTone.Teal,
     )
@@ -55,6 +61,7 @@ internal object ToolCatalog {
         ToolEntry(ToolDestination.Page.StudyPlan, "学习计划", Icons.Outlined.EventNote, ToolGroup.Study, ToolTone.Green),
         ToolEntry(ToolDestination.Page.CourseNotes, "课堂笔记", Icons.Outlined.EditNote, ToolGroup.Study, ToolTone.Violet),
         ToolEntry(ToolDestination.Page.Pomodoro, "番茄钟", Icons.Outlined.Timer, ToolGroup.Study, ToolTone.Rose),
+        classroom,
     ) + CampusServices.all.filter { it.id != CampusServices.BOOKS && it.group != ServiceGroup.CAMPUS }
         .map { it.toTool() } + campusWebsites
 

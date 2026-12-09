@@ -36,6 +36,7 @@ internal fun HomeToolShortcuts(shortcuts: List<ToolEntry>, onOpen: (ToolEntry) -
             ToolTile(entry, onOpen, Modifier.weight(1f), openingServiceId == entry.id)
         } }
         repeat(ToolCatalog.maxShortcuts - shortcuts.size) { Spacer(Modifier.weight(1f)) }
+        ToolTile(ToolCatalog.classroom, onOpen, Modifier.weight(1f))
         ToolTile(ToolCatalog.allTools, onOpen, Modifier.weight(1f))
     }
 }
@@ -52,6 +53,7 @@ internal fun AllToolsScreen(
     var search by rememberSaveable { mutableStateOf("") }
     val searchOrigin = rememberLaunchSource("tools-ai-search", 10.dp, AppColors.ChipIdle)
     val managementOrigin = rememberLaunchSource("manage-entries", 12.dp, AppColors.CanvasOpaque)
+    val classroomMatch = ToolCatalog.classroomMatch(search)
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -65,11 +67,14 @@ internal fun AllToolsScreen(
             SearchField(
                 value = search,
                 onValueChange = { search = it },
-                onSubmit = { searchOrigin.launch { onAiSearch(search) } },
+                onSubmit = {
+                    if (classroomMatch) searchOrigin.launch { onOpen(ToolCatalog.classroom) }
+                    else searchOrigin.launch { onAiSearch(search) }
+                },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).launchOrigin(searchOrigin),
-                hint = "搜索学习资料或问 AI",
+                hint = "找空教室、搜索学习资料或问 AI",
             )
-            val entries = preferences.visibleEntries
+            val entries = if (classroomMatch) listOf(ToolCatalog.classroom) else preferences.visibleEntries
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
@@ -99,7 +104,7 @@ internal fun AllToolsScreen(
 }
 
 @Composable
-private fun ToolTile(entry: ToolEntry, onOpen: (ToolEntry) -> Unit, modifier: Modifier, opening: Boolean = false) {
+internal fun ToolTile(entry: ToolEntry, onOpen: (ToolEntry) -> Unit, modifier: Modifier, opening: Boolean = false) {
     val shape = RoundedCornerShape(12.dp)
     val fill = entry.tone.color(AppTheme.darkState)
     val source = rememberLaunchSource(entry.id, 12.dp, fill)

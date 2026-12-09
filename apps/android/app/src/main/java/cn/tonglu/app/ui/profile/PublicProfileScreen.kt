@@ -29,9 +29,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import cn.tonglu.app.R
 import cn.tonglu.app.data.*
 import cn.tonglu.app.data.community.communityErrorMessage
 import cn.tonglu.app.data.community.communityResult
@@ -176,7 +178,7 @@ private fun rememberProfileCover(profile: PublicProfileDto, sessionId: String?, 
 
 internal enum class ProfileSection(val path: String, val title: String) {
     Posts("posts", "帖子"), Likes("liked-posts", "获得点赞的帖子"), Following("following", "关注的人"),
-    Followers("followers", "粉丝"), Boards("followed-boards", "关注的圈子"),
+    Followers("followers", "粉丝"), Boards("followed-boards", "加入的圈子"),
 }
 
 private sealed interface ProfileEntry {
@@ -279,7 +281,7 @@ private fun PublicProfileRoute(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = section == ProfileSection.Posts, onClick = { section = ProfileSection.Posts }, label = { Text("帖子") })
                     if (profile.followedBoardsVisible) FilterChip(selected = section == ProfileSection.Boards,
-                        onClick = { section = ProfileSection.Boards }, label = { Text("关注的圈子") })
+                        onClick = { section = ProfileSection.Boards }, label = { Text(stringResource(R.string.community_joined_boards_profile)) })
                 }
                 if (section != ProfileSection.Posts && section != ProfileSection.Boards) {
                     Text(section.title, modifier = Modifier.padding(vertical = 8.dp), fontWeight = FontWeight.SemiBold)

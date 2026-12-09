@@ -32,12 +32,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import cn.tonglu.app.R
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.PublicProfileDto
 import cn.tonglu.app.data.UpdatePublicProfileRequest
@@ -373,7 +375,10 @@ private fun ProfileFieldSheet(
                 ProfilePrivacySwitch("显示成长等级", settings.showLevel, !busy) { settings = settings.copy(showLevel = it); error = null }
                 ProfilePrivacySwitch("显示获赞数", settings.showLikes, !busy) { settings = settings.copy(showLikes = it); error = null }
                 ProfilePrivacySwitch("显示关注和粉丝列表", settings.showFollows, !busy) { settings = settings.copy(showFollows = it); error = null }
-                ProfilePrivacySwitch("显示关注的圈子", settings.showBoards, !busy) { settings = settings.copy(showBoards = it); error = null }
+                ProfilePrivacySwitch(stringResource(R.string.community_profile_show_joined_boards), settings.showBoards, !busy) {
+                    settings = settings.copy(showBoards = it)
+                    error = null
+                }
             }
         }
         (error ?: validated.exceptionOrNull()?.message)?.let { Text(it, color = AppColors.Danger) }

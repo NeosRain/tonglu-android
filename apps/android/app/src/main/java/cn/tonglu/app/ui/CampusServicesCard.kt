@@ -61,8 +61,9 @@ internal class ToolPreferences(private val prefs: SharedPreferences) {
         return visibleEntries.filter { it.id in selected }
     }
 
-    fun isShortcut(entry: ToolEntry): Boolean = entry.id in shortcutIds
+    fun isShortcut(entry: ToolEntry): Boolean = entry == ToolCatalog.classroom || entry.id in shortcutIds
     fun canPin(entry: ToolEntry): Boolean {
+        if (entry == ToolCatalog.classroom) return false
         val selected = shortcutIds
         return entry.id in selected || (isVisible(entry) && selected.size < ToolCatalog.maxShortcuts)
     }

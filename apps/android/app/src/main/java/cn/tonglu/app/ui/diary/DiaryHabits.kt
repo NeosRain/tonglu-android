@@ -34,7 +34,7 @@ internal fun DiaryHabitsPage(state: DiaryState, data: DiaryData, close: () -> Un
             }
         }
         if (DiaryReminders.surveyOutstanding(data, week - 1)) item("previous") {
-            DiaryLink("补答上周问卷", { open(DiaryPage.SURVEY.route(week - 1)) })
+            DiaryLink("上周问卷", { open(DiaryPage.SURVEY.route(week - 1)) })
         }
         item("ranking") { DiaryLink(DiaryPage.RANKING.title, { open(DiaryPage.RANKING.name) }, "查看每周估计次数与名次变化") }
         item("settings") { DiaryLink(DiaryPage.SETTINGS.title, { open(DiaryPage.SETTINGS.name) }) }

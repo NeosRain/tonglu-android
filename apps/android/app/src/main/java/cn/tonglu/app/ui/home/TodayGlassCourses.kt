@@ -117,7 +117,7 @@ internal fun TodayClassesCard(
                 if (courses.isEmpty()) {
                     Text("还没有导入课表", color = primary, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onImport) { Text("从教务导入") }
+                        Button(onClick = onImport) { Text("教务导入") }
                         OutlinedButton(onClick = onAdd) { Text("手动添加") }
                     }
                 } else when (focus) {

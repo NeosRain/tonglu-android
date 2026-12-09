@@ -12,12 +12,139 @@
     <string name="community_latest">Latest</string>
     <string name="community_sort">Sort</string>
     <string name="community_all_topics">All</string>
-    <string name="community_following_empty">No updates from people you follow. Explore Circles or Recommended.</string>
+    <string name="community_following_empty">No updates yet. Join a few circles to get started.</string>
+    <string name="community_board">Circle</string>
+    <string name="community_board_hot">Hot</string>
+    <string name="community_board_featured">Featured</string>
+    <string name="community_board_load_failed">Could not load circle</string>
+    <string name="community_board_posts_failed">Could not load circle posts</string>
+    <string name="community_board_posts_empty">No posts here yet. Be the first to post!</string>
+    <string name="community_board_rules">Circle rules</string>
+    <string name="community_board_rules_summary">Circle rules · %1$s</string>
+    <string name="community_board_edit">Edit circle</string>
+    <string name="community_board_edit_failed">Could not save circle profile</string>
+    <string name="community_board_stats">%1$d members · %2$d posts today</string>
+    <string name="community_board_join">Join</string>
+    <string name="community_board_joined">Joined</string>
+    <string name="community_board_join_retry">Retry membership status</string>
+    <string name="community_board_leave">Leave circle</string>
+    <string name="community_board_leave_prompt">Leave %1$s?</string>
+    <string name="community_board_membership_failed">Could not update membership. Try again.</string>
+    <string name="community_board_pinned">Pinned</string>
+    <string name="community_board_login_title">Sign in to view circle posts</string>
+    <string name="community_board_login_prompt">Sign in to join the circle and take part in discussions.</string>
+    <string name="community_board_login_action">Sign in</string>
+    <string name="community_board_login_club">Sign in to see club channels and events.</string>
+    <string name="community_board_login_club_action">Sign in</string>
+    <string name="community_board_cover_failed">Could not upload the cover. Choose the image again.</string>
+    <string name="community_board_cover_uploading">Uploading…</string>
+    <string name="community_board_cover_pick">Choose cover</string>
+    <string name="community_board_cover_clear">Remove cover</string>
+    <string name="community_board_description_label">Description (up to 500 characters, required when changed)</string>
+    <string name="community_board_rules_label">Circle rules (optional, up to 2,000 characters)</string>
+    <string name="community_board_saving">Saving…</string>
+    <string name="community_board_save">Save</string>
+    <string name="community_joined_boards">My circles</string>
+    <string name="community_joined_boards_empty">Join a few circles to find them here.</string>
+    <string name="community_joined_boards_guest">Sign in to join circles and find them here.</string>
+    <string name="community_joined_boards_failed">Could not load your circles</string>
+    <string name="community_joined_boards_profile">Joined circles</string>
+    <string name="community_profile_show_joined_boards">Show joined circles</string>
+    <string name="community_board_rules_load_failed">Could not load circle rules</string>
     <string name="community_topic_no_recommendations">No recommended posts for #%1$s</string>
     <string name="community_view_latest">View latest</string>
-    <string name="community_circles_no_match">No matches among loaded circles</string>
+    <string name="community_circles_no_match">No matching circles. Try another word or load more.</string>
     <string name="community_cover_failed">Could not load cover</string>
     <string name="community_image_post">Image post</string>
     <string name="community_like_count">Likes</string>
+    <string name="community_notifications_title">Notifications</string>
+    <string name="community_notifications_badge">Notifications, %1$s unread</string>
+    <string name="community_notifications_back">Back to community</string>
+    <string name="community_notifications_reply">Replies</string>
+    <string name="community_notifications_like">Likes &amp; saves</string>
+    <string name="community_notifications_mention">Mentions</string>
+    <string name="community_notifications_follow">Follows</string>
+    <string name="community_notifications_system">System</string>
+    <string name="community_notifications_unread">Unread messages</string>
+    <string name="community_notifications_empty_reply">Post or join a discussion to see replies here.</string>
+    <string name="community_notifications_empty_like">Likes and saves on your posts or comments will appear here.</string>
+    <string name="community_notifications_empty_mention">When someone mentions you in a post or comment, it will appear here.</string>
+    <string name="community_notifications_empty_follow">New followers will appear here.</string>
+    <string name="community_notifications_empty_system">Review decisions, appeal results and level upgrades will appear here.</string>
+    <string name="community_notifications_deleted">Content deleted</string>
+    <string name="community_notifications_unavailable">Content unavailable</string>
+    <string name="community_notifications_load_failed">Could not load notifications</string>
+    <string name="community_notifications_read_failed">Could not mark notifications as read</string>
+    <string name="community_notifications_retry">Retry</string>
+    <string name="community_notifications_more">Load more notifications</string>
+    <string name="community_notifications_item_reply">%1$s replied to you</string>
+    <string name="community_notifications_item_post_like">%1$s liked your post</string>
+    <string name="community_notifications_item_comment_like">%1$s liked your comment</string>
+    <string name="community_notifications_item_favorite">%1$s saved your post</string>
+    <string name="community_notifications_item_post_mention">%1$s mentioned you in a post</string>
+    <string name="community_notifications_item_comment_mention">%1$s mentioned you in a comment</string>
+    <string name="community_notifications_item_follow">%1$s followed you</string>
     <string name="laboratory_empty">No features to try right now.</string>
+    <string name="classroom_title">Find a classroom</string>
+    <string name="classroom_back">Back</string>
+    <string name="classroom_today">Today</string>
+    <string name="classroom_tomorrow">Tomorrow</string>
+    <string name="classroom_choose_date">Choose a date</string>
+    <string name="classroom_weekday">Week %1$d · %2$s</string>
+    <string-array name="classroom_weekdays">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
+    <string-array name="classroom_period_ordinals">
+        <item>1</item>
+        <item>2</item>
+        <item>3</item>
+        <item>4</item>
+        <item>5</item>
+    </string-array>
+    <string name="classroom_now">Now</string>
+    <string name="classroom_first_period">First block</string>
+    <string name="classroom_period_chip">%1$s · %2$s</string>
+    <string name="classroom_after_class_chip">After class %1$s–%2$s</string>
+    <string name="classroom_all_buildings">All</string>
+    <string name="classroom_include_labs">Include labs</string>
+    <string name="classroom_refresh">Refresh</string>
+    <string name="classroom_retry">Retry</string>
+    <string name="classroom_query_failed">Could not load results. Try again.</string>
+    <string name="classroom_cached">Could not connect. Showing results saved at %1$s.</string>
+    <string name="classroom_no_term">Classroom data for this term is unavailable.</string>
+    <string name="classroom_out_of_term">The selected date is outside the current term.</string>
+    <string name="classroom_day_over">Today’s search hours have ended. You can check tomorrow.</string>
+    <string name="classroom_query_tomorrow">Check tomorrow</string>
+    <string name="classroom_no_rooms">No classrooms match these filters.</string>
+    <string name="classroom_source_first">From schedules posted outside classrooms (photographed Dec 2026). Room changes, exams and temporary bookings are excluded.</string>
+    <string name="classroom_source">From schedules posted outside classrooms. Room changes, exams and temporary bookings are excluded.</string>
+    <string name="classroom_floor">Floor %1$d</string>
+    <string name="classroom_unknown_floor">Floor unknown</string>
+    <string name="classroom_free">Free</string>
+    <string name="classroom_likely_free">Likely free</string>
+    <string name="classroom_likely_short">Likely</string>
+    <string name="classroom_no_schedule">No schedule</string>
+    <string name="classroom_closed">Closed</string>
+    <string name="classroom_free_until">Free through block %1$d (%2$s)</string>
+    <string name="classroom_free_until_after_class">Free through after-class hours</string>
+    <string name="classroom_free_unconfirmed">Availability unconfirmed</string>
+    <string name="classroom_unverified">Unconfirmed</string>
+    <string name="classroom_locked_night">Locked at night</string>
+    <string name="classroom_locked">Usually locked</string>
+    <string name="classroom_password">Passcode required</string>
+    <string name="classroom_password_short">Passcode</string>
+    <string name="classroom_not_recommended">Avoid using this room</string>
+    <string name="classroom_not_recommended_short">Caution</string>
+    <string name="classroom_open_ok">Door can be opened</string>
+    <string name="classroom_evening_study">Possible evening study</string>
+    <string name="classroom_lecture_hall">Lecture hall</string>
+    <string name="classroom_week_title">%1$s · Week %2$d schedule</string>
+    <string name="classroom_unknown_course">Unidentified class</string>
+    <string name="classroom_unknown_room">Schedule missing. Check the room in person.</string>
 </resources>
