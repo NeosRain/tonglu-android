@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "7b5087848c326eb673f8d59a8e6d5fe4453bc1d1",
+  "sourceCommit": "60aa6f8de74206e8845b4d44f33f9b3cd197bd1b",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 21925,
-      "sha256": "720f98e584112bab1387b4824a7c2e7263ba75c6a2531c66c322a252395e4e3d"
+      "sha256": "055f5dcd799b462d931bada4d50e7f22e72dee9d52f1ffb63f85b9e6a8615367"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
@@ -1501,8 +1501,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/components/BackButton.kt",
-      "bytes": 1600,
-      "sha256": "ed89e2d4ef7765135675beed3479a5424d62410452258fce67baec696679b2fe"
+      "bytes": 3746,
+      "sha256": "abac1979f7371a246d443d3c8a1794c80cdfba38630f0122d8c292198db660b5"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/components/FilledPillSegments.kt",
