@@ -201,15 +201,16 @@ internal fun PostInteractionCount(
     icon: ImageVector, label: String, count: Int?, modifier: Modifier = Modifier,
     enabled: Boolean = true, selected: Boolean = false, stacked: Boolean = false,
     iconSize: Dp = 17.dp, minWidth: Dp = 48.dp, minHeight: Dp = 48.dp,
+    caption: String? = null,
     onClick: () -> Unit,
 ) {
     val color = if (selected) AppColors.Accent else AppColors.TextSecondary
     // 选中态的文字用强调字色（AccentInk），11sp 的计数也能达到正文可读性；
     // 图标仍用主色，保持「激活态主色」的观感。
     val textColor = if (selected) AppColors.AccentInk else AppColors.TextSecondary
-    val symbol: @Composable () -> Unit = { Icon(icon, label, Modifier.size(iconSize), tint = color) }
+    val symbol: @Composable () -> Unit = { Icon(icon, label.takeIf { caption == null }, Modifier.size(iconSize), tint = color) }
     val number: @Composable () -> Unit = {
-        count?.let { Text(it.toString(), fontSize = 11.sp, color = textColor, maxLines = 1) }
+        (caption ?: count?.toString())?.let { Text(it, fontSize = 11.sp, color = textColor, maxLines = 1) }
     }
     Box(modifier.sizeIn(minWidth = minWidth, minHeight = minHeight)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
@@ -293,11 +294,11 @@ internal fun CommunityPostCard(post: PostDto, source: String?, actions: Communit
 }
 
 @Composable
-private fun CommunityFeedImages(media: CommunityPostMedia, layout: CommunityPostLayout?) {
+internal fun CommunityFeedImages(media: CommunityPostMedia, layout: CommunityPostLayout?, fixedGrid: Boolean = false) {
     if (media.images.isEmpty()) return
     val cover = media.images.firstOrNull().takeIf { layout?.hasCover == true }
     val images = if (cover == null) media.images else media.images.drop(1)
-    val columns = if (layout != null) 3 else minOf(images.size, 3)
+    val columns = if (layout != null || (fixedGrid && images.size > 1)) 3 else minOf(images.size, 3)
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         cover?.let { FeedImage(it, Modifier.fillMaxWidth().aspectRatio(16f / 9f), label = "帖子封面") }
         images.chunked(columns).forEachIndexed { rowIndex, row ->

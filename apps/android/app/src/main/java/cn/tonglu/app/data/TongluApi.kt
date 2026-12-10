@@ -94,6 +94,12 @@ interface TongluApi : BooksApi {
     @GET("hot/today")
     suspend fun communityHotToday(): List<PostDto>
 
+    @GET("stats/public")
+    suspend fun communityPublicStats(): CommunityPublicStatsDto
+
+    @GET("home/banners")
+    suspend fun communityHomeBanners(): List<CommunityHomeBannerDto>
+
     @GET("posts/feed/following")
     suspend fun communityFollowing(@Header("Authorization") bearer: String, @Query("cursor") cursor: String?): List<PostDto>
 

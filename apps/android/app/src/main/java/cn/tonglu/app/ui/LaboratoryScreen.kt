@@ -263,35 +263,49 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     LaunchedEffect(visible, showFeed) {
         if (visible && showFeed) bannerRequested = true
     }
-    val featured = if (bannerRequested && legacy == false) key(state.staffRevision) {
+    val managedBanners = if (bannerRequested && legacy == false && mainSearch != null) {
+        rememberCommunityResource("首页横幅加载失败") { viewModel.apiOrNull().communityHomeBanners() }
+    } else null
+    val useFallbackBanners = bannerRequested &&
+        (managedBanners == null || managedBanners.error != null || managedBanners.value?.isEmpty() == true)
+    val featured = if (useFallbackBanners && legacy == false) key(state.staffRevision) {
         rememberCommunityResource("精选帖加载失败") {
             communityFeaturedPosts(viewModel.apiOrNull().communityFeed("featured", null, null))
         }
     } else null
-    val activities = if (bannerRequested) rememberCommunityResource("近期活动加载失败") {
+    val activities = if (useFallbackBanners) rememberCommunityResource("近期活动加载失败") {
         CommunityActivityBannerApi.service.upcoming()
     } else null
     val featuredPosts = featured?.value.orEmpty().filterNot { it.id in interactions.hidden }
     val upcomingActivities = activities?.value.orEmpty()
-    val banner: (@Composable (footer: (@Composable (onImage: Boolean) -> Unit)?) -> Unit)? =
-        if (featuredPosts.isEmpty() && upcomingActivities.isEmpty()) null else {
-        { footer ->
+    val managed = managedBanners?.value.orEmpty()
+    val banner: (@Composable (onHot: () -> Unit) -> Unit)? =
+        if (featuredPosts.isEmpty() && upcomingActivities.isEmpty() && managed.isEmpty()) null else {
+        { onHot ->
             CommunityBanner(featuredPosts, upcomingActivities,
                 visible = visible && !showingOtherLayer && destinations.isEmpty() && !showingComposer && reportTarget == null,
                 onPost = actions.openPost, onActivity = { activeActivity = it },
                 appGlass = onMainSearchChange != null && legacy == false,
-                footer = footer)
+                managed = managed, onManaged = { banner ->
+                    when (banner.target) {
+                        "/hot/today" -> onHot()
+                        "app:guide" -> actions.navigate(CommunityDestination.Rules)
+                        else -> openCommunityBannerContact(context, banner.target)
+                    }
+                })
         }
     }
-    // 旧版广场的横幅列表不需要玻璃标签槽，仍按无 footer 的旧布局渲染。
-    val legacyBanner: (@Composable () -> Unit)? = banner?.let { content -> { content(null) } }
-    val bannerStatus: (@Composable () -> Unit)? = if (featured?.error == null && activities?.error == null) null else {
+    val legacyBanner: (@Composable () -> Unit)? = banner?.let { content -> { content {} } }
+    val bannerStatus: (@Composable () -> Unit)? =
+        if (managedBanners?.error == null && featured?.error == null && activities?.error == null) null else {
         {
+            managedBanners?.error?.let { CommunityStatus(error = it) { managedBanners.attempt++ } }
             featured?.error?.let { CommunityStatus(error = it) { featured.attempt++ } }
             activities?.error?.let { CommunityStatus(error = it) { activities.attempt++ } }
         }
     }
     val refreshBanner: () -> Unit = {
+        managedBanners?.let { it.attempt++ }
         featured?.let { it.attempt++ }
         activities?.let { it.attempt++ }
     }
@@ -374,7 +388,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                     } else feed(0.dp)
                 }
                 false -> Column(Modifier.fillMaxSize()) {
-                    CommunityHome(viewModel, sessionId, state.session?.userId, effectiveSearch,
+                    CommunityHome(viewModel, state.session, effectiveSearch,
                         onMainSearchChange ?: { search = it }, feedRevision, actions,
                         banner, bannerStatus, refreshBanner, bottomBarInset,
                         topInset = if (modernMainFeed) topInset else 0.dp, followingRevision = followingRevision,

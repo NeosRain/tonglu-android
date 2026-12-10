@@ -33,7 +33,11 @@ data class BoardDto(
         get() = canReviewReports?.let { viewerRole == "OWNER" || viewerRole == "MODERATOR" || (it && clubId == null) }
 }
 
-data class TopicDto(val id: String, val name: String, val description: String?, val postCount: Int?)
+data class TopicDto(
+    val id: String, val name: String, val description: String?, val postCount: Int?, val coverUrl: String? = null,
+)
+data class CommunityPublicStatsDto(val online: Int?)
+data class CommunityHomeBannerDto(val key: String, val title: String, val subtitle: String?, val imageUrl: String?, val target: String)
 data class PostTopicDto(val topic: TopicDto)
 data class CommunityFollowDto(val following: Boolean)
 data class CommunityLevelDto(val trustLevel: Int, val muted: Boolean)

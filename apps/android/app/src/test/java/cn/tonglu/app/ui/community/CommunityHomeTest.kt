@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.data.PostCountDto
 import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.ui.AppPalette
 import kotlinx.coroutines.runBlocking
@@ -20,26 +21,25 @@ class CommunityHomeTest {
         assertEquals(CommunityHomeTab.Following, restoreCommunityHomeTab("following"))
         assertEquals(CommunityHomeTab.Recommended, restoreCommunityHomeTab("recommended"))
         assertEquals(CommunityHomeTab.Hot, restoreCommunityHomeTab("hot"))
+        assertEquals(CommunityHomeTab.Topics, restoreCommunityHomeTab("topics"))
         assertEquals(CommunityHomeTab.Circles, restoreCommunityHomeTab("circles"))
     }
 
-    @Test fun feedTabsOnlyContainTheThreeSwipeableBoards() {
+    @Test fun channelsUseTheRequestedSwipeOrder() {
         assertEquals(
-            listOf(CommunityHomeTab.Following, CommunityHomeTab.Recommended, CommunityHomeTab.Hot),
+            listOf(CommunityHomeTab.Following, CommunityHomeTab.Recommended, CommunityHomeTab.Hot,
+                CommunityHomeTab.Topics, CommunityHomeTab.Circles),
             communityFeedTabs,
         )
     }
 
-    @Test fun swipeMovesOneBoardAndClampsAtBothEnds() {
-        assertEquals(CommunityHomeTab.Recommended, communityFeedTabAfterSwipe(CommunityHomeTab.Following, forward = true))
-        assertEquals(CommunityHomeTab.Hot, communityFeedTabAfterSwipe(CommunityHomeTab.Recommended, forward = true))
-        assertEquals(CommunityHomeTab.Hot, communityFeedTabAfterSwipe(CommunityHomeTab.Hot, forward = true))
-        assertEquals(CommunityHomeTab.Following, communityFeedTabAfterSwipe(CommunityHomeTab.Recommended, forward = false))
-        assertEquals(CommunityHomeTab.Following, communityFeedTabAfterSwipe(CommunityHomeTab.Following, forward = false))
+    @Test fun newCommunityHomeStartsOnHeadlines() {
+        assertEquals(CommunityHomeTab.Recommended, restoreCommunityHomeTab(null))
     }
 
     @Test fun hotBoardUsesTodayHotWithoutFallback() = runBlocking {
-        val hot = listOf(PostDto("hot-1", "GENERAL", "今日热门", "正文"))
+        val hot = listOf(PostDto("hot-1", "GENERAL", "今日热门", "正文"),
+            PostDto("hot-2", "GENERAL", "今日热门", "正文", _count = PostCountDto(likes = 500)))
         var fellBack = false
         val result = loadHotWithFallback({ hot }, { error("不应请求推荐流") }) { fellBack = true }
         assertEquals(hot, result)
@@ -54,6 +54,19 @@ class CommunityHomeTest {
         }
         assertEquals(recommended, result)
         assertNotNull(failure)
+    }
+
+    @Test fun emptyHotBoardRanksOnlyTheFirstTwentyRecommendationsByEngagement() = runBlocking {
+        val posts = List(21) { PostDto(id = "post-$it", category = "GENERAL", body = "正文") }.toMutableList()
+        posts[2] = posts[2].copy(_count = PostCountDto(likes = 3))
+        posts[3] = posts[3].copy(_count = PostCountDto(comments = 2, favorites = 1))
+        posts[4] = posts[4].copy(_count = PostCountDto(favorites = 3))
+        posts[20] = posts[20].copy(_count = PostCountDto(likes = 500))
+
+        val result = loadHotWithFallback({ emptyList() }, { posts }) { error("空榜是正常响应") }
+
+        val expected = listOf(3, 2, 4, 0, 1) + (5..19)
+        assertEquals(expected.map { "post-$it" }, result.map(PostDto::id))
     }
 
     @Test fun recommendedBoardPagesByNumberWithoutCursor() = runBlocking {

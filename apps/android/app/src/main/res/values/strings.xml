@@ -74,6 +74,7 @@
     <string name="community_recommended">推荐</string>
     <string name="community_headlines">头条</string>
     <string name="community_hot">热榜</string>
+    <string name="community_topics">话题</string>
     <string name="community_more_circles">更多圈子</string>
     <string name="community_learning_topic">学习</string>
     <string name="community_choose_banner">查看第 %1$d 条精选</string>

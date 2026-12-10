@@ -1,5 +1,11 @@
 package cn.tonglu.app.ui.community
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -41,6 +47,7 @@ import cn.tonglu.app.data.ApiFactory
 import cn.tonglu.app.R
 import cn.tonglu.app.data.ClubActivityDto
 import cn.tonglu.app.data.PostDto
+import cn.tonglu.app.data.community.CommunityHomeBannerDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.clubs.BANNER_ASPECT
 import cn.tonglu.app.ui.clubs.ClubActivityBannerCard
@@ -80,6 +87,21 @@ internal fun communityFeaturedPosts(posts: List<PostDto>): List<PostDto> = posts
 
 internal fun featuredBannerCover(media: CommunityPostMedia): String? = media.images.firstOrNull()
 
+internal fun openCommunityBannerContact(context: Context, target: String) {
+    val uri = Uri.parse(target)
+    if (uri.scheme != "mailto") {
+        Log.w("CommunityBanner", "未识别的横幅入口")
+        Toast.makeText(context, "这个横幅暂时无法打开", Toast.LENGTH_SHORT).show()
+        return
+    }
+    try {
+        context.startActivity(Intent(Intent.ACTION_SENDTO, uri))
+    } catch (error: ActivityNotFoundException) {
+        Log.w("CommunityBanner", "找不到系统邮件应用", error)
+        Toast.makeText(context, "没有找到可以打开邮件的应用", Toast.LENGTH_SHORT).show()
+    }
+}
+
 private sealed interface BannerPage {
     val key: String
 
@@ -89,6 +111,10 @@ private sealed interface BannerPage {
 
     data class Activity(val activity: ClubActivityDto) : BannerPage {
         override val key = "activity:${activity.id}"
+    }
+
+    data class Managed(val banner: CommunityHomeBannerDto) : BannerPage {
+        override val key = "managed:${banner.key}"
     }
 }
 
@@ -100,16 +126,15 @@ internal fun CommunityBanner(
     onPost: (PostDto) -> Unit,
     onActivity: (ClubActivityDto) -> Unit,
     appGlass: Boolean = false,
-    footer: (@Composable (onImage: Boolean) -> Unit)? = null,
+    managed: List<CommunityHomeBannerDto> = emptyList(),
+    onManaged: (CommunityHomeBannerDto) -> Unit = {},
 ) {
-    val pages = remember(posts, activities) {
-        posts.map { BannerPage.Featured(it) } + activities.distinctBy(ClubActivityDto::id)
+    val pages = remember(posts, activities, managed) {
+        if (managed.isNotEmpty()) managed.map { BannerPage.Managed(it) }
+        else posts.map { BannerPage.Featured(it) } + activities.distinctBy(ClubActivityDto::id)
             .take(BannerItemsPerSource).map { BannerPage.Activity(it) }
     }
-    if (pages.isEmpty()) {
-        if (appGlass) footer?.invoke(false)
-        return
-    }
+    if (pages.isEmpty()) return
     val pager = rememberPagerState { pages.size }
     val scope = rememberCoroutineScope()
     val pageHeights = remember(pages) { mutableStateMapOf<String, Int>() }
@@ -129,16 +154,14 @@ internal fun CommunityBanner(
     }
     if (appGlass) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            // 横幅上要留出标题和标签，比纯图片卡再高一点。
-            val bannerHeight = maxOf(maxWidth / BANNER_ASPECT + 24.dp, 152.dp)
+            val bannerHeight = (maxWidth / BANNER_ASPECT).coerceIn(132.dp, 200.dp)
             Box(Modifier.fillMaxWidth().height(bannerHeight)) {
                 HorizontalPager(
                     state = pager,
-                    userScrollEnabled = false,
                     key = { pages[it].key },
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                        // 观察按住和抬起；横滑切换信息流由外层手势处理。
+                        // 按住横幅时暂停轮播。
                         awaitEachGesture {
                             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                             held = true
@@ -159,19 +182,14 @@ internal fun CommunityBanner(
                             when (page) {
                                 is BannerPage.Featured -> onPost(page.post)
                                 is BannerPage.Activity -> onActivity(page.activity)
+                                is BannerPage.Managed -> onManaged(page.banner)
                             }
                         }
                     }
                     GlassBannerPage(page, modifier)
                 }
-                footer?.let { tabs ->
-                    Box(Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                        .padding(start = 16.dp, end = 92.dp, bottom = 2.dp)) {
-                        tabs(true)
-                    }
-                }
                 if (pages.size > 1) {
-                    Row(Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 4.dp)) {
+                    Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp)) {
                         pages.indices.forEach { index ->
                             val label = stringResource(R.string.community_choose_banner, index + 1)
                             Box(
@@ -226,6 +244,7 @@ internal fun CommunityBanner(
                         when (page) {
                             is BannerPage.Featured -> onPost(page.post)
                             is BannerPage.Activity -> onActivity(page.activity)
+                            is BannerPage.Managed -> onManaged(page.banner)
                         }
                     }
                 }
@@ -234,6 +253,7 @@ internal fun CommunityBanner(
                 is BannerPage.Activity -> ClubActivityBannerCard(
                     page.activity, modifier.padding(bottom = 12.dp), titleMinLines = 2,
                 )
+                is BannerPage.Managed -> ManagedBannerCard(page.banner, modifier.aspectRatio(BANNER_ASPECT))
             }
         }
         if (pages.size > 1) {
@@ -252,6 +272,27 @@ private fun GlassBannerPage(page: BannerPage, modifier: Modifier) {
     when (page) {
         is BannerPage.Featured -> GlassFeaturedBanner(page.post, modifier)
         is BannerPage.Activity -> GlassActivityBanner(page.activity, modifier)
+        is BannerPage.Managed -> ManagedBannerCard(page.banner, modifier)
+    }
+}
+
+@Composable
+private fun ManagedBannerCard(banner: CommunityHomeBannerDto, modifier: Modifier) {
+    Box(modifier.background(AppColors.Accent)) {
+        banner.imageUrl?.takeIf(String::isNotBlank)?.let { image ->
+            AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize())
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                listOf(Color.Transparent, Color.Black.copy(alpha = .67f)),
+            )))
+        }
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 16.dp, bottom = 36.dp)) {
+            Text(banner.title, color = AppColors.OnAccent, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            banner.subtitle?.takeIf(String::isNotBlank)?.let {
+                Text(it, color = AppColors.OnAccent, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 

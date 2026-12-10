@@ -286,7 +286,7 @@ data class CreatePostRequest(
 )
 
 /** `GET /posts/:id` 的 `_count` 字段（Prisma 的关联计数）。 */
-data class PostCountDto(val comments: Int = 0, val likes: Int = 0, val favorites: Int? = null)
+data class PostCountDto(val comments: Int = 0, val likes: Int = 0, val favorites: Int? = null, val reads: Int? = null)
 data class PostShareDto(val shares: Int)
 
 /** `GET /posts/:id`：帖子详情。只有公开可见的内容能取到，否则服务端 404。 */
