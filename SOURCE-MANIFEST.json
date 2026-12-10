@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "d6e424dbd3bd80f7dc5adac59bc79dbfb35fa930",
+  "sourceCommit": "2c3aef2bc25c9b92d5a5753a57d14376e82bbb04",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 21925,
-      "sha256": "061447cfa5d470dc2d7d8f163395d198f91e28d4731bcee360acfc93c42d782c"
+      "sha256": "bc24b98d393c36e06fcf4ea92476fdc55fbe8bfad3f1895029a4a0f063bdf47a"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
@@ -2601,8 +2601,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 122651,
-      "sha256": "c104b5989a7ce6ad542a47122870d7ed4e65de738be1665b79255225489382f9"
+      "bytes": 123168,
+      "sha256": "98b32c98eb015eca3872e24ba9301da920ab646105c106a553b91133b505eb29"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",

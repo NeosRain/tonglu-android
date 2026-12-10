@@ -255,6 +255,7 @@ import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+import com.kyant.backdrop.backdrops.rememberCanvasBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberLiquidLayerBackdrop
 import com.kyant.backdrop.Backdrop
 import com.kyant.shapes.Capsule
@@ -576,12 +577,18 @@ private fun TongluAppContent(
     // 只取当前页的内容：把各页合在一起取样会让别的页（例如社区横幅的绿色）透到当前页的玻璃里。
     val booksLiquid = rememberCombinedBackdrop(booksBackdrop, booksHeaderBackdrop)
     val backdropTab = tabs[mainPager.currentPage]
-    val liquidBackdrop = when (backdropTab) {
+    // 翻页只移动页面图层、不重绘页面，底栏玻璃记下的取样位置会停在翻页途中（右半边错位、出现重影块）。
+    // 在取样里读一下翻页进度：翻页每走一帧、停稳那一下，底栏都按页面的当前位置重新取样。
+    val pagerTracker = rememberCanvasBackdrop {
+        mainPager.currentPageOffsetFraction
+        mainPager.settledPage
+    }
+    val liquidBackdrop = rememberCombinedBackdrop(when (backdropTab) {
         MainTab.Home -> homeBackdrop
         MainTab.Community -> communityBackdrop
         MainTab.Books -> booksLiquid
         MainTab.Profile -> profileBackdrop
-    }
+    }, pagerTracker)
     val barAutoHide = rememberBarAutoHide()
     val glassTopInset = statusBarTop + GlassTokens.TopBarInsetDp.dp
     LaunchedEffect(currentTab) { barAutoHide.show() }
