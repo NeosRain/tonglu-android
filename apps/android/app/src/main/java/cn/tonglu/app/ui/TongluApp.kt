@@ -1088,6 +1088,13 @@ private fun TongluAppContent(
                     // 平板：顶栏从侧栏右边开始，和侧栏拼成一整块「L」形磨砂外框。
                     modifier = Modifier
                         .align(Alignment.TopCenter)
+                        .graphicsLayer {
+                            // 和底栏同一个开关：上滑一起收起，下滑一起出现。往上推出屏幕并淡出。
+                            val f = barAutoHide.hiddenFraction
+                            translationY = -(GlassTokens.TopBarHeightDp.dp.toPx() + statusBarTop.toPx() +
+                                GlassTokens.TopBarVerticalMarginDp.dp.toPx() + 10.dp.toPx()) * f
+                            alpha = 1f - f
+                        }
                         .padding(start = railSpace),
                     contentPadding = if (useRail) 24.dp else 12.dp,
                     scrollOffsetPx = { topBarScroll[selectedTab].readOffset?.invoke() ?: 0f },
