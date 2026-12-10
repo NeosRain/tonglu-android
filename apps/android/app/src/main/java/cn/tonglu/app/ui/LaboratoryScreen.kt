@@ -35,12 +35,15 @@ import cn.tonglu.app.ui.glass.LocalScrimUnderlay
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.glass.ScrimUnderlay
 import cn.tonglu.app.ui.glass.blurScrimUnderlay
+import cn.tonglu.app.ui.glass.topEdgeFade
 import cn.tonglu.app.ui.clubs.*
 import cn.tonglu.app.ui.books.BooksAction
 import cn.tonglu.app.ui.books.BooksEntry
 import cn.tonglu.app.ui.books.LocalBooksAccess
 import cn.tonglu.app.ui.community.*
 import cn.tonglu.app.ui.square.*
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 
 private fun Modifier.hideCoveredCommunityLayer(covered: Boolean): Modifier =
     if (covered) clearAndSetSemantics { hideFromAccessibility() } else this
@@ -121,6 +124,8 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     initialPostClubRef: ClubPostRef? = null,
     initialTopicId: String? = null,
     wideCommunity: Boolean = false,
+    mainBackdrop: LayerBackdrop? = null,
+    mainHeaderBackdrop: LayerBackdrop? = null,
 ) {
     fun closeLayer(action: () -> Unit) { OverlayDismissGuard.arm(); action() }
     val sessionId = state.session?.sessionId
@@ -330,37 +335,51 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         }
     }
     val modernMainFeed = mainSearch != null && legacy == false
-    val overlayHeader = header.takeIf { glassUnderlap && legacy != null && !modernMainFeed }
+    val legacyMainUnderlap = legacy == true && mainBackdrop != null
+    val overlayHeader: (@Composable () -> Unit)? = when {
+        legacyMainUnderlap -> { { mainHeader?.invoke(); header() } }
+        glassUnderlap && legacy != null && !modernMainFeed -> header
+        else -> null
+    }
     val detailUnderlay = remember { ScrimUnderlay() }
     if (profileContent == null) Column(Modifier.fillMaxSize().blurScrimUnderlay(detailUnderlay::progress)
         .hideCoveredCommunityLayer(destinations.isNotEmpty() || showingOtherLayer || showingComposer)
+        .then(if (!modernMainFeed && !legacyMainUnderlap && mainBackdrop != null) Modifier.layerBackdrop(mainBackdrop) else Modifier)
         .background(if (modernMainFeed) Color.Transparent else if (mainSearch != null) AppColors.Canvas else AppColors.CanvasOpaque)
         .padding(top = if (overlayHeader == null && !modernMainFeed) topInset else 0.dp)
         .then(if (mainSearch != null) Modifier.navigationBarsPadding() else Modifier.safeDrawingPadding())) {
-        if (!modernMainFeed) mainHeader?.invoke()
+        if (!modernMainFeed && !legacyMainUnderlap) mainHeader?.invoke()
         if (overlayHeader == null) header()
         Box(Modifier.weight(1f)) {
             if (!clubsOnly) when (legacy) {
                 true -> {
                     val feed: @Composable (Dp) -> Unit = { headerHeight ->
-                        SquareScreen(
-                            state, effectiveSearch, onRefresh = viewModel::refreshPosts, onReport = { reportTarget = it },
-                            onOpen = ::openPost, onOpenPack = { openedPack = it },
-                            onPullRefresh = { category -> viewModel.refreshPosts(category); capabilityAttempt++; refreshBanner() },
-                            feedHeaderHeight = headerHeight,
-                            banner = legacyBanner, bannerStatus = bannerStatus, bottomBarInset = bottomBarInset,
-                            fixedTabs = mainHeader != null && !LocalGlassNavigationEnabled.current,
-                            onCompose = { actions.compose(CommunityComposeTarget()) },
-                        )
+                        Box(Modifier.fillMaxSize().then(if (mainBackdrop != null)
+                            Modifier.topEdgeFade(headerHeight).layerBackdrop(mainBackdrop) else Modifier)) {
+                            SquareScreen(
+                                state, effectiveSearch, onRefresh = viewModel::refreshPosts, onReport = { reportTarget = it },
+                                onOpen = ::openPost, onOpenPack = { openedPack = it },
+                                onPullRefresh = { category -> viewModel.refreshPosts(category); capabilityAttempt++; refreshBanner() },
+                                feedHeaderHeight = headerHeight,
+                                banner = legacyBanner, bannerStatus = bannerStatus, bottomBarInset = bottomBarInset,
+                                fixedTabs = mainHeader != null && !LocalGlassNavigationEnabled.current,
+                                onCompose = { actions.compose(CommunityComposeTarget()) },
+                            )
+                        }
                     }
-                    if (overlayHeader != null) CommunityFeedLayout(topInset, overlayHeader, feed) else feed(0.dp)
+                    if (overlayHeader != null) {
+                        CommunityFeedLayout(topInset, overlayHeader, feed,
+                            headerModifier = if (mainHeaderBackdrop != null) Modifier.layerBackdrop(mainHeaderBackdrop)
+                                else Modifier.background(AppColors.CanvasOpaque))
+                    } else feed(0.dp)
                 }
                 false -> Column(Modifier.fillMaxSize()) {
                     CommunityHome(viewModel, sessionId, state.session?.userId, effectiveSearch,
                         onMainSearchChange ?: { search = it }, feedRevision, actions,
                         banner, bannerStatus, refreshBanner, bottomBarInset,
                         topInset = if (modernMainFeed) topInset else 0.dp, followingRevision = followingRevision,
-                        wide = wideCommunity, visible = visible, notifications = mainNotification)
+                        wide = wideCommunity, visible = visible, notifications = mainNotification,
+                        backdrop = mainBackdrop, headerBackdrop = mainHeaderBackdrop)
                 }
                 null -> CommunityStatus(busy = capabilityError == null, error = capabilityError) { capabilityAttempt++ }
             }

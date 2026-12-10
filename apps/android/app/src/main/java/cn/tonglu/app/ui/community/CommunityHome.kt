@@ -57,7 +57,9 @@ import cn.tonglu.app.ui.glass.AppSurfaceCapsule
 import cn.tonglu.app.ui.glass.AppSurfaceCorner
 import cn.tonglu.app.ui.glass.AppSurfaceShape
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
-import cn.tonglu.app.ui.glass.glassViewportTopEdgeFade
+import cn.tonglu.app.ui.glass.topEdgeFade
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import cn.tonglu.app.ui.glass.appSurface
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
@@ -85,6 +87,8 @@ internal fun CommunityHome(
     wide: Boolean,
     visible: Boolean,
     notifications: (@Composable () -> Unit)?,
+    backdrop: LayerBackdrop? = null,
+    headerBackdrop: LayerBackdrop? = null,
 ) {
     var savedTab by rememberSaveable { mutableStateOf(CommunityHomeTab.Recommended.savedValue) }
     var sort by rememberSaveable { mutableStateOf(if (savedTab == "latest") "latest" else "recommended") }
@@ -136,7 +140,7 @@ internal fun CommunityHome(
     val circleGrid = rememberLazyGridState()
     val bottom = PaddingValues(bottom = maxOf(LocalMainNavigationBottomPadding.current, bottomBarInset + CommunityPostFabClearance))
     val compose = { actions.compose(feedComposeTarget(activeTopicName, activeTopic)) }
-    Column(Modifier.fillMaxSize().padding(top = topInset)) {
+    val header: @Composable () -> Unit = {
         if (showCircles) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onClick = closeCircles)
@@ -162,8 +166,10 @@ internal fun CommunityHome(
                 }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            val headerHeight = 0.dp
+    }
+    val feedContent: @Composable (Dp) -> Unit = { headerHeight ->
+        Box(Modifier.fillMaxSize().topEdgeFade(headerHeight)
+            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             when (tab) {
                 CommunityHomeTab.Recommended -> {
                     val feed = key(sort, activeTopicName, sessionId, revision) {
@@ -245,6 +251,9 @@ internal fun CommunityHome(
             )
         }
     }
+    CommunityFeedLayout(topInset, header, feedContent,
+        headerModifier = if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier,
+        underlap = backdrop != null)
 }
 
 private fun matchesFeedTopic(post: PostDto, name: String?): Boolean =
@@ -322,7 +331,7 @@ private fun CommunityRecommendations(
     LazyVerticalStaggeredGrid(
         columns = StaggeredGridCells.Fixed(if (wide) 3 else 2),
         state = state,
-        modifier = Modifier.fillMaxSize().glassViewportTopEdgeFade(),
+        modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = headerHeight + 8.dp, bottom = bottom.calculateBottomPadding()),
         verticalItemSpacing = 10.dp,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -446,7 +455,7 @@ private fun CommunityFollowing(
         }
     }
     if (sessionId == null) {
-        CommunityGrid(bottom, headerHeight, grid, fixedColumns = 1, modifier = Modifier.glassViewportTopEdgeFade()) {
+        CommunityGrid(bottom, headerHeight, grid, fixedColumns = 1) {
             communityFullRow {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("登录后可看关注同学的新动态", color = AppColors.TextSecondary, fontSize = 14.sp)
@@ -492,7 +501,6 @@ private fun CommunityFollowing(
             feed, actions, search, bottom, headerHeight,
             empty = stringResource(R.string.community_following_empty), boardNames = boardNames,
             emptyAction = discover, gridState = grid, columns = 1, appGlass = true,
-            modifier = Modifier.glassViewportTopEdgeFade(),
         )
     }
 }
@@ -504,8 +512,7 @@ private fun CommunityCircles(
     grid: LazyGridState, headerHeight: Dp, bottom: PaddingValues, wide: Boolean,
 ) {
     val boards = circles.items.filter { it.name.contains(search, true) || it.description.contains(search, true) }
-    CommunityGrid(bottom, headerHeight, grid, fixedColumns = if (wide) 3 else 2,
-        modifier = Modifier.glassViewportTopEdgeFade()) {
+    CommunityGrid(bottom, headerHeight, grid, fixedColumns = if (wide) 3 else 2) {
         communityFullRow("joined") { JoinedBoards(joined, login, actions) }
         items(boards, key = BoardDto::id) { board ->
             val origin = rememberLaunchSource(board.id, AppSurfaceCorner, AppColors.SurfaceOpaque)

@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
-import cn.tonglu.app.ui.glass.glassViewportTopEdgeFade
+import cn.tonglu.app.ui.glass.topEdgeFade
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -27,6 +27,8 @@ import cn.tonglu.app.ui.tools.HomeToolShortcuts
 import cn.tonglu.app.ui.tools.ToolCatalog
 import cn.tonglu.app.ui.tools.ToolTile
 import cn.tonglu.app.ui.tools.ToolEntry
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -53,6 +55,7 @@ internal fun HomeScreen(
     onOpenTool: (ToolEntry) -> Unit,
     openingServiceId: String? = null,
     topInset: Dp = 0.dp,
+    backdrop: LayerBackdrop? = null,
     active: Boolean = true,
     examStore: cn.tonglu.app.data.exam.ExamStore,
     onOpenExamCalendar: () -> Unit,
@@ -188,9 +191,10 @@ internal fun HomeScreen(
     val listState = rememberLazyListState()
     BindMainTopBarScroll { listState.topBarScrollPx() }
     PullRefreshQuote(quote = null, onRefresh = { quickRefreshKey++ },
-        idleHint = "下拉刷新", modifier = Modifier.fillMaxSize()) {
+        topInset = topInset, idleHint = "下拉刷新", modifier = Modifier.fillMaxSize()
+            .topEdgeFade(topInset).then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().glassViewportTopEdgeFade(),
+            modifier = Modifier.fillMaxSize(),
             state = listState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset, bottom = LocalMainNavigationBottomPadding.current),
             verticalArrangement = Arrangement.spacedBy(12.dp),

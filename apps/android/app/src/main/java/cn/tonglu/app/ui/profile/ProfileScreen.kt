@@ -13,6 +13,7 @@ import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import cn.tonglu.app.ui.glass.topEdgeFade
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.material.icons.automirrored.rounded.Article
@@ -35,7 +36,6 @@ import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 import cn.tonglu.app.ui.MainHeaderRowHeight
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawWithContent
 
 import android.os.Build
 import androidx.compose.foundation.clickable
@@ -50,9 +50,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -169,11 +166,11 @@ internal fun ProfileCategoryPage(
                 contentAlignment = Alignment.TopCenter) {
                 val backdrop = if (dark && LocalGlassNavigationEnabled.current) rememberLayerBackdrop() else null
                 Box(Modifier.fillMaxSize().then(if (backdrop != null)
-                    Modifier.layerBackdrop(backdrop).background(AppColors.CanvasOpaque) else Modifier),
+                    Modifier.topEdgeFade(topInset).layerBackdrop(backdrop).background(AppColors.CanvasOpaque) else Modifier),
                     contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
                         if (!dark) header()
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth().topEdgeFade(if (backdrop != null) topInset else 0.dp),
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth(),
                             state = listState,
                             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = topInset, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -220,6 +217,7 @@ internal fun ProfileScreen(
     onCampusVerification: () -> Unit,
     onOpenStaffReview: (() -> Unit)?,
     topInset: Dp = 0.dp,
+    backdrop: LayerBackdrop? = null,
 ) {
     val session = state.session
     val ownProfile = LocalOwnPublicProfile.current
@@ -255,7 +253,8 @@ internal fun ProfileScreen(
         LazyColumn(
             Modifier.fillMaxSize()
                 .then(if (flatHeader) Modifier.clipToBounds() else Modifier)
-                .profileListFade(top = if (flatHeader) 0.dp else topInset, bottomPadding = bottomPadding),
+                .topEdgeFade(if (flatHeader) 0.dp else topInset)
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
             state = listState,
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp,
                 top = if (flatHeader) 8.dp else topInset + 4.dp, bottom = bottomPadding),
@@ -297,21 +296,6 @@ internal fun ProfileScreen(
         }
     }
 }
-
-/** 顶部有渐隐时，两段遮罩共用同一离屏层。 */
-private fun Modifier.profileListFade(top: Dp, bottomPadding: Dp): Modifier =
-    topEdgeFade(top)
-        .then(if (top > 0.dp) Modifier else Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen })
-        .drawWithContent {
-            drawContent()
-            val feather = 24.dp.toPx()
-            val start = (size.height - bottomPadding.toPx() + 4.dp.toPx()).coerceAtLeast(0f)
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent),
-                    startY = start, endY = start + feather),
-                blendMode = BlendMode.DstIn,
-            )
-        }
 
 @Composable
 private fun ProfileToolbarAction(

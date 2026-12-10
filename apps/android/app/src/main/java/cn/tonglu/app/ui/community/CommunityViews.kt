@@ -21,7 +21,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -31,6 +30,7 @@ import cn.tonglu.app.data.community.communityErrorMessage
 import cn.tonglu.app.data.community.communityResult
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
+import cn.tonglu.app.ui.glass.TopEdgeContentLayout
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
@@ -223,21 +223,14 @@ internal fun CommunityFeedLayout(
     topInset: Dp,
     header: @Composable () -> Unit,
     content: @Composable (Dp) -> Unit,
+    headerModifier: Modifier = Modifier.background(AppColors.CanvasOpaque),
+    underlap: Boolean = true,
 ) {
-    SubcomposeLayout(Modifier.fillMaxSize()) { constraints ->
-        val controls = subcompose("header") {
-            Column(Modifier.fillMaxWidth().padding(top = topInset).background(AppColors.CanvasOpaque)) {
-                header()
-            }
-        }.single().measure(constraints.copy(minHeight = 0))
-        val feed = subcompose("feed") {
-            Box(Modifier.fillMaxSize()) { content(controls.height.toDp()) }
-        }.single().measure(constraints)
-        layout(feed.width, feed.height) {
-            feed.placeRelative(0, 0)
-            controls.placeRelative(0, 0)
+    TopEdgeContentLayout(underlap, header = {
+        Column(Modifier.fillMaxWidth().padding(top = topInset).then(headerModifier)) {
+            header()
         }
-    }
+    }, content = content)
 }
 
 internal fun LazyGridScope.communityFullRow(key: String? = null, content: @Composable () -> Unit) {

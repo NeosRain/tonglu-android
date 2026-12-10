@@ -212,7 +212,7 @@ internal fun DiaryLayout(
     val top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + GlassTokens.TopBarInsetDp.dp
     Box(Modifier.fillMaxSize().imePadding().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
         Box(
-            Modifier.fillMaxSize().then(if (glass) Modifier.layerBackdrop(backdrop) else Modifier)
+            Modifier.fillMaxSize().then(if (glass && aboveList != null) Modifier.layerBackdrop(backdrop) else Modifier)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             contentAlignment = Alignment.TopCenter,
         ) {
@@ -221,7 +221,8 @@ internal fun DiaryLayout(
                     Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = top + 4.dp)) { aboveList() }
                 }
                 LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth().topEdgeFade(if (glass && aboveList == null) top else 0.dp),
+                    Modifier.weight(1f).fillMaxWidth().then(if (glass && aboveList == null)
+                        Modifier.topEdgeFade(top).layerBackdrop(backdrop) else Modifier),
                     state = list,
                     contentPadding = PaddingValues(
                         start = 16.dp, end = 16.dp, top = if (aboveList == null) top + 12.dp else 8.dp, bottom = 20.dp,

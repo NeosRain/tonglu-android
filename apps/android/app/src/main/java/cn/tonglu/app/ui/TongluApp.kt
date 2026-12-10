@@ -250,7 +250,7 @@ import java.util.Calendar
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
-import com.kyant.backdrop.backdrops.layerBackdrop as liquidLayerBackdrop
+import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop as rememberLiquidLayerBackdrop
 import com.kyant.backdrop.Backdrop
 import com.kyant.shapes.Capsule
@@ -548,11 +548,18 @@ private fun TongluAppContent(
     val topBarScroll = remember(tabs) { List(tabs.size) { MainTopBarScroll() } }
     // IME 缩小可用窗口时，全局导航不能被布局到底部键盘上方。
     val navigationImeVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
-    val liquidBackdrop = rememberLiquidLayerBackdrop()
+    // 各页在渐隐之前记录内容，导航从这些原始层取样；社区固定控件叠在信息流上。
+    val homeBackdrop = rememberLiquidLayerBackdrop()
+    val communityBackdrop = rememberLiquidLayerBackdrop()
+    val communityHeaderBackdrop = rememberLiquidLayerBackdrop()
+    val booksBackdrop = rememberLiquidLayerBackdrop()
+    val booksHeaderBackdrop = rememberLiquidLayerBackdrop()
+    val profileBackdrop = rememberLiquidLayerBackdrop()
+    val liquidBackdrop = rememberCombinedBackdrop(
+        homeBackdrop, communityBackdrop, communityHeaderBackdrop, booksBackdrop, booksHeaderBackdrop, profileBackdrop,
+    )
     val barAutoHide = rememberBarAutoHide()
-    // 搜索顶栏占用的空间留在滚动视口之外。
-    val glassTopInset = GlassTokens.TopBarInsetDp.dp +
-        WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding()
+    val glassTopInset = statusBarTop + GlassTokens.TopBarInsetDp.dp
     LaunchedEffect(currentTab) { barAutoHide.show() }
     val settledTab = tabs[mainPager.settledPage]
     var notificationsOpen by remember(state.session?.sessionId) { mutableStateOf(false) }
@@ -929,7 +936,6 @@ private fun TongluAppContent(
                     .padding(padding)
                     // 底栏「上滑隐藏 / 下滑出现」：在内容之上拦一层滚动位移
                     .nestedScroll(barAutoHide.connection)
-                    .then(if (useGlassNav) Modifier.liquidLayerBackdrop(liquidBackdrop) else Modifier)
                     .padding(start = if (useGlassNav) 0.dp else railSpace)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(
                         if (useGlassNav) WindowInsetsSides.Horizontal
@@ -937,17 +943,17 @@ private fun TongluAppContent(
                     )),
                 verticalArrangement = Arrangement.Top,
             ) {
-                val topInset = if (useGlassNav) glassTopInset else 0.dp
                 androidx.compose.runtime.key(tabs) {
                 HorizontalPager(state = mainPager, modifier = Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !communityInDetail,
                     beyondViewportPageCount = BEYOND_PAGES, key = { tabs[it] }) { page ->
                 // 页内给侧栏让位，Pager 的视口仍铺到边缘，翻页时内容可以经过侧栏背后。
                 Box(Modifier.fillMaxSize().graphicsLayer().padding(start = if (useGlassNav) railSpace else 0.dp),
                     contentAlignment = Alignment.TopCenter) {
-                Box(Modifier.widthIn(max = if (tabs[page] == MainTab.Home) windowWidth else 960.dp).fillMaxSize()) {
+                val tab = tabs[page]
+                Box(Modifier.widthIn(max = if (tab == MainTab.Home) windowWidth else 960.dp).fillMaxSize()) {
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
-                when (tabs[page]) {
-                    MainTab.Home -> Column(Modifier.fillMaxSize().padding(top = topInset)) {
+                when (tab) {
+                    MainTab.Home -> Column(Modifier.fillMaxSize()) {
                         if (!useGlassNav) mainSearchHeader(MainTab.Home)
                         var visited by remember { mutableStateOf(selectedTab == page) }
                         if (selectedTab == page && !visited) SideEffect { visited = true }
@@ -962,6 +968,8 @@ private fun TongluAppContent(
                         ) { HomeScreen(
                         state = state,
                         search = search,
+                        topInset = if (useGlassNav) glassTopInset else 0.dp,
+                        backdrop = homeBackdrop.takeIf { useGlassNav },
                         active = selectedTab == page,
                         onAdd = { editingCourse=null;courseSaveError=null;showCourseDialog = true },
                         onEditCourse = { editingCourse=it;courseSaveError=null;showCourseDialog=true },
@@ -1007,6 +1015,8 @@ private fun TongluAppContent(
                         onInitialPostOpened = { deepLinkPostId = null },
                         bottomBarInset = bottomBarInset,
                         onLayerVisibilityChanged = { communityLayerVisible = it },
+                        mainBackdrop = communityBackdrop.takeIf { useGlassNav },
+                        mainHeaderBackdrop = communityHeaderBackdrop.takeIf { useGlassNav },
                     )
                     MainTab.Books -> if (booksAccess != null) {
                         // Pager 会预组合邻页，首次打开二手书标签时才加载市场。
@@ -1024,8 +1034,10 @@ private fun TongluAppContent(
                                     if (booksAccess.repository == null) viewModel.openLogin()
                                     else booksAccess.open(BooksEntry(action = BooksAction.Buyback))
                                 },
-                                // BooksPage 已处理系统安全区，这里只预留应用底栏本身。
+                                // 书市处理系统安全区，这里只预留应用底栏本身。
                                 navigationBottomInset = if (useRail) 0.dp else bottomBarClearance,
+                                backdrop = booksBackdrop.takeIf { useGlassNav },
+                                headerBackdrop = booksHeaderBackdrop.takeIf { useGlassNav },
                             )
                         }
                     }
@@ -1052,7 +1064,8 @@ private fun TongluAppContent(
                         onOpenScores = { showScores = true },
                         onCampusVerification = { showVerification = true },
                         onOpenStaffReview = if (staffSessionId != null) ({ staffReviewOpen = true }) else null,
-                        topInset = if (useGlassNav) WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() else 0.dp,
+                        topInset = if (useGlassNav) statusBarTop else 0.dp,
+                        backdrop = profileBackdrop.takeIf { useGlassNav },
                     )
                 }
                 }
@@ -1072,7 +1085,6 @@ private fun TongluAppContent(
                         .padding(start = railSpace),
                     contentPadding = if (useRail) 24.dp else 12.dp,
                     scrollOffsetPx = { topBarScroll[selectedTab].readOffset?.invoke() ?: 0f },
-                    appGlass = true,
                 ) {
                     // 返回穿透冷却期：整条顶栏这一小会儿点不动（见 OverlayDismissGuard）。
                     // 判一次、传给三个控件，而不是各自去读 —— 免得出现「搜索框解禁了、头像还没有」的错位。
@@ -1709,7 +1721,6 @@ internal fun GlassBottomBar(
         onTabSelected = onSelect,
         backdrop = backdrop,
         tabsCount = tabs.size,
-        appGlass = appGlass,
         modifier = modifier
             .graphicsLayer {
                 // 上滑隐藏 / 下滑出现：整条往下推出屏幕（面板高 + 上下外边距，再留点余量）。
