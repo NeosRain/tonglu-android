@@ -51,7 +51,7 @@ import cn.tonglu.app.data.community.TopicDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 import cn.tonglu.app.ui.OverlayDismissGuard
-import cn.tonglu.app.ui.PullRefreshQuote
+import cn.tonglu.app.ui.SquarePullRefresh
 import cn.tonglu.app.ui.SearchField
 import cn.tonglu.app.ui.UserAvatar
 import cn.tonglu.app.ui.glass.AppSurface
@@ -204,8 +204,7 @@ internal fun CommunityHome(
                 ) { page ->
                     when (communityFeedTabs[page]) {
                         CommunityHomeTab.Recommended -> if (headlines != null) {
-                            PullRefreshQuote(null, { refreshBanner(); authorRefresh++; headlines.load(reset = true) },
-                                topInset = top, idleHint = "下拉刷新") {
+                            SquarePullRefresh({ refreshBanner(); authorRefresh++; headlines.load(reset = true) }, topInset = top) {
                                 CommunityHeadlines(
                                     headlines, headlinesList, top, bottom, search, actions, authors, userId, boardNames,
                                     empty = "这里还没有帖子，点右下角发第一条吧",
@@ -225,8 +224,7 @@ internal fun CommunityHome(
                                 CommunityGuestFollowing(followingList, top, bottom, viewModel::openLogin, discover)
                             } else if (following != null) {
                                 val empty = stringResource(R.string.community_following_empty)
-                                PullRefreshQuote(null, { authorRefresh++; following.load(reset = true) },
-                                    topInset = top, idleHint = "下拉刷新") {
+                                SquarePullRefresh({ authorRefresh++; following.load(reset = true) }, topInset = top) {
                                     CommunityHeadlines(
                                         following, followingList, top, bottom, search, actions, authors, userId,
                                         boardNames, empty, emptyAction = discover,
@@ -235,18 +233,17 @@ internal fun CommunityHome(
                             }
                         }
                         CommunityHomeTab.Hot -> if (hot != null && online != null) {
-                            PullRefreshQuote(null, { online.attempt++; hot.load(reset = true) }, topInset = top, idleHint = "下拉刷新") {
+                            SquarePullRefresh({ online.attempt++; hot.load(reset = true) }, topInset = top) {
                                 CommunityHotList(hot, online, hotList, top, bottom, search, actions)
                             }
                         }
                         CommunityHomeTab.Topics -> if (topics != null && topicCounts != null) {
-                            PullRefreshQuote(null, { topicCounts.attempt++; topics.load(reset = true) }, topInset = top, idleHint = "下拉刷新") {
+                            SquarePullRefresh({ topicCounts.attempt++; topics.load(reset = true) }, topInset = top) {
                                 CommunityTopicList(topics, topicCounts, topicList, top, bottom, search, actions)
                             }
                         }
                         CommunityHomeTab.Circles -> {
-                            PullRefreshQuote(null, { joined?.let { it.attempt++ }; circles.load(reset = true) },
-                                topInset = top, idleHint = "下拉刷新") {
+                            SquarePullRefresh({ joined?.let { it.attempt++ }; circles.load(reset = true) }, topInset = top) {
                                 CommunityCircles(circles, joined, actions, sessionId, viewModel::openLogin, search,
                                     circleGrid, top, PaddingValues(bottom = bottom), wide)
                             }

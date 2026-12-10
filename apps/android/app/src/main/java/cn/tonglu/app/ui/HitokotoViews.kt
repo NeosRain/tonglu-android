@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -158,7 +159,8 @@ internal fun PullRefreshQuote(
         settleTo(heightPx)
         scope.launch {
             try {
-                onRefresh()
+                // 网络卡住时不能让转圈一直挂着：最多等 12 秒就收回。
+                kotlinx.coroutines.withTimeoutOrNull(12_000) { onRefresh() }
             } catch (_: Throwable) {
                 // 刷新失败（没网等）也要把指示器收回去
             } finally {
@@ -182,7 +184,8 @@ internal fun PullRefreshQuote(
 
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             // 列表已经到顶还在往下拉 → 这段位移归我们
-            if (refreshing || available.y <= 0f) return Offset.Zero
+            // 只接手指拖动：惯性滚到顶的余量若也拉开下拉区，之后不会再有 onPreFling 来收回，就会卡在半空。
+            if (refreshing || available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
             animation.value?.cancel()
             val next = (offset + available.y * 0.5f).coerceAtMost(heightPx)
             val delta = next - offset
@@ -202,7 +205,19 @@ internal fun PullRefreshQuote(
         modifier
             .fillMaxSize()
             .clipToBounds()
-            .nestedScroll(connection),
+            .nestedScroll(connection)
+            // 兜底：手指全部抬起（或手势被横向翻页抢走）而下拉区还开着，就按松手处理。
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+                        if (event.changes.all { !it.pressed } && !refreshing && offset > 0f &&
+                            animation.value?.isActive != true) {
+                            if (offset >= triggerPx) startRefresh() else settleTo(0f)
+                        }
+                    }
+                }
+            },
     ) {
         // 内容在下，下拉区在上 —— 顺序不能反（踩过坑）：反过来的话，内容 Box 自带
         // graphicsLayer（offset 实现），Compose 无障碍会把与它重叠的下拉区按「被上层

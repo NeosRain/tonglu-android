@@ -190,8 +190,8 @@ internal fun HomeScreen(
     // 首页下拉刷新只重查「空教室 · 现在」这类实时数据；课表本身仍读本机状态。
     val listState = rememberLazyListState()
     BindMainTopBarScroll { listState.topBarScrollPx() }
-    PullRefreshQuote(quote = null, onRefresh = { quickRefreshKey++ },
-        topInset = topInset, idleHint = "下拉刷新", modifier = Modifier.fillMaxSize()
+    SquarePullRefresh(onRefresh = { quickRefreshKey++ },
+        topInset = topInset, modifier = Modifier.fillMaxSize()
             .topEdgeFade(topInset).then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
