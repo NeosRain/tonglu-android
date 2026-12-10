@@ -22,11 +22,11 @@ import cn.tonglu.app.ui.AppColors
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun ExamCountdownSection(store: ExamStore, onOpenCalendar: () -> Unit, onOpenExam: (ExamEvent) -> Unit) {
-    if (!ExamSettings.enabledState) return
+internal fun rememberHomeExam(store: ExamStore): ExamEvent? {
+    if (!ExamSettings.enabledState) return null
 
     val all by store.events.collectAsState()
-    LaunchedEffect(Unit) { store.reload() }
+    LaunchedEffect(store) { store.reload() }
 
     // M8 跨天刷新：每 30 秒对一次「今天」，**只有真跨天了才写状态**（写状态就会重组）。
     // 不做逐帧重绘，也不靠杀进程重开。
@@ -41,11 +41,13 @@ internal fun ExamCountdownSection(store: ExamStore, onOpenCalendar: () -> Unit, 
 
     // 只显示一项：置顶（pinned）且还没结束里**最近**的那条（homeList 已按剩余天数升序）。
     // §2.4 版式就是一行，多出来的靠「全部 ›」进日程页看。
-    val upcoming = remember(all, today) { ExamCountdown.homeList(all, limit = 1) }
-    val event = upcoming.firstOrNull() ?: return
+    return remember(all, today) { ExamCountdown.homeList(all, limit = 1).firstOrNull() }
+}
+
+@Composable
+internal fun ExamCountdownSection(event: ExamEvent, onOpenCalendar: () -> Unit, onOpenExam: (ExamEvent) -> Unit) {
     val result = ExamCountdown.of(event, fixedUtcPlus8 = event.category == ExamCategory.NATIONAL) ?: return
 
-    HorizontalDivider(Modifier.padding(top = 6.dp), color = AppColors.Divider)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).heightIn(min = 48.dp).clickable(

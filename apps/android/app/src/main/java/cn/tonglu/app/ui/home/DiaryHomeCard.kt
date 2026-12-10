@@ -29,7 +29,8 @@ internal fun DiaryHomeCard(data: DiaryData, now: Long, open: (String) -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text("灵感与计划", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(if (data.example) "灵感与计划（示例）" else "灵感与计划",
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
                         if (plans.isEmpty()) "暂无计划" else "已完成 ${plans.count { it.done }} / ${plans.size}",
                         style = MaterialTheme.typography.bodySmall,

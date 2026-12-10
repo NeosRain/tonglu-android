@@ -61,23 +61,17 @@ internal fun HomeQuickCards(
     courses: List<CourseDto>,
     termStart: String?,
     todayEpochDay: Long,
-    refreshKey: Int,
-    active: Boolean,
+    freeRooms: Int?,
     onOpenClassroom: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        EmptyClassroomCard(Modifier.weight(1f).heightIn(min = 92.dp), refreshKey, active, onOpenClassroom)
+        EmptyClassroomCard(Modifier.weight(1f).heightIn(min = 92.dp), freeRooms, onOpenClassroom)
         TomorrowFirstCard(Modifier.weight(1f).heightIn(min = 92.dp), courses, termStart, todayEpochDay)
     }
 }
 
 @Composable
-private fun EmptyClassroomCard(
-    modifier: Modifier,
-    refreshKey: Int,
-    active: Boolean,
-    onOpen: () -> Unit,
-) {
+internal fun rememberHomeFreeRooms(refreshKey: Int, active: Boolean): Int? {
     val api = remember { ApiFactory.createService(ClassroomApi::class.java) }
     var freeRooms by remember { mutableStateOf<Int?>(null) }
     // 只在进入首页（active）和下拉刷新时查一次；不做后台轮询。
@@ -93,6 +87,11 @@ private fun EmptyClassroomCard(
             null
         }
     }
+    return freeRooms
+}
+
+@Composable
+private fun EmptyClassroomCard(modifier: Modifier, freeRooms: Int?, onOpen: () -> Unit) {
     AppSurface(modifier, onClick = onOpen) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("空教室 · 现在", color = AppColors.TextSecondary, fontSize = 12.sp, maxLines = 1)

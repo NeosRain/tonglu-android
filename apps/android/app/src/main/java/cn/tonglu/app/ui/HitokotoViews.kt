@@ -91,35 +91,46 @@ internal fun SquarePullRefresh(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val store = remember { HitokotoStore(context) }
-    var quote by remember { mutableStateOf<HitokotoQuote?>(null) }
-    // 进来先看缓存是不是本小时的，不是就换一条；之后每到整点自动换
-    LaunchedEffect(Unit) {
-        val cached = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.load() to store.cachedThisHour() }
-        quote = cached.first
-        if (quote == null || !cached.second) {
-            Hitokoto.fetch()?.let { quote = it; kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.save(it) } }
+    val quote = rememberPullRefreshQuote()
+    PullRefreshQuote(quote.current, { onRefresh(); quote.refreshWithMinimumDuration() }, topInset, modifier, content = content)
+}
+
+internal class PullRefreshQuoteState(private val store: HitokotoStore) {
+    var current by mutableStateOf<HitokotoQuote?>(null)
+        private set
+
+    suspend fun load() {
+        val (cached, currentHour) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            store.load() to store.cachedThisHour()
         }
+        current = cached
+        if (cached == null || !currentHour) refresh()
         while (true) {
             kotlinx.coroutines.delay(Hitokoto.millisToNextHour())
-            Hitokoto.fetch()?.let { quote = it; kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.save(it) } }
+            refresh()
         }
     }
-    PullRefreshQuote(
-        quote = quote,
-        topInset = topInset,
-        onRefresh = {
-            onRefresh()
-            // 顺手换一条一言；刷新太快要有个最短停留，别让转圈圈一闪而过
-            val startedAt = System.currentTimeMillis()
-            Hitokoto.fetch()?.let { quote = it; kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.save(it) } }
-            val rest = 650L - (System.currentTimeMillis() - startedAt)
-            if (rest > 0) kotlinx.coroutines.delay(rest)
-        },
-        modifier = modifier,
-        content = content,
-    )
+
+    private suspend fun refresh() {
+        val quote = Hitokoto.fetch() ?: return
+        current = quote
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { store.save(quote) }
+    }
+
+    suspend fun refreshWithMinimumDuration() {
+        val startedAt = System.currentTimeMillis()
+        refresh()
+        val rest = 650L - (System.currentTimeMillis() - startedAt)
+        if (rest > 0) kotlinx.coroutines.delay(rest)
+    }
+}
+
+@Composable
+internal fun rememberPullRefreshQuote(): PullRefreshQuoteState {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val quote = remember(context) { PullRefreshQuoteState(HitokotoStore(context)) }
+    LaunchedEffect(quote) { quote.load() }
+    return quote
 }
 
 @Composable

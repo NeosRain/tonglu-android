@@ -33,6 +33,22 @@ import cn.tonglu.app.ui.rememberLaunchSource
 
 internal fun homeCommunityHighlights(posts: List<PostDto>): List<PostDto> = posts.take(3)
 
+private fun highlightLabel(post: PostDto): String =
+    post.title?.takeIf { it.isNotBlank() }
+        ?: markdownExcerpt(parseCommunityPostMedia(decodeCommunityPostLayout(post.body).markdown).markdown)
+
+@Composable
+internal fun highlightsPreview(highlights: CommunityResource<List<PostDto>>?): String {
+    val post = highlights?.value?.firstOrNull()
+    return when {
+        post != null -> remember(post.title, post.body) { highlightLabel(post) }
+            .ifBlank { stringResource(R.string.community_image_post) }
+        highlights?.error != null -> "社区精选暂不可用"
+        highlights?.value == null -> "社区精选加载中"
+        else -> stringResource(R.string.community_highlights_empty)
+    }
+}
+
 @Composable
 internal fun HomeCommunityHighlights(
     highlights: CommunityResource<List<PostDto>>?,
@@ -46,10 +62,7 @@ internal fun HomeCommunityHighlights(
                 fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 14.dp))
             posts.forEach { post ->
                 val origin = rememberLaunchSource(post.id, 12.dp, AppColors.Surface)
-                val label = remember(post.title, post.body) {
-                    post.title?.takeIf { it.isNotBlank() }
-                        ?: markdownExcerpt(parseCommunityPostMedia(decodeCommunityPostLayout(post.body).markdown).markdown)
-                }
+                val label = remember(post.title, post.body) { highlightLabel(post) }
                 Surface(
                     onClick = { origin.launch { onOpenPost(post) } },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).launchOrigin(origin),

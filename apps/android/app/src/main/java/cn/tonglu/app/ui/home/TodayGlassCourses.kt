@@ -87,6 +87,23 @@ import kotlinx.coroutines.delay
 import java.util.Calendar
 
 @Composable
+private fun rememberTodayMinute(): Long {
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
+            value = System.currentTimeMillis()
+        }
+    }
+    return now
+}
+
+@Composable
+internal fun rememberTodaySchedule(courses: List<CourseDto>, termStart: String?, now: Long = rememberTodayMinute()): TodaySchedule {
+    val periods = PeriodTable.slots()
+    return remember(courses, periods, termStart, now) { todaySchedule(courses, periods, termStart, now) }
+}
+
+@Composable
 internal fun TodayClassesCard(
     courses: List<CourseDto>,
     termStart: String?,
@@ -100,14 +117,8 @@ internal fun TodayClassesCard(
     footer: @Composable () -> Unit,
 ) {
     // 分钟刷新留在今日卡，课表网格继续使用自己的时间线。
-    val now by produceState(System.currentTimeMillis()) {
-        while (true) {
-            delay(60_000L - System.currentTimeMillis() % 60_000L)
-            value = System.currentTimeMillis()
-        }
-    }
-    val periods = PeriodTable.slots()
-    val schedule = remember(courses, periods, termStart, now) { todaySchedule(courses, periods, termStart, now) }
+    val now = rememberTodayMinute()
+    val schedule = rememberTodaySchedule(courses, termStart, now)
     var finishedExpanded by rememberSaveable(ScheduleText.todayEpochDay()) { mutableStateOf(false) }
     var detail by remember { mutableStateOf<CourseSelection?>(null) }
     var notes by remember { mutableStateOf<CourseDto?>(null) }

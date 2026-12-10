@@ -1,28 +1,45 @@
 package cn.tonglu.app.ui.home
 
+import android.animation.ValueAnimator
+import android.os.Build
+import android.util.Log
 import cn.tonglu.app.ui.OriginAlertDialog
 
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
 import cn.tonglu.app.ui.glass.topEdgeFade
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material3.Text as MaterialText
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.*
+import cn.tonglu.app.data.diary.DiaryData
+import cn.tonglu.app.data.diary.DiaryDates
+import cn.tonglu.app.data.exam.ExamCategory
+import cn.tonglu.app.data.exam.ExamCountdown
+import cn.tonglu.app.data.exam.ExamSettings
+import cn.tonglu.app.data.exam.ExamSubjects
 import cn.tonglu.app.ui.*
+import cn.tonglu.app.ui.community.CommunityResource
 import cn.tonglu.app.ui.tools.HomeToolShortcuts
 import cn.tonglu.app.ui.tools.ToolCatalog
 import cn.tonglu.app.ui.tools.ToolTile
@@ -30,9 +47,13 @@ import cn.tonglu.app.ui.tools.ToolEntry
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import top.yukonga.miuix.kmp.basic.Text
+import java.io.IOException
 
 // 主页配色统一放 HomeCards.kt（HomeAccent / HomeMuted），这里不再重复声明。
 
@@ -64,7 +85,16 @@ internal fun HomeScreen(
     scoreDemo: Boolean = false,
     onOpenScores: () -> Unit = {},
     onTimetableAppearance: (() -> Unit)? = null,
-    communityHighlights: @Composable () -> Unit,
+    highlights: CommunityResource<List<PostDto>>?,
+    onOpenPost: (PostDto) -> Unit,
+    onOpenCommunity: () -> Unit,
+    diaryData: DiaryData?,
+    diaryNow: Long,
+    onOpenDiary: (String) -> Unit,
+    editingWidgets: Boolean,
+    onWidgetEditingChange: (Boolean) -> Unit,
+    widgetShopOpen: Boolean,
+    onWidgetShopChange: (Boolean) -> Unit,
 ) {
     // 今天周几、放假横幅都得跟着跨天刷新 —— 写死成 remember{} 的话，
     // 进程活到第二天，「今天」这一列和假期横幅都还停在昨天（与周次不自动切换同源）。
@@ -187,81 +217,271 @@ internal fun HomeScreen(
         )
     } else courseEditor()
 
-    // 首页下拉刷新只重查「空教室 · 现在」这类实时数据；课表本身仍读本机状态。
+    val widgetStore = remember(context) { HomeWidgetStore(context) }
+    var savedLayout by remember { mutableStateOf<HomeWidgetLayout?>(null) }
+    LaunchedEffect(widgetStore) {
+        widgetStore.layouts.catch { error ->
+            if (error !is IOException) throw error
+            Log.w("HomeWidgets", "小组件布局读取失败", error)
+            snackbar.showSnackbar("暂时无法读取小组件布局")
+        }.collect { savedLayout = it }
+    }
+    var draft by remember { mutableStateOf<HomeWidgetLayout?>(null) }
+    var dragged by remember { mutableStateOf<HomeWidgetId?>(null) }
+    var savingOrder by remember { mutableStateOf(false) }
+    var shopDragging by remember { mutableStateOf(false) }
+    val dragSession = remember { Any() }
+    val persisted = savedLayout ?: HomeWidgetLayout.Default
+    val layout = draft ?: persisted
+    val ready = savedLayout != null && !savingOrder && !shopDragging
+    val motion = scope.coroutineContext[MotionDurationScale]?.scaleFactor != 0f &&
+        (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())
     val listState = rememberLazyListState()
-    BindMainTopBarScroll { listState.topBarScrollPx() }
-    SquarePullRefresh(onRefresh = { quickRefreshKey++ },
-        topInset = topInset, modifier = Modifier.fillMaxSize()
-            .topEdgeFade(topInset).then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = listState,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset, bottom = LocalMainNavigationBottomPadding.current),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (ToolCatalog.classroomMatch(search)) item(key = "classroom_search_result") {
-                ToolTile(ToolCatalog.classroom, onOpenTool, Modifier.widthIn(min = 72.dp))
-            }
-            holidayToday?.let { span -> item { HolidayBanner(span) } }
-            if (showImportPrompt) item(key = "academic_import_prompt") {
-                ImportPromptCard(onImportBoth, onDismissImportPrompt)
-            }
-            item(key = "today") {
-                TodayClassesCard(
-                    courses = state.courses,
-                    semesterFinished = state.currentWeek != null && lastCourseWeek != null && state.currentWeek > lastCourseWeek,
-                    termStart = state.termStart,
-                    busy = state.busy,
-                    onImport = onImport,
-                    onAdd = onAdd,
-                    onEditCourse = onEditCourse,
-                    deletionWeek = state.currentWeek,
-                    onDeleteCourse = deleteCourse,
-                ) {
-                    ExamCountdownSection(examStore, onOpenExamCalendar, onOpenExam)
-                }
-            }
-            item {
-                TimetableCard(
-                    courses = visible,
-                    allCourses = state.courses, termStart = state.termStart, search = search,
-                    emptyMessage = emptyMessage,
-                    semesterFinished = semesterFinished,
-                    weekLabel = weekLabel,
-                    weekFilter = weekFilter,
-                    currentWeek = state.currentWeek,
-                    onWeekChange = { weekFilter = it },
-                    onSetTermStart = { showTermStartDialog = true },
-                    onExpand = { bounds -> timetableOrigin = bounds; fullscreenTimetable = true },
-                    onBoundsChanged = { timetableBounds = it },
-                    nowMinutes = nowMinutes,
-                    onImport = onImport,
-                    onAdd = onAdd,
-                    onEditCourse = onEditCourse,
-                    today = todayForGrid,
-                    weekStartMillis = gridWeekStart,
-                    onEditPeriods = onEditPeriods,
-                    onDeleteCourse = deleteCourse,
-                    // 成绩入口：§2.4 从首页独立卡片降为「周课表」标题旁的「成绩 ›」（功能保留）。
-                    onOpenScores = onOpenScores,
-                    scoreDemo = scoreDemo,
-                    onAppearance = onTimetableAppearance,
-                )
-            }
-            item(key = "home_quick_cards") {
-                HomeQuickCards(state.courses, state.termStart, todayEpochDay = epochDay,
-                    refreshKey = quickRefreshKey, active = active) {
-                    onOpenTool(ToolCatalog.classroom)
-                }
-            }
-            item(key = "community_highlights") { communityHighlights() }
-            item(key = "tools") {
-                HomeToolShortcuts(shortcuts, onOpenTool, openingServiceId)
+    val quickCardVisible by remember(listState) {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == HomeWidgetId.QuickCards.key } }
+    }
+    val freeRooms = rememberHomeFreeRooms(quickRefreshKey, active && (quickCardVisible || widgetShopOpen))
+    val quote = rememberPullRefreshQuote()
+    val exam = rememberHomeExam(examStore)
+    val inlineExam = layout.inlineExam && !editingWidgets
+    val renderedKeys = layout.visibleKeys.filterNot {
+        it == HomeWidgetId.Exams.key && (inlineExam || !ExamSettings.enabledState && !editingWidgets)
+    }
+    val movable = renderedKeys.mapNotNull { HomeWidgetId.fromKey(it) }
+    val closeShop = { onWidgetShopChange(false) }
+    BackHandler(active && (widgetShopOpen || editingWidgets)) {
+        if (widgetShopOpen) closeShop() else onWidgetEditingChange(false)
+    }
+    fun updateLayout(change: (HomeWidgetLayout) -> HomeWidgetLayout) {
+        scope.launch {
+            try {
+                widgetStore.update(change)
+            } catch (error: IOException) {
+                Log.w("HomeWidgets", "小组件布局保存失败", error)
+                snackbar.showSnackbar("小组件布局未保存，请重试")
             }
         }
-        if (!fullscreenTimetable) {
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
-                .padding(bottom = LocalMainNavigationBottomPadding.current))
+    }
+
+    val widgets = listOf(
+        HomeWidget(HomeWidgetId.Today, preview = {
+            val schedule = rememberTodaySchedule(state.courses, state.termStart)
+            val course = when (val focus = schedule.focus) {
+                is TodayScheduleFocus.Today -> focus.course
+                is TodayScheduleFocus.Tomorrow -> focus.firstCourse
+                TodayScheduleFocus.NoCourseToday -> null
+            }
+            WidgetPreview(course?.name ?: schedule.holiday?.name ?: if (state.courses.isEmpty()) "还没导入课表" else "暂无待上课程",
+                course?.timeText()?.takeIf { it.isNotBlank() } ?: ScheduleText.todayLabel())
+        }) {
+            TodayClassesCard(
+                courses = state.courses,
+                semesterFinished = state.currentWeek != null && lastCourseWeek != null && state.currentWeek > lastCourseWeek,
+                termStart = state.termStart,
+                busy = state.busy,
+                onImport = onImport,
+                onAdd = onAdd,
+                onEditCourse = onEditCourse,
+                deletionWeek = state.currentWeek,
+                onDeleteCourse = deleteCourse,
+            ) {
+                if (inlineExam && exam != null) {
+                    HorizontalDivider(Modifier.padding(top = 6.dp), color = AppColors.Divider)
+                    ExamCountdownSection(exam, onOpenExamCalendar, onOpenExam)
+                }
+            }
+        },
+        HomeWidget(HomeWidgetId.Exams, preview = {
+            val countdown = exam?.let { ExamCountdown.of(it, fixedUtcPlus8 = it.category == ExamCategory.NATIONAL) }
+            WidgetPreview(exam?.title?.ifBlank { ExamSubjects.labelOf(exam.subjectKey) }
+                ?: if (ExamSettings.enabledState) "暂无置顶考试" else "考试倒计时已关闭", countdown?.label)
+        }) {
+            HomeWidgetPanel {
+                MaterialText("考试倒计时", style = MaterialTheme.typography.titleMedium)
+                if (exam != null) ExamCountdownSection(exam, onOpenExamCalendar, onOpenExam)
+                else {
+                    MaterialText(if (ExamSettings.enabledState) "暂无置顶考试" else "考试倒计时已关闭",
+                        color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = onOpenExamCalendar) { MaterialText("打开考试日历") }
+                }
+            }
+        },
+        HomeWidget(HomeWidgetId.QuickCards, preview = {
+            val first = remember(state.courses, state.termStart, epochDay) {
+                tomorrowFirstLesson(state.courses, state.termStart, System.currentTimeMillis())
+            }
+            WidgetPreview(freeRooms?.let { "当前空闲 $it 间" } ?: "空教室 · 现在", first.course?.let { "明天首节 · ${it.name}" }
+                ?: if (first.holiday) "明天放假" else "明天暂无课程")
+        }) {
+            HomeQuickCards(state.courses, state.termStart, todayEpochDay = epochDay, freeRooms = freeRooms) {
+                onOpenTool(ToolCatalog.classroom)
+            }
+        },
+        HomeWidget(HomeWidgetId.Community, preview = {
+            WidgetPreview(highlightsPreview(highlights))
+        }) {
+            HomeCommunityHighlights(highlights, onOpenPost, onOpenCommunity)
+        },
+        HomeWidget(HomeWidgetId.Tools, preview = {
+            WidgetPreview((shortcuts + ToolCatalog.classroom + ToolCatalog.allTools).joinToString(" · ") { it.title })
+        }) {
+            HomeToolShortcuts(shortcuts, onOpenTool, openingServiceId)
+        },
+        HomeWidget(HomeWidgetId.Quote, preview = {
+            WidgetPreview(quote.current?.text ?: "暂无一言", quote.current?.credit())
+        }) {
+            HomeWidgetPanel {
+                MaterialText("一言", style = MaterialTheme.typography.titleMedium)
+                MaterialText(quote.current?.text ?: "暂无一言，下拉首页重试", color = AppColors.TextPrimary)
+                quote.current?.credit()?.let { MaterialText(it, color = AppColors.TextSecondary) }
+            }
+        },
+        HomeWidget(HomeWidgetId.Diary, preview = {
+            val plans = diaryData?.plans?.filter { it.day == DiaryDates.dayAt(diaryNow) }
+            WidgetPreview(when {
+                diaryData?.example == true -> "示例计划"
+                plans == null -> "计划读取中"
+                plans.isEmpty() -> "今天暂无计划"
+                else -> "已完成 ${plans.count { it.done }} / ${plans.size}"
+            })
+        }) {
+            if (diaryData != null) DiaryHomeCard(diaryData, diaryNow, onOpenDiary)
+            else HomeWidgetPanel { WidgetPreview("灵感与计划", "计划读取中") }
+        },
+    ).associateBy { it.id.key }
+
+    // 首页下拉刷新只重查实时数据；课表本身仍读本机状态。
+    val navigationPadding = LocalMainNavigationBottomPadding.current
+    val reorder = rememberReorderableLazyListState(
+        listState, scrollThresholdPadding = PaddingValues(top = topInset, bottom = navigationPadding),
+    ) { source, target ->
+        val from = HomeWidgetId.fromKey(source.key)
+        val to = HomeWidgetId.fromKey(target.key)
+        if (from != null && to != null) draft = (draft ?: persisted).move(from, to)
+    }
+    BindMainTopBarScroll { listState.topBarScrollPx() }
+    val dropTarget = homeWidgetDropModifier(listState, dragSession, renderedKeys, dragged, topInset, navigationPadding,
+        motion, AppColors.AccentInk, enabled = active && widgetShopOpen,
+        onDrag = { shopDragging = it },
+        onInsert = { id, before ->
+            updateLayout { it.add(id, before) }
+            closeShop()
+        },
+    )
+    HomeWidgetShopHost(widgetShopOpen, shopDragging, widgets.values.toList(), layout, dragSession,
+        onAdd = { id -> updateLayout { it.add(id) } }, onClose = closeShop,
+    ) {
+        PullRefreshQuote(quote = quote.current, onRefresh = {
+            quickRefreshKey++
+            quote.refreshWithMinimumDuration()
+        },
+            topInset = topInset, modifier = Modifier.fillMaxSize()
+                .topEdgeFade(topInset).then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().then(dropTarget),
+                state = listState,
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset, bottom = LocalMainNavigationBottomPadding.current),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (ToolCatalog.classroomMatch(search)) item(key = "classroom_search_result") {
+                    ToolTile(ToolCatalog.classroom, onOpenTool, Modifier.widthIn(min = 72.dp))
+                }
+                holidayToday?.let { span -> item { HolidayBanner(span) } }
+                if (showImportPrompt) item(key = "academic_import_prompt") {
+                    ImportPromptCard(onImportBoth, onDismissImportPrompt)
+                }
+                items(renderedKeys, key = { it }, contentType = { it }) { key ->
+                    if (key == HomeTimetableKey) {
+                        TimetableCard(
+                            courses = visible,
+                            allCourses = state.courses, termStart = state.termStart, search = search,
+                            emptyMessage = emptyMessage,
+                            semesterFinished = semesterFinished,
+                            weekLabel = weekLabel,
+                            weekFilter = weekFilter,
+                            currentWeek = state.currentWeek,
+                            onWeekChange = { weekFilter = it },
+                            onSetTermStart = { showTermStartDialog = true },
+                            onExpand = { bounds -> timetableOrigin = bounds; fullscreenTimetable = true },
+                            onBoundsChanged = { timetableBounds = it },
+                            nowMinutes = nowMinutes,
+                            onImport = onImport,
+                            onAdd = onAdd,
+                            onEditCourse = onEditCourse,
+                            today = todayForGrid,
+                            weekStartMillis = gridWeekStart,
+                            onEditPeriods = onEditPeriods,
+                            onDeleteCourse = deleteCourse,
+                            // 成绩入口：§2.4 从首页独立卡片降为「周课表」标题旁的「成绩 ›」（功能保留）。
+                            onOpenScores = onOpenScores,
+                            scoreDemo = scoreDemo,
+                            onAppearance = onTimetableAppearance,
+                        )
+                    } else {
+                        val widget = widgets.getValue(key)
+                        val id = widget.id
+                        val index = movable.indexOf(id)
+                        val canChange = ready && dragged == null
+                        ReorderableItem(
+                            reorder, key, enabled = editingWidgets,
+                            animateItemModifier = if (motion) Modifier.animateItem(
+                                fadeInSpec = null,
+                                placementSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
+                                fadeOutSpec = null,
+                            ) else Modifier,
+                        ) { isDragging ->
+                            HomeWidgetFrame(
+                                widget, editingWidgets, ready, isDragging, motion,
+                                onEdit = { onWidgetEditingChange(true) },
+                                onGrab = { dragged = id },
+                                onRelease = {
+                                    dragged = null
+                                    val reordered = draft
+                                    if (reordered != null) {
+                                        savingOrder = true
+                                        scope.launch {
+                                            try {
+                                                savedLayout = widgetStore.update {
+                                                    HomeWidgetLayout.restore(reordered.order, it.hidden, reordered.separateExam)
+                                                }
+                                            } catch (error: IOException) {
+                                                Log.w("HomeWidgets", "小组件顺序保存失败", error)
+                                                snackbar.showSnackbar("小组件顺序未保存，请重试")
+                                            } finally {
+                                                draft = null
+                                                savingOrder = false
+                                            }
+                                        }
+                                    }
+                                },
+                                onUp = movable.getOrNull(index - 1)?.takeIf { canChange }?.let { to ->
+                                    { updateLayout { it.move(id, to) } }
+                                },
+                                onDown = movable.getOrNull(index + 1)?.takeIf { canChange }?.let { to ->
+                                    { updateLayout { it.move(id, to) } }
+                                },
+                                onHide = { if (canChange) updateLayout { it.hide(id) } },
+                            )
+                        }
+                    }
+                }
+                item(key = AddHomeWidgetKey) {
+                    val outline = AppColors.AccentInk.copy(alpha = 0.6f)
+                    TextButton(
+                        onClick = { onWidgetShopChange(true) },
+                        enabled = ready && dragged == null,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).then(
+                            if (editingWidgets) Modifier.drawBehind { widgetOutline(outline) } else Modifier,
+                        ),
+                    ) {
+                        MaterialText(if (editingWidgets) "＋ 添加组件" else "小组件商店", color = AppColors.AccentInk)
+                    }
+                }
+            }
+            if (!fullscreenTimetable) {
+                SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = LocalMainNavigationBottomPadding.current))
+            }
         }
     }
 }

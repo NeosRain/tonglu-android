@@ -18,7 +18,7 @@ import cn.tonglu.app.data.canReviewCommunity
 import cn.tonglu.app.R
 import cn.tonglu.app.ui.community.rememberCommunityResource
 import cn.tonglu.app.ui.profile.PublicProfileNavigation
-import cn.tonglu.app.ui.home.HomeCommunityHighlights
+import cn.tonglu.app.ui.home.HomeWidgetEditBar
 import cn.tonglu.app.ui.home.HomeScreen
 import cn.tonglu.app.ui.home.homeCommunityHighlights
 import cn.tonglu.app.ui.learning.CourseNotesPicker
@@ -73,6 +73,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -426,6 +427,19 @@ private fun TongluAppContent(
     val communityInDetail = currentTab == MainTab.Community && communityLayerVisible
     val showMainSearch = currentTab == MainTab.Home
     val appGlass = currentTab != MainTab.Books
+    var editingHomeWidgets by rememberSaveable { mutableStateOf(false) }
+    var homeWidgetShopOpen by rememberSaveable { mutableStateOf(false) }
+    val widgetFocus = androidx.compose.ui.platform.LocalFocusManager.current
+    val setWidgetEditing: (Boolean) -> Unit = {
+        if (it) widgetFocus.clearFocus()
+        editingHomeWidgets = it
+    }
+    LaunchedEffect(currentTab) {
+        if (currentTab != MainTab.Home) {
+            editingHomeWidgets = false
+            homeWidgetShopOpen = false
+        }
+    }
     var search by rememberSaveable { mutableStateOf("") }
     var communitySearch by rememberSaveable { mutableStateOf("") }
     var toolsAiQuery by rememberSaveable { mutableStateOf<String?>(null) }
@@ -937,6 +951,9 @@ private fun TongluAppContent(
                         onOpenProfile = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
                         enabled = !OverlayDismissGuard.cooling(),
                         appGlass = tab == MainTab.Home,
+                        searchReplacement = if (tab == MainTab.Home && editingHomeWidgets) {
+                            { HomeWidgetEditBar({ setWidgetEditing(false) }, Modifier.weight(1f)) }
+                        } else null,
                         trailing = if (tab == MainTab.Community && !communityInDetail) {
                             { NotificationBell(notificationInbox?.unread?.total ?: 0, !OverlayDismissGuard.cooling(),
                                 AppColors.OnHeader, openNotifications) }
@@ -964,7 +981,8 @@ private fun TongluAppContent(
                 verticalArrangement = Arrangement.Top,
             ) {
                 androidx.compose.runtime.key(tabs) {
-                HorizontalPager(state = mainPager, modifier = Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !communityInDetail,
+                HorizontalPager(state = mainPager, modifier = Modifier.weight(1f).fillMaxWidth(),
+                    userScrollEnabled = !communityInDetail && !editingHomeWidgets && !homeWidgetShopOpen,
                     beyondViewportPageCount = BEYOND_PAGES, key = { tabs[it] }) { page ->
                 // 页内给侧栏让位，Pager 的视口仍铺到边缘，翻页时内容可以经过侧栏背后。
                 Box(Modifier.fillMaxSize().graphicsLayer().padding(start = if (useGlassNav) railSpace else 0.dp),
@@ -974,7 +992,10 @@ private fun TongluAppContent(
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
                 when (tab) {
                     MainTab.Home -> Column(Modifier.fillMaxSize()) {
-                        if (!useGlassNav) mainSearchHeader(MainTab.Home)
+                        if (!useGlassNav) {
+                            if (homeWidgetShopOpen) Spacer(Modifier.height(MainHeaderRowHeight))
+                            else mainSearchHeader(MainTab.Home)
+                        }
                         var visited by remember { mutableStateOf(selectedTab == page) }
                         if (selectedTab == page && !visited) SideEffect { visited = true }
                         val highlights = if (visited || selectedTab == page) key(state.staffRevision) {
@@ -987,7 +1008,7 @@ private fun TongluAppContent(
                             LocalCourseColors provides courseColors, LocalCourseScrimUnderlay provides scrimUnderlay,
                         ) { HomeScreen(
                         state = state,
-                        search = search,
+                        search = if (editingHomeWidgets) "" else search,
                         topInset = if (useGlassNav) glassTopInset else 0.dp,
                         backdrop = homeBackdrop.takeIf { useGlassNav },
                         active = selectedTab == page,
@@ -1011,13 +1032,16 @@ private fun TongluAppContent(
                         examStore = examStore,
                         onOpenExamCalendar = { showExamCalendar = true },
                         onOpenExam = { examDetailId = it.id },
-                        communityHighlights = {
-                            HomeCommunityHighlights(
-                                highlights = highlights,
-                                onOpenPost = { homeFeaturedPostId = it.id },
-                                onOpenCommunity = { selectMainTab(MainTab.Community) },
-                            )
-                        },
+                        highlights = highlights,
+                        onOpenPost = { homeFeaturedPostId = it.id },
+                        onOpenCommunity = { selectMainTab(MainTab.Community) },
+                        diaryData = diaryData,
+                        diaryNow = diary.now,
+                        onOpenDiary = openDiary,
+                        editingWidgets = editingHomeWidgets,
+                        onWidgetEditingChange = setWidgetEditing,
+                        widgetShopOpen = homeWidgetShopOpen,
+                        onWidgetShopChange = { if (it) widgetFocus.clearFocus(); homeWidgetShopOpen = it },
                     ) } } }
                     MainTab.Community -> LaboratoryCommunityScreen(
                         state = state, viewModel = viewModel,
@@ -1097,14 +1121,14 @@ private fun TongluAppContent(
             if (useGlassNav) {
                 // 顶栏玻璃条：必须做成叠加层。如果放在上面的 Column 里，它采样到的是自己所在的那层，
                 // 背景一片空白 —— 玻璃会变成一块实心板，就白做了。
-                if (showMainSearch) GlassTopBar(
+                if (showMainSearch && !homeWidgetShopOpen) GlassTopBar(
                     backdrop = liquidBackdrop,
                     // 平板：顶栏从侧栏右边开始，和侧栏拼成一整块「L」形磨砂外框。
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .graphicsLayer {
                             // 和底栏同一个开关：上滑一起收起，下滑一起出现。往上推出屏幕并淡出。
-                            val f = barAutoHide.hiddenFraction
+                            val f = if (editingHomeWidgets) 0f else barAutoHide.hiddenFraction
                             translationY = -(GlassTokens.TopBarHeightDp.dp.toPx() + statusBarTop.toPx() +
                                 GlassTokens.TopBarVerticalMarginDp.dp.toPx() + 10.dp.toPx()) * f
                             alpha = 1f - f
@@ -1129,7 +1153,9 @@ private fun TongluAppContent(
                         onClick = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
                     )
                     if (!useRail) Spacer(Modifier.width(8.dp))
-                    SearchField(
+                    if (editingHomeWidgets) {
+                        HomeWidgetEditBar({ setWidgetEditing(false) }, Modifier.weight(1f))
+                    } else SearchField(
                         value = search,
                         onValueChange = { search = it },
                         onGlass = true,
@@ -1141,7 +1167,7 @@ private fun TongluAppContent(
                     }
                     }
                 }
-                if (!useRail && !communityInDetail) GlassBottomBar(
+                if (!useRail && !communityInDetail && !homeWidgetShopOpen) GlassBottomBar(
                     tabs = tabTitles,
                     filledIcons = filledIcons,
                     outlinedIcons = filledIcons,
@@ -1152,7 +1178,7 @@ private fun TongluAppContent(
                     modifier = bottomBarModifier,
                 )
             } else {
-                if (!useRail && !communityInDetail) CoolapkNavigationBar(
+                if (!useRail && !communityInDetail && !homeWidgetShopOpen) CoolapkNavigationBar(
                     tabs = tabTitles,
                     filledIcons = filledIcons,
                     outlinedIcons = filledIcons,
@@ -1162,7 +1188,7 @@ private fun TongluAppContent(
                     appGlass = appGlass,
                 )
             }
-            if (useRail && !navigationImeVisible) TabletNavigationRail(
+            if (useRail && !navigationImeVisible && !homeWidgetShopOpen) TabletNavigationRail(
                 tabTitles, filledIcons, filledIcons, mainPager.targetPage,
                 { if (!communityInDetail) tabNavigator.select(it) },
                 if (backdropTab == MainTab.Community) rememberCombinedBackdrop(communityBackdrop, communityHeaderBackdrop) else liquidBackdrop,
@@ -1630,6 +1656,7 @@ private fun TopActionRow(
     onOpenProfile: () -> Unit = {},
     enabled: Boolean = true,
     appGlass: Boolean = false,
+    searchReplacement: (@Composable RowScope.() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -1641,7 +1668,7 @@ private fun TopActionRow(
     ) {
         // 与玻璃模式保持同一套顺序：左头像、右搜索。
         TopBarAvatar(avatarName, avatarPath, enabled = enabled, size = 38.dp, onClick = onOpenProfile)
-        SearchField(value = search, onValueChange = onSearchChange,
+        if (searchReplacement != null) searchReplacement() else SearchField(value = search, onValueChange = onSearchChange,
             hint = searchHint ?: "搜索当前页面", enabled = enabled, modifier = Modifier.weight(1f),
             headerColors = if (appGlass) null else headerSearchColors(AppColors.Header, AppTheme.darkState),
             appGlass = appGlass)
