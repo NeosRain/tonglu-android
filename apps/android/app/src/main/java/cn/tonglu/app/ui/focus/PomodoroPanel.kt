@@ -130,11 +130,11 @@ internal fun PomodoroPanel(controller: PomodoroController,onClose:()->Unit,onHid
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     if(current.running) Button(enabled=!busy,onClick={action { controller.pause() }}) { Text("暂停") }
                     if(current.phase==PomodoroPhase.Paused) Button(enabled=!busy,onClick={action { controller.resume() }}) { Text("继续") }
-                    if(current.phase==PomodoroPhase.Rest) OutlinedButton(enabled=!busy,onClick={action { controller.skipRest() }}) { Text("跳过休息") }
+                    if(current.phase==PomodoroPhase.Rest) FilledTonalButton(enabled=!busy,onClick={action { controller.skipRest() }}) { Text("跳过休息") }
                     if(current.phase==PomodoroPhase.Review) Button(enabled=!busy,onClick={action { controller.restartInterrupted() }}) { Text("重来本阶段") }
                     TextButton(enabled=!busy,onClick={confirmStop=true}) { Text(if(current.unfinished) "结束" else "收好进度") }
                 }
-                if(current.phase==PomodoroPhase.Review) OutlinedButton(enabled=!busy,onClick={action { controller.confirmInterrupted() }}) {
+                if(current.phase==PomodoroPhase.Review) FilledTonalButton(enabled=!busy,onClick={action { controller.confirmInterrupted() }}) {
                     Text("确认中断阶段已完成")
                 }
                 TextButton(onClick=onHide) { Text("收起为贴边小窗") }

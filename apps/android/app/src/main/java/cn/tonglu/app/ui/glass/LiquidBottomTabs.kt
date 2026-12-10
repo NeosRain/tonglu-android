@@ -110,7 +110,7 @@ fun LiquidBottomTabs(
     val latestOnTabSelected by rememberUpdatedState(onTabSelected)
     val latestIsLightTheme by rememberUpdatedState(isLightTheme)
     val bottomBackdrop = rememberBottomBackdrop(backdrop)
-    // 按 skill 的 exportedBackdrop 导出底板，胶囊采样磨砂结果而非原始页面。
+    // 导出轻模糊的底板，选中胶囊直接继承透过面板的页面内容。
     val panelBackdrop = rememberLayerBackdrop()
 
     val density = LocalDensity.current
@@ -272,24 +272,24 @@ fun LiquidBottomTabs(
                             val press = dampedDragAnimation.pressProgress
                             blur(lerp(GlassTokens.NavigationGlassBlurDp, GlassTokens.NavigationGlassPressedBlurDp, press).dp.toPx())
                             lens(
-                                lerp(GlassBottomTokens.RefractionHeightDp, GlassBottomTokens.PressedRefractionHeightDp, press).dp.toPx(),
-                                lerp(GlassBottomTokens.RefractionAmountDp, GlassBottomTokens.PressedRefractionAmountDp, press).dp.toPx(),
+                                lerp(8f, 12f, press).dp.toPx(),
+                                lerp(12f, 16f, press).dp.toPx(),
                                 chromaticAberration = GlassTokens.ChromaticAberration
                             )
                         },
-                        // 使用 skill 的低强度常驻轮廓，避免额外描边和厚重阴影。
-                        highlight = if (isLightTheme) ({
-                            Highlight.Default.copy(alpha = GlassBottomTokens.HighlightAlpha + GlassTokens.PressHighlightGain * dampedDragAnimation.pressProgress)
-                        }) else null,
-                        shadow = {
-                            if (isLightTheme) Shadow(alpha = GlassBottomTokens.ShadowAlpha + GlassTokens.PressShadowGain * dampedDragAnimation.pressProgress)
-                            else DarkNavigationShadow
+                        highlight = {
+                            Highlight.Default.copy(alpha = GlassTokens.RestHighlightAlpha + GlassTokens.PressHighlightGain * dampedDragAnimation.pressProgress)
                         },
-                        innerShadow = if (isLightTheme) ({
+                        shadow = {
+                            Shadow(radius = 8.dp,
+                                alpha = (if (isLightTheme) .12f else .20f) + GlassTokens.PressShadowGain * dampedDragAnimation.pressProgress)
+                        },
+                        innerShadow = {
                             val progress = dampedDragAnimation.pressProgress
                             InnerShadow(radius = GlassTokens.RestInnerShadowRadiusDp.dp + GlassTokens.PressInnerShadowRadiusGainDp.dp * progress,
-                                alpha = GlassBottomTokens.InnerShadowAlpha + GlassTokens.PressInnerShadowAlphaGain * progress)
-                        }) else null,
+                                color = Color.White,
+                                alpha = GlassTokens.RestInnerShadowAlpha + GlassTokens.PressInnerShadowAlphaGain * progress)
+                        },
                         // 按压时面板整体微微放大（16dp 相对自身宽度）
                         layerBlock = {
                             val progress = dampedDragAnimation.pressProgress
@@ -299,7 +299,6 @@ fun LiquidBottomTabs(
                         },
                         onDrawSurface = { drawRect(surfaceColor) },
                     )
-                    .then(if (isLightTheme) Modifier else Modifier.darkNavigationBorder(Capsule()))
                     .then(interactiveHighlight.modifier)
                     .height(GlassTokens.BarPanelHeightDp.dp)
                     .fillMaxWidth()
@@ -366,20 +365,20 @@ fun LiquidBottomTabs(
                         val progress = dampedDragAnimation.pressProgress
                         // 色散统一走 GlassTokens.ChromaticAberration（2026-10-03 用户反馈黄蓝泛光后默认关）
                         lens(
-                            10f.dp.toPx() * progress,
-                            14f.dp.toPx() * progress,
+                            lerp(2f, 10f, progress).dp.toPx(),
+                            lerp(3f, 14f, progress).dp.toPx(),
                             chromaticAberration = GlassTokens.ChromaticAberration
                         )
                     },
-                    // 胶囊恢复 skill 的按压轮廓，静置时不叠加一圈硬亮边。
-                    highlight = { Highlight.Default.copy(alpha = lensMaterial.highlightAlpha * dampedDragAnimation.pressProgress) },
+                    highlight = { Highlight.Default.copy(alpha = lerp(.12f, lensMaterial.highlightAlpha, dampedDragAnimation.pressProgress)) },
                     shadow = {
                         val progress = dampedDragAnimation.pressProgress
-                        Shadow(alpha = if (isLightTheme) progress else GlassTokens.DarkNavigationLensShadowAlpha * progress)
+                        Shadow(radius = 4.dp, alpha = lerp(.04f, GlassTokens.DarkNavigationLensShadowAlpha, progress))
                     },
                     innerShadow = {
                         val progress = dampedDragAnimation.pressProgress
-                        InnerShadow(radius = lensMaterial.innerShadowRadiusDp.dp * progress, alpha = lensMaterial.innerShadowAlpha * progress)
+                        InnerShadow(radius = lerp(2f, lensMaterial.innerShadowRadiusDp, progress).dp, color = Color.White,
+                            alpha = lerp(.05f, lensMaterial.innerShadowAlpha, progress))
                     },
                     // 松手瞬间按速度做非均匀拉伸：X 拉扁、Y 略压，像被甩出去的液体
                     layerBlock = {
@@ -399,7 +398,7 @@ fun LiquidBottomTabs(
                         val progress = dampedDragAnimation.pressProgress
                         // 静止时有轻微底色，按压后逐渐让出底色，显出折射后的标签。
                         drawRect(
-                            if (isLightTheme) Color.Black.copy(GlassTokens.IndicatorRestAlpha) else GlassTokens.DarkNavigationIndicator,
+                            GlassTokens.navigationGlassIndicator(dark = !isLightTheme),
                             alpha = 1f - progress * 0.7f
                         )
                     }

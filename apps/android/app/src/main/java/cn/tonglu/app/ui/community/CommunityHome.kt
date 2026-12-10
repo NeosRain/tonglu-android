@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import kotlin.math.roundToInt
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -50,7 +49,6 @@ import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.community.BoardDto
 import cn.tonglu.app.data.community.TopicDto
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.HeaderSearchColors
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.PullRefreshQuote
@@ -300,7 +298,7 @@ private fun CommunityChannelHeader(
         }
         SearchField(
             search, onSearchChange, modifier = Modifier.weight(1f), enabled = enabled,
-            hint = "搜索帖子、话题、圈子", appGlass = true, headerColors = HeaderSearchColors(Color.Transparent, AppColors.TextPrimary),
+            hint = "搜索帖子、话题、圈子", appGlass = true,
         )
         if (search.isNotEmpty()) IconButton(onClick = onClear) {
             Icon(Icons.Rounded.Close, stringResource(R.string.community_close_search), tint = AppColors.TextSecondary)

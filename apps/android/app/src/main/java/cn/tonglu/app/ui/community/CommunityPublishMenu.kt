@@ -85,7 +85,7 @@ internal fun CommunityPublishMenu(
                             select(PublishMenuAction.Book)
                         }
                     }
-                    if (draftCount > 0) OutlinedButton(onClick = { select(PublishMenuAction.Drafts) },
+                    if (draftCount > 0) FilledTonalButton(onClick = { select(PublishMenuAction.Drafts) },
                         modifier = Modifier.padding(top = 12.dp)) { Text("草稿箱 (${draftCount})") }
                     FilledTonalButton(onClick = motion::requestClose, modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(containerColor = AppColors.ChipIdle,

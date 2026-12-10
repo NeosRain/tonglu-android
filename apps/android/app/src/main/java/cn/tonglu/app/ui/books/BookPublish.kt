@@ -2,7 +2,6 @@ package cn.tonglu.app.ui.books
 
 import android.net.Uri
 import android.util.Log
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -244,9 +243,8 @@ internal fun BookPublish(
                                 enabled = enabled,
                                 modifier = Modifier.size(80.dp),
                                 shape = RoundedCornerShape(12.dp),
-                                color = BooksColors.ground,
+                                color = BooksColors.slip,
                                 contentColor = if (enabled) BooksColors.ink else BooksColors.secondary,
-                                border = BorderStroke(1.dp, if (enabled) BooksColors.secondary else BooksColors.line),
                             ) {
                                 Column(
                                     Modifier.fillMaxSize(),

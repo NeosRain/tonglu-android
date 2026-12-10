@@ -1,7 +1,6 @@
 package cn.tonglu.app.ui.books
 
 import android.util.Log
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -509,11 +508,10 @@ private fun BookDetailSlip(listing: BookListing, label: String, enabled: Boolean
             }
             Box(Modifier.width(tearWidth).padding(horizontal = 8.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
                 val palette = BooksColors
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onClick, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp),
                     shape = CircleShape, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                    border = BorderStroke(1.dp, palette.moss.copy(alpha = .55f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
+                    colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = palette.mossSurface, contentColor = palette.ink,
                         disabledContainerColor = palette.chip, disabledContentColor = palette.ink.copy(alpha = .70f),
                     ),

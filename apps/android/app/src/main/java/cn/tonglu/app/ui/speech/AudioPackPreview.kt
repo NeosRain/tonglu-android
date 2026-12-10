@@ -84,7 +84,7 @@ internal fun AudioPackPreview(onClose: () -> Unit) {
                 Text("20 条英语词句 · 候选试听\n下载后可离线播放，暂不替换默认朗读。", style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("kokoro-v1-af-heart" to "美式 Heart", "kokoro-v1-bf-emma" to "英式 Emma").forEach { (id, name) ->
-                        FilterChip(selected = voice == id, onClick = { stop(); voice = id }, label = { Text(name) })
+                        ElevatedFilterChip(selected = voice == id, onClick = { stop(); voice = id }, label = { Text(name) })
                     }
                 }
                 Text(message, style = MaterialTheme.typography.bodySmall)

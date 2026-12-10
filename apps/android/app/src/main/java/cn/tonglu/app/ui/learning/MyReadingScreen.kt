@@ -178,8 +178,8 @@ fun MyReadingScreen(owner: String, onClose: () -> Unit, onOpen: (LearningArticle
                     Text("已选 ${pendingUris.size} 个文件 · TXT / Markdown / PDF / EPUB")
                     Text("导入为", fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(!importAsPaper, { importAsPaper = false }, label = { Text("阅读文章") })
-                        FilterChip(importAsPaper, { importAsPaper = true }, label = { Text("试卷（原版+逐页校对）") })
+                        ElevatedFilterChip(!importAsPaper, { importAsPaper = false }, label = { Text("阅读文章") })
+                        ElevatedFilterChip(importAsPaper, { importAsPaper = true }, label = { Text("试卷（原版+逐页校对）") })
                     }
                     Text(if (importAsPaper) "试卷：整份 PDF 一个入口，原版左右翻页核对；每页先标记「待校对」，OCR 只生成页级草稿，你对照原图改完保存才转为「已校对」。不自动识别题目结构、不生成题目与答案。" else "文章：按章节/全文进入阅读器精读（PDF 有文字层时可读，乱码页仍可 OCR 校对）。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

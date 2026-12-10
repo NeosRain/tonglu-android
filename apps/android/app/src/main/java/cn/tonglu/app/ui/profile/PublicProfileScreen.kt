@@ -279,8 +279,8 @@ private fun PublicProfileRoute(
                 actionError?.let { Text(it, color = AppColors.Danger) }
                 if (posted) Text("举报已提交", color = AppColors.TextSecondary)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = section == ProfileSection.Posts, onClick = { section = ProfileSection.Posts }, label = { Text("帖子") })
-                    if (profile.followedBoardsVisible) FilterChip(selected = section == ProfileSection.Boards,
+                    ElevatedFilterChip(selected = section == ProfileSection.Posts, onClick = { section = ProfileSection.Posts }, label = { Text("帖子") })
+                    if (profile.followedBoardsVisible) ElevatedFilterChip(selected = section == ProfileSection.Boards,
                         onClick = { section = ProfileSection.Boards }, label = { Text(stringResource(R.string.community_joined_boards_profile)) })
                 }
                 if (section != ProfileSection.Posts && section != ProfileSection.Boards) {

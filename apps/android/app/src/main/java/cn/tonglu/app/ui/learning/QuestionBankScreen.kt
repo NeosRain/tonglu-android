@@ -63,7 +63,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -823,7 +823,7 @@ internal fun BankQuizPane(
                     bank.sourceLink?.let { url ->
                         item {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(onClick = { paperUrl = url }) { Text("下载原卷 PDF") }
+                                FilledTonalButton(onClick = { paperUrl = url }) { Text("下载原卷 PDF") }
                                 Text("第三方整理件，仅供学习", style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -872,7 +872,7 @@ internal fun BankQuizPane(
                         item {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = { if (safeIndex > 0) index = safeIndex - 1 },
                                     enabled = safeIndex > 0,
                                 ) { Text("上一题") }

@@ -43,12 +43,15 @@ import cn.tonglu.app.ui.tools.ToolEntry
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.asPaddingValues
@@ -56,7 +59,6 @@ import androidx.compose.ui.geometry.Rect
 
 import android.os.Build
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -121,8 +123,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextFieldDefaults
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -158,6 +160,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -546,8 +549,9 @@ private fun TongluAppContent(
     ThemeSystemBars(lightStatusIcons = if (timetableAppearanceOpen || useGlassNav || appGlass) AppTheme.darkState
         else AppColors.OnHeader == Color.White)
     val topBarScroll = remember(tabs) { List(tabs.size) { MainTopBarScroll() } }
-    // IME 缩小可用窗口时，全局导航不能被布局到底部键盘上方。
-    val navigationImeVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
+    val imeInsets = WindowInsets.ime
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val navigationImeVisible by remember(imeInsets, density) { derivedStateOf { imeInsets.getBottom(density) > 0 } }
     // 各页在渐隐之前记录内容，导航从这些原始层取样；社区固定控件叠在信息流上。
     val homeBackdrop = rememberLiquidLayerBackdrop()
     val communityBackdrop = rememberLiquidLayerBackdrop()
@@ -556,11 +560,11 @@ private fun TongluAppContent(
     val booksHeaderBackdrop = rememberLiquidLayerBackdrop()
     val profileBackdrop = rememberLiquidLayerBackdrop()
     // 只取当前页的内容：把各页合在一起取样会让别的页（例如社区横幅的绿色）透到当前页的玻璃里。
-    val communityLiquid = rememberCombinedBackdrop(communityBackdrop, communityHeaderBackdrop)
     val booksLiquid = rememberCombinedBackdrop(booksBackdrop, booksHeaderBackdrop)
-    val liquidBackdrop = when (tabs[mainPager.currentPage]) {
+    val backdropTab = tabs[mainPager.currentPage]
+    val liquidBackdrop = when (backdropTab) {
         MainTab.Home -> homeBackdrop
-        MainTab.Community -> communityLiquid
+        MainTab.Community -> communityBackdrop
         MainTab.Books -> booksLiquid
         MainTab.Profile -> profileBackdrop
     }
@@ -913,8 +917,16 @@ private fun TongluAppContent(
             val useRail = maxWidth >= 600.dp && maxHeight >= 480.dp
             val railSpace = if (useRail) TabletRailWidth else 0.dp
             val bottomBarClearance = (GlassTokens.BarPanelHeightDp + GlassTokens.BarVerticalMarginDp).dp
-            val bottomBarInsets = if (useGlassNav && !navigationImeVisible) WindowInsets.safeDrawing else WindowInsets.navigationBars
+            val bottomBarInsets = if (useGlassNav) WindowInsets.systemBars.union(WindowInsets.displayCutout) else WindowInsets.navigationBars
             val bottomBarInset = if (useRail) 0.dp else bottomBarClearance + bottomBarInsets.asPaddingValues().calculateBottomPadding()
+            val bottomBarAlpha by animateFloatAsState(if (navigationImeVisible) 0f else 1f, tween(120), label = "navigation IME")
+            // 键盘打开时停止放置导航，保留胶囊与取样层，收起后一起淡入。
+            val bottomBarModifier = Modifier.align(Alignment.BottomCenter)
+                .layout { measurable, constraints ->
+                    val bar = measurable.measure(constraints)
+                    layout(bar.width, bar.height) { if (!navigationImeVisible) bar.placeRelative(0, 0) }
+                }
+                .graphicsLayer { alpha = bottomBarAlpha }
             val mainSearchHeader: @Composable (MainTab) -> Unit = { tab ->
                     TopActionRow(
                         search = if (tab == MainTab.Community) communitySearch else search,
@@ -1129,7 +1141,7 @@ private fun TongluAppContent(
                     }
                     }
                 }
-                if (!useRail && !navigationImeVisible && !communityInDetail) GlassBottomBar(
+                if (!useRail && !communityInDetail) GlassBottomBar(
                     tabs = tabTitles,
                     filledIcons = filledIcons,
                     outlinedIcons = filledIcons,
@@ -1137,23 +1149,24 @@ private fun TongluAppContent(
                     onSelect = tabNavigator::select,
                     backdrop = liquidBackdrop,
                     hiddenFraction = { barAutoHide.hiddenFraction },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    appGlass = appGlass,
+                    modifier = bottomBarModifier,
                 )
             } else {
-                if (!useRail && !navigationImeVisible && !communityInDetail) CoolapkNavigationBar(
+                if (!useRail && !communityInDetail) CoolapkNavigationBar(
                     tabs = tabTitles,
                     filledIcons = filledIcons,
                     outlinedIcons = filledIcons,
                     selectedTab = if (GlassTokens.DarkGlass) mainPager.targetPage else selectedTab,
                     onSelect = tabNavigator::select,
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = bottomBarModifier,
                     appGlass = appGlass,
                 )
             }
             if (useRail && !navigationImeVisible) TabletNavigationRail(
                 tabTitles, filledIcons, filledIcons, mainPager.targetPage,
-                { if (!communityInDetail) tabNavigator.select(it) }, liquidBackdrop, useGlassNav,
+                { if (!communityInDetail) tabNavigator.select(it) },
+                if (backdropTab == MainTab.Community) rememberCombinedBackdrop(communityBackdrop, communityHeaderBackdrop) else liquidBackdrop,
+                useGlassNav,
                 Modifier.align(Alignment.TopStart),
                 appGlass = appGlass,
                 header = {
@@ -1730,7 +1743,6 @@ internal fun GlassBottomBar(
     backdrop: com.kyant.backdrop.Backdrop,
     hiddenFraction: () -> Float,
     modifier: Modifier = Modifier,
-    appGlass: Boolean = false,
 ) {
     LiquidBottomTabs(
         selectedTabIndex = { selectedTab },
@@ -1748,7 +1760,8 @@ internal fun GlassBottomBar(
             }
             .widthIn(max = (tabs.size * GlassBottomTokens.NavigationSlotWidthDp + 8f + GlassTokens.BarSideMarginDp * 2f).dp)
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+            .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
             .padding(
                 // 外层按标签数限宽；这里仅保留离屏幕边缘的间距。
                 horizontal = GlassTokens.BarSideMarginDp.dp,
@@ -1760,9 +1773,7 @@ internal fun GlassBottomBar(
         tabs.forEachIndexed { index, title ->
             val selected = (visualSelection ?: selectedTab) == index
             LiquidBottomTab(index = index, onClick = { onSelect(index) }) {
-                val tint = if (appGlass) {
-                    if (selected) AppColors.TextPrimary else AppColors.TextSecondary
-                } else if (visualPosition != null) {
+                val tint = if (visualPosition != null) {
                     val animatedTint by remember(visualPosition, accent, index) {
                         derivedStateOf { GlassTokens.darkNavigationTabTint(accent, visualPosition(), index) }
                     }
@@ -1778,7 +1789,7 @@ internal fun GlassBottomBar(
                     title,
                     color = tint,
                     style = MaterialTheme.typography.labelSmall,
-                    fontWeight = if (appGlass && selected) FontWeight.SemiBold else null,
+                    fontWeight = if (selected) FontWeight.SemiBold else null,
                 )
             }
         }
@@ -1825,7 +1836,7 @@ internal fun SearchField(
     val shape = RoundedCornerShape(GlassTokens.SearchCornerDp.dp)
     val hintInk = headerColors?.ink ?: if (onGlass || appGlass) AppColors.TextSecondary else Muted
     val decor: Modifier = if (appGlass) {
-        Modifier.clip(shape).border(Dp.Hairline, AppColors.TextPrimary.copy(alpha = .30f), shape)
+        Modifier.clip(shape).background(GlassTokens.SearchFieldFill)
     } else if (onGlass && backdrop != null) {
         // The outer bar supplies the frost; keep the field a quiet rounded inset.
         Modifier.clip(shape).background(if (dark) Color.White.copy(alpha = .08f) else GlassTokens.ContainerLight.copy(alpha = .46f))
@@ -1906,6 +1917,16 @@ internal fun SearchField(
         }
     }
 }
+
+@Composable
+internal fun filledSearchFieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = GlassTokens.SearchFieldFill,
+    unfocusedContainerColor = GlassTokens.SearchFieldFill,
+    disabledContainerColor = GlassTokens.SearchFieldFill,
+    focusedIndicatorColor = Color.Transparent,
+    unfocusedIndicatorColor = Color.Transparent,
+    disabledIndicatorColor = Color.Transparent,
+)
 
 /** 非玻璃模式下搜索框的实色底。抽出来只为让上面的分支读起来短一点。 */
 private fun fieldColor(onGlass: Boolean, flat: Color): Color =

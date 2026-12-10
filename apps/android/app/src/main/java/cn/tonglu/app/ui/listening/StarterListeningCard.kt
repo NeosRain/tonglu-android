@@ -33,7 +33,7 @@ internal fun StarterListeningCard() {
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(Accent.American, Accent.British).forEach { option ->
-                    FilterChip(selected = accent == option, onClick = { accent = option }, label = { Text(option.label) })
+                    ElevatedFilterChip(selected = accent == option, onClick = { accent = option }, label = { Text(option.label) })
                 }
             }
             starterSentences.forEachIndexed { index, sentence ->
@@ -41,7 +41,7 @@ internal fun StarterListeningCard() {
                 if (index in revealed) Text(sentence.second, style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
+                    FilledTonalButton(onClick = {
                         problem = null
                         when (val result = speech.speak(SpeechRequest(sentence.first,
                             locale = if (accent == Accent.British) "en-GB" else "en-US",

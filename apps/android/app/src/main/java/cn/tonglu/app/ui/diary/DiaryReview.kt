@@ -148,7 +148,7 @@ internal fun DiaryHistoryPage(state: DiaryState, data: DiaryData, close: () -> U
 internal fun <T> DiaryChips(values: List<T>, selected: T?, label: (T) -> String, select: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         values.forEach { value ->
-            FilterChip(
+            ElevatedFilterChip(
                 selected = value == selected,
                 onClick = { select(value) },
                 label = { Text(label(value)) },

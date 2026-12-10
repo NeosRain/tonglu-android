@@ -31,7 +31,7 @@ internal fun LibraryPageHeader(selected: LibraryPage, onSelect: (LibraryPage) ->
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         LibraryPage.entries.forEach { page ->
-            FilterChip(selected = page == selected, onClick = { onSelect(page) }, label = { Text(page.title) })
+            ElevatedFilterChip(selected = page == selected, onClick = { onSelect(page) }, label = { Text(page.title) })
         }
     }
 }

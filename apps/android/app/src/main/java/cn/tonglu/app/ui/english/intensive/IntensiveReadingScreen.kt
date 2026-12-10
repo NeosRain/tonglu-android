@@ -142,7 +142,7 @@ fun IntensiveReadingScreen(owner: String, onClose: () -> Unit, onLookup: (String
 @Composable
 private fun <T> Choices(values: List<T>, selected: T, label: (T) -> String, select: (T) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        values.forEach { value -> FilterChip(selected = selected == value, onClick = { select(value) }, label = { Text(label(value)) }) }
+        values.forEach { value -> ElevatedFilterChip(selected = selected == value, onClick = { select(value) }, label = { Text(label(value)) }) }
     }
 }
 

@@ -144,6 +144,7 @@ internal object GlassTokens {
     const val SearchInnerShadowAlpha = 0.04f
     /** 36dp高搜索框采用完整圆角。 */
     const val SearchCornerDp = 14f
+    val SearchFieldFill: Color get() = if (DarkGlass) Color(0xFF2A2C31) else Color(0xFFECEEEA)
     /** 清除按钮直径与叉号尺寸：原来 16dp/11dp 太浅，几乎看不见 */
     const val SearchClearSizeDp = 18f
     const val SearchClearIconDp = 12f
@@ -155,7 +156,7 @@ internal object GlassTokens {
     const val BarContentHeightDp = 48f
 
     /** 静置胶囊使用轻灰底；按压时逐渐透明，让折射图标显现。 */
-    const val IndicatorRestAlpha = 0.08f
+    const val IndicatorRestAlpha = 0.055f
     /** 顶栏左右外边距（dp） */
     const val BarHorizontalMarginDp = 22f
 
@@ -189,20 +190,23 @@ internal object GlassTokens {
     const val PressedScale = 78f / 56f
 
     // 主导航独用，评论和其他底部面板仍使用原来的材质。
-    const val NavigationGlassBlurDp = 24f
-    const val NavigationGlassPressedBlurDp = 28f
-    fun navigationBackdropContrast(dark: Boolean): Float = if (dark) .49f else .60f
+    const val NavigationGlassBlurDp = 2f
+    const val NavigationGlassPressedBlurDp = 3f
+    fun navigationBackdropContrast(dark: Boolean): Float = if (dark) .37f else .45f
     fun navigationBackdropBrightness(dark: Boolean): Float =
         (1f - navigationBackdropContrast(dark)) * if (dark) -.5f else .5f
 
     fun navigationSurface(surface: Color, dark: Boolean, glass: Boolean): Color =
         surface.copy(alpha = when {
             !glass -> .92f
-            dark -> .50f
-            else -> .40f
+            dark -> .18f
+            else -> .12f
         })
 
     fun navigationGlassAccent(accent: Color, foreground: Color): Color = lerp(accent, foreground, .82f)
+
+    fun navigationGlassIndicator(dark: Boolean): Color =
+        if (dark) Color.White.copy(alpha = .07f) else Color.Black.copy(alpha = IndicatorRestAlpha)
 
     val DarkNavigationIndicator = Color.White.copy(alpha = .11f)
     val DarkNavigationInactive = lerp(DarkPalette.TextSecondary, DarkPalette.TextPrimary, .65f)

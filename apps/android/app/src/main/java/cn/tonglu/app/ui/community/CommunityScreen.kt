@@ -3,21 +3,18 @@ package cn.tonglu.app.ui.community
 import android.util.Log
 import android.widget.Toast
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -30,6 +27,7 @@ import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.components.BackButton
+import cn.tonglu.app.ui.glass.AppSurfaceCapsule
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -172,26 +170,12 @@ internal fun CommunityFollowButton(
         }
     }
     if (compact) {
-        // 详情顶栏的「关注」：描边按钮；已关注后收成灰色，不再抢主色。
         val following = current?.following == true
-        OutlinedButton(
+        Button(
             enabled = !busy && (current != null || follow.error != null),
             onClick = toggle,
-            shape = RoundedCornerShape(50),
-            border = BorderStroke(
-                1.dp,
-                if (following) AppColors.Divider else AppColors.Accent,
-            ),
-            colors = ButtonDefaults.outlinedButtonColors(
-                contentColor = when {
-                    follow.error != null -> AppColors.Danger
-                    following -> AppColors.TextMuted
-                    else -> AppColors.AccentInk
-                },
-                disabledContentColor = AppColors.TextMuted,
-                containerColor = Color.Transparent,
-                disabledContainerColor = Color.Transparent,
-            ),
+            shape = AppSurfaceCapsule,
+            colors = communityFollowButtonColors(following, error = follow.error != null),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
             modifier = Modifier.height(32.dp),
         ) {
@@ -208,6 +192,19 @@ internal fun CommunityFollowButton(
 }
 
 @Composable
+internal fun communityFollowButtonColors(followed: Boolean, error: Boolean = false): ButtonColors =
+    ButtonDefaults.buttonColors(
+        containerColor = if (followed || error) AppColors.ChipIdle else AppColors.Accent,
+        contentColor = when {
+            error -> AppColors.Danger
+            followed -> AppColors.TextSecondary
+            else -> AppColors.OnAccent
+        },
+        disabledContainerColor = AppColors.ChipIdle,
+        disabledContentColor = AppColors.TextMuted,
+    )
+
+@Composable
 internal fun CommunityPostGrid(
     feed: CommunityList<PostDto>, actions: CommunityActions,
     search: String = "", bottom: PaddingValues = PaddingValues(bottom = 16.dp),
@@ -222,7 +219,8 @@ internal fun CommunityPostGrid(
     header: LazyGridScope.() -> Unit = {},
 ) {
     val posts = visibleCommunityPosts(feed.items, actions, search)
-    CommunityGrid(bottom, feedHeaderHeight, gridState, fixedColumns = columns, modifier = modifier) {
+    CommunityGrid(bottom, feedHeaderHeight, gridState, fixedColumns = columns, modifier = modifier,
+        sidePadding = CommunityPostCardGap, itemSpacing = CommunityPostCardGap) {
         header()
         if (search.isNotBlank()) communityFullRow {
             Text("仅在当前列表中查找，没找到可滑到底加载更多", color = AppColors.TextSecondary, modifier = Modifier.padding(8.dp))

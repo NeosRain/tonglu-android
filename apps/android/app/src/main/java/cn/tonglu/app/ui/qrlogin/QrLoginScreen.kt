@@ -26,7 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -173,7 +173,7 @@ private fun ScanPhase(onDecoded: (String) -> Unit, onClose: () -> Unit) {
                 }
             }
         }
-        OutlinedButton(
+        FilledTonalButton(
             onClick = onClose,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
         ) { Text("取消") }
@@ -409,7 +409,7 @@ private fun ConfirmPhase(ticket: QrTicketDto, onConfirm: () -> Unit, onCancel: (
                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent),
             ) { Text("确认登录") }
             Spacer(Modifier.height(10.dp))
-            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("取消") }
+            FilledTonalButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("取消") }
         }
     }
 }
@@ -440,7 +440,7 @@ private fun ErrorPhase(message: String, retryable: Boolean, onRetry: () -> Unit,
             Button(onClick = onRetry, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("重新扫码") }
             Spacer(Modifier.height(10.dp))
         }
-        OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("关闭") }
+        FilledTonalButton(onClick = onClose, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("关闭") }
     }
 }
 

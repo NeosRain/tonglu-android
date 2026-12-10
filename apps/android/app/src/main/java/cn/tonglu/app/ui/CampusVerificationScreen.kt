@@ -510,7 +510,7 @@ private fun campusProofPhoto(sessionId: String?, uri: Uri?): CampusPhotoResult? 
 @Composable
 private fun CampusPhotoField(label: String, uri: Uri?, result: CampusPhotoResult?, enabled: Boolean, onChange: (Uri?) -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { if (it != null) onChange(it) }
-    OutlinedButton(onClick = { picker.launch("image/*") }, enabled = enabled, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+    FilledTonalButton(onClick = { picker.launch("image/*") }, enabled = enabled, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Text(if (uri == null) "选择$label" else "重新选择$label")
     }
     if (uri != null) {

@@ -80,8 +80,8 @@ private fun CommunityHeader(title: String, subtitle: String, action: String?, ac
 @Composable
 private fun ShortcutPill(label: String, icon: ImageVector, onClick: () -> Unit) {
     val origin = rememberLaunchSource(label, 24.dp)
-    Surface(onClick = { origin.launch(onClick) }, modifier = Modifier.launchOrigin(origin), shape = RoundedCornerShape(50), color = AppColors.Surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, AppColors.Divider)) {
+    Surface(onClick = { origin.launch(onClick) }, modifier = Modifier.launchOrigin(origin),
+        shape = RoundedCornerShape(50), color = AppColors.ChipIdle) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, null, tint = AppColors.Accent, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))

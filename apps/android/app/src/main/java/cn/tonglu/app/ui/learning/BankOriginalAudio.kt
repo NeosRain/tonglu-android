@@ -10,7 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -131,7 +131,7 @@ internal fun BankOriginalAudio(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
+            FilledTonalButton(
                 enabled = !loading,
                 onClick = {
                     when {
@@ -156,7 +156,7 @@ internal fun BankOriginalAudio(
             // 有句级时间轴时给「重听本题」：从该题材料开头播到本题提问念完。
             // 没有时间轴（或区间不合法）时**不显示** —— 宁缺勿滥，见 AudioRange。
             segment?.let { seg ->
-                OutlinedButton(
+                FilledTonalButton(
                     enabled = !loading,
                     onClick = { ensureLoadedAndPlay(seg) },
                 ) { Text("重听本题") }

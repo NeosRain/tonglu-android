@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import cn.tonglu.app.data.english.MyReadingArticle
 import cn.tonglu.app.data.ReadingLibrary
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.filledSearchFieldColors
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,7 +46,7 @@ internal fun LibraryCover(title: String, format: String, modifier: Modifier = Mo
 
 @Composable
 internal fun LibrarySearch(value: String, onChange: (String) -> Unit, placeholder: String) {
-    OutlinedTextField(value, onChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
+    TextField(value, onChange, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = filledSearchFieldColors(),
         shape = RoundedCornerShape(18.dp), placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyMedium) },
         leadingIcon = { Icon(Icons.Outlined.Search, null) },
         trailingIcon = { if (value.isNotEmpty()) IconButton({ onChange("") }) { Icon(Icons.Outlined.Close, "清空书库搜索") } })
@@ -107,7 +108,7 @@ internal fun PersonalLibraryShelf(
                     Text("TXT · Markdown · PDF · EPUB", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(onImport, modifier = Modifier.weight(1f)) { Icon(Icons.Outlined.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("导入文件") }
-                        OutlinedButton(onAdd, modifier = Modifier.weight(1f)) { Text("粘贴文章") }
+                        FilledTonalButton(onAdd, modifier = Modifier.weight(1f)) { Text("粘贴文章") }
                     }
                     Text("仅存本机 · 按账号隔离", style = MaterialTheme.typography.labelSmall, color = AppColors.TextSecondary)
                 }
@@ -132,12 +133,12 @@ internal fun PersonalLibraryShelf(
             item("filters") {
                 Column {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(!readingOnly, { readingOnly = false }, label = { Text("全部内容") })
-                        FilterChip(readingOnly, { readingOnly = true }, label = { Text("正在读") })
+                        ElevatedFilterChip(!readingOnly, { readingOnly = false }, label = { Text("全部内容") })
+                        ElevatedFilterChip(readingOnly, { readingOnly = true }, label = { Text("正在读") })
                     }
                     if (tags.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(tag == null, { tag = null }, label = { Text("全部标签") })
-                        tags.forEach { value -> FilterChip(tag == value, { tag = if (tag == value) null else value }, label = { Text(value) }) }
+                        ElevatedFilterChip(tag == null, { tag = null }, label = { Text("全部标签") })
+                        tags.forEach { value -> ElevatedFilterChip(tag == value, { tag = if (tag == value) null else value }, label = { Text(value) }) }
                     }
                 }
             }

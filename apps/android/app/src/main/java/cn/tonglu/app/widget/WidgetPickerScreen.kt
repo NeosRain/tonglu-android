@@ -133,17 +133,19 @@ internal fun WidgetPickerScreen(
                 Text("同一种小组件共用设置，已添加到桌面的也会更新。", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
                 Text("背景浓度 $opacity%", modifier = Modifier.padding(top = 12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(85, 92, 100).forEach { value -> FilterChip(selected = opacity == value, onClick = { opacity = value }, enabled = !busy && !savingStyle,
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AppColors.Accent.copy(alpha = .15f), selectedLabelColor = AppColors.Accent, labelColor = AppColors.TextSecondary),
+                    listOf(85, 92, 100).forEach { value -> FilterChip(border = null, selected = opacity == value, onClick = { opacity = value }, enabled = !busy && !savingStyle,
+                        colors = FilterChipDefaults.filterChipColors(containerColor = AppColors.ChipIdle,
+                            selectedContainerColor = AppColors.Accent.copy(alpha = .15f), selectedLabelColor = AppColors.Accent, labelColor = AppColors.TextSecondary),
                         label = { Text(if (value == 100) "不透明" else "$value%") }) }
                 }
                 Text("圆角 $radius dp", modifier = Modifier.padding(top = 8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(12 to "小", 20 to "标准", 28 to "大").forEach { (value, label) -> FilterChip(selected = radius == value, onClick = { radius = value }, enabled = !busy && !savingStyle,
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = AppColors.Accent.copy(alpha = .15f), selectedLabelColor = AppColors.Accent, labelColor = AppColors.TextSecondary), label = { Text(label) }) }
+                    listOf(12 to "小", 20 to "标准", 28 to "大").forEach { (value, label) -> FilterChip(border = null, selected = radius == value, onClick = { radius = value }, enabled = !busy && !savingStyle,
+                        colors = FilterChipDefaults.filterChipColors(containerColor = AppColors.ChipIdle,
+                            selectedContainerColor = AppColors.Accent.copy(alpha = .15f), selectedLabelColor = AppColors.Accent, labelColor = AppColors.TextSecondary), label = { Text(label) }) }
                 }
                 Text("圆角需 Android 12 及以上；桌面可能按系统规范调整。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-                OutlinedButton(onClick = { saveStyle() }, enabled = !busy && !savingStyle) { Text(if (savingStyle) "应用中…" else "保存外观") }
+                FilledTonalButton(onClick = { saveStyle() }, enabled = !busy && !savingStyle) { Text(if (savingStyle) "应用中…" else "保存外观") }
                 styleMessage?.let { Text(it, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall) }
                 Spacer(Modifier.height(18.dp))
             }

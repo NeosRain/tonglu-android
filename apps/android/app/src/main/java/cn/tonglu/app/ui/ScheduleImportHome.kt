@@ -84,7 +84,8 @@ fun ScheduleImportScreen(
     }
     if (showSchools) OriginAlertDialog(onDismissRequest = { showSchools = false }, title = { Text("辽宁高校") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(schoolQuery, { schoolQuery = it.take(80) }, label = { Text("搜索学校") }, singleLine = true)
+            TextField(schoolQuery, { schoolQuery = it.take(80) }, label = { Text("搜索学校") }, singleLine = true,
+                shape = OutlinedTextFieldDefaults.shape, colors = filledSearchFieldColors())
             Text("首批 6 所官方入口，课表读取待各校实测。未列出的学校可填写官方地址或导入文件。", style = MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 items(SchoolDirectory.search(schoolQuery)) { entry ->
@@ -118,7 +119,7 @@ fun ScheduleImportScreen(
                         Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = AppColors.SurfaceOpaque)) {
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("其他学校 · 官方教务", fontWeight = FontWeight.SemiBold)
-                                OutlinedButton(onClick = { showSchools = true }) { Text("选择辽宁高校") }
+                                FilledTonalButton(onClick = { showSchools = true }) { Text("选择辽宁高校") }
                                 OutlinedTextField(school, { school = it.take(80) }, label = { Text("学校名称") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 OutlinedTextField(address, { address = it.take(2048) }, label = { Text("学校官方教务 HTTPS 地址") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 SchoolDirectory.liaoning.firstOrNull { it.name == school && it.url == address }?.let { entry ->
@@ -136,7 +137,7 @@ fun ScheduleImportScreen(
                         Text("从文件导入", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("拾光单课表 JSON、金智/正方 JSON、HTML 课表。文件只在本机解析，最多 2 MB。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                         Text("迁移课程、周次、固定作息和开学日期；颜色、备注与学分暂不迁移。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-                        OutlinedButton(enabled = !busy, onClick = { picker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }) { Text("选择课表文件") }
+                        FilledTonalButton(enabled = !busy, onClick = { picker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }) { Text("选择课表文件") }
                         OutlinedTextField(payload, { payload = it.take(64_000) }, label = { Text("或粘贴课表 JSON / HTML") }, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp), minLines = 2, maxLines = 5)
                         TextButton(enabled = !busy && payload.isNotBlank(), onClick = { uri = null; parse(payload) }) { Text("解析并预览") }
                     }

@@ -44,7 +44,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Publish
 import androidx.compose.material.icons.outlined.Title
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -393,7 +393,7 @@ internal fun EmojiPanel(onPick: (String) -> Unit, onClose: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 groups.forEachIndexed { i, (name, _) ->
-                    FilterChip(
+                    ElevatedFilterChip(
                         selected = i == index,
                         onClick = { index = i },
                         label = { Text(name, fontSize = 12.sp) },
@@ -432,7 +432,7 @@ internal fun FormulaPanel(onInsert: (String, Boolean) -> Unit, onClose: () -> Un
         Column(Modifier.fillMaxSize()) {
             PanelHeader("数学公式") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilterChip(
+                    ElevatedFilterChip(
                         selected = block,
                         onClick = { block = !block },
                         label = { Text("独占一行", fontSize = 11.sp) },
@@ -448,7 +448,7 @@ internal fun FormulaPanel(onInsert: (String, Boolean) -> Unit, onClose: () -> Un
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 groups.forEachIndexed { i, (name, _) ->
-                    FilterChip(
+                    ElevatedFilterChip(
                         selected = i == group,
                         onClick = { group = i },
                         label = { Text(name, fontSize = 12.sp) },

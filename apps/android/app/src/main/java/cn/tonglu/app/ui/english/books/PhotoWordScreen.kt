@@ -167,10 +167,10 @@ fun PhotoWordScreen(owner: String, onClose: () -> Unit) {
                                     == PackageManager.PERMISSION_GRANTED) phase = "camera"
                                 else cameraPermission.launch(Manifest.permission.CAMERA)
                             }, enabled = !recognizing) { Text(if (recognizing) "识别中…" else "拍照") }
-                            OutlinedButton(onClick = {
+                            FilledTonalButton(onClick = {
                                 pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             }, enabled = !recognizing) { Text("选图") }
-                            OutlinedButton(onClick = { manualOpen = true }) { Text("手动输入") }
+                            FilledTonalButton(onClick = { manualOpen = true }) { Text("手动输入") }
                         }
                     }
                     "camera" -> CameraCaptureBody(onCaptured = { uri -> recognize(uri); phase = "source" })
@@ -262,7 +262,7 @@ private fun ProofBody(candidates: List<OcrCandidate>, books: List<Pair<String, S
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 books.forEach { (id, name) ->
-                    FilterChip(selected = targetBookId == id, onClick = { onTarget(if (targetBookId == id) null else id) },
+                    ElevatedFilterChip(selected = targetBookId == id, onClick = { onTarget(if (targetBookId == id) null else id) },
                         label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                 }
             }
@@ -276,7 +276,7 @@ private fun ProofBody(candidates: List<OcrCandidate>, books: List<Pair<String, S
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("置信 ${(candidate.confidence * 100).toInt()}%", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (candidate.lowConfidence) AssistChip(onClick = {}, label = { Text("低置信，请核对") })
+                        if (candidate.lowConfidence) ElevatedAssistChip(onClick = {}, label = { Text("低置信，请核对") })
                         Text(candidate.lineText.take(40), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f))

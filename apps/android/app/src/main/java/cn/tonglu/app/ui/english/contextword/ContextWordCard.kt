@@ -1,7 +1,6 @@
 package cn.tonglu.app.ui.english.contextword
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -287,10 +286,7 @@ private fun PillButton(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier
-            .pressable(enabled = enabled, onClick = onClick)
-            .background(if (enabled) AppColors.ChipIdle else AppColors.Surface, RoundedCornerShape(10.dp))
-            .border(0.5.dp, AppColors.Divider, RoundedCornerShape(10.dp)),
+        modifier = modifier.pressable(enabled = enabled, onClick = onClick),
         shape = RoundedCornerShape(10.dp),
         color = if (enabled) AppColors.ChipIdle else AppColors.Surface,
     ) {

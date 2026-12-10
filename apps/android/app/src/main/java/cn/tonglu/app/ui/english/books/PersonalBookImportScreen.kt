@@ -158,7 +158,7 @@ fun PersonalBookImportScreen(owner: String, onClose: () -> Unit) {
                                 Button(onClick = { pickFile.launch(arrayOf("text/*", "application/json")) }, enabled = !parsing) {
                                     Text(if (parsing) "读取中…" else "选择文件")
                                 }
-                                OutlinedButton(onClick = { pasteOpen = true }, enabled = !parsing) { Text("粘贴文本") }
+                                FilledTonalButton(onClick = { pasteOpen = true }, enabled = !parsing) { Text("粘贴文本") }
                             }
                         }
                         if (pasteOpen) {
@@ -207,7 +207,7 @@ private fun ImportPreviewBody(rows: List<ImportRow>, skipped: List<Pair<Int, Str
                     Text("还没有词书：填新名字现场创建。", style = MaterialTheme.typography.bodySmall)
                 } else {
                     books.forEach { (id, name) ->
-                        FilterChip(selected = targetBookId == id, onClick = { onTarget(if (targetBookId == id) null else id) },
+                        ElevatedFilterChip(selected = targetBookId == id, onClick = { onTarget(if (targetBookId == id) null else id) },
                             label = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) })
                     }
                 }
@@ -233,8 +233,8 @@ private fun ImportPreviewBody(rows: List<ImportRow>, skipped: List<Pair<Int, Str
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("第 ${row.lineNo} 行", style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (isDuplicate) AssistChip(onClick = {}, label = { Text("与第 ${row.duplicateOfLine} 行重复") })
-                        if (row.needsMeaning && meaning.isBlank()) AssistChip(onClick = {}, label = { Text("需补释义") })
+                        if (isDuplicate) ElevatedAssistChip(onClick = {}, label = { Text("与第 ${row.duplicateOfLine} 行重复") })
+                        if (row.needsMeaning && meaning.isBlank()) ElevatedAssistChip(onClick = {}, label = { Text("需补释义") })
                     }
                     OutlinedTextField(value = surface, onValueChange = { surface = it; onEdit(row.lineNo, it, meaning) },
                         label = { Text("词") }, singleLine = true, modifier = Modifier.fillMaxWidth())

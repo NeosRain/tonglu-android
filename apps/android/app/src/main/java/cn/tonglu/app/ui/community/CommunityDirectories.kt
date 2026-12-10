@@ -6,9 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -47,18 +45,20 @@ internal fun CommunityHotList(
     val ranks = remember(feed.items) { feed.items.mapIndexed { index, post -> post.id to index + 1 }.toMap() }
     LazyColumn(
         modifier = Modifier.fillMaxSize(), state = state,
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = top + 8.dp, bottom = bottom),
+        contentPadding = PaddingValues(start = CommunityPostCardGap, end = CommunityPostCardGap,
+            top = top + CommunityPostCardGap, bottom = bottom),
+        verticalArrangement = Arrangement.spacedBy(CommunityPostCardGap),
     ) {
         item("online") {
             val online = stats.value?.online
             Text(
                 if (online == null) "今日热门" else "今日热门 · 在线 $online 人",
                 color = AppColors.TextSecondary, fontSize = 13.sp,
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 4.dp),
             )
         }
-        itemsIndexed(posts, key = { _, post -> "hot:${post.id}" }) { index, post ->
-            CommunityHotRow(post, ranks.getValue(post.id), index == 0, index == posts.lastIndex, actions.openPost)
+        items(posts, key = { "hot:${it.id}" }) { post ->
+            CommunityHotRow(post, ranks.getValue(post.id), actions.openPost)
         }
         item("status") { CommunityFeedStatus(feed, posts, search, stringResource(R.string.community_hot_empty)) }
         stats.error?.let { error ->
@@ -68,7 +68,7 @@ internal fun CommunityHotList(
 }
 
 @Composable
-private fun CommunityHotRow(post: PostDto, rank: Int, first: Boolean, last: Boolean, onOpen: (PostDto) -> Unit) {
+private fun CommunityHotRow(post: PostDto, rank: Int, onOpen: (PostDto) -> Unit) {
     val media = remember(post.body) { parseCommunityPostMedia(decodeCommunityPostLayout(post.body).markdown) }
     val title = remember(post.title, media.markdown) {
         post.title?.takeIf(String::isNotBlank) ?: markdownExcerpt(media.markdown).ifBlank { "图片帖子" }
@@ -79,35 +79,28 @@ private fun CommunityHotRow(post: PostDto, rank: Int, first: Boolean, last: Bool
         3 -> themeColor(Color(0xFF815A00), Color(0xFFEBC56C))
         else -> AppColors.TextSecondary
     }
-    val topCorner = if (first) AppSurfaceCorner else 0.dp
-    val bottomCorner = if (last) AppSurfaceCorner else 0.dp
-    val shape = RoundedCornerShape(topStart = topCorner, topEnd = topCorner, bottomStart = bottomCorner, bottomEnd = bottomCorner)
-    val origin = rememberLaunchSource(post.id, 0.dp, AppColors.Surface)
-    Column(
-        Modifier.fillMaxWidth().launchOrigin(origin).clip(shape).background(AppColors.Surface)
-            .clickable(role = Role.Button) { origin.launch { onOpen(post) } },
+    val origin = rememberLaunchSource(post.id, CommunityPostCardCorner, AppColors.SurfaceOpaque)
+    Row(
+        Modifier.fillMaxWidth().launchOrigin(origin).clip(CommunityPostCardShape).background(AppColors.SurfaceOpaque)
+            .clickable(role = Role.Button) { origin.launch { onOpen(post) } }
+            .heightIn(min = 62.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(width = 30.dp, height = 28.dp).background(AppColors.ChipIdle, RoundedCornerShape(8.dp)),
-                contentAlignment = Alignment.Center) {
-                Text(rank.toString(), color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, color = AppColors.TextPrimary, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val counts = post._count
-                val meta = listOfNotNull(counts?.reads?.let { "$it 浏览" }, counts?.comments?.let { "$it 评论" })
-                if (meta.isNotEmpty()) Text(meta.joinToString(" · "), color = AppColors.TextSecondary, fontSize = 12.sp)
-            }
-            media.images.firstOrNull()?.let {
-                AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(width = 64.dp, height = 48.dp)
-                        .clip(RoundedCornerShape(8.dp)).background(AppColors.ChipIdle))
-            }
+        Box(Modifier.size(width = 30.dp, height = 28.dp).background(AppColors.ChipIdle, RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center) {
+            Text(rank.toString(), color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         }
-        if (!last) HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = AppColors.Divider)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = AppColors.TextPrimary, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val counts = post._count
+            val meta = listOfNotNull(counts?.reads?.let { "$it 浏览" }, counts?.comments?.let { "$it 评论" })
+            if (meta.isNotEmpty()) Text(meta.joinToString(" · "), color = AppColors.TextSecondary, fontSize = 12.sp)
+        }
+        media.images.firstOrNull()?.let {
+            AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop,
+                modifier = Modifier.size(width = 64.dp, height = 48.dp)
+                    .clip(RoundedCornerShape(8.dp)).background(AppColors.ChipIdle))
+        }
     }
 }
 

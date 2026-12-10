@@ -62,10 +62,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -720,7 +722,8 @@ private fun CourseManagementDialog(courses:List<CourseDto>,onAdd:()->Unit,onEdit
                     IconButton(onClick=onAdd) { Icon(Icons.Outlined.Add,"添加课程") }
                     BackButton(onClick = { motion.requestClose() }, contentDescription = "关闭课程管理")
                 }
-                OutlinedTextField(query,onValueChange={query=it},label={Text("搜索课程、老师或教室")},singleLine=true,
+                TextField(query,onValueChange={query=it},label={Text("搜索课程、老师或教室")},singleLine=true,
+                    shape = OutlinedTextFieldDefaults.shape, colors = filledSearchFieldColors(),
                     modifier=Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=8.dp))
                 Text("共 ${rows.size} 门课程 · 包含全部周次",Modifier.padding(horizontal=20.dp,vertical=8.dp),style=MaterialTheme.typography.bodySmall)
                 LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {

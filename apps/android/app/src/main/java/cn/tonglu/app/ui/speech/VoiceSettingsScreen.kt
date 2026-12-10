@@ -271,7 +271,7 @@ internal fun VoiceSettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item {
-                        OutlinedButton(onClick = { service.stop(); audioPreview = true }, modifier = Modifier.fillMaxWidth()) {
+                        FilledTonalButton(onClick = { service.stop(); audioPreview = true }, modifier = Modifier.fillMaxWidth()) {
                             Text("Heart / Emma 试听样本")
                         }
                     }
@@ -292,7 +292,7 @@ internal fun VoiceSettingsScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Accent.entries.forEach { option ->
-                                FilterChip(
+                                ElevatedFilterChip(
                                     selected = accent == option,
                                     onClick = {
                                         // 只做两件事：换口音、记偏好。选哪条声线交给上面的恢复 effect

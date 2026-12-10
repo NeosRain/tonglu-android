@@ -281,7 +281,7 @@ internal fun LearningPlanPane(
                                 FilledTonalButton(onClick = { generate(false) }, enabled = ready, shape = RoundedCornerShape(18.dp)) {
                                     Icon(Icons.Outlined.TaskAlt, null, Modifier.size(19.dp)); Spacer(Modifier.width(8.dp)); Text("生成 3 天计划")
                                 }
-                                if (aiSuggest != null || aiReady) OutlinedButton(onClick = { generate(true) }, enabled = ready, shape = RoundedCornerShape(18.dp)) {
+                                if (aiSuggest != null || aiReady) FilledTonalButton(onClick = { generate(true) }, enabled = ready, shape = RoundedCornerShape(18.dp)) {
                                     Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(19.dp)); Spacer(Modifier.width(8.dp)); Text("AI 建议")
                                 }
                             }
@@ -296,11 +296,11 @@ internal fun LearningPlanPane(
                             Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 if (plansLoadError != null) {
                                     Text(plansLoadError.orEmpty(), color = MaterialTheme.colorScheme.error)
-                                    OutlinedButton(onClick = { readRevision++ }, enabled = !plansLoading && !busy) { Text("重新读取计划") }
+                                    FilledTonalButton(onClick = { readRevision++ }, enabled = !plansLoading && !busy) { Text("重新读取计划") }
                                 }
                                 if (banksLoadError != null || practiceFailed) {
                                     Text(banksLoadError ?: "作答记录读取失败，暂时无法核对完成度。", color = MaterialTheme.colorScheme.error)
-                                    OutlinedButton(onClick = { refreshPracticeData() }, enabled = practiceLoaded && !busy) { Text("重新读取题组与作答") }
+                                    FilledTonalButton(onClick = { refreshPracticeData() }, enabled = practiceLoaded && !busy) { Text("重新读取题组与作答") }
                                 }
                             }
                         }
@@ -308,7 +308,7 @@ internal fun LearningPlanPane(
                             Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(if (banks.none { it.questionList.isNotEmpty() }) "本机还没有可做的题组，先去题库准备一份。" else "还没有计划，先生成一份建议。",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (banks.none { it.questionList.isNotEmpty() }) OutlinedButton(onClick = { catalogOpen = true }) { Text("打开题库") }
+                                if (banks.none { it.questionList.isNotEmpty() }) FilledTonalButton(onClick = { catalogOpen = true }) { Text("打开题库") }
                             }
                         }
                         items(plans, key = { it.id }) { plan ->
@@ -494,8 +494,8 @@ private fun PlanCard(
                     Text("确认后开始执行，也可以重新生成或删除。", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Button(onClick = onConfirm, enabled = enabled && !plan.active, shape = RoundedCornerShape(16.dp)) { Text("确认计划") }
-                        OutlinedButton(onClick = onDiscard, enabled = enabled && !plan.active, shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.onSurface)) { Text("删除建议") }
+                        FilledTonalButton(onClick = onDiscard, enabled = enabled && !plan.active, shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(contentColor = colors.onSurface)) { Text("删除建议") }
                     }
                 } else Spacer(Modifier.height(0.dp))
             }

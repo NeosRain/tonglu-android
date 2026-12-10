@@ -101,7 +101,7 @@ internal fun WidgetManualGuide(
                     )
                 }
                 if (onSettings != null) {
-                    OutlinedButton(onClick = onSettings, modifier = Modifier.heightIn(min = 48.dp)) { Text("应用权限设置") }
+                    FilledTonalButton(onClick = onSettings, modifier = Modifier.heightIn(min = 48.dp)) { Text("应用权限设置") }
                 }
                 if (onHome != null) {
                     Button(onClick = onHome, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("去桌面") }

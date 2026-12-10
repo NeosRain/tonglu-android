@@ -280,13 +280,8 @@ private fun BoardJoinButton(joined: Boolean, enabled: Boolean, onClick: () -> Un
     val label = stringResource(if (joined) R.string.community_board_joined else R.string.community_board_join)
     val modifier = Modifier.heightIn(min = 48.dp)
     val padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-    if (joined) {
-        OutlinedButton(onClick, modifier = modifier, enabled = enabled, contentPadding = padding,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.TextSecondary)) { Text(label) }
-    } else {
-        Button(onClick, modifier = modifier, enabled = enabled, contentPadding = padding,
-            colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) { Text(label) }
-    }
+    Button(onClick, modifier = modifier, enabled = enabled, contentPadding = padding,
+        colors = communityFollowButtonColors(followed = joined)) { Text(label) }
 }
 
 @Composable

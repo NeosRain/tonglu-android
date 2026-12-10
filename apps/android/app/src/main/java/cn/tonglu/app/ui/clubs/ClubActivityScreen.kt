@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -212,7 +212,7 @@ internal fun ClubActivityScreen(
 
             // ---- 讨论：复用帖子，不另造一套 ----
             Text(ACTIVITY_DISCUSSION_HINT, color = AppColors.TextMuted, fontSize = 11.sp, lineHeight = 16.sp)
-            OutlinedButton(onClick = { onOpenPost(activity.postId) }, modifier = Modifier.padding(top = 8.dp)) {
+            FilledTonalButton(onClick = { onOpenPost(activity.postId) }, modifier = Modifier.padding(top = 8.dp)) {
                 Text("打开活动帖子与讨论")
             }
             Spacer(Modifier.height(28.dp))

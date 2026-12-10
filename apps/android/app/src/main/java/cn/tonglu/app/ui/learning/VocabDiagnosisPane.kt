@@ -135,7 +135,7 @@ internal fun VocabDiagnosisPane(
                                     if (state == "restore" && availablePool.isNotEmpty()) Button(onClick = {
                                         if (round.poolSignature.isNotEmpty() && frozenPool == null) round = DiagnosisRound(number = round.number + 1)
                                     }) { Text("重新开始自测") }
-                                    OutlinedButton(onClick = { motion.requestClose() }) { Text("返回后重试") }
+                                    FilledTonalButton(onClick = { motion.requestClose() }) { Text("返回后重试") }
                                 }
                             }
                         }
@@ -167,7 +167,7 @@ internal fun VocabDiagnosisPane(
                                     item { DiagnosisResult(rendered.results) }
                                     item {
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            OutlinedButton(enabled = active, onClick = { if (current()) round = round.restart() }) { Text("再测一次") }
+                                            FilledTonalButton(enabled = active, onClick = { if (current()) round = round.restart() }) { Text("再测一次") }
                                             Button(enabled = active, onClick = { if (current()) motion.requestClose() }) { Text("完成") }
                                         }
                                     }
@@ -188,7 +188,7 @@ internal fun VocabDiagnosisPane(
                                         }
                                         item {
                                             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                OutlinedButton(enabled = active && rendered.index > 0,
+                                                FilledTonalButton(enabled = active && rendered.index > 0,
                                                     onClick = { if (current()) round = round.previous() }) { Text("上一题") }
                                                 Button(enabled = active, onClick = { if (current()) round = round.next(pool.size) }) {
                                                     Text(if (rendered.index == pool.lastIndex) "查看本轮小结"

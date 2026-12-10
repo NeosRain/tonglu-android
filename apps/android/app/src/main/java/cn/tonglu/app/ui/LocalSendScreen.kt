@@ -73,8 +73,8 @@ internal fun LocalSendScreen(onClose: () -> Unit) {
                     }
                 }
                 Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(tab == 0, onClick = { tab = 0 }, label = { Text("发送") })
-                    FilterChip(tab == 1, onClick = { tab = 1 }, label = { Text("接收") })
+                    ElevatedFilterChip(tab == 0, onClick = { tab = 0 }, label = { Text("发送") })
+                    ElevatedFilterChip(tab == 1, onClick = { tab = 1 }, label = { Text("接收") })
                 }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {

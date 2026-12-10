@@ -485,8 +485,8 @@ private fun EnglishReadingCard(
                 Text("直接选择考试材料或推荐文章，读过的英文文章会留在这里。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = onChoose, modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.TextPrimary)) { Text("选择英文文章") }
+                FilledTonalButton(onClick = onChoose, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.filledTonalButtonColors(contentColor = AppColors.TextPrimary)) { Text("选择英文文章") }
             } else {
                 // EF08：标题最多 3 行收敛，元信息 1 行 —— 卡片高度随内容自适应，
                 // 长标题/大字号下不会把「继续阅读」按钮和下面的入口挤出一屏；

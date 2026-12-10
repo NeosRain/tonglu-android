@@ -251,7 +251,7 @@ internal fun NetdiskScreen(onClose: () -> Unit, viewModel: AppViewModel) {
                     enabled = cloudUpload == null,
                     modifier = Modifier.weight(1f),
                 ) { Text("上传文件") }
-                OutlinedButton(onClick = { reloadCloud() }, enabled = cloudUpload == null) { Text("刷新") }
+                FilledTonalButton(onClick = { reloadCloud() }, enabled = cloudUpload == null) { Text("刷新") }
             }
         }
         cloudUpload?.let { name ->
@@ -717,12 +717,12 @@ internal fun NetdiskScreen(onClose: () -> Unit, viewModel: AppViewModel) {
                     Modifier.padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(
+                    ElevatedFilterChip(
                         selected = mode == NetdiskMode.CLOUD,
                         onClick = { mode = NetdiskMode.CLOUD },
                         label = { Text("内置网盘") },
                     )
-                    FilterChip(
+                    ElevatedFilterChip(
                         selected = mode == NetdiskMode.SELF,
                         onClick = { mode = NetdiskMode.SELF },
                         label = { Text("我自己的实例") },
@@ -836,7 +836,7 @@ internal fun NetdiskScreen(onClose: () -> Unit, viewModel: AppViewModel) {
                                     enabled = uploadName == null,
                                     modifier = Modifier.weight(1f),
                                 ) { Text("上传文件") }
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = { newFolderName = ""; newFolderOpen = true },
                                     enabled = uploadName == null,
                                 ) { Text("新建文件夹") }

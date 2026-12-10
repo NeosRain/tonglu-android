@@ -19,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
@@ -112,8 +113,8 @@ internal fun CommunityHeadlines(
     val posts = visibleCommunityPosts(feed.items, actions, search)
     LazyColumn(
         modifier = Modifier.fillMaxSize(), state = state,
-        contentPadding = PaddingValues(top = top + 8.dp, bottom = bottom),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(top = top + CommunityPostCardGap, bottom = bottom),
+        verticalArrangement = Arrangement.spacedBy(CommunityPostCardGap),
     ) {
         if (search.isBlank()) {
             if (banner != null) item("banner") {
@@ -154,7 +155,7 @@ private fun CommunityHeadlineCard(
 ) {
     val interactions = actions.interactions
     val context = LocalContext.current
-    val origin = rememberLaunchSource(post.id, 0.dp, AppColors.Surface)
+    val origin = rememberLaunchSource(post.id, CommunityPostCardCorner, AppColors.SurfaceOpaque)
     val open = { origin.launch { actions.openPost(post) } }
     val media = remember(post.body) { parseCommunityPostMedia(decodeCommunityPostLayout(post.body).markdown) }
     val excerpt = remember(media.markdown) { markdownExcerpt(media.markdown) }
@@ -173,7 +174,8 @@ private fun CommunityHeadlineCard(
     val like = interactions.likes[post.id]
     val liked = like?.liked == true
     Column(
-        Modifier.fillMaxWidth().launchOrigin(origin).background(AppColors.Surface).clickable(onClick = open)
+        Modifier.fillMaxWidth().padding(horizontal = CommunityPostCardGap).launchOrigin(origin)
+            .clip(CommunityPostCardShape).background(AppColors.SurfaceOpaque).clickable(onClick = open)
             .padding(start = 16.dp, end = 16.dp, top = 10.dp),
     ) {
         CommunityHeadlineAuthor(post, authors, userId) {
@@ -245,11 +247,11 @@ private fun CommunityHeadlineAuthor(
         }
         if (authorId != null && authorId != userId && (!authors.signedIn || profile?.viewerFollowing != null)) {
             val followed = profile?.viewerFollowing == true
-            OutlinedButton(
+            Button(
                 onClick = { authors.toggle(authorId) }, enabled = authorId !in authors.pending,
                 shape = AppSurfaceCapsule,
                 contentPadding = PaddingValues(horizontal = 10.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = if (followed) AppColors.TextSecondary else AppColors.AccentInk),
+                colors = communityFollowButtonColors(followed),
             ) {
                 Text(if (followed) "已关注" else "+ 关注", fontSize = 12.sp, maxLines = 1)
             }

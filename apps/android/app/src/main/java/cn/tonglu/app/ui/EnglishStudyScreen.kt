@@ -478,7 +478,7 @@ internal fun EnglishStudyScreen(
                             }
                             item { Button(onClick = { start(false) }, enabled = imported == book?.id && book != null && !busy,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("开始学新词") } }
-                            item { OutlinedButton(onClick = { start(true) }, enabled = imported == book?.id && book != null && !busy,
+                            item { FilledTonalButton(onClick = { start(true) }, enabled = imported == book?.id && book != null && !busy,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("复习到期单词 · ${stats.due}") } }
                             item { EnglishPanel {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -489,7 +489,8 @@ internal fun EnglishStudyScreen(
                             } }
                         }
                         "library" -> Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                            OutlinedTextField(query, onValueChange = { query = it; limit = 100 }, modifier = Modifier.fillMaxWidth(),
+                            TextField(query, onValueChange = { query = it; limit = 100 }, modifier = Modifier.fillMaxWidth(),
+                                shape = OutlinedTextFieldDefaults.shape, colors = filledSearchFieldColors(),
                                 placeholder = { Text("搜索英文或中文释义") }, singleLine = true, leadingIcon = { Icon(Icons.Outlined.Search, null) })
                             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("all" to "全部", "favorites" to "收藏", "wrong" to "错词").forEach { (id,label) ->
@@ -515,10 +516,10 @@ internal fun EnglishStudyScreen(
                                 Text("累计练习 ${stats.studied} 词\n今天练习 ${stats.today} 词\n到期复习 ${stats.due} 词", lineHeight = 28.sp)
                                 Text("记住：1、3、7、14、30、60 天后复习；忘记：5 分钟后重试。采用固定间隔，非 FSRS。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             } }
-                            item { OutlinedButton(onClick = { aiSettingsOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                            item { FilledTonalButton(onClick = { aiSettingsOpen = true }, modifier = Modifier.fillMaxWidth()) {
                                 // 只显示模型名，绝不回显密钥
                                 Text(if (aiConfig.ready()) "AI 设置 · 已配置 ${aiConfig.model}" else "AI 设置 · 未填密钥") } }
-                            item { OutlinedButton(onClick = { export.launch("english-learning-backup.json") }, modifier = Modifier.fillMaxWidth()) { Text("导出学习记录") } }
+                            item { FilledTonalButton(onClick = { export.launch("english-learning-backup.json") }, modifier = Modifier.fillMaxWidth()) { Text("导出学习记录") } }
                             item { Text("收藏与答题记录保存在独立 SQLite 数据库，不依赖联网。旧校园词卡记录保留在原位置。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             item { Text("AI 讲解用的是你自己填的接口，密钥只存本机、请求不经过瓶盖校区服务器；不配置也能离线背单词（导出文件里不含密钥）。", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                         }
@@ -706,7 +707,8 @@ private val MODES = listOf("cards" to "翻卡", "choice" to "选择题", "revers
 
 @Composable
 internal fun EnglishChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit) {
-    FilterChip(selected = selected, onClick = onClick, label = label, colors = FilterChipDefaults.filterChipColors(
+    FilterChip(border = null, selected = selected, onClick = onClick, label = label, colors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
         selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
         selectedLabelColor = MaterialTheme.colorScheme.primary))
 }
@@ -798,7 +800,7 @@ private fun EnglishPractice(word: EnglishWord, mode: String, number: Int, total:
         } }
         when (mode) {
             "cards" -> {
-                item { OutlinedButton(onClick = { revealed = !revealed }, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (revealed) "隐藏释义" else "查看释义") } }
+                item { FilledTonalButton(onClick = { revealed = !revealed }, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (revealed) "隐藏释义" else "查看释义") } }
             }
             "spelling", "cloze" -> {
                 item { OutlinedTextField(typed, onValueChange = { if (checked == null) typed = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -809,11 +811,11 @@ private fun EnglishPractice(word: EnglishWord, mode: String, number: Int, total:
                 if (checked == null) item { TextButton(onClick = { checked = false; revealed = true }, enabled = !saving) { Text("不会，查看答案") } }
             }
             "choice", "listen" -> items(choices, key = { it }) { choice ->
-                OutlinedButton(onClick = { checked = choice == word.chinese; revealed = true }, enabled = checked == null && !saving,
+                FilledTonalButton(onClick = { checked = choice == word.chinese; revealed = true }, enabled = checked == null && !saving,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(choice, Modifier.fillMaxWidth()) }
             }
             "reverse" -> items(choices, key = { it }) { choice ->
-                OutlinedButton(onClick = { checked = choice == word.english; revealed = true }, enabled = checked == null && !saving,
+                FilledTonalButton(onClick = { checked = choice == word.english; revealed = true }, enabled = checked == null && !saving,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(choice, Modifier.fillMaxWidth()) }
             }
         }
@@ -824,10 +826,10 @@ private fun EnglishPractice(word: EnglishWord, mode: String, number: Int, total:
     // 评分按钮固定在滚动内容外，长例句不能把操作挤出屏幕。
     if (mode == "cards") BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
         if (maxWidth < 320.dp || LocalDensity.current.fontScale > 1.3f) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { onAnswer(false) }, enabled = canGradeCard(saving), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (saving) "保存中…" else "不记得") }
+            FilledTonalButton(onClick = { onAnswer(false) }, enabled = canGradeCard(saving), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (saving) "保存中…" else "不记得") }
             Button(onClick = { onAnswer(true) }, enabled = canGradeCard(saving), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(if (saving) "保存中…" else "记住了") }
         } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { onAnswer(false) }, enabled = canGradeCard(saving), modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(if (saving) "保存中…" else "不记得") }
+            FilledTonalButton(onClick = { onAnswer(false) }, enabled = canGradeCard(saving), modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(if (saving) "保存中…" else "不记得") }
             Button(onClick = { onAnswer(true) }, enabled = canGradeCard(saving), modifier = Modifier.weight(1f).heightIn(min = 52.dp)) { Text(if (saving) "保存中…" else "记住了") }
         }
     } else if (checked != null) Button(onClick = { onAnswer(checked == true) }, enabled = !saving,

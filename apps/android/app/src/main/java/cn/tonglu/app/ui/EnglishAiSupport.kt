@@ -252,7 +252,7 @@ internal fun EnglishAiSettingsDialog(
                     Text("服务商", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
                         EnglishAiPresets.all.forEach { preset ->
-                            FilterChip(selected=config.presetId==preset.id,enabled=!busy,onClick={applyPreset(preset.id)},
+                            ElevatedFilterChip(selected=config.presetId==preset.id,enabled=!busy,onClick={applyPreset(preset.id)},
                                 label={Text(preset.name,maxLines=1)})
                         }
                     }
@@ -273,14 +273,14 @@ internal fun EnglishAiSettingsDialog(
                         Icon(if (revealed) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                             if (revealed) "隐藏密钥" else "显示密钥") } })
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick={fetching=true;result=null;scope.launch {
+                    FilledTonalButton(onClick={fetching=true;result=null;scope.launch {
                         try { models=EnglishAi.models(config);fromServer=true;result="已获取 ${models.size} 个模型，请选择。" }
                         catch(e:kotlinx.coroutines.CancellationException) { throw e }
                         catch(e:EnglishAiException) { result=e.message }
                         catch(_:Exception) { result="获取失败，请检查地址和密钥格式。" }
                         finally { fetching=false }
                     }},enabled=config.connectionReady()&&!busy,modifier=Modifier.weight(1f)) { Text(if(fetching) "获取中…" else "获取模型") }
-                    OutlinedButton(onClick={picker=true},enabled=models.isNotEmpty()&&!busy,modifier=Modifier.weight(1f)) { Text("选择模型") }
+                    FilledTonalButton(onClick={picker=true},enabled=models.isNotEmpty()&&!busy,modifier=Modifier.weight(1f)) { Text("选择模型") }
                 }
                 if(models.isNotEmpty()) Text(if(fromServer) "模型列表来自当前接口，按账户权限返回。" else "下列为官方预设；获取后可查看账户实际可用列表。",
                     style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
@@ -290,13 +290,13 @@ internal fun EnglishAiSettingsDialog(
                     Text("思考强度",style=MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         listOf("none" to "关闭","low" to "低","high" to "高","max" to "最高").forEach { (value,label) ->
-                            FilterChip(selected=config.reasoningEffort==value,onClick={config=config.copy(reasoningEffort=value)},enabled=!busy,label={Text(label)})
+                            ElevatedFilterChip(selected=config.reasoningEffort==value,onClick={config=config.copy(reasoningEffort=value)},enabled=!busy,label={Text(label)})
                         }
                     }
                     Text("日常问答默认关闭思考；开启后输出预算至少为 8192 tokens，可能耗时更长、消耗更多额度。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 result?.let { Text(it, color = if (it.startsWith("可用")||it.startsWith("已获取")) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
-                OutlinedButton(onClick = { testing = true; result = null; scope.launch {
+                FilledTonalButton(onClick = { testing = true; result = null; scope.launch {
                     try {
                         EnglishAi.chat(config, listOf(EnglishAiTurn("system", "只回复两个字：可用"), EnglishAiTurn("user", "可用吗")))
                         result = "可用：接口通了，模型有响应。"
@@ -335,7 +335,8 @@ private fun AiModelPicker(models:List<EnglishAi.Model>,onSelect:(EnglishAi.Model
                     BackButton(onClick = {motion.requestClose()}, contentDescription = "关闭模型列表")
                     Text("选择模型",style=MaterialTheme.typography.titleLarge)
                 }
-                OutlinedTextField(filter,onValueChange={filter=it},label={Text("搜索模型名称或标识")},singleLine=true,
+                TextField(filter,onValueChange={filter=it},label={Text("搜索模型名称或标识")},singleLine=true,
+                    shape = OutlinedTextFieldDefaults.shape, colors = filledSearchFieldColors(),
                     modifier=Modifier.fillMaxWidth().padding(horizontal=20.dp))
                 Text("${visible.size} 个模型",Modifier.padding(horizontal=20.dp,vertical=8.dp),style=MaterialTheme.typography.bodySmall)
                 LazyColumn(Modifier.weight(1f),contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)) {

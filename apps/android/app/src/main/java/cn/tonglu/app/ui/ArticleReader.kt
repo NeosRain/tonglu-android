@@ -987,7 +987,7 @@ private fun ReaderArticleHeading(article: LearningArticle, paper: PaperPreset) {
             fontFamily = FontFamily.SansSerif, letterSpacing = 0.sp)
         Text("${article.author} · ${article.licenseLabel}", fontSize = 12.sp, lineHeight = 20.sp,
             color = paper.muted, modifier = Modifier.padding(top = 10.dp))
-        if (article.kind == "LINK") OutlinedButton(onClick = { openReadingLink(context, article.sourceUrl) }, modifier = Modifier.padding(top = 14.dp)) {
+        if (article.kind == "LINK") FilledTonalButton(onClick = { openReadingLink(context, article.sourceUrl) }, modifier = Modifier.padding(top = 14.dp)) {
             Icon(Icons.Outlined.OpenInNew, null, modifier = Modifier.size(17.dp))
             Text(if (article.isGitHub) "阅读 GitHub 原文" else "阅读原文", modifier = Modifier.padding(start = 8.dp))
         }
@@ -1234,8 +1234,8 @@ private fun ReaderToc(headings: List<ReaderHeading>, currentIndex: Int?, muted: 
     defaultBookTab: Boolean = true, isCurrent: (ReaderDocument) -> Boolean = { false }) {
     var bookTab by remember { mutableStateOf(chapters.isNotEmpty() && defaultBookTab) }
     if (chapters.isNotEmpty()) Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = bookTab, onClick = { bookTab = true }, label = { Text("全书章节") })
-        FilterChip(selected = !bookTab, onClick = { bookTab = false }, label = { Text("本页目录") })
+        ElevatedFilterChip(selected = bookTab, onClick = { bookTab = true }, label = { Text("全书章节") })
+        ElevatedFilterChip(selected = !bookTab, onClick = { bookTab = false }, label = { Text("本页目录") })
     }
     if (bookTab && chapters.isNotEmpty()) {
         Text("全书章节 · ${chapters.size} 章", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
@@ -1320,7 +1320,7 @@ private fun TranslateBar(paper: PaperPreset, mode: Int, onMode: (Int) -> Unit,
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                 listOf("原文" to 0, "译文" to 1, "双语" to 2).forEach { (label, m) ->
-                    FilterChip(selected = mode == m, onClick = { onMode(m) },
+                    ElevatedFilterChip(selected = mode == m, onClick = { onMode(m) },
                         label = { Text(label, fontSize = 12.sp) },
                         modifier = Modifier.padding(end = 6.dp).heightIn(min = 30.dp))
                 }

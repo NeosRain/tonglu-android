@@ -243,7 +243,7 @@ private fun BookOriginalPrice(price: Int, modifier: Modifier = Modifier) {
 @Composable
 private fun BookOfficialTag() {
     val shape = RoundedCornerShape(4.dp)
-    Text(stringResource(R.string.book_official), Modifier.border(1.dp, BooksColors.line, shape)
+    Text(stringResource(R.string.book_official), Modifier.background(BooksColors.mossSurface, shape)
         .padding(horizontal = 5.dp, vertical = 1.dp), color = BooksColors.moss,
         style = MaterialTheme.typography.labelSmall, maxLines = 1)
 }

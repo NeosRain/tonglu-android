@@ -17,12 +17,12 @@ internal fun ThemeModePicker() {
         Text("主题模式", style = MaterialTheme.typography.bodyLarge)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ThemeMode.entries.forEach { mode ->
-                FilterChip(selected = AppTheme.modeState == mode,
+                FilterChip(border = null, selected = AppTheme.modeState == mode,
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = AppColors.Accent,
                         selectedLabelColor = AppColors.OnAccent,
                         labelColor = AppColors.TextSecondary,
-                        containerColor = AppColors.Surface),
+                        containerColor = AppColors.ChipIdle),
                     onClick = { AppTheme.setMode(context, mode) }, label = { Text(mode.label) })
             }
         }

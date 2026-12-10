@@ -49,8 +49,8 @@ internal fun ColumnScope.StaffCampusQueue(
             .onFailure { failure = it.staffMessage() }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(selected = filter == "PENDING", onClick = { filter = "PENDING" }, label = { Text("待审核 / 复核") })
-        FilterChip(selected = filter == "AUTO_APPROVED", onClick = { filter = "AUTO_APPROVED" }, label = { Text("已自动通过") })
+        ElevatedFilterChip(selected = filter == "PENDING", onClick = { filter = "PENDING" }, label = { Text("待审核 / 复核") })
+        ElevatedFilterChip(selected = filter == "AUTO_APPROVED", onClick = { filter = "AUTO_APPROVED" }, label = { Text("已自动通过") })
     }
     LazyColumn(
         Modifier.fillMaxWidth().weight(1f),

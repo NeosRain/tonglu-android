@@ -1,7 +1,6 @@
 package cn.tonglu.app.ui.profile
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.LegalDocumentLinks
@@ -335,8 +334,7 @@ private fun ProfileShortcutGrid(shortcuts: List<ProfileShortcut>) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             BadgedBox(badge = { ProfileUnreadBadge(shortcut.unread) }) {
-                                Box(Modifier.size(44.dp).border(Dp.Hairline,
-                                    AppColors.TextPrimary.copy(alpha = .22f), RoundedCornerShape(14.dp)),
+                                Box(Modifier.size(44.dp).background(AppColors.ChipIdle, RoundedCornerShape(14.dp)),
                                     contentAlignment = Alignment.Center) {
                                     Icon(shortcut.icon, contentDescription = null, tint = shortcut.color,
                                         modifier = Modifier.size(24.dp))

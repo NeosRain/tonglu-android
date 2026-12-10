@@ -415,7 +415,7 @@ internal fun StaffReasonDialog(
 
 @Composable
 private fun StaffChoice(label: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    FilterChip(
+    FilterChip(border = null,
         selected = selected, onClick = onClick, label = { Text(label) }, enabled = enabled,
         colors = FilterChipDefaults.filterChipColors(
             containerColor = AppColors.ChipIdle, labelColor = AppColors.TextPrimary,

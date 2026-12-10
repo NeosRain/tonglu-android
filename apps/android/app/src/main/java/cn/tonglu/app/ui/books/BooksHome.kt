@@ -1,7 +1,6 @@
 package cn.tonglu.app.ui.books
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,7 +8,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -26,7 +24,6 @@ import cn.tonglu.app.R
 import cn.tonglu.app.data.books.*
 import cn.tonglu.app.ui.HeaderSearchColors
 import cn.tonglu.app.ui.SearchField
-import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.TopEdgeContentLayout
 import cn.tonglu.app.ui.glass.topEdgeFade
 import cn.tonglu.app.ui.launchOrigin
@@ -327,7 +324,7 @@ internal fun BooksHome(
 @Composable
 private fun BooksSearch(query: String, onQuery: (String) -> Unit, modifier: Modifier) {
     val palette = BooksColors
-    SearchField(query, onQuery, modifier.border(1.dp, palette.line, RoundedCornerShape(GlassTokens.SearchCornerDp.dp)),
+    SearchField(query, onQuery, modifier,
         hint = stringResource(R.string.book_search_hint), headerColors = HeaderSearchColors(palette.slip, palette.ink))
 }
 

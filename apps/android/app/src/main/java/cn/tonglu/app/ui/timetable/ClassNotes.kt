@@ -699,7 +699,7 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
                             Text("播放速度", color = AppColors.TextSecondary)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 listOf(.5f, 1f, 1.25f, 1.5f, 2f).forEach { speed ->
-                                    FilterChip(selected = audioPlayer.speed == speed,
+                                    ElevatedFilterChip(selected = audioPlayer.speed == speed,
                                         onClick = { audioPlayer.changeSpeed(speed) },
                                         label = { Text("${speed.toString().removeSuffix(".0")}×") })
                                 }

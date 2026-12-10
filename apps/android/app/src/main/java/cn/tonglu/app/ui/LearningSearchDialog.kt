@@ -104,7 +104,8 @@ internal fun LearningSearchDialog(catalog: LearningCatalog, initialQuery: String
                     Text(if (articleId == null) "学习资料" else if (articleId == "how-to-live-better") "整本指南" else "当前文章", color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp, modifier = Modifier.padding(end = 20.dp))
                 }
-                OutlinedTextField(value = query, onValueChange = { if (it.length <= 400) { generation++; job?.cancel(); phase = 0; query = it; answer = null; message = null; hits = emptyList(); searched = "" } },
+                TextField(value = query, onValueChange = { if (it.length <= 400) { generation++; job?.cancel(); phase = 0; query = it; answer = null; message = null; hits = emptyList(); searched = "" } },
+                    shape = OutlinedTextFieldDefaults.shape, colors = filledSearchFieldColors(),
                     placeholder = { Text("想了解什么？") }, minLines = 1, maxLines = 3,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

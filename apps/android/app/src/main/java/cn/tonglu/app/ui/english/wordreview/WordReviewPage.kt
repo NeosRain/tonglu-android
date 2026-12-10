@@ -134,10 +134,10 @@ internal fun WordReviewPage(word: EnglishWord, number: Int, total: Int, saving: 
                         if (revealed) onAnswer(remembered == true) else remembered = true
                     }
                     if (maxWidth < 280.dp || LocalDensity.current.fontScale > 1.5f) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = firstAction, enabled = canGradeCard(saving), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(firstLabel) }
+                        FilledTonalButton(onClick = firstAction, enabled = canGradeCard(saving), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(firstLabel) }
                         Button(onClick = secondAction, enabled = canGradeCard(saving), modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(secondLabel) }
                     } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        OutlinedButton(onClick = firstAction, enabled = canGradeCard(saving), modifier = Modifier.weight(1f).heightIn(min = 54.dp)) { Text(firstLabel) }
+                        FilledTonalButton(onClick = firstAction, enabled = canGradeCard(saving), modifier = Modifier.weight(1f).heightIn(min = 54.dp)) { Text(firstLabel) }
                         Button(onClick = secondAction, enabled = canGradeCard(saving), modifier = Modifier.weight(1f).heightIn(min = 54.dp)) { Text(secondLabel) }
                     }
                 }

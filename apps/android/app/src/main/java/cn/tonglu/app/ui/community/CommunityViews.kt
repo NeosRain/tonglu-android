@@ -1,6 +1,5 @@
 package cn.tonglu.app.ui.community
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.ScrollableState
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.community.communityErrorMessage
 import cn.tonglu.app.data.community.communityResult
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.filledSearchFieldColors
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
 import cn.tonglu.app.ui.glass.TopEdgeContentLayout
 import cn.tonglu.app.ui.glass.topBarScrollPx
@@ -164,6 +164,8 @@ internal fun CommunityGrid(
     gridState: LazyGridState = rememberLazyGridState(),
     fixedColumns: Int? = null,
     modifier: Modifier = Modifier,
+    sidePadding: Dp = 14.dp,
+    itemSpacing: Dp = 8.dp,
     content: LazyGridScope.() -> Unit,
 ) {
     val window = LocalConfiguration.current
@@ -176,11 +178,11 @@ internal fun CommunityGrid(
             state = gridState,
             modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 14.dp, end = 14.dp, top = feedHeaderHeight + 8.dp,
+                start = sidePadding, end = sidePadding, top = feedHeaderHeight + itemSpacing,
                 bottom = bottom.calculateBottomPadding(),
             ),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(itemSpacing),
+            horizontalArrangement = Arrangement.spacedBy(itemSpacing),
             content = content,
         )
     }
@@ -263,19 +265,14 @@ internal fun CommunityField(
 ) {
     Text(label, color = AppColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
     val shape = RoundedCornerShape(14.dp)
-    val colors = if (appGlass) TextFieldDefaults.colors(
-        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-        disabledContainerColor = Color.Transparent, focusedIndicatorColor = Color.Transparent,
-        unfocusedIndicatorColor = Color.Transparent, disabledIndicatorColor = Color.Transparent,
-    ) else TextFieldDefaults.colors(
+    val colors = if (appGlass) filledSearchFieldColors() else TextFieldDefaults.colors(
         focusedContainerColor = AppColors.SurfaceOpaque, unfocusedContainerColor = AppColors.SurfaceOpaque,
         disabledContainerColor = AppColors.SurfaceOpaque, focusedIndicatorColor = AppColors.SurfaceOpaque,
         unfocusedIndicatorColor = AppColors.SurfaceOpaque, disabledIndicatorColor = AppColors.SurfaceOpaque,
     )
     TextField(
         value, { onChange(it.take(limit)) }, enabled = enabled, singleLine = lines == 1, minLines = lines,
-        modifier = Modifier.fillMaxWidth().then(if (appGlass)
-            Modifier.border(Dp.Hairline, AppColors.TextPrimary.copy(alpha = .30f), shape) else Modifier),
+        modifier = Modifier.fillMaxWidth(),
         shape = shape, colors = colors,
     )
 }

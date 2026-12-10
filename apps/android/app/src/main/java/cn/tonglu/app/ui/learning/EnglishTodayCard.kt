@@ -169,7 +169,7 @@ internal fun EnglishTodayCard(
                 color = AppColors.TextSecondary)
             if (editingGoal) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(10, 20, 30).forEach { goal ->
-                    FilterChip(selected = settings.dailyGoal == goal, enabled = !saving,
+                    ElevatedFilterChip(selected = settings.dailyGoal == goal, enabled = !saving,
                         onClick = {
                             saving = true
                             scope.launch {

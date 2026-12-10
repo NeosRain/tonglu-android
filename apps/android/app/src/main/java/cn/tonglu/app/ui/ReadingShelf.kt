@@ -196,7 +196,7 @@ internal fun ReadingShelfScreen(
                         "书签" to bookmarkList.size,
                         "笔记" to noteList.size,
                     ).forEachIndexed { index, entry ->
-                        FilterChip(
+                        ElevatedFilterChip(
                             selected = tab == index,
                             onClick = { tab = index },
                             label = { Text("${entry.first} ${entry.second}") },

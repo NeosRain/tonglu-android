@@ -457,7 +457,7 @@ internal fun LearningScreen(
             if (catalogQuery.isBlank()) item(key = "tabs") {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("分类", "最近收录", "收藏").forEachIndexed { index, title ->
-                        FilterChip(selected = tab == index, onClick = { tab = index; focusPath = emptyList() }, label = { Text(title) })
+                        ElevatedFilterChip(selected = tab == index, onClick = { tab = index; focusPath = emptyList() }, label = { Text(title) })
                     }
                 }
             }

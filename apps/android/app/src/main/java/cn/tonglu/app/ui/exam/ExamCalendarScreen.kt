@@ -52,7 +52,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextField
@@ -473,7 +473,7 @@ private fun CetEntryCard(
                 Button(onClick = onOpenOfficial, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
                     Text("官方入口", fontSize = 13.sp)
                 }
-                OutlinedButton(onClick = onOpenMaterials, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
+                FilledTonalButton(onClick = onOpenMaterials, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)) {
                     Text("备考材料", fontSize = 13.sp)
                 }
             }

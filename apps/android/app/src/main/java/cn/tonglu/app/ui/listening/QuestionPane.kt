@@ -19,7 +19,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -102,7 +102,7 @@ internal fun QuestionPane(
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { onlyWrong = false }, enabled = onlyWrong) { Text("全部题") }
-                OutlinedButton(onClick = { onlyWrong = true }, enabled = wrongHere.isNotEmpty()) {
+                FilledTonalButton(onClick = { onlyWrong = true }, enabled = wrongHere.isNotEmpty()) {
                     Text(if (wrongHere.isEmpty()) "错题本（空）" else "只练错题（${wrongHere.size}）")
                 }
             }
@@ -245,7 +245,7 @@ private fun QuestionCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (sentenceIndex != null) {
-                        OutlinedButton(onClick = { onPlaySentence(sentenceIndex) }) {
+                        FilledTonalButton(onClick = { onPlaySentence(sentenceIndex) }) {
                             Icon(Icons.Outlined.PlayArrow, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("听原文第 ${sentenceIndex + 1} 句")

@@ -4,7 +4,6 @@ import kotlinx.coroutines.launch
 import cn.tonglu.app.data.ApiFactory
 import cn.tonglu.app.data.FeedbackSubmission
 import android.os.Build
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.*
@@ -72,7 +71,7 @@ internal fun FeedbackDialog(onClose: () -> Unit) {
                     notice?.let { Text(it, color = AppColors.TextPrimary) }
                 }
                 FlowRow(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(enabled = ready, onClick = {
+                    FilledTonalButton(enabled = ready, onClick = {
                         clipboard.setText(AnnotatedString(title.trim() + "\n\n" + body))
                         notice = "已复制，可粘贴到你选择的反馈渠道。"
                     }) { Text("复制反馈") }
@@ -109,12 +108,12 @@ private fun FeedbackInput(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        color = AppColors.SurfaceOpaque,
-        border = BorderStroke(1.dp, if (focused) AppColors.Accent else AppColors.Divider),
+        color = AppColors.ChipIdle,
     ) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = AppColors.TextSecondary)
+                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                    color = if (focused) AppColors.AccentInk else AppColors.TextSecondary)
                 Text("${value.length}/$limit", style = MaterialTheme.typography.labelSmall, color = AppColors.TextMuted)
             }
             BasicTextField(

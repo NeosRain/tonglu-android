@@ -22,6 +22,14 @@ class DarkGlassBarsTest {
     }
 
     @Test
+    fun glassNavigationTintKeepsThePanelNearlyClearInBothThemes() {
+        listOf(false, true).forEach { dark ->
+            val surface = AppPalette.Moss.colors(dark).surface
+            assertTrue(GlassTokens.navigationSurface(surface, dark, glass = true).alpha <= .20f)
+        }
+    }
+
+    @Test
     fun reducedMotionUsesOnlyTransparentAndScrolledStates() {
         assertEquals(0f, topBarFadeFraction(0f, 120f, reduceMotion = true), 0f)
         assertEquals(1f, topBarFadeFraction(1f, 120f, reduceMotion = true), 0f)
@@ -43,13 +51,12 @@ class DarkGlassBarsTest {
             listOf(false, true).forEach { dark ->
                 val colors = palette.colors(dark)
                 val tint = GlassTokens.navigationSurface(colors.surface, dark, glass = true)
-                assertTrue(tint.alpha in 0.35f..0.51f)
                 val ink = if (dark) DarkPalette.TextPrimary else AppColors.TextPrimary
                 val selected = GlassTokens.navigationGlassAccent(colors.accentInk, ink)
                 val inactive = if (dark) GlassTokens.DarkNavigationInactive else ink
                 val contrast = GlassTokens.navigationBackdropContrast(dark)
                 val brightness = GlassTokens.navigationBackdropBrightness(dark)
-                val indicator = if (dark) GlassTokens.DarkNavigationIndicator else Color.Black.copy(alpha = .14f)
+                val indicator = GlassTokens.navigationGlassIndicator(dark)
                 listOf(0f, 1f).forEach { sample ->
                     // Kyant colorControls 调整对比度、亮度后，再叠加表面染色和选中胶囊。
                     val tone = (sample - .5f) * contrast + .5f + brightness

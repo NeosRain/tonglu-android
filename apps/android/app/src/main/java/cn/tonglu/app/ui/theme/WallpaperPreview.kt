@@ -102,7 +102,7 @@ internal fun WallpaperPreviewDialog(onClose: () -> Unit) {
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
-                            FilterChip(selected = AppTheme.modeState == mode,
+                            ElevatedFilterChip(selected = AppTheme.modeState == mode,
                                 onClick = { AppTheme.setMode(context, mode) },
                                 label = { Text(when (mode) {
                                     ThemeMode.System -> "跟随系统"

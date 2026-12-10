@@ -1,8 +1,5 @@
 package cn.tonglu.app.ui.community
 
-import cn.tonglu.app.ui.glass.AppSurfaceShape
-import cn.tonglu.app.ui.glass.appSurface
-
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -56,6 +53,10 @@ import cn.tonglu.app.ui.square.toCategoryName
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+internal val CommunityPostCardCorner = 10.dp
+internal val CommunityPostCardShape = RoundedCornerShape(CommunityPostCardCorner)
+internal val CommunityPostCardGap = 10.dp
 
 internal class CommunityPostInteractions(
     private val viewModel: AppViewModel,
@@ -230,7 +231,7 @@ internal fun PostInteractionCount(
 internal fun CommunityPostCard(post: PostDto, source: String?, actions: CommunityActions, appGlass: Boolean = false) {
     val context = LocalContext.current
     val interactions = actions.interactions
-    val origin = rememberLaunchSource(post.id, 16.dp, AppColors.Surface)
+    val origin = rememberLaunchSource(post.id, CommunityPostCardCorner, AppColors.SurfaceOpaque)
     val open = { origin.launch { actions.openPost(post) } }
     val content = remember(post.body) { decodeCommunityPostLayout(post.body) }
     val media = remember(content) { parseCommunityPostMedia(content.markdown) }
@@ -246,8 +247,8 @@ internal fun CommunityPostCard(post: PostDto, source: String?, actions: Communit
     val time = remember(post.createdAt) { relativeIsoTime(post.createdAt) }
     val sourceName = source ?: post.category.toCategoryName()
     val like = interactions.likes[post.id]
-    Surface(Modifier.fillMaxWidth().launchOrigin(origin).then(if (appGlass) Modifier.appSurface() else Modifier),
-        shape = AppSurfaceShape, color = if (appGlass) Color.Transparent else AppColors.Surface,
+    Surface(Modifier.fillMaxWidth().launchOrigin(origin),
+        shape = CommunityPostCardShape, color = AppColors.SurfaceOpaque,
         contentColor = AppColors.TextPrimary) {
         Column(Modifier.clickable(onClick = open).padding(start = 14.dp, end = 14.dp, top = 7.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

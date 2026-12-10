@@ -27,14 +27,14 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ElevatedAssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ElevatedFilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -351,7 +351,7 @@ private fun PackLibraryPane(library: ListeningLibrary, onDone: (String) -> Unit,
             OutlinedCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(message, style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = {
+                    FilledTonalButton(onClick = {
                         scope.launch {
                             loading = true; error = null
                             val rows = LearningPacks.catalog(context, api)
@@ -463,7 +463,7 @@ private fun PackCard(pack: LearningPack, state: LearningPacks.PackState, busy: B
                             }
                         }
                         LearningPacks.PackState.Available -> {
-                            OutlinedButton(onClick = onAction, modifier = Modifier.weight(1f)) { Text("加入学习") }
+                            FilledTonalButton(onClick = onAction, modifier = Modifier.weight(1f)) { Text("加入学习") }
                         }
                     }
                 }
@@ -516,7 +516,7 @@ private fun ImportPane(onCancel: () -> Unit,
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { pickAudio.launch(arrayOf("audio/*")) }) { Text("选择音频") }
+                FilledTonalButton(onClick = { pickAudio.launch(arrayOf("audio/*")) }) { Text("选择音频") }
                 Text(if (audioName.isBlank()) "还没选" else audioName,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
@@ -524,7 +524,7 @@ private fun ImportPane(onCancel: () -> Unit,
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = { pickText.launch(arrayOf("text/*")) }) { Text("从 txt 导入文本") }
+                FilledTonalButton(onClick = { pickText.launch(arrayOf("text/*")) }) { Text("从 txt 导入文本") }
                 Text("也可以直接在下面粘贴", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.CenterVertically))
@@ -770,10 +770,10 @@ private fun StudioPane(material: ListeningMaterial, library: ListeningLibrary, r
     if (hasQuestions) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = tab == StudioTab.Sentence,
+            ElevatedFilterChip(selected = tab == StudioTab.Sentence,
                 onClick = { if (tab != StudioTab.Sentence) { stopAll(); tab = StudioTab.Sentence } },
                 label = { Text("句子训练") })
-            FilterChip(selected = tab == StudioTab.Question,
+            ElevatedFilterChip(selected = tab == StudioTab.Question,
                 onClick = { if (tab != StudioTab.Question) { stopAll(); tab = StudioTab.Question } },
                 label = { Text("做题（${material.questionList.size}）") })
         }
@@ -830,7 +830,7 @@ private fun StudioPane(material: ListeningMaterial, library: ListeningLibrary, r
                         enabled = loaded, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(0.6f, 0.8f, 1.0f, 1.25f).forEach { v ->
-                            FilterChip(selected = speed == v, onClick = { speed = v; player.speed(v) },
+                            ElevatedFilterChip(selected = speed == v, onClick = { speed = v; player.speed(v) },
                                 label = { Text(if (v == 1.0f) "原速" else "${v}x") })
                         }
                     }
@@ -859,14 +859,14 @@ private fun StudioPane(material: ListeningMaterial, library: ListeningLibrary, r
                         }, enabled = loaded && nextIndex >= 0) {
                             Text(if (nextIndex >= 0) "把当前位置标为第 ${nextIndex + 1} 句起点" else "全部句子已打点")
                         }
-                        OutlinedButton(onClick = {
+                        FilledTonalButton(onClick = {
                             range = null; pause()
                             library.clearTimeline(material.id)
                             onChanged(); onNotice("时间轴已清空，可以重打")
                         }, enabled = aligned > 0) { Text("清空重打") }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        FilterChip(selected = loop, onClick = { loop = !loop }, label = { Text("单句循环") })
+                        ElevatedFilterChip(selected = loop, onClick = { loop = !loop }, label = { Text("单句循环") })
                     }
                 }
             }
@@ -880,7 +880,7 @@ private fun StudioPane(material: ListeningMaterial, library: ListeningLibrary, r
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         material.words.forEach { w ->
-                            AssistChip(onClick = { onLookupWord(w) }, label = { Text(w) })
+                            ElevatedAssistChip(onClick = { onLookupWord(w) }, label = { Text(w) })
                         }
                     }
                 }
@@ -892,10 +892,10 @@ private fun StudioPane(material: ListeningMaterial, library: ListeningLibrary, r
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("跟读方式", fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !syncMode, onClick = {
+                        ElevatedFilterChip(selected = !syncMode, onClick = {
                             if (syncMode) { stopAll() }; syncMode = false
                         }, label = { Text("先听后录") })
-                        FilterChip(selected = syncMode, onClick = {
+                        ElevatedFilterChip(selected = syncMode, onClick = {
                             if (!syncMode) { stopAll() }; syncMode = true
                         }, label = { Text("同步跟读") })
                     }
@@ -1003,7 +1003,7 @@ private fun StudioPane(material: ListeningMaterial, library: ListeningLibrary, r
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     words.take(6).forEach { w ->
-                                        AssistChip(onClick = {
+                                        ElevatedAssistChip(onClick = {
                                             library.addWord(material.id, w)
                                             onChanged(); onToast("已加入本次生词：$w")
                                         }, label = { Text(w) })

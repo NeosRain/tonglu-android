@@ -37,7 +37,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -617,7 +617,7 @@ internal fun LiaodongScheduleImportScreen(
                                 saveQrToGallery(shot)
                             },
                         ) { Text("保存二维码") }
-                        OutlinedButton(onClick = {
+                        FilledTonalButton(onClick = {
                             status = if (jwOpenWeCom(appContext)) {
                                 "已打开企业微信：右上角 ➕ → 扫一扫"
                             } else {

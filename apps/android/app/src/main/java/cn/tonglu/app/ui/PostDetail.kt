@@ -5,7 +5,6 @@ import cn.tonglu.app.ui.profile.publicProfileLink
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -91,7 +90,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.text.BasicTextField
@@ -608,7 +606,6 @@ private fun PostLikeHero(
         Surface(
             shape = RoundedCornerShape(50),
             color = if (liked) accent.copy(alpha = 0.12f) else AppColors.ChipIdle,
-            border = BorderStroke(1.dp, if (liked) accent.copy(alpha = 0.45f) else AppColors.Divider),
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(50))
@@ -711,7 +708,7 @@ private fun CommentEmptyState(accent: Color, signedIn: Boolean, onCompose: () ->
  * 每一条都开一次 backdrop 采样 + blur + lens，等于把整屏玻璃的开销乘上屏内条数 ——
  * 实测弹层 1.9% jank 的瓶颈就在 GPU，这样铺一定会拖帧。
  * 真玻璃只留给**数量固定**的浮层（顶栏、底部回复条）；这里用
- * 「半透底色 + 高光描边 + 内阴影」凑出同样的观感，滚动时零额外开销。
+ * 浅色填充区分操作区与正文。
  */
 @Composable
 private fun GlassPill(
@@ -722,12 +719,10 @@ private fun GlassPill(
     content: @Composable RowScope.() -> Unit,
 ) {
     val container = if (active) accent.copy(alpha = 0.16f) else AppColors.ChipIdle.copy(alpha = 0.62f)
-    val edge = if (active) accent.copy(alpha = 0.30f) else AppColors.TextPrimary.copy(alpha = 0.10f)
     Row(
         Modifier
             .clip(RoundedCornerShape(50))
             .background(container)
-            .border(0.5.dp, edge, RoundedCornerShape(50))
             // 未登录时禁用点击（与旧版「点赞按钮 enabled」同一口径）：
             // 让它能看见但点不动，比点了没反应好。
             .clickable(enabled = enabled, onClick = onClick)

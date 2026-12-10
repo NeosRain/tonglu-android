@@ -217,13 +217,13 @@ private fun SelectBody(book: PersonalWordBook, selected: Set<String>, level: Str
             Text("难度", fontWeight = FontWeight.Medium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BookArticleGenerator.levels.forEach { option ->
-                    FilterChip(selected = level == option, onClick = { onLevel(option) }, label = { Text(option) })
+                    ElevatedFilterChip(selected = level == option, onClick = { onLevel(option) }, label = { Text(option) })
                 }
             }
             Text("篇幅", fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 BookArticleGenerator.lengths.keys.forEach { option ->
-                    FilterChip(selected = lengthLabel == option, onClick = { onLength(option) },
+                    ElevatedFilterChip(selected = lengthLabel == option, onClick = { onLength(option) },
                         label = { Text(option.substringBefore("（")) })
                 }
             }
@@ -298,7 +298,7 @@ private fun PreviewBody(draft: BookArticleDraft, coverage: BookArticleCoverage?,
                     if (result.extraLongWords.isNotEmpty()) "：${result.extraLongWords.take(10).joinToString("、")}" else "",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    OutlinedButton(onClick = onRegenerate) { Text("重新生成") }
+                    FilledTonalButton(onClick = onRegenerate) { Text("重新生成") }
                 }
             }
         }

@@ -271,9 +271,9 @@ internal fun IntensiveReader(article: IntensiveArticle, preferences: SharedPrefe
             item {
                 Text("正文字号",style=MaterialTheme.typography.labelLarge)
                 Row(verticalAlignment=Alignment.CenterVertically) {
-                    OutlinedButton(onClick={fontSize=(fontSize-1).coerceAtLeast(16);preferences.edit().putInt("readerFont",fontSize).apply()},enabled=fontSize>16) { Text("A−") }
+                    FilledTonalButton(onClick={fontSize=(fontSize-1).coerceAtLeast(16);preferences.edit().putInt("readerFont",fontSize).apply()},enabled=fontSize>16) { Text("A−") }
                     Text(fontSize.toString(),Modifier.padding(horizontal=20.dp))
-                    OutlinedButton(onClick={fontSize=(fontSize+1).coerceAtMost(24);preferences.edit().putInt("readerFont",fontSize).apply()},enabled=fontSize<24) { Text("A+") }
+                    FilledTonalButton(onClick={fontSize=(fontSize+1).coerceAtMost(24);preferences.edit().putInt("readerFont",fontSize).apply()},enabled=fontSize<24) { Text("A+") }
                 }
             }
             item { Text("文章朗读声音",style=MaterialTheme.typography.labelLarge)

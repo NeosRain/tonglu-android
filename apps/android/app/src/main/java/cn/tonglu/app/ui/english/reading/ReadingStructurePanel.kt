@@ -192,9 +192,9 @@ internal fun ReadingStructurePanel(
                             verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             analysis.components.forEach { component ->
                                 val roleColor = readingRoleColor(component.role, MaterialTheme.colorScheme)
-                                FilterChip(selected = openComponent === component,
+                                FilterChip(border = null, selected = openComponent === component,
                                     onClick = { openComponent = if (openComponent === component) null else component },
-                                    colors = FilterChipDefaults.filterChipColors(labelColor = roleColor,
+                                    colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.secondaryContainer, labelColor = roleColor,
                                         selectedLabelColor = roleColor, selectedContainerColor = roleColor.copy(alpha = 0.12f)),
                                     label = { Text(component.role) })
                             }
