@@ -80,9 +80,21 @@ fun GlassTopBar(
     contentPadding: Dp = 12.dp,
     scrollOffsetPx: (() -> Float)? = null,
     appGlass: Boolean = false,
+    /** 不画任何底板：控件直接浮在内容上，内容自己渐隐到状态栏（首页搜索栏）。 */
+    floating: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
     val safeInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+    if (floating) {
+        Row(
+            modifier.fillMaxWidth().windowInsetsPadding(safeInsets)
+                .padding(top = GlassTokens.TopBarVerticalMarginDp.dp)
+                .height(barHeight).padding(horizontal = contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+        return
+    }
     if (appGlass) {
         Row(
             modifier.appSurface(RectangleShape, rememberBottomBackdrop(backdrop))

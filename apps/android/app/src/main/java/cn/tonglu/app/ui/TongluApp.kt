@@ -555,9 +555,15 @@ private fun TongluAppContent(
     val booksBackdrop = rememberLiquidLayerBackdrop()
     val booksHeaderBackdrop = rememberLiquidLayerBackdrop()
     val profileBackdrop = rememberLiquidLayerBackdrop()
-    val liquidBackdrop = rememberCombinedBackdrop(
-        homeBackdrop, communityBackdrop, communityHeaderBackdrop, booksBackdrop, booksHeaderBackdrop, profileBackdrop,
-    )
+    // 只取当前页的内容：把各页合在一起取样会让别的页（例如社区横幅的绿色）透到当前页的玻璃里。
+    val communityLiquid = rememberCombinedBackdrop(communityBackdrop, communityHeaderBackdrop)
+    val booksLiquid = rememberCombinedBackdrop(booksBackdrop, booksHeaderBackdrop)
+    val liquidBackdrop = when (tabs[mainPager.currentPage]) {
+        MainTab.Home -> homeBackdrop
+        MainTab.Community -> communityLiquid
+        MainTab.Books -> booksLiquid
+        MainTab.Profile -> profileBackdrop
+    }
     val barAutoHide = rememberBarAutoHide()
     val glassTopInset = statusBarTop + GlassTokens.TopBarInsetDp.dp
     LaunchedEffect(currentTab) { barAutoHide.show() }
@@ -1085,6 +1091,7 @@ private fun TongluAppContent(
                         .padding(start = railSpace),
                     contentPadding = if (useRail) 24.dp else 12.dp,
                     scrollOffsetPx = { topBarScroll[selectedTab].readOffset?.invoke() ?: 0f },
+                    floating = true,
                 ) {
                     // 返回穿透冷却期：整条顶栏这一小会儿点不动（见 OverlayDismissGuard）。
                     // 判一次、传给三个控件，而不是各自去读 —— 免得出现「搜索框解禁了、头像还没有」的错位。

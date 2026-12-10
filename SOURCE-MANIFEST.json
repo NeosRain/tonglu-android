@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "922df126b229cf85bc0d9c87cce9060798b9e87e",
+  "sourceCommit": "402861e52d05c3413492a1e4db65f4fc5cfe54e5",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 21925,
-      "sha256": "81322258212bd9fe13a35e63b0f3885ee91919984b2db538dc1d400c8ddd3661"
+      "sha256": "bb499eb03452a68dd5e575854b504a03ebce91ad28c2f21e0d52bf1dc790eb82"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
@@ -1761,8 +1761,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/GlassTopBar.kt",
-      "bytes": 7424,
-      "sha256": "365a6d182ce6dee6558756d3a99055dfd5bf18317274578975762b82d3b8dd15"
+      "bytes": 7950,
+      "sha256": "e1930b370a675409a1091e7102f722b6681725613286910695a5f14cfe29407b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/InteractiveHighlight.kt",
@@ -2571,8 +2571,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 118792,
-      "sha256": "54fbef32eb108489d6bbff9392e8ad2505802eeed330bf89b3e32c50706527ce"
+      "bytes": 119208,
+      "sha256": "aac41a6bcce3b81458db55527a6402372f9a6b761be134f94e92df422cd45e1a"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
