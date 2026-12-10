@@ -12,18 +12,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.LearningArticle
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.glass.GlassTokens
-import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
+import cn.tonglu.app.ui.glass.topEdgeFade
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import cn.tonglu.app.ui.launchOrigin
@@ -51,7 +47,7 @@ internal fun LearningHome(
 ) {
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize().learningScrollViewport(topInset),
+        modifier = Modifier.fillMaxSize().topEdgeFade(topInset),
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = topInset + 20.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -144,14 +140,6 @@ internal fun LearningHome(
             }
         }
     }
-}
-
-/** 夜间渐变顶栏使用状态栏后面的内容作为采样，原顶栏继续裁剪这一区域。 */
-@Composable
-internal fun Modifier.learningScrollViewport(topInset: Dp): Modifier {
-    if (GlassTokens.DarkGlass && LocalGlassNavigationEnabled.current) return this
-    val statusTop = if (topInset > 0.dp) WindowInsets.statusBars.getTop(LocalDensity.current).toFloat() else 0f
-    return drawWithContent { clipRect(top = statusTop) { this@drawWithContent.drawContent() } }
 }
 
 @Composable

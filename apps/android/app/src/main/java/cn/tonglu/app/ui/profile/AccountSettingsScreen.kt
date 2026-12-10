@@ -17,6 +17,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +35,7 @@ import cn.tonglu.app.ui.OverlayMotion
 import cn.tonglu.app.ui.glass.DarkTopBarBackground
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
+import cn.tonglu.app.ui.glass.topEdgeFade
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import cn.tonglu.app.ui.launchClickable
@@ -125,9 +128,12 @@ internal fun AccountSettingsScreen(
                 else WindowInsets.safeDrawing
             val topInset = if (dark) safeTop.asPaddingValues().calculateTopPadding() + 60.dp else 0.dp
             val backdrop = if (dark && LocalGlassNavigationEnabled.current) rememberLayerBackdrop() else null
+            var headerHeight by remember { mutableIntStateOf(0) }
+            val fadeTop = with(LocalDensity.current) { headerHeight.toDp() }
             Box(Modifier.fillMaxSize().windowInsetsPadding(insets)) {
                 Column(Modifier.fillMaxSize()
-                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop).background(background) else Modifier)) {
+                    .then(if (backdrop != null) Modifier.topEdgeFade(fadeTop).layerBackdrop(backdrop).background(background)
+                        else Modifier)) {
                     if (!dark) title()
                     Box(Modifier.fillMaxSize().imePadding(), contentAlignment = Alignment.TopCenter) {
                         Column(
@@ -229,7 +235,8 @@ internal fun AccountSettingsScreen(
                 }
                 if (dark) Box(Modifier.fillMaxWidth()) {
                     DarkTopBarBackground(backdrop, { scrollState.value.toFloat() }, Modifier.matchParentSize())
-                    Box(Modifier.fillMaxWidth().windowInsetsPadding(safeTop)) { title() }
+                    Box(Modifier.fillMaxWidth().onSizeChanged { headerHeight = it.height }
+                        .windowInsetsPadding(safeTop)) { title() }
                 }
             }
             if (session != null && showPassword) ChangePasswordDialog(

@@ -12,6 +12,7 @@ import cn.tonglu.app.ui.glass.DarkTopBarBackground
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.glass.topBarScrollPx
+import cn.tonglu.app.ui.glass.topEdgeFade
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.material.icons.automirrored.rounded.Article
@@ -35,7 +36,6 @@ import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 import cn.tonglu.app.ui.MainHeaderRowHeight
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
-import cn.tonglu.app.ui.statusBarScrim
 
 import android.os.Build
 import androidx.compose.foundation.clickable
@@ -173,7 +173,7 @@ internal fun ProfileCategoryPage(
                     contentAlignment = Alignment.TopCenter) {
                     Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
                         if (!dark) header()
-                        LazyColumn(Modifier.weight(1f).fillMaxWidth(),
+                        LazyColumn(Modifier.weight(1f).fillMaxWidth().topEdgeFade(if (backdrop != null) topInset else 0.dp),
                             state = listState,
                             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = topInset, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -253,8 +253,9 @@ internal fun ProfileScreen(
         }
         val bottomPadding = LocalMainNavigationBottomPadding.current
         LazyColumn(
-            Modifier.fillMaxSize().profileListFade(bottomPadding)
-                .then(if (flatHeader) Modifier.clipToBounds() else Modifier.statusBarScrim(topInset)),
+            Modifier.fillMaxSize()
+                .then(if (flatHeader) Modifier.clipToBounds() else Modifier)
+                .profileListFade(top = if (flatHeader) 0.dp else topInset, bottomPadding = bottomPadding),
             state = listState,
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp,
                 top = if (flatHeader) 8.dp else topInset + 4.dp, bottom = bottomPadding),
@@ -297,14 +298,17 @@ internal fun ProfileScreen(
     }
 }
 
-private fun Modifier.profileListFade(bottomPadding: Dp): Modifier =
-    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+/** 顶部有渐隐时，两段遮罩共用同一离屏层。 */
+private fun Modifier.profileListFade(top: Dp, bottomPadding: Dp): Modifier =
+    topEdgeFade(top)
+        .then(if (top > 0.dp) Modifier else Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen })
         .drawWithContent {
             drawContent()
+            val feather = 24.dp.toPx()
             val start = (size.height - bottomPadding.toPx() + 4.dp.toPx()).coerceAtLeast(0f)
             drawRect(
                 brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent),
-                    startY = start, endY = start + 24.dp.toPx()),
+                    startY = start, endY = start + feather),
                 blendMode = BlendMode.DstIn,
             )
         }

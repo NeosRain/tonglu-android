@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.glass.glassTopEdgeFade
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import cn.tonglu.app.ui.glass.GlassTokens
@@ -264,7 +265,7 @@ internal fun QuestionBankScreen(
             val headerInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() +
                 GlassTokens.TopBarHeightDp.dp + GlassTokens.TopBarVerticalMarginDp.dp
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
+                Box(Modifier.fillMaxSize().glassTopEdgeFade(headerInset).layerBackdrop(backdrop)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(modifier = Modifier.widthIn(max = 880.dp).fillMaxSize(), state = listState,
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = headerInset + 16.dp, bottom = 24.dp),
@@ -790,7 +791,7 @@ internal fun BankQuizPane(
             val headerInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() +
                 barHeight + GlassTokens.TopBarVerticalMarginDp.dp
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
+                Box(Modifier.fillMaxSize().glassTopEdgeFade(headerInset).layerBackdrop(backdrop)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
                     modifier = Modifier.widthIn(max = 880.dp).fillMaxSize(),

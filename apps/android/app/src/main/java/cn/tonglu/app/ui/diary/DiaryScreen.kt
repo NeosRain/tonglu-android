@@ -27,6 +27,7 @@ import cn.tonglu.app.ui.OverlayLayerHost
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.glass.topEdgeFade
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import cn.tonglu.app.ui.launchOrigin
@@ -220,7 +221,7 @@ internal fun DiaryLayout(
                     Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = top + 4.dp)) { aboveList() }
                 }
                 LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth(),
+                    Modifier.weight(1f).fillMaxWidth().topEdgeFade(if (glass && aboveList == null) top else 0.dp),
                     state = list,
                     contentPadding = PaddingValues(
                         start = 16.dp, end = 16.dp, top = if (aboveList == null) top + 12.dp else 8.dp, bottom = 20.dp,

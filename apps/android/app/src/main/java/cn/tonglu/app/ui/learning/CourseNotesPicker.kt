@@ -15,6 +15,7 @@ import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.glass.glassTopEdgeFade
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import cn.tonglu.app.ui.glass.GlassTokens
@@ -65,7 +66,7 @@ internal fun CourseNotesPicker(
             val headerInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() +
                 GlassTokens.TopBarHeightDp.dp + GlassTokens.TopBarVerticalMarginDp.dp
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).imePadding()) {
-                Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
+                Box(Modifier.fillMaxSize().glassTopEdgeFade(headerInset).layerBackdrop(backdrop)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), contentAlignment = Alignment.TopCenter) {
                     LazyVerticalGrid(columns = GridCells.Adaptive(280.dp), state = listState, modifier = Modifier.widthIn(max = 1000.dp).fillMaxSize(),
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = headerInset + 20.dp, bottom = 24.dp),

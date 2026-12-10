@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -40,6 +42,7 @@ import cn.tonglu.app.ui.glass.DarkTopBarBackground
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.glass.topBarScrollPx
+import cn.tonglu.app.ui.glass.topEdgeFade
 import coil3.compose.AsyncImage
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -194,11 +197,13 @@ internal fun ProfileListPage(
     val listState = rememberLazyListState()
     val dark = GlassTokens.DarkGlass
     val backdrop = if (dark && LocalGlassNavigationEnabled.current) rememberLayerBackdrop() else null
+    var headerHeight by remember { mutableIntStateOf(0) }
+    val fadeTop = with(LocalDensity.current) { headerHeight.toDp() }
     Box(Modifier.fillMaxSize()
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
         contentAlignment = Alignment.TopCenter) {
         Box(Modifier.fillMaxSize().then(if (backdrop == null) Modifier
-            else Modifier.layerBackdrop(backdrop).background(AppColors.CanvasOpaque)),
+            else Modifier.topEdgeFade(fadeTop).layerBackdrop(backdrop).background(AppColors.CanvasOpaque)),
             contentAlignment = Alignment.TopCenter) {
             LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(),
                 state = listState,
@@ -213,7 +218,8 @@ internal fun ProfileListPage(
                 Spacer(Modifier.matchParentSize().background(AppColors.CanvasOpaque))
             }
             Row(Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).fillMaxWidth()
-                .windowInsetsPadding(safeTop).heightIn(min = 56.dp).padding(horizontal = 8.dp),
+                .onSizeChanged { headerHeight = it.height }.windowInsetsPadding(safeTop)
+                .heightIn(min = 56.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 BackButton(onClick = onClose, contentDescription = "返回我的")
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,

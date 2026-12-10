@@ -9,7 +9,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -17,8 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,6 +33,7 @@ import cn.tonglu.app.ui.rememberOverlayMotion
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.glass.GlassTokens
+import cn.tonglu.app.ui.glass.topEdgeFade
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
@@ -109,12 +107,9 @@ internal fun VocabDiagnosisPane(
             val barHeight = maxOf(GlassTokens.TopBarHeightDp.dp, GlassTokens.TopBarHeightDp.dp * LocalDensity.current.fontScale)
             val headerInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() +
                 barHeight + GlassTokens.TopBarVerticalMarginDp.dp
-            val headerClip = with(LocalDensity.current) { headerInset.toPx() }
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                // 外层裁掉原始文字，内层仍记录完整采样，玻璃只呈现模糊副本。
-                Box(Modifier.fillMaxSize().clip(GenericShape { size, _ ->
-                    addRect(Rect(0f, headerClip.coerceAtMost(size.height), size.width, size.height))
-                }).layerBackdrop(backdrop)
+                // 先取样，再遮罩原始文字，玻璃仍呈现完整的模糊副本。
+                Box(Modifier.fillMaxSize().topEdgeFade(headerInset).layerBackdrop(backdrop)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), contentAlignment = Alignment.TopCenter) {
                     androidx.compose.animation.AnimatedVisibility(pool.isEmpty(), modifier = Modifier.widthIn(max = 880.dp).fillMaxSize(),
                         enter = fadeIn(tween(120)), exit = fadeOut(tween(120))) {

@@ -17,6 +17,7 @@ import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.glass.glassTopEdgeFade
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -262,7 +263,7 @@ internal fun LearningPlanPane(
             GlassTokens.TopBarHeightDp.dp + GlassTokens.TopBarVerticalMarginDp.dp
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = MaterialTheme.colorScheme.background) {
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
+                Box(Modifier.fillMaxSize().glassTopEdgeFade(headerInset).layerBackdrop(backdrop)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), contentAlignment = Alignment.TopCenter) {
                     LazyColumn(Modifier.widthIn(max = 880.dp).fillMaxSize(), state = listState,
                         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = headerInset + 20.dp, bottom = 24.dp),

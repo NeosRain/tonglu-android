@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
+import cn.tonglu.app.ui.glass.glassViewportTopEdgeFade
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -189,7 +190,7 @@ internal fun HomeScreen(
     PullRefreshQuote(quote = null, onRefresh = { quickRefreshKey++ },
         idleHint = "下拉刷新", modifier = Modifier.fillMaxSize()) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().glassViewportTopEdgeFade(),
             state = listState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset, bottom = LocalMainNavigationBottomPadding.current),
             verticalArrangement = Arrangement.spacedBy(12.dp),

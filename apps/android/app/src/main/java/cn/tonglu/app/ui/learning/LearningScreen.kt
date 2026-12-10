@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
 import cn.tonglu.app.ui.glass.topBarScrollPx
+import cn.tonglu.app.ui.glass.topEdgeFade
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -433,7 +434,7 @@ internal fun LearningScreen(
         }
         LazyColumn(
             state = libraryListState,
-            modifier = Modifier.fillMaxSize().learningScrollViewport(topInset),
+            modifier = Modifier.fillMaxSize().topEdgeFade(if (onCloseLibrary == null) topInset else 0.dp),
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = topInset + 8.dp,
                 bottom = if (onCloseLibrary == null) LocalMainNavigationBottomPadding.current else 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

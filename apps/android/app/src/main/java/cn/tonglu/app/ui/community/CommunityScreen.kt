@@ -218,10 +218,11 @@ internal fun CommunityPostGrid(
     columns: Int? = null,
     gridState: LazyGridState = rememberLazyGridState(),
     appGlass: Boolean = false,
+    modifier: Modifier = Modifier,
     header: LazyGridScope.() -> Unit = {},
 ) {
     val posts = visibleCommunityPosts(feed.items, actions, search)
-    CommunityGrid(bottom, feedHeaderHeight, gridState, fixedColumns = columns) {
+    CommunityGrid(bottom, feedHeaderHeight, gridState, fixedColumns = columns, modifier = modifier) {
         header()
         if (search.isNotBlank()) communityFullRow {
             Text("仅在当前列表中查找，没找到可滑到底加载更多", color = AppColors.TextSecondary, modifier = Modifier.padding(8.dp))

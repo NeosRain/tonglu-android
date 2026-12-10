@@ -49,6 +49,7 @@ import cn.tonglu.app.ui.glass.GlassActionPanel
 import cn.tonglu.app.ui.glass.GlassBottomActionPanel
 import cn.tonglu.app.ui.glass.GlassPanelStyle
 import cn.tonglu.app.ui.glass.GlassTokens
+import cn.tonglu.app.ui.glass.glassTopEdgeFade
 import cn.tonglu.app.ui.media.rememberImagePickerLauncher
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -523,7 +524,7 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
                 val sidePadding = maxOf(16.dp, (maxWidth - 800.dp) / 2)
                 val noteColumns = if (maxWidth >= 1100.dp) 4 else if (maxWidth >= 700.dp) 3 else 2
                 val busy = importing || exporting
-                Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+                Box(Modifier.fillMaxSize().glassTopEdgeFade(headerInset).layerBackdrop(backdrop)) {
                     ClassNoteGrid(
                         notes = visibleNotes, empty = notes.isEmpty(), columns = noteColumns,
                         insets = PaddingValues(start = 16.dp, end = 16.dp, top = listHeaderInset + 12.dp, bottom = footerInset + 12.dp),

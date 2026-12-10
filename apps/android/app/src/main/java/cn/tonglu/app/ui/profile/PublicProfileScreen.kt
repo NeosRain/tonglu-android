@@ -43,6 +43,7 @@ import cn.tonglu.app.ui.community.CommunityStatus
 import cn.tonglu.app.ui.community.rememberCommunityResource
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.DarkTopBarBackground
+import cn.tonglu.app.ui.glass.glassTopEdgeFade
 import cn.tonglu.app.ui.glass.topBarFadeFraction
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import coil3.compose.AsyncImage
@@ -425,7 +426,9 @@ internal fun PublicProfilePage(
     val fraction = { topBarFadeFraction(list.topBarScrollPx(), fadeDistance, motion?.scaleFactor == 0f) }
     val canvas = AppColors.CanvasOpaque
     Box(Modifier.fillMaxSize().background(canvas)) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+        LazyColumn(state = list,
+            modifier = Modifier.fillMaxSize().navigationBarsPadding()
+                .glassTopEdgeFade(with(density) { topBarHeight.toDp() }),
             contentPadding = PaddingValues(bottom = 16.dp)) {
             item("cover") {
                 Column {

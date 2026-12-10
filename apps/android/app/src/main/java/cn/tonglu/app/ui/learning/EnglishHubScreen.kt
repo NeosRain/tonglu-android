@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.glass.glassTopEdgeFade
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import cn.tonglu.app.ui.glass.topBarScrollPx
@@ -279,7 +280,7 @@ internal fun EnglishHubScreen(
             val headerInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() +
                 GlassTokens.TopBarHeightDp.dp + GlassTokens.TopBarVerticalMarginDp.dp
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
+                Box(Modifier.fillMaxSize().glassTopEdgeFade(headerInset).layerBackdrop(backdrop)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), contentAlignment = Alignment.TopCenter) {
                 LazyColumn(
                     state = listState,
@@ -380,7 +381,7 @@ private fun EnglishToolDirectory(title: String, subtitle: String, entries: List<
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = AppColors.CanvasOpaque) {
             val headerInset = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + GlassTokens.TopBarHeightDp.dp + GlassTokens.TopBarVerticalMarginDp.dp
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                Box(Modifier.fillMaxSize().layerBackdrop(backdrop)
+                Box(Modifier.fillMaxSize().glassTopEdgeFade(headerInset).layerBackdrop(backdrop)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), contentAlignment = Alignment.TopCenter) {
                     LazyVerticalGrid(columns = GridCells.Adaptive(300.dp), state = listState,
                         modifier = Modifier.widthIn(max = 1040.dp).fillMaxSize(),

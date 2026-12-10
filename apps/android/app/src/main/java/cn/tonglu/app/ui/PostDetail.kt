@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
@@ -79,6 +80,7 @@ import cn.tonglu.app.ui.glass.GlassBottomActionPanel
 import cn.tonglu.app.ui.glass.GlassPanelStyle
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.glass.glassTopEdgeFade
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import androidx.compose.ui.Alignment
@@ -301,6 +303,7 @@ internal fun PostDetailScreen(
     // 它采样到的是一片空白，看上去就是一条实心板（GlassTopBar 注释里明确写过）。
     val density = LocalDensity.current
     val topSpace = with(density) { WindowInsets.statusBars.getTop(this).toDp() } + GlassTokens.TopBarInsetDp.dp
+    val topBarBottom = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + GlassTokens.TopBarInsetDp.dp
     val contentStartPx = with(density) { (topSpace + 8.dp).toPx() }
     val titleRevealPx = with(density) { 44.dp.toPx() }
     // 主楼滚到标题离开顶栏下缘之后，顶栏改为显示帖子标题缩略（首行），
@@ -338,7 +341,7 @@ internal fun PostDetailScreen(
         )) {
         // 画布层：顶栏与底部回复条的玻璃都采样它。
         // ⚠️ 两者必须是它的**兄弟**而不是包在它里面 —— 同父会循环绘制，直接 SIGSEGV。
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+        Box(Modifier.fillMaxSize().glassTopEdgeFade(if (post != null) topBarBottom else 0.dp).layerBackdrop(backdrop)) {
             when {
                 post == null && state.postLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()

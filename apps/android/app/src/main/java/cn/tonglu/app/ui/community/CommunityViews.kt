@@ -163,6 +163,7 @@ internal fun CommunityGrid(
     feedHeaderHeight: Dp = 0.dp,
     gridState: LazyGridState = rememberLazyGridState(),
     fixedColumns: Int? = null,
+    modifier: Modifier = Modifier,
     content: LazyGridScope.() -> Unit,
 ) {
     val window = LocalConfiguration.current
@@ -173,7 +174,7 @@ internal fun CommunityGrid(
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = gridState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 14.dp, end = 14.dp, top = feedHeaderHeight + 8.dp,
                 bottom = bottom.calculateBottomPadding(),

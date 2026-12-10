@@ -32,6 +32,7 @@ import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.glass.glassTopEdgeFade
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
@@ -102,7 +103,7 @@ internal fun ClassroomScreen(onClose: () -> Unit) {
     val topInset = safe.calculateTopPadding() + GlassTokens.TopBarInsetDp.dp
     Box(Modifier.fillMaxSize().background(AppColors.CanvasOpaque)) {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)
+            modifier = Modifier.fillMaxSize().glassTopEdgeFade(topInset).layerBackdrop(backdrop)
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             state = scroll,
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topInset + 12.dp, bottom = safe.calculateBottomPadding() + 16.dp),
