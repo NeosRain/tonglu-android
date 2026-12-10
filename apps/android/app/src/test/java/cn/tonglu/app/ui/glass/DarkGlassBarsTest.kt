@@ -22,10 +22,10 @@ class DarkGlassBarsTest {
     }
 
     @Test
-    fun glassNavigationTintKeepsThePanelNearlyClearInBothThemes() {
+    fun glassNavigationTintStaysTranslucentInBothThemes() {
         listOf(false, true).forEach { dark ->
             val surface = AppPalette.Moss.colors(dark).surface
-            assertTrue(GlassTokens.navigationSurface(surface, dark, glass = true).alpha <= .20f)
+            assertTrue(GlassTokens.navigationSurface(surface, dark, glass = true).alpha <= .40f)
         }
     }
 

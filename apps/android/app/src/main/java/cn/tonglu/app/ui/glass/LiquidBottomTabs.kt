@@ -278,7 +278,8 @@ fun LiquidBottomTabs(
                             )
                         },
                         highlight = {
-                            Highlight.Default.copy(alpha = GlassTokens.RestHighlightAlpha + GlassTokens.PressHighlightGain * dampedDragAnimation.pressProgress)
+                            Highlight.Default.copy(width = GlassTokens.NavigationHighlightWidthDp.dp,
+                                alpha = (GlassTokens.NavigationHighlightAlpha + GlassTokens.PressHighlightGain * dampedDragAnimation.pressProgress).coerceAtMost(1f))
                         },
                         shadow = {
                             Shadow(radius = 8.dp,
@@ -370,7 +371,7 @@ fun LiquidBottomTabs(
                             chromaticAberration = GlassTokens.ChromaticAberration
                         )
                     },
-                    highlight = { Highlight.Default.copy(alpha = lerp(.12f, lensMaterial.highlightAlpha, dampedDragAnimation.pressProgress)) },
+                    highlight = { Highlight.Default.copy(alpha = lerp(.35f, lensMaterial.highlightAlpha, dampedDragAnimation.pressProgress)) },
                     shadow = {
                         val progress = dampedDragAnimation.pressProgress
                         Shadow(radius = 4.dp, alpha = lerp(.04f, GlassTokens.DarkNavigationLensShadowAlpha, progress))

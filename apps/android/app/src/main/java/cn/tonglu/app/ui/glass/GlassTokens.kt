@@ -190,8 +190,11 @@ internal object GlassTokens {
     const val PressedScale = 78f / 56f
 
     // 主导航独用，评论和其他底部面板仍使用原来的材质。
-    const val NavigationGlassBlurDp = 2f
-    const val NavigationGlassPressedBlurDp = 3f
+    const val NavigationGlassBlurDp = 5f
+    const val NavigationGlassPressedBlurDp = 6f
+    /** 方案 B（12-10 用户定稿）：边缘高光加粗加亮。 */
+    const val NavigationHighlightWidthDp = 1.5f
+    val NavigationHighlightAlpha: Float get() = if (DarkGlass) .55f else .95f
     fun navigationBackdropContrast(dark: Boolean): Float = if (dark) .37f else .45f
     fun navigationBackdropBrightness(dark: Boolean): Float =
         (1f - navigationBackdropContrast(dark)) * if (dark) -.5f else .5f
@@ -199,8 +202,8 @@ internal object GlassTokens {
     fun navigationSurface(surface: Color, dark: Boolean, glass: Boolean): Color =
         surface.copy(alpha = when {
             !glass -> .92f
-            dark -> .18f
-            else -> .12f
+            dark -> .36f
+            else -> .30f
         })
 
     fun navigationGlassAccent(accent: Color, foreground: Color): Color = lerp(accent, foreground, .82f)

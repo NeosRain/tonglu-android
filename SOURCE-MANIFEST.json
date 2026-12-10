@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "ad7ff2ebf328d2b9c8508292b25267c0240aa5b1",
+  "sourceCommit": "2dc594419bec199effa4eecf0ebd430964e71f77",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 21925,
-      "sha256": "b0954abded84948e661fdf6bb636144570e67f4022d03d79f710d5afb276cd13"
+      "sha256": "6fb0f3b0ba96eeb492580d700ee86e5bf640ee6610ec7388f84c2868114ca65a"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
@@ -1766,8 +1766,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/GlassTokens.kt",
-      "bytes": 11986,
-      "sha256": "45ee14f21cb9efd27f85c07ac7e0055a04f7ab40659255d90ad0bb3181f97e06"
+      "bytes": 12189,
+      "sha256": "e3a9f808563810d522958ce7eab7149a86520590296ccb9466c166f320b3f5b2"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/GlassTopBar.kt",
@@ -1786,8 +1786,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/LiquidBottomTabs.kt",
-      "bytes": 22191,
-      "sha256": "10af9e4f6710ae3f621e18dc88a231670d932aafce195cd1a0689a3e6d95abd4"
+      "bytes": 22300,
+      "sha256": "471f1d04139d38f419e21159120309a6cb08c76721cad098bf7abadb54857026"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/ScrollAutoHide.kt",
@@ -3476,8 +3476,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/glass/DarkGlassBarsTest.kt",
-      "bytes": 4378,
-      "sha256": "24151ad930af84de48dc3358ace5eeb745a97b4549f813462bf4c790e707b8b2"
+      "bytes": 4370,
+      "sha256": "c12a9e70dc5e504dd0e68b44e254367a95601be636e052502d354316993f25b5"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/glass/DarkTabMotionTest.kt",
