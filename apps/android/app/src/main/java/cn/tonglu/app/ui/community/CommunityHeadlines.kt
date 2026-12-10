@@ -189,15 +189,16 @@ private fun CommunityHeadlineCard(
             maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         CommunityFeedImages(media, layout = null, fixedGrid = true)
         val boardId = post.boardId
-        if (boardName != null && boardId != null) {
+        // 圈子标签和话题同排，酷安式一行排开。
+        val boardChip: (@Composable () -> Unit)? = if (boardName != null && boardId != null) { {
             Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
                 actions.navigate(CommunityDestination.Board(boardId))
-            }, contentAlignment = Alignment.CenterStart) {
+            }, contentAlignment = Alignment.Center) {
                 Text(boardName, color = accentInk, fontSize = 12.sp,
-                    modifier = Modifier.background(AppColors.ChipIdle, AppSurfaceCapsule).padding(horizontal = 9.dp, vertical = 3.dp))
+                    modifier = Modifier.background(AppColors.ChipIdle, AppSurfaceCapsule).padding(horizontal = 10.dp, vertical = 5.dp))
             }
-        }
-        CommunityTopics(post.topics.orEmpty()) { actions.navigate(CommunityDestination.Topic(it)) }
+        } } else null
+        CommunityTopics(post.topics.orEmpty(), leading = boardChip) { actions.navigate(CommunityDestination.Topic(it)) }
         post.linkedPack?.let { pack ->
             PostPackCard(pack = pack, onAction = { actions.openPack(pack) }, transparentContainer = true)
         }

@@ -934,8 +934,10 @@ private fun TongluAppContent(
             if (!useGlassNav && !appGlass) {
                 Box(Modifier.fillMaxWidth().height(statusBarTop).background(AppColors.Header))
             }
+            val barHiddenFraction = remember(barAutoHide) { { barAutoHide.hiddenFraction } }
             CompositionLocalProvider(LocalMainNavigationBottomPadding provides
-                if (useRail) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 20.dp else bottomBarInset + 12.dp) {
+                if (useRail) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 20.dp else bottomBarInset + 12.dp,
+                cn.tonglu.app.ui.glass.LocalBarHiddenFraction provides barHiddenFraction) {
             Column(
                 Modifier
                     .fillMaxSize()

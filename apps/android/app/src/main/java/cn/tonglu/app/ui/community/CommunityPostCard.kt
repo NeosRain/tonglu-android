@@ -181,9 +181,13 @@ internal fun CommunityPostMenu(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CommunityTopics(topics: List<PostTopicDto>, appGlass: Boolean = false, onOpen: (String) -> Unit) {
-    if (topics.isEmpty()) return
+internal fun CommunityTopics(
+    topics: List<PostTopicDto>, appGlass: Boolean = false,
+    leading: (@Composable () -> Unit)? = null, onOpen: (String) -> Unit,
+) {
+    if (topics.isEmpty() && leading == null) return
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        leading?.invoke()
         topics.forEach { (topic) ->
             Box(Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { onOpen(topic.id) },
                 contentAlignment = Alignment.Center) {

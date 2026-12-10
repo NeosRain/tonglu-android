@@ -227,7 +227,7 @@ internal fun CommunityFeedLayout(
     underlap: Boolean = true,
 ) {
     TopEdgeContentLayout(underlap, header = {
-        Column(Modifier.fillMaxWidth().padding(top = topInset).then(headerModifier)) {
+        Column(Modifier.fillMaxWidth().then(headerModifier).padding(top = topInset)) {
             header()
         }
     }, content = content)

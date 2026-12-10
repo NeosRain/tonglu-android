@@ -27,6 +27,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import kotlin.math.roundToInt
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -274,8 +276,18 @@ private fun CommunityChannelHeader(
     onProfile: () -> Unit,
 ) {
     val enabled = !OverlayDismissGuard.cooling()
+    val hidden = cn.tonglu.app.ui.glass.LocalBarHiddenFraction.current
+    // 上滑时搜索行随底栏收起，只留频道标签；搜索中不收。
+    val collapse = search.isEmpty()
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        Modifier.fillMaxWidth()
+            .layout { measurable, constraints ->
+                val p = measurable.measure(constraints)
+                val f = if (collapse) hidden().coerceIn(0f, 1f) else 0f
+                val h = (p.height * (1f - f)).roundToInt()
+                layout(p.width, h) { p.placeWithLayer(0, h - p.height) { alpha = 1f - f } }
+            }
+            .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {

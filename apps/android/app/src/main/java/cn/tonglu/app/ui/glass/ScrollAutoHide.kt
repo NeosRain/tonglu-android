@@ -112,3 +112,6 @@ fun rememberBarAutoHide(): BarAutoHide {
     val showPx = with(density) { ShowThreshold.toPx() }
     return remember(scope, hidePx, showPx) { BarAutoHide(scope, hidePx, showPx) }
 }
+
+/** 底栏收起进度（0 露出，1 收起），给页内顶栏跟着一起收。 */
+internal val LocalBarHiddenFraction = androidx.compose.runtime.staticCompositionLocalOf<() -> Float> { { 0f } }
