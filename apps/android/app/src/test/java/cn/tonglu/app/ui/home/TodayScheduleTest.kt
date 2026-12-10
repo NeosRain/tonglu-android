@@ -17,6 +17,49 @@ class TodayScheduleTest {
     private val schedule = listOf(mondayLater, tuesdayFirst, mondayFirst)
 
     @Test
+    fun countdownUsesWholeHoursStartingAtSixtyMinutes() {
+        val countdown = todayCourseCountdown(95, ongoing = false)!!
+        assertEquals(1, countdown.value)
+        assertEquals("小时后上课", countdown.unit.label)
+        assertEquals(countdown, todayCourseCountdown(60, ongoing = false))
+    }
+
+    @Test
+    fun upcomingCountdownUsesMinutesBelowOneHour() {
+        val countdown = todayCourseCountdown(59, ongoing = false)!!
+        assertEquals(59, countdown.value)
+        assertEquals("分钟后上课", countdown.unit.label)
+    }
+
+    @Test
+    fun ongoingCountdownUsesMinutesEvenWhenOverOneHour() {
+        val countdown = todayCourseCountdown(75, ongoing = true)!!
+        assertEquals(75, countdown.value)
+        assertEquals("分钟后下课", countdown.unit.label)
+    }
+
+    @Test
+    fun tomorrowCountdownUsesConfiguredStartTimeAcrossMidnight() {
+        val result = at(
+            hour = 20, minute = 45, courses = listOf(tuesdayFirst),
+            periods = listOf(PeriodSlot(2, "07:10", "07:55")),
+        )
+        val focus = result.focus as TodayScheduleFocus.Tomorrow
+        assertEquals(625, focus.remainingMinutes)
+        val countdown = todayCourseCountdown(focus.remainingMinutes, ongoing = false)!!
+        assertEquals(10, countdown.value)
+        assertEquals("小时后上课", countdown.unit.label)
+    }
+
+    @Test
+    fun unknownTimeOmitsTomorrowCountdown() {
+        val untimed = tuesdayFirst.copy(endPeriod = 12)
+        val focus = at(hour = 20, courses = listOf(untimed)).focus as TodayScheduleFocus.Tomorrow
+        assertEquals(untimed, focus.firstCourse)
+        assertNull(todayCourseCountdown(focus.remainingMinutes, ongoing = false))
+    }
+
+    @Test
     fun courseProgressUsesElapsedMinutesAsFractionOfDuration() {
         assertEquals(0.07f, todayCourseProgress(480, 580, 487))
     }
@@ -76,7 +119,7 @@ class TodayScheduleTest {
     @Test
     fun afterLastClassShowsTomorrowWithoutWaitingUntilEvening() {
         val result = at(hour = 10, minute = 55)
-        assertEquals(TodayScheduleFocus.Tomorrow(tuesdayFirst), result.focus)
+        assertEquals(tuesdayFirst, (result.focus as TodayScheduleFocus.Tomorrow).firstCourse)
         assertEquals(listOf(mondayFirst, mondayLater), result.finished)
     }
 
@@ -84,7 +127,7 @@ class TodayScheduleTest {
     fun classlessDaySwitchesToTomorrowAtEightInTheEvening() {
         val onlyTomorrow = listOf(tuesdayFirst)
         assertEquals(TodayScheduleFocus.NoCourseToday, at(hour = 19, minute = 59, courses = onlyTomorrow).focus)
-        assertEquals(TodayScheduleFocus.Tomorrow(tuesdayFirst), at(hour = 20, courses = onlyTomorrow).focus)
+        assertEquals(tuesdayFirst, (at(hour = 20, courses = onlyTomorrow).focus as TodayScheduleFocus.Tomorrow).firstCourse)
     }
 
     @Test
@@ -102,7 +145,7 @@ class TodayScheduleTest {
         val firstWeekOnly = mondayFirst.copy(weeks = listOf(1))
         val secondWeekOnly = mondayLater.copy(weeks = listOf(2))
         val result = at(day = 13, hour = 20, courses = listOf(firstWeekOnly, secondWeekOnly))
-        assertEquals(TodayScheduleFocus.Tomorrow(secondWeekOnly), result.focus)
+        assertEquals(secondWeekOnly, (result.focus as TodayScheduleFocus.Tomorrow).firstCourse)
     }
 
     @Test
@@ -116,7 +159,7 @@ class TodayScheduleTest {
     fun tomorrowWithoutClassesDoesNotSkipAhead() {
         val wednesday = course("wednesday", 3, 1)
         val result = at(hour = 12, courses = listOf(mondayFirst, wednesday))
-        assertEquals(TodayScheduleFocus.Tomorrow(null), result.focus)
+        assertEquals(TodayScheduleFocus.Tomorrow(null, null), result.focus)
     }
 
     @Test
@@ -125,7 +168,7 @@ class TodayScheduleTest {
         val scheduledTomorrow = course("holiday-tomorrow", 5, 1)
         val result = todaySchedule(listOf(scheduledToday, scheduledTomorrow), PeriodTable.DEFAULT, "2026-09-28",
             time(1, 20, 0, Calendar.OCTOBER))
-        assertEquals(TodayScheduleFocus.Tomorrow(null), result.focus)
+        assertEquals(TodayScheduleFocus.Tomorrow(null, null), result.focus)
         assertEquals(listOf(scheduledToday), result.holidayCourses)
         assertTrue(result.finished.isEmpty())
     }
@@ -142,7 +185,7 @@ class TodayScheduleTest {
     fun finishedTimedCoursesShowTomorrowEvenWhenAnUntimedCourseRemains() {
         val untimed = course("untimed", 1, 12)
         val result = at(hour = 8, minute = 45, courses = listOf(mondayFirst, untimed, tuesdayFirst))
-        assertEquals(TodayScheduleFocus.Tomorrow(tuesdayFirst), result.focus)
+        assertEquals(tuesdayFirst, (result.focus as TodayScheduleFocus.Tomorrow).firstCourse)
         assertEquals(listOf(mondayFirst), result.finished)
         assertEquals(listOf(untimed), result.untimed)
     }

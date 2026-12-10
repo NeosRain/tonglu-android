@@ -14,7 +14,7 @@ import java.util.Calendar
 internal sealed interface TodayScheduleFocus {
     data class Today(val course: CourseDto, val timing: TodayCourseTiming, val overlapping: List<CourseDto>) : TodayScheduleFocus
     data object NoCourseToday : TodayScheduleFocus
-    data class Tomorrow(val firstCourse: CourseDto?) : TodayScheduleFocus
+    data class Tomorrow(val firstCourse: CourseDto?, val remainingMinutes: Int?) : TodayScheduleFocus
 }
 
 internal data class TodaySchedule(
@@ -29,6 +29,24 @@ internal data class TodaySchedule(
 internal fun todayCourseProgress(start: Int?, end: Int?, now: Int): Float? {
     if (start == null || end == null || end <= start) return null
     return (now.coerceIn(start, end) - start).toFloat() / (end - start)
+}
+
+internal enum class TodayCountdownUnit(val label: String, val minutes: Int) {
+    HoursToStart("小时后上课", 60),
+    MinutesToStart("分钟后上课", 1),
+    MinutesToEnd("分钟后下课", 1),
+}
+
+internal data class TodayCourseCountdown(val value: Int, val unit: TodayCountdownUnit)
+
+internal fun todayCourseCountdown(remainingMinutes: Int?, ongoing: Boolean): TodayCourseCountdown? {
+    if (remainingMinutes == null) return null
+    val unit = when {
+        ongoing -> TodayCountdownUnit.MinutesToEnd
+        remainingMinutes >= 60 -> TodayCountdownUnit.HoursToStart
+        else -> TodayCountdownUnit.MinutesToStart
+    }
+    return TodayCourseCountdown(remainingMinutes / unit.minutes, unit)
 }
 
 internal fun todaySchedule(
@@ -68,7 +86,15 @@ internal fun todaySchedule(
             val first = if (Holidays.isHoliday(tomorrow)) null else ScheduleBoard.ofDay(
                 courses, weekday % 7 + 1, ScheduleText.weekOf(termStart, tomorrow),
             ).firstOrNull()
-            TodayScheduleFocus.Tomorrow(first)
+            val remainingMinutes = first?.let { course ->
+                val start = slots[course.startPeriod]?.start?.let(PeriodTable::parseMinutes)
+                val end = slots[course.endPeriod]?.end?.let(PeriodTable::parseMinutes)
+                if (start == null || end == null || end <= start) null else {
+                    val startTime = ScheduleText.atMinuteOfDay(tomorrow, start)
+                    ((startTime - now + 59_999L) / 60_000L).toInt()
+                }
+            }
+            TodayScheduleFocus.Tomorrow(first, remainingMinutes)
         }
         else -> TodayScheduleFocus.NoCourseToday
     }

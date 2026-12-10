@@ -1,23 +1,58 @@
 package cn.tonglu.app.ui.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Transition
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.rememberTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.progressSemantics
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Place
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,9 +77,11 @@ import cn.tonglu.app.ui.glass.appSurface
 import cn.tonglu.app.ui.shortPlace
 import cn.tonglu.app.ui.timetable.LocalTimetableAppearance
 import cn.tonglu.app.ui.timetable.LocalTimetablePaint
+import cn.tonglu.app.ui.timetable.TimetableInk
 import cn.tonglu.app.ui.timetable.TodayCourseState
 import cn.tonglu.app.ui.timetable.timetableCourseFill
 import cn.tonglu.app.ui.timetable.timetableInk
+import cn.tonglu.app.ui.timetable.timetableInkBacking
 import cn.tonglu.app.ui.timetable.timetablePaint
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -108,18 +145,9 @@ internal fun TodayClassesCard(
                     Spacer(Modifier.height(6.dp))
                 }
                 val focus = schedule.focus
-                val hasHighlight = focus is TodayScheduleFocus.Today ||
-                    (focus is TodayScheduleFocus.Tomorrow && focus.firstCourse != null)
-                if (courses.isEmpty()) {
-                    Text("还没有导入课表", color = primary, style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = onImport) { Text("教务导入") }
-                        FilledTonalButton(onClick = onAdd) { Text("手动添加") }
-                    }
-                } else when (focus) {
+                val highlight = when (focus) {
                     is TodayScheduleFocus.Today -> {
                         val ongoing = focus.timing.state == TodayCourseState.Ongoing
-                        val label = if (ongoing) "正在上课" else "下一节"
                         val progress = if (ongoing) {
                             val clock = Calendar.getInstance().apply { timeInMillis = now }
                             todayCourseProgress(
@@ -128,19 +156,34 @@ internal fun TodayClassesCard(
                                 clock.get(Calendar.HOUR_OF_DAY) * 60 + clock.get(Calendar.MINUTE),
                             )
                         } else null
-                        TodayCourseHighlight(focus.course, label, focus.timing.countdown, onTap = { origin ->
+                        HighlightedCourse(
+                            focus.course, if (ongoing) HighlightStatus.Ongoing else HighlightStatus.Upcoming,
+                            todayCourseCountdown(focus.timing.remainingMinutes, ongoing), focus.overlapping.size, progress,
+                        )
+                    }
+                    is TodayScheduleFocus.Tomorrow -> focus.firstCourse?.let {
+                        HighlightedCourse(it, HighlightStatus.Tomorrow, todayCourseCountdown(focus.remainingMinutes, ongoing = false))
+                    }
+                    TodayScheduleFocus.NoCourseToday -> null
+                }
+                val hasHighlight = highlight != null
+                if (courses.isEmpty()) {
+                    Text("还没有导入课表", color = primary, style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onImport) { Text("教务导入") }
+                        FilledTonalButton(onClick = onAdd) { Text("手动添加") }
+                    }
+                } else if (highlight != null) {
+                    TodayCourseHighlight(highlight, onTap = { origin ->
+                        if (focus is TodayScheduleFocus.Today) {
                             if (focus.overlapping.size > 1) overlapping = CourseOverlapSelection(focus.overlapping, origin)
-                            else openToday(focus.course, origin)
-                        }, onLongPress = { onLongPressCourse(focus.course) }, overlappingCount = focus.overlapping.size,
-                            progress = progress)
-                    }
-                    is TodayScheduleFocus.Tomorrow -> {
-                        val first = focus.firstCourse
-                        if (first == null) Text("明天没有课", color = primary, style = MaterialTheme.typography.bodyMedium)
-                        else TodayCourseHighlight(first, "明天首节", "时间待定".takeIf { first.timeText().isBlank() },
-                            onTap = { openDetails(first, it) }, onLongPress = { onLongPressCourse(first) })
-                    }
-                    TodayScheduleFocus.NoCourseToday -> when {
+                            else openToday(highlight.course, origin)
+                        } else openDetails(highlight.course, origin)
+                    }, onLongPress = { onLongPressCourse(highlight.course) })
+                } else if (focus is TodayScheduleFocus.Tomorrow) {
+                    Text("明天没有课", color = primary, style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    when {
                         semesterFinished -> Text("本学期已上完", color = primary, style = MaterialTheme.typography.bodyMedium)
                         holiday == null && schedule.untimed.isEmpty() -> Text("今天没有课", color = primary, style = MaterialTheme.typography.bodyMedium)
                         else -> Unit
@@ -190,58 +233,250 @@ internal fun TodayClassesCard(
     notes?.let { ClassNotesDialog(it, courses) { notes = null } }
 }
 
+private enum class HighlightStatus(val label: String) {
+    Upcoming("下一节"), Ongoing("正在上课"), Tomorrow("明天"),
+}
+
+private data class HighlightedCourse(
+    val course: CourseDto,
+    val status: HighlightStatus,
+    val countdown: TodayCourseCountdown?,
+    val overlappingCount: Int = 1,
+    val progress: Float? = null,
+) {
+    val contentKey get() = course.id to status
+}
+
+// 首页切页和 LazyColumn 回收都可能重建卡片，入场只在进程内播放一次。
+private var todayCourseEntrancePlayed = false
+private const val entranceStaggerMillis = 60
+
 @Composable
 private fun TodayCourseHighlight(
-    course: CourseDto,
-    label: String,
-    countdown: String?,
+    highlight: HighlightedCourse,
     onTap: (ContainerOrigin?) -> Unit,
     onLongPress: () -> Unit,
-    overlappingCount: Int = 1,
-    progress: Float? = null,
 ) {
+    val motionEnabled = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor != 0f
+    val entranceState = remember { MutableTransitionState(todayCourseEntrancePlayed || !motionEnabled) }
+    val entrance = rememberTransition(entranceState, label = "今日课程入场")
+    val firstContentKey = remember { highlight.contentKey }
+    SideEffect {
+        todayCourseEntrancePlayed = true
+        entranceState.targetState = true
+    }
+
+    val targetFill = timetableCourseFill(highlight.course.name)
+    val fill = if (motionEnabled) {
+        animateColorAsState(targetFill, tween(300), label = "今日课程底色").value
+    } else targetFill
     val corner = 16.dp
     val shape = RoundedCornerShape(corner)
-    val custom = LocalTimetablePaint.current?.legacyTiles == false
-    val fill = if (custom) timetableCourseFill(course.name) else AppColors.ChipIdle
-    val titleInk = timetableInk(if (custom) AppColors.OnAccent else AppColors.TextPrimary, fill)
-    val detailInk = timetableInk(if (custom) AppColors.OnAccent else AppColors.TextSecondary, fill)
-    val origin = rememberLaunchSource(course.id, corner, fill)
-    Column(
-        Modifier.fillMaxWidth().launchOrigin(origin).clip(shape).background(fill)
-            .combinedClickable(role = Role.Button, onClick = { onTap(origin.capture()) }, onLongClick = onLongPress)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+    val origin = rememberLaunchSource(highlight.course.id, corner, fill)
+    val interaction = remember { MutableInteractionSource() }
+    val scale = if (motionEnabled) {
+        val pressed by interaction.collectIsPressedAsState()
+        animateFloatAsState(if (pressed) .97f else 1f, spring(stiffness = Spring.StiffnessMediumLow), label = "今日课程按压")
+    } else null
+
+    // 缩放只作用于绘制层，展开和收回仍使用整张卡的布局边界。
+    Box(
+        Modifier.fillMaxWidth().launchOrigin(origin).clip(shape)
+            .combinedClickable(
+                interactionSource = interaction, role = Role.Button,
+                onClick = { onTap(origin.capture()) }, onLongClick = onLongPress,
+            )
+            .graphicsLayer {
+                scaleX = scale?.value ?: 1f
+                scaleY = scaleX
+            }
+            .clip(shape).background(fill),
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = detailInk.label(), style = MaterialTheme.typography.labelMedium, color = detailInk.color)
-            if (countdown != null) {
-                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    Text(countdown, modifier = detailInk.label(), style = MaterialTheme.typography.labelMedium,
-                        color = detailInk.color, textAlign = TextAlign.End)
+        if (motionEnabled) {
+            AnimatedContent(
+                targetState = highlight,
+                contentKey = { it.contentKey },
+                transitionSpec = {
+                    (fadeIn(tween(240)) + slideInVertically(tween(260)) { it / 5 })
+                        .togetherWith(fadeOut(tween(180)) + slideOutVertically(tween(220)) { -it / 5 })
+                },
+                label = "今日课程切换",
+            ) { shown ->
+                TodayCourseContent(
+                    shown, fill, motionEnabled,
+                    entrance = entrance.takeIf { shown.contentKey == firstContentKey },
+                )
+            }
+        } else {
+            TodayCourseContent(highlight, fill, motionEnabled)
+        }
+    }
+}
+
+@Composable
+private fun TodayCourseContent(
+    highlight: HighlightedCourse,
+    fill: Color,
+    motionEnabled: Boolean,
+    entrance: Transition<Boolean>? = null,
+) {
+    val (course, status, countdown, overlappingCount, progress) = highlight
+    val ink = highlightInk(fill)
+    val capsuleTint = AppColors.OnAccent.copy(alpha = .2f)
+    val capsuleInk = highlightInk(capsuleTint.compositeOver(fill))
+    val periods = if (course.startPeriod == course.endPeriod) "${course.startPeriod}"
+        else "${course.startPeriod}–${course.endPeriod}"
+    val label = if (status == HighlightStatus.Ongoing) status.label else "${status.label} · 第 $periods 节"
+    val time = course.timeText().replace('-', '–')
+    val location = shortPlace(course.location) ?: "教室待定"
+    val teacher = course.teacher?.trim()?.takeIf { it.isNotEmpty() }
+    val place = if (teacher == null) location else "$location · $teacher"
+
+    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    Modifier.todayEntrance(entrance, 0).background(capsuleTint, CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (status == HighlightStatus.Ongoing) TodayCoursePulse(capsuleInk, motionEnabled)
+                    Text(label, modifier = capsuleInk.label(), color = capsuleInk.color, style = MaterialTheme.typography.labelSmall)
+                }
+                Text(
+                    course.name, modifier = ink.label(Modifier.todayEntrance(entrance, 1)),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                    color = ink.color, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                TodayCourseInfo(Icons.Rounded.Schedule, time.ifEmpty { "时间待定" }, ink, Modifier.todayEntrance(entrance, 2))
+                TodayCourseInfo(Icons.Rounded.Place, place, ink, Modifier.todayEntrance(entrance, 3))
+                if (overlappingCount > 1) {
+                    Text(
+                        "另有 ${overlappingCount - 1} 节同时段课程",
+                        modifier = ink.label(Modifier.todayEntrance(entrance, 3)), color = ink.color,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
             }
+            if (countdown != null) {
+                TodayCountdown(
+                    countdown, ink, motionEnabled, entrance?.currentState == false,
+                    Modifier.todayEntrance(entrance, 4),
+                )
+            }
         }
-        Text(course.name, modifier = titleInk.label(), style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold, color = titleInk.color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        val time = course.timeText().replace('-', '–')
-        val location = shortPlace(course.location) ?: "教室待定"
-        val metadata = buildList {
-            if (time.isNotBlank()) add(time)
-            add(location)
-            if (overlappingCount > 1) add("另有 ${overlappingCount - 1} 节同时段课程")
-        }.joinToString(" · ")
-        Text(metadata, modifier = detailInk.label(), style = MaterialTheme.typography.bodySmall, color = detailInk.color)
         if (progress != null) {
-            val barShape = RoundedCornerShape(50)
+            val fraction = if (motionEnabled) {
+                animateFloatAsState(progress, tween(400), label = "今日课程进度").value
+            } else progress
             Box(
                 Modifier.fillMaxWidth().height(3.dp).progressSemantics(progress)
-                    .background(detailInk.color.copy(alpha = .25f), barShape),
+                    .background(ink.color.copy(alpha = .25f), CircleShape),
             ) {
-                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(detailInk.color, barShape))
+                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(ink.color, CircleShape))
             }
         }
     }
+}
+
+@Composable
+private fun highlightInk(fill: Color): TimetableInk {
+    val ink = timetableInk(AppColors.OnAccent, fill)
+    return if (fill.alpha == 1f) ink.copy(backing = timetableInkBacking(ink.color, fill)) else ink
+}
+
+@Composable
+private fun Modifier.todayEntrance(transition: Transition<Boolean>?, stage: Int): Modifier {
+    if (transition == null) return this
+    val fraction by transition.animateFloat(
+        transitionSpec = { tween(220, delayMillis = stage * entranceStaggerMillis, easing = LinearOutSlowInEasing) },
+        label = "今日课程内容入场",
+    ) { shown -> if (shown) 1f else 0f }
+    return graphicsLayer {
+        alpha = fraction
+        translationY = 8.dp.toPx() * (1f - fraction)
+    }
+}
+
+@Composable
+private fun TodayCourseInfo(icon: ImageVector, text: String, ink: TimetableInk, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, modifier = ink.label(Modifier.size(14.dp)), tint = ink.color)
+        Text(text, modifier = ink.label(), color = ink.color, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun TodayCoursePulse(ink: TimetableInk, motionEnabled: Boolean) {
+    val pulse = if (motionEnabled) {
+        val transition = rememberInfiniteTransition(label = "正在上课")
+        transition.animateFloat(
+            initialValue = 1f, targetValue = .4f,
+            animationSpec = infiniteRepeatable(tween(800, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "上课圆点",
+        )
+    } else null
+    Box(ink.label(Modifier.size(6.dp)).graphicsLayer { alpha = pulse?.value ?: 1f }.background(ink.color, CircleShape))
+}
+
+@Composable
+private fun TodayCountdown(
+    countdown: TodayCourseCountdown,
+    ink: TimetableInk,
+    motionEnabled: Boolean,
+    playEntrance: Boolean,
+    modifier: Modifier,
+) {
+    var countingIn by remember { mutableStateOf(playEntrance) }
+    val initialNumber = remember { Animatable(0, Int.VectorConverter) }
+    LaunchedEffect(countdown.value) {
+        if (countingIn) {
+            initialNumber.animateTo(
+                countdown.value,
+                tween(700, delayMillis = 4 * entranceStaggerMillis, easing = LinearOutSlowInEasing),
+            )
+            countingIn = false
+        }
+    }
+    Column(
+        modifier.clearAndSetSemantics { contentDescription = "${countdown.value}${countdown.unit.label}" },
+        horizontalAlignment = Alignment.End,
+    ) {
+        if (countingIn) {
+            TodayCountdownNumber(initialNumber.value, ink)
+        } else if (motionEnabled) {
+            AnimatedContent(
+                targetState = countdown, contentAlignment = Alignment.CenterEnd,
+                transitionSpec = {
+                    val shrinking = targetState.value * targetState.unit.minutes < initialState.value * initialState.unit.minutes
+                    val direction = if (shrinking) 1 else -1
+                    (slideInVertically(tween(220)) { it * direction } + fadeIn(tween(220)))
+                        .togetherWith(slideOutVertically(tween(220)) { -it * direction } + fadeOut(tween(180)))
+                        .using(SizeTransform(clip = true))
+                },
+                label = "今日课程倒计时翻牌",
+            ) { shown -> TodayCountdownNumber(shown.value, ink) }
+        } else {
+            TodayCountdownNumber(countdown.value, ink)
+        }
+        Text(
+            countdown.unit.label, modifier = ink.label(), color = ink.color,
+            style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.End,
+        )
+    }
+}
+
+@Composable
+private fun TodayCountdownNumber(value: Int, ink: TimetableInk) {
+    Text(
+        value.toString(), modifier = ink.label(), color = ink.color,
+        style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold, maxLines = 1,
+    )
 }
 
 @Composable
