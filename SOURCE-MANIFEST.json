@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "1c29318aa9371625b7a17aba14a19f0c92058c05",
+  "sourceCommit": "d6e424dbd3bd80f7dc5adac59bc79dbfb35fa930",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 21925,
-      "sha256": "ac22435f890459b27bc9dfb9ee16184b964c0405b7585ba2b1a80e165311af72"
+      "sha256": "061447cfa5d470dc2d7d8f163395d198f91e28d4731bcee360acfc93c42d782c"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
@@ -1796,8 +1796,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/HitokotoViews.kt",
-      "bytes": 12111,
-      "sha256": "1211af3c1beecce26e3c7ce13f71bd6f13ffe531e650cb0b34d635c46b79c43c"
+      "bytes": 12398,
+      "sha256": "d4274615b8d6d57d535cffd56c9f03c6d94579e039ba6de3845e9c13e737ecc7"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/DiaryHomeCard.kt",
@@ -1851,8 +1851,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/TodayGlassCourses.kt",
-      "bytes": 26718,
-      "sha256": "04e4a29fa8a0c790ccdc2d902093e6c306fd57f4e53a2ee8aad3a34e7ecf46d6"
+      "bytes": 27234,
+      "sha256": "93003efed16633c8af8607b3a23e21bb9f983999d923917a0c86a21ff4e0496d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/TodaySchedule.kt",

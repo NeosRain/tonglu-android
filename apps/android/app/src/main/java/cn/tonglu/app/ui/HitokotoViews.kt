@@ -184,7 +184,8 @@ internal fun PullRefreshQuote(
     val connection = object : NestedScrollConnection {
         override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
             // 往回滚的时候先把下拉区收掉，再让列表正常滚
-            if (!refreshing && available.y < 0f && offset > 0f) {
+            // 刷新卡住时也一样：手往上推，下拉区（连同一言文字）要跟着收回去，刷新在后台继续。
+            if (available.y < 0f && offset > 0f) {
                 animation.value?.cancel()
                 val delta = available.y.coerceAtLeast(-offset)
                 offset += delta
@@ -207,6 +208,8 @@ internal fun PullRefreshQuote(
         override suspend fun onPreFling(available: Velocity): Velocity {
             if (!refreshing) {
                 if (offset >= triggerPx) startRefresh() else if (offset > 0f) settleTo(0f)
+            } else if (offset > 0f && offset < heightPx) {
+                settleTo(0f)
             }
             return Velocity.Zero
         }
@@ -222,9 +225,10 @@ internal fun PullRefreshQuote(
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
-                        if (event.changes.all { !it.pressed } && !refreshing && offset > 0f &&
+                        if (event.changes.all { !it.pressed } && offset > 0f &&
                             animation.value?.isActive != true) {
-                            if (offset >= triggerPx) startRefresh() else settleTo(0f)
+                            if (refreshing) { if (offset < heightPx) settleTo(0f) }
+                            else if (offset >= triggerPx) startRefresh() else settleTo(0f)
                         }
                     }
                 }
