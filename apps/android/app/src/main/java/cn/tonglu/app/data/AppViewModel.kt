@@ -22,6 +22,10 @@ import cn.tonglu.app.data.exam.ExamCalendarFeed
 import cn.tonglu.app.data.community.CommunityRead
 import cn.tonglu.app.data.community.communityErrorMessage
 import cn.tonglu.app.data.local.AcademicRepository
+import cn.tonglu.app.data.schedule.ScheduleController
+import cn.tonglu.app.data.schedule.ScheduleStorage
+import cn.tonglu.app.data.schedule.ScheduleSync
+import cn.tonglu.app.data.schedule.ScoreStorage
 import cn.tonglu.app.data.listening.PracticeStore
 import cn.tonglu.app.data.listening.QuestionAttempt
 import org.json.JSONObject
@@ -50,8 +54,6 @@ data class UsernamePromptState(
 )
 
 data class AppUiState(
-    val academicSyncSessionId: String? = null,
-    val academicSyncStatus: String? = null,
     val ready: Boolean = false,
     val session: LocalSession? = null,
     val staffCounts: StaffCountsDto? = null,
@@ -69,7 +71,6 @@ data class AppUiState(
      */
     val lastMainTab: String = "Home",
     val busy: Boolean = false,
-    val courses: List<CourseDto> = emptyList(),
     val posts: List<PostDto> = emptyList(),
     val postsLoading: Boolean = false,
     /**
@@ -108,18 +109,6 @@ data class AppUiState(
      */
     val clubsError: String? = null,
     val clubsLoading: Boolean = false,
-    /** 当前教学周（未设置开学日期时为 null，此时课表按全部周次展示） */
-    val currentWeek: Int? = null,
-    val termStart: String? = null,
-    val lastImport: String? = null,
-    /** 每次成功导入递增，供首页切回当前周；相同门数的重复导入也会触发。 */
-    val scheduleImportRevision: Int = 0,
-    /** 成绩（纯本机存档，不上云）：导入一次之后每次打开直接看结论 */
-    val scores: List<ScoreRecord> = emptyList(),
-    val lastScoreImport: String? = null,
-    val scoreStudentName: String? = null,
-    /** 成绩来源："demo" = 示例数据（成绩页要打标，别让用户当成自己的成绩），"import" = 教务导入 */
-    val scoreSource: String? = null,
     val error: String? = null,
     val notice: String? = null,
     /** 改名引导；null = 不弹。见 [UsernamePromptState]。 */
@@ -363,20 +352,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             if (old.session?.sessionId == updated.sessionId) old.copy(session = updated) else old
         }
     }
-    private val repository = AcademicRepository.get(application)
-    private var localObserver: Job? = null
     private var authJob: Job? = null
     private var refreshJob: Job? = null
     private var logoutJob: Job? = null
     private var identityJob: Job? = null
     private var identityOwner: String? = null
     private var accountAction = 0L
-    private val academicMutex = Mutex()
-    /** 云端档案版本号（乐观锁）。0 = 本机还没同步过；退出登录时归零。 */
-    private var profileVersion = 0
-    /** 与 academicMutex **分开**：push 在课程变更收尾时触发，共用一把锁会自锁。 */
-    private val profileMutex = Mutex()
-    /** 云端阅读数据版本号。和 [profileVersion] 是两套独立的乐观锁（后端也是两张表）。 */
+    /** 云端阅读数据版本号，对应独立的乐观锁。 */
     private var readingVersion = 0
     private val readingMutex = Mutex()
     private var readingJob: Job? = null
@@ -397,14 +379,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private var practiceEventsJob: Job? = null
 
     /**
-     * 课表/成绩这类本机数据按**身份**分桶。
-     * ViewModel 活得比一次登录长（换账号、退出登录都还在），所以每次按当前 session
-     * 现算 owner，不能把 store 固化成字段 —— 否则换了账号还在读上一个人的缓存。
-     */
-    private val scheduleStore: ScheduleStore get() = ScheduleStore(getApplication(), ownerKey())
-    private val scoreStore: ScoreStore get() = ScoreStore(getApplication(), ownerKey())
-
-    /**
      * 阅读进度 / 书签 / 笔记。走共享实例（[ReadingLibrary.of]）——
      * 阅读器那边也在写同一个文件，各自的实例会互相覆盖。
      */
@@ -414,6 +388,83 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         session?.userId?.takeIf { it.isNotBlank() }
             ?: session?.username?.takeIf { it.isNotBlank() }
             ?: SessionStore.LOCAL_OWNER
+
+    val schedule = ScheduleController(
+        scheduleStorage = { owner ->
+            val local = ScheduleStore(application, owner)
+            object : ScheduleStorage {
+                override var termStart: String?
+                    get() = local.termStart
+                    set(value) { local.termStart = value }
+                override var lastImportLabel: String?
+                    get() = local.lastImportLabel
+                    set(value) { local.lastImportLabel = value }
+
+                override fun applyPeriodTable() = local.applyPeriodTable()
+                override suspend fun saveCourses(courses: List<CourseDto>) = local.saveCourses(courses)
+                override suspend fun clearAllOwners() = local.clearAllOwners()
+
+                override suspend fun applyImportedMetadata(metadata: ExternalSchedule) {
+                    val editor = application.getSharedPreferences("tonglu_schedule", android.content.Context.MODE_PRIVATE).edit()
+                    metadata.termStart?.let { editor.putString("term_start", it) }
+                    if (metadata.periods.isNotEmpty()) {
+                        editor.putString("period_table", com.google.gson.Gson().toJson(metadata.periods))
+                        editor.putString("period_table_source", "课表文件导入")
+                    }
+                    val saved = withContext(Dispatchers.IO) { editor.commit() }
+                    check(saved) { "课程已保存，但开学日期/作息保存失败，请重试导入" }
+                }
+            }
+        },
+        scoreStorage = { owner ->
+            val local = ScoreStore(application, owner)
+            object : ScoreStorage {
+                override var lastImport: String?
+                    get() = local.lastImport
+                    set(value) { local.lastImport = value }
+                override var studentName: String?
+                    get() = local.studentName
+                    set(value) { local.studentName = value }
+                override var source: String?
+                    get() = local.source
+                    set(value) { local.source = value }
+
+                override suspend fun save(scores: List<ScoreRecord>) = local.save(scores)
+                override suspend fun clear() = local.clear()
+                override suspend fun clearAllOwners() = local.clearAllOwners()
+            }
+        },
+        snapshot = AcademicRepository.get(application)::snapshot,
+        observe = AcademicRepository.get(application)::observe,
+        sync = object : ScheduleSync {
+            private fun prefs() = application.getSharedPreferences("academic-sync-consent", android.content.Context.MODE_PRIVATE)
+
+            override fun enabled(key: String) = prefs().getBoolean(key, true)
+            override fun setEnabled(key: String, enabled: Boolean) {
+                prefs().edit().putBoolean(key, enabled).apply()
+            }
+
+            override suspend fun get(sessionId: String) =
+                sessions.authorized(sessionId) { api.getProfile(it) }
+
+            override suspend fun put(sessionId: String, request: PutProfileRequest) =
+                sessions.authorized(sessionId) { api.putProfile(it, request) }
+        },
+        recoverMetadata = { withContext(Dispatchers.IO) { ScheduleMetadata.recover(application) } },
+        rescheduleReminders = { ClassReminder.scheduleAllAsync(application) },
+        owner = { ownerKey() },
+        session = { mutableState.value.session },
+        isPreview = { mutableState.value.previewMode },
+        isBusy = { mutableState.value.busy },
+        onBusy = { busy -> mutableState.update { if (busy) it.copy(busy = true, error = null) else it.copy(busy = false) } },
+        onError = ::handleFailure,
+        onNotice = { notice, clearError ->
+            mutableState.update { it.copy(notice = notice, error = if (clearError) null else it.error) }
+        },
+        onBackgroundError = { Log.w(TAG, "课表或成绩后台任务失败：" + it.javaClass.simpleName) },
+        clock = System::currentTimeMillis,
+        scope = viewModelScope,
+    )
 
     init {
         viewModelScope.launch {
@@ -425,120 +476,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             val owner = ownerKey(session)
             mutableLaunchOwner.value = owner
-            val local = ScheduleStore(application, owner)
-            val scores = ScoreStore(application, owner)
             runCatching {
-                withContext(Dispatchers.IO) { runCatching { ScheduleMetadata.recover(application) } }
-                val snapshot = repository.snapshot(owner)
-                mutableState.update { it.copy(
-                ready = true,
-                session = session,
-                previewMode = session == null,
-                courses = snapshot.courses,
-                termStart = local.termStart,
-                currentWeek = ScheduleText.weekOf(local.termStart),
-                lastImport = local.lastImportLabel,
-                scores = snapshot.scores,
-                lastScoreImport = scores.lastImport,
-                scoreStudentName = scores.studentName,
-                scoreSource = scores.source,
-                ) }
-                observeLocal(owner)
-                if (session != null) { refreshAll(); loadCampusIdentity(); syncProfileFromCloud(); syncReadingFromCloud(); syncPracticeFromCloud(); syncPracticeEvents() }
+                schedule.load(owner)
+                mutableState.update { it.copy(ready = true, session = session, previewMode = session == null) }
+                if (session != null) { refreshAll(); loadCampusIdentity(); schedule.syncProfileFromCloud(); syncReadingFromCloud(); syncPracticeFromCloud(); syncPracticeEvents() }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 mutableState.update { it.copy(ready = true, session = session,
                     error = "本机数据未能载入，原始数据已保留：${error.toFriendlyMessage()}") }
             }
-        }
-    }
-
-    private fun observeLocal(owner: String) {
-        localObserver?.cancel()
-        localObserver = viewModelScope.launch {
-            try {
-                repository.observe(owner).collect { snapshot ->
-                    if (ownerKey() == owner) mutableState.update {
-                        it.copy(courses = snapshot.courses, scores = snapshot.scores)
-                    }
-                }
-            } catch (error: Throwable) {
-                if (error is CancellationException) throw error
-                handleFailure(error)
-            }
-        }
-    }
-
-    /** 设置开学日期（第 1 周）→ 重新计算当前教学周 */
-    fun setTermStart(value: String?) {
-        scheduleStore.termStart = value
-        mutableState.update { it.copy(termStart = value, currentWeek = ScheduleText.weekOf(value)) }
-    }
-
-    /**
-     * 按"现在"重算当前教学周（跨天 / 跨周后调用）。
-     *
-     * 为什么需要：[AppUiState.currentWeek] 此前只在加载、改开学日期、导入时算过一次，
-     * 进程活到下一周也不会自己变 —— 用户报的"上周第 5 周、这周第 6 周，课表还停在
-     * 第 5 周的周一"就是这么来的。
-     *
-     * 值没变就不写（避免无谓重组）：首页 `weekFilter` 靠 currentWeek 变化才跟回当前周，
-     * 若天天写同一个值，用户手动翻到别的周会被反复拽回来。
-     */
-    fun refreshWeek() {
-        val week = ScheduleText.weekOf(mutableState.value.termStart)
-        if (mutableState.value.currentWeek != week) {
-            mutableState.update { it.copy(currentWeek = week) }
-        }
-    }
-
-    /**
-     * 教务导入：整份课表一次写入。
-     * 先保存本机，应用账号登录与否都不影响教务导入；跨端同步后续单独接入。
-     */
-    fun importCourses(courses: List<ParsedCourse>, replace: Boolean, metadata: ExternalSchedule? = null, onDone: (Boolean, String) -> Unit) {
-        if (courses.isEmpty()) return onDone(false, "没有可导入的课程")
-        viewModelScope.launch {
-          academicMutex.withLock {
-           runCatching {
-        val notice = "已导入 ${courses.size} 门课"
-
-        // 导入过程中教务接口（getTermWeeks）可能已自动带回报「第 1 周周一」的开学日期，刷新一次
-        val freshTermStart = scheduleStore.termStart
-        mutableState.update { it.copy(termStart = freshTermStart, currentWeek = ScheduleText.weekOf(freshTermStart)) }
-
-        val mapped = courses.map { it.toRequest().toLocalCourse() }
-        val existing = repository.snapshot(ownerKey()).courses
-        val merged = if (replace) existing.filter { it.source == "manual" } + mapped else existing + mapped
-        val unique = merged.distinctBy {
-            listOf(it.name.trim(), it.weekday, it.startPeriod, it.endPeriod, it.startWeek, it.endWeek,
-                it.weeks.sorted(), it.teacher, it.location, it.source)
-        }
-        applyCourses(unique, notice, sync = metadata == null)
-        if (metadata != null) {
-            val editor = getApplication<Application>().getSharedPreferences("tonglu_schedule", android.content.Context.MODE_PRIVATE).edit()
-            metadata.termStart?.let { editor.putString("term_start", it) }
-            if (metadata.periods.isNotEmpty()) {
-                editor.putString("period_table", com.google.gson.Gson().toJson(metadata.periods))
-                editor.putString("period_table_source", "课表文件导入")
-            }
-            val saved = withContext(Dispatchers.IO) { editor.commit() }
-            check(saved) { "课程已保存，但开学日期/作息保存失败，请重试导入" }
-            scheduleStore.applyPeriodTable()
-            val term = scheduleStore.termStart
-            mutableState.update { it.copy(termStart = term, currentWeek = ScheduleText.weekOf(term)) }
-            ClassReminder.scheduleAllAsync(getApplication())
-            pushProfile()
-        }
-        scheduleStore.lastImportLabel = "教务导入 ${mapped.size} 门课"
-        mutableState.update { it.copy(lastImport = scheduleStore.lastImportLabel,
-            scheduleImportRevision = it.scheduleImportRevision + 1) }
-        onDone(true, notice)
-           }.onFailure { error ->
-               if (error is CancellationException) throw error
-               handleFailure(error); onDone(false, error.toFriendlyMessage())
-           }
-          }
         }
     }
 
@@ -621,18 +567,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }.onSuccess { session ->
                 mutableState.update {
                     it.copy(
-                        session = session, previewMode = false, courses = emptyList(),
-                        scores = emptyList(), busy = false, error = null,
+                        session = session, previewMode = false, busy = false, error = null,
                         campusIdentity = null, identityMessage = null,
                         identityLoading = false, identityBusy = false,
                         usernamePrompt = needsRename,
                     )
                 }
                 // 读取当前身份本机课表与成绩。
-                reloadLocal()
+                schedule.switchOwner(ownerKey(session))
                 // 登录后拉一次云端档案：本机这个身份桶是空的（换机 / 首次登录）就恢复，
                 // 否则保留本机。只记版本号，变更时再整包推上去。
-                syncProfileFromCloud()
+                schedule.syncProfileFromCloud()
                 // 换机场景：这台设备上这个身份桶可能是空的，云端的进度 / 书签 / 笔记要拉回来
                 syncReadingFromCloud()
                 // 作答记录同一场景：本机没做过题才从云端恢复（本机有记录就不动，见 syncPracticeFromCloud）
@@ -865,101 +810,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-    }
-
-    /** 重新读当前身份的本机缓存（登录 / 换账号后调用） */
-    /** 重读本机课表与成绩（「学习」页下拉刷新用它 —— 那页全是本地数据） */
-    fun reloadLocal() {
-        val owner = ownerKey()
-        viewModelScope.launch {
-         runCatching {
-        val store = scheduleStore
-        store.applyPeriodTable()
-        val scores = scoreStore
-        val snapshot = repository.snapshot(owner)
-        if (ownerKey() != owner) return@launch
-        mutableState.update {
-            it.copy(
-                courses = snapshot.courses,
-                termStart = store.termStart,
-                currentWeek = ScheduleText.weekOf(store.termStart),
-                lastImport = store.lastImportLabel,
-                scores = snapshot.scores,
-                lastScoreImport = scores.lastImport,
-                scoreStudentName = scores.studentName,
-                scoreSource = scores.source,
-            )
-        }
-        observeLocal(owner)
-         }.onFailure { error -> if (error is CancellationException) throw error else handleFailure(error) }
-        }
-    }
-
-    /**
-     * 保存导入的成绩。
-     *
-     * 用**按「课程+学年学期+考试类型」合并**、新记录覆盖旧记录，而不是整体替换：
-     * 只抓到一个学期也能增量补齐，重复抓同一学期也不会翻倍。
-     */
-    fun saveScores(records: List<ScoreRecord>, demo: Boolean = false, onDone: (Boolean, String) -> Unit) {
-        if (records.isEmpty()) return onDone(false, "没有可保存的成绩")
-        viewModelScope.launch {
-         academicMutex.withLock {
-          runCatching {
-        val store = scoreStore
-        val existing = if (store.source == "demo" && !demo) emptyList() else repository.snapshot(ownerKey()).scores
-        val merged = (existing + records)
-            .associateBy { scoreKey(it) }
-            .values
-            .toList()
-        store.save(merged)
-        // 来源必须如实打标：示例数据和真实成绩长得一模一样，不标的话用户会当成自己的成绩
-        val source = if (demo) "demo" else "import"
-        val label = (if (demo) "示例数据 " else "教务导入 ") + "${merged.size} 条"
-        store.source = source
-        store.lastImport = label
-        mutableState.update {
-            it.copy(
-                scores = merged,
-                lastScoreImport = label,
-                scoreSource = source,
-                notice = "已保存 ${records.size} 条成绩记录",
-                error = null,
-            )
-        }
-        pushProfile()
-        onDone(true, "已保存 ${records.size} 条成绩记录")
-          }.onFailure { error ->
-              if (error is CancellationException) throw error
-              handleFailure(error); onDone(false, error.toFriendlyMessage())
-          }
-         }
-        }
-    }
-
-    fun clearScores() {
-        viewModelScope.launch {
-         academicMutex.withLock {
-          runCatching {
-        scoreStore.clear()
-        mutableState.update {
-            it.copy(scores = emptyList(), lastScoreImport = null, scoreStudentName = null, scoreSource = null, notice = "成绩记录已清空")
-        }
-        pushProfile()
-          }.onFailure { error -> if (error is CancellationException) throw error else handleFailure(error) }
-         }
-        }
-    }
-
-    private fun scoreKey(record: ScoreRecord): String =
-        "${record.courseName.trim()}|${record.termCode.orEmpty()}|${record.examType.orEmpty()}"
-
-    /** 记录抓到的姓名（成绩页用来显示这是谁的成绩） */
-    fun noteScoreStudent(name: String) {
-        val trimmed = name.trim()
-        if (trimmed.isEmpty()) return
-        scoreStore.studentName = trimmed
-        mutableState.update { it.copy(scoreStudentName = trimmed) }
     }
 
     fun enterPreview() {
@@ -1334,113 +1184,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createCourse(request: CreateCourseRequest, onComplete: (Boolean) -> Unit) {
-        viewModelScope.launch { academicMutex.withLock {
-            runCatching {
-                applyCourses(repository.snapshot(ownerKey()).courses + request.copy(source = "manual").toLocalCourse(), "课程已添加")
-                onComplete(true)
-            }.onFailure { error -> if (error is CancellationException) throw error; handleFailure(error); onComplete(false) }
-        } }
-    }
-
-    fun rescheduleCourse(before: CourseDto, after: CourseDto, onComplete: (Boolean, String) -> Unit) {
-        val expectedOwner = ownerKey()
-        viewModelScope.launch { academicMutex.withLock {
-            try {
-                check(ownerKey() == expectedOwner) { "账号已切换，请重新打开课表" }
-                val courses = repository.snapshot(expectedOwner).courses
-                check(courses.firstOrNull { it.id == before.id } == before) { "课程已发生变化，请重新拖动" }
-                require(after.weekday in 1..7 && after.startPeriod in 1..after.endPeriod && after.endPeriod <= 30) { "课程节次无效" }
-                val updated = before.copy(weekday = after.weekday, startPeriod = after.startPeriod, endPeriod = after.endPeriod)
-                applyCourses(courses.map { if (it.id == before.id) updated else it }, "课程时间已调整")
-                onComplete(true, "课程时间已调整")
-            } catch (error: CancellationException) { throw error }
-            catch (error: Exception) { handleFailure(error); onComplete(false, error.message ?: "保存失败，请重试") }
-        } }
-    }
-
-    fun updateCourse(before: CourseDto, request: CreateCourseRequest, onComplete: (Boolean,String)->Unit) {
-        val expectedOwner=ownerKey()
-        viewModelScope.launch { academicMutex.withLock {
-            try {
-                check(ownerKey()==expectedOwner) { "账号已切换，请重新打开课程" }
-                val courses=repository.snapshot(expectedOwner).courses
-                check(courses.firstOrNull { it.id==before.id }==before) { "课程已发生变化，请重新打开后编辑" }
-                val updated=editedCourse(before,request)
-                applyCourses(courses.map { if(it.id==before.id) updated else it },"课程已更新")
-                onComplete(true,"课程已更新")
-            } catch(e:CancellationException) { throw e }
-            catch(e:Exception) { handleFailure(e);onComplete(false,e.message?:"保存失败，请重试") }
-        } }
-    }
-
-    private var courseClearRevision = 0
-
-    internal fun deleteCourse(deletion: CourseDeletion, onComplete: (Result<() -> Unit>) -> Unit) {
-        val owner = ownerKey()
-        val sessionId = mutableState.value.session?.sessionId
-        viewModelScope.launch {
-            val result = academicMutex.withLock {
-                runCatching {
-                    val stored = repository.snapshot(owner).courses
-                    check(ownerKey() == owner && mutableState.value.session?.sessionId == sessionId) { "账号已切换，请重新打开课表" }
-                    val updated = checkNotNull(deletion.applyTo(stored)) { "课程已发生变化，请重新打开后删除" }
-                    applyCourses(updated, notice = null)
-                    val importRevision = mutableState.value.scheduleImportRevision
-                    val clearRevision = courseClearRevision
-                    val undo: () -> Unit = {
-                        viewModelScope.launch { academicMutex.withLock {
-                            runCatching {
-                                val current = repository.snapshot(owner).courses
-                                check(ownerKey() == owner && mutableState.value.session?.sessionId == sessionId &&
-                                    mutableState.value.scheduleImportRevision == importRevision && courseClearRevision == clearRevision
-                                ) { "课表已发生变化，无法撤销" }
-                                val restored = checkNotNull(deletion.undoIn(current)) { "课程已发生变化，无法撤销" }
-                                applyCourses(restored, "已撤销删除")
-                            }.onFailure { handleFailure(it, sessionId) }
-                        } }
-                    }
-                    undo
-                }
-            }
-            result.exceptionOrNull()?.let { if (it is CancellationException) throw it }
-            onComplete(result)
-        }
-    }
-
-    /** 清空当前身份的本机课表，教务原始数据不变。 */
-    fun clearCourses() {
-        viewModelScope.launch { academicMutex.withLock {
-            runCatching {
-                applyCourses(emptyList(), "课表已清空", clearImport = true)
-                courseClearRevision++
-            }
-                .onFailure { error -> if (error is CancellationException) throw error else handleFailure(error) }
-        } }
-    }
-
-    /**
-     * 课表变更统一收尾：写缓存 → 更新界面 → 重排提醒。
-     * 重排提醒这步不能省：闹钟是按本机缓存算出来的，删了课不重排，闹钟还会照旧响。
-     */
-    private suspend fun applyCourses(courses: List<CourseDto>, notice: String?, clearImport: Boolean = false, sync: Boolean = true) {
-        val store = scheduleStore
-        val sorted = courses.sortedWith(compareBy({ it.weekday }, { it.startPeriod }))
-        store.saveCourses(sorted)
-        if (clearImport) store.lastImportLabel = null
-        mutableState.update {
-            it.copy(
-                courses = sorted,
-                notice = notice,
-                lastImport = if (clearImport) null else it.lastImport,
-                error = null,
-            )
-        }
-        ClassReminder.scheduleAllAsync(getApplication())
-        // 课表变更后推云端（登录用户才会真的推；游客 / 预演模式内部会跳过）
-        if (sync) pushProfile()
-    }
-
     /**
      * 发帖。`linkedPack` 非空时给内容贴附一份学习资料包（47 §3 P4）——
      * `packageId` 与 `packageVersion` 必须成对，这里已经替调用方保证。
@@ -1707,15 +1450,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
       val action = ++accountAction
       authJob?.cancel()
       refreshJob?.cancel()
-      logoutJob = viewModelScope.launch { academicMutex.withLock {
+      logoutJob = viewModelScope.launch { schedule.withAcademicLock {
        mutableState.update { it.copy(busy = true, error = null) }
        runCatching {
         if (clearSchedule) {
             // 必须在 store.clear() 之前做：清完 session 后 ownerKey 会退回 local，就找不到刚那份数据了。
             // 用 clearAllOwners 而不是 clearCourses：勾选的语义是「这台设备上不留痕迹」，
             // 只清当前这一桶的话，以前登录过的账号还会留在本机。
-            scheduleStore.clearAllOwners()
-            scoreStore.clearAllOwners()
+            schedule.clearAllOwners()
         }
         // 先撤销本机登录态，网络断开时也能退出；撤销服务端令牌在后台完成。
         // 刷新失败可能已清除同一次登录态；退出仍应完成，不能停留在 busy 状态。
@@ -1724,10 +1466,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         // 否则下一个登录的人会先看到上一个人的日程（订阅列表请求还没回来的那一两秒）。
         cn.tonglu.app.data.competition.CompetitionSubscriptionStore.get(getApplication()).clear()
         withContext(Dispatchers.IO) { runCatching { ClassReminder.cancelAll(getApplication<Application>()) } }
-        localObserver?.cancel()
+        schedule.resetOwner()
         readingJob?.cancel()
         practiceJob?.cancel()
-        profileVersion = 0
         readingVersion = 0
         practiceVersion = 0
         // B6：增量任务与游标也要清 —— 不清的话下一个登录的人会在内存里沿用上一个人的游标，
@@ -1994,186 +1735,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             throw cn.tonglu.app.data.english.EnglishAiException("回答的引用无法在资料中核实，请重试")
         }
         return LearningAnswer("ANSWER", answer, indices, config.model)
-    }
-
-    // ---------------------------------------------------------------- 云端档案同步（课表 / 成绩）
-
-    /**
-     * 课表 / 成绩是否跟随应用账号同步。
-     *
-     * ## 语义在 0.6.47 翻转了 —— 别按老注释理解
-     * 以前是「显式同意才同步」：缺省 `false`，用户必须在「我的」点一次「同步到当前账号」才写 `true`。
-     * 现在**默认开启**（用户要求），所以这里缺省读出来就是 `true`，**用户显式关掉才停**。
-     *
-     * 因此关闭时**必须把 `false` 写进磁盘** —— 见 [setProfileSyncEnabled]。
-     * 只写 `true` 不写 `false` 的话，「没设置过」和「关掉了」在存储里长得一模一样，
-     * 用户关完下一次启动又会被缺省值打开：那是开关失灵，不是默认开启。
-     */
-    fun profileSyncEnabled(): Boolean {
-        val key = syncPreferenceKey() ?: return false
-        return syncPrefs().getBoolean(key, true)
-    }
-
-    /** 两个方向都要落盘，原因见 [profileSyncEnabled]。打开时顺手推一次，别等下次变更。 */
-    fun setProfileSyncEnabled(enabled: Boolean) {
-        val key = syncPreferenceKey() ?: return
-        syncPrefs().edit().putBoolean(key, enabled).apply()
-        if (enabled) pushProfile()
-    }
-
-    private fun syncPrefs() = getApplication<Application>()
-        .getSharedPreferences("academic-sync-consent", android.content.Context.MODE_PRIVATE)
-
-    /** 同步设置按**账号**存（同一台设备换账号要各记各的）。未登录返回 null。 */
-    private fun syncPreferenceKey(): String? =
-        mutableState.value.session?.userId?.takeIf { it.isNotBlank() }
-            ?: mutableState.value.session?.username?.takeIf { it.isNotBlank() }
-
-    /** Session-scoped status: late results from another login must not change this account's UI. */
-    private fun reportAcademicSync(sessionId: String, message: String) {
-        mutableState.update { current ->
-            if (current.session?.sessionId != sessionId) current
-            else current.copy(academicSyncSessionId = sessionId, academicSyncStatus = message)
-        }
-    }
-
-    /** Explicit user action: merge academic records, then CAS upload. Never upload school credentials. */
-    fun syncAcademicNow() {
-        val session = mutableState.value.session ?: return
-        if (mutableState.value.busy || !profileSyncEnabled()) return
-        viewModelScope.launch {
-            mutableState.update { it.copy(busy = true, error = null) }
-            reportAcademicSync(session.sessionId, "正在同步课表与成绩…")
-            try {
-                academicMutex.withLock { profileMutex.withLock {
-                    val cloud = sessions.authorized(session.sessionId) { api.getProfile(it) }
-                    if (mutableState.value.session?.sessionId != session.sessionId) return@withLock
-                    val local = repository.snapshot(ownerKey())
-                    fun courseKey(c: CourseDto) = listOf(c.name, c.weekday, c.startPeriod, c.endPeriod, c.startWeek, c.endWeek, c.weeks.sorted(), c.location).joinToString("|")
-                    val courses = (cloud.payload?.courses.orEmpty() + local.courses.filter { it.source != "demo" }).associateBy { courseKey(it) }.values.toList()
-                    val scores = (cloud.payload?.scores.orEmpty() + if (scoreStore.source == "demo") emptyList() else local.scores).associateBy { scoreKey(it) }.values.toList()
-                    val payload = ProfilePayload(courses, scores, scheduleStore.termStart?.takeIf { it.isNotBlank() } ?: cloud.payload?.termStart, System.currentTimeMillis().toString())
-                    val saved = sessions.authorized(session.sessionId) { api.putProfile(it, PutProfileRequest(cloud.version, payload)) }
-                    if (mutableState.value.session?.sessionId != session.sessionId) return@withLock
-                    profileVersion = saved.version
-                    // 走到这里说明用户是在同步开关打开的状态下点的「立即同步」，
-                    // 顺手把开关也钉成 true（换了账号、缺省值就在，这里只是显式记一笔）
-                    val consentKey = syncPreferenceKey()
-                    if (consentKey != null) syncPrefs().edit().putBoolean(consentKey, true).apply()
-                    applyCourses(courses, "课表与成绩已同步", sync = false)
-                    scoreStore.save(scores); scoreStore.source = "import"
-                    scoreStore.lastImport = "账号同步 ${scores.size} 条"
-                    mutableState.update { it.copy(scores = scores, scoreSource = "import", lastScoreImport = scoreStore.lastImport, notice = "课表与成绩已同步到当前账号") }
-                    reportAcademicSync(session.sessionId, "本次课表与成绩同步成功")
-                } }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                reportAcademicSync(session.sessionId, if (e is HttpException && e.code() == 409) "其他设备有更新，本机数据已保留，请确认后重新同步" else "本次同步未完成，本机数据已保留，请重试")
-                handleFailure(e, session.sessionId)
-            } finally { mutableState.update { it.copy(busy = false) } }
-        }
-    }
-
-    /**
-     * 拉取云端档案（换机 / 首次登录恢复）。
-     *
-     * **保守策略**：只有本机这个身份桶**完全为空**时才用云端覆盖，否则保留本机 ——
-     * 宁可先不同步，也不能让云端旧快照盖掉用户刚导入的课表。两种情况都记下版本号，
-     * 之后 push 用它做乐观锁。
-     *
-     * 失败静默：同步是增强项，网络不好不该弹错打扰（本机数据照常可用）。
-     */
-    fun syncProfileFromCloud() {
-        val session = mutableState.value.session ?: return
-        if (mutableState.value.previewMode) return
-        viewModelScope.launch {
-            runCatching {
-                val snapshot = sessions.authorized(session.sessionId) { api.getProfile(it) }
-                if (mutableState.value.session?.sessionId != session.sessionId) return@launch
-                profileVersion = snapshot.version
-                val payload = snapshot.payload ?: return@launch
-                if (snapshot.version <= 0) return@launch
-                val owner = ownerKey()
-                val localCourses = repository.snapshot(owner).courses
-                val localScores = repository.snapshot(owner).scores
-                if (localCourses.isNotEmpty() || localScores.isNotEmpty()) return@launch
-                restoreProfile(payload)
-            }.onFailure { error ->
-                if (error is CancellationException) throw error
-                if (error is SessionExpiredException) expireSession(error.sessionId)
-                // 其余错误忽略：拉取失败不影响本机使用
-            }
-        }
-    }
-
-    /** 把云端 payload 落到本机（仅在本地桶为空时调用）。 */
-    private suspend fun restoreProfile(payload: ProfilePayload) {
-        payload.termStart?.takeIf { it.isNotBlank() }?.let { setTermStart(it) }
-        payload.courses?.takeIf { it.isNotEmpty() }?.let { courses ->
-            applyCourses(courses, "已从云端恢复 ${courses.size} 门课", sync = false)
-        }
-        payload.scores?.takeIf { it.isNotEmpty() }?.let { scores ->
-            val store = scoreStore
-            store.save(scores)
-            // 云端恢复的成绩按「教务导入」打标：它确实是导入来的，不是示例数据
-            store.source = "import"
-            store.lastImport = "云端恢复 ${scores.size} 条"
-            mutableState.update {
-                it.copy(scores = scores, lastScoreImport = store.lastImport, scoreSource = "import")
-            }
-        }
-    }
-
-    /**
-     * 整包推云端（课表 / 成绩 / 学期设置变更后调用）。
-     *
-     * 游客、未登录、预演模式、**用户在「我的」里关掉了同步开关** → 直接跳过；
-     * 用 [profileMutex] 串行化，避免连续变更并发写互相 409。
-     *
-     * 0.6.47 起同步**默认开启**（用户要求），所以这里的判断是「没被显式关掉就推」，
-     * 而不是老代码那样「必须显式同意过才推」。
-     */
-    private fun pushProfile() {
-        val session = mutableState.value.session ?: return
-        if (mutableState.value.previewMode) return
-        if (!profileSyncEnabled()) return
-        viewModelScope.launch {
-            profileMutex.withLock {
-                if (mutableState.value.session?.sessionId != session.sessionId || !profileSyncEnabled()) return@withLock
-                reportAcademicSync(session.sessionId, "正在上传课表与成绩…")
-                runCatching {
-                    val owner = ownerKey()
-                    val payload = ProfilePayload(
-                        courses = repository.snapshot(owner).courses.filter { it.source != "demo" },
-                        scores = if (scoreStore.source == "demo") emptyList() else repository.snapshot(owner).scores,
-                        termStart = scheduleStore.termStart,
-                        savedAt = System.currentTimeMillis().toString(),
-                    )
-                    val result = sessions.authorized(session.sessionId) { bearer ->
-                        api.putProfile(bearer, PutProfileRequest(baseVersion = profileVersion, payload = payload))
-                    }
-                    if (mutableState.value.session?.sessionId != session.sessionId) return@withLock
-                    profileVersion = result.version
-                    reportAcademicSync(session.sessionId, "本次课表与成绩上传成功")
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    if (mutableState.value.session?.sessionId != session.sessionId) return@withLock
-                    reportAcademicSync(session.sessionId, if (error is HttpException && error.code() == 409) "其他设备有更新，本机数据已保留，请确认后同步" else "自动上传未完成，本机数据已保留，可立即重试")
-                    if (error is SessionExpiredException) {
-                        expireSession(error.sessionId)
-                    } else if (error is HttpException && error.code() == 409) {
-                        // 409 = 别的设备先写了。拉一次最新版本号，等下次变更再推，避免忙等重试。
-                        runCatching {
-                            val snapshot = sessions.authorized(session.sessionId) { api.getProfile(it) }
-                            profileVersion = snapshot.version
-                        }
-                        mutableState.update { it.copy(notice = "其他设备更新了课表或成绩，请在「我的」确认同步，本机数据已保留") }
-                    } else {
-                        mutableState.update { it.copy(notice = "课表与成绩已保存在本机，云端同步失败，可在「我的」重试") }
-                    }
-                }
-            }
-        }
     }
 
     // ---------------------------------------------------------------- 阅读数据同步
@@ -2749,19 +2310,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (mutableState.value.session?.sessionId != sessionId) return
       refreshJob?.cancel()
       identityJob?.cancel()
-        localObserver?.cancel()
+        schedule.resetOwner(resetCloudVersion = false)
         viewModelScope.launch(Dispatchers.IO) {
             runCatching { ClassReminder.cancelAll(getApplication<Application>()) }
         }
         mutableState.value = AppUiState(ready = true, error = "登录已过期，请重新登录")
     }
 }
-
-private fun CreateCourseRequest.toLocalCourse(): CourseDto = CourseDto(
-    id = "local-${java.util.UUID.randomUUID()}", name = name, teacher = teacher, location = location,
-    weekday = weekday, startPeriod = startPeriod, endPeriod = endPeriod,
-    startWeek = startWeek, endWeek = endWeek, weeks = weeks, color = color, source = source,
-)
 
 /**
  * 全工程唯一的「异常 → 给用户看的话」映射。

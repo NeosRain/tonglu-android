@@ -11,7 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.tonglu.app.data.AppUiState
+import cn.tonglu.app.data.schedule.ScheduleController
 import cn.tonglu.app.data.books.*
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayDismissGuard
@@ -87,6 +89,7 @@ internal fun BooksHost(
     entry: BooksEntry,
     access: BooksAccess,
     state: AppUiState,
+    schedule: ScheduleController,
     onClose: () -> Unit,
     onLogin: () -> Unit,
     onChanged: () -> Unit,
@@ -201,21 +204,24 @@ internal fun BooksHost(
                     )
                 }
             }
-            is BooksRoute.Publish -> BookPublish(
-                repository, state.courses.map { it.name }.distinct(), entry.course, back, onCampus,
-                onSaved = {
-                    onChanged()
-                    val id = it
-                    if (id != null) {
-                        if (layers.isEmpty()) rootRoute = BooksRoute.Detail(id)
-                        else layers[layers.lastIndex] = BooksRoute.Detail(id)
-                    } else {
-                        back()
-                    }
-                },
-                onConflict = onChanged, editing = route.listing, initialIsbn = route.isbn,
-                onBuyback = { isbn, condition -> layers.add(BooksRoute.Buyback(isbn, condition)) },
-            )
+            is BooksRoute.Publish -> {
+                val scheduleState by schedule.state.collectAsStateWithLifecycle()
+                BookPublish(
+                    repository, scheduleState.courses.map { it.name }.distinct(), entry.course, back, onCampus,
+                    onSaved = {
+                        onChanged()
+                        val id = it
+                        if (id != null) {
+                            if (layers.isEmpty()) rootRoute = BooksRoute.Detail(id)
+                            else layers[layers.lastIndex] = BooksRoute.Detail(id)
+                        } else {
+                            back()
+                        }
+                    },
+                    onConflict = onChanged, editing = route.listing, initialIsbn = route.isbn,
+                    onBuyback = { isbn, condition -> layers.add(BooksRoute.Buyback(isbn, condition)) },
+                )
+            }
             is BooksRoute.Buyback -> BookBuyback(
                 repository, route.isbn, route.condition, verifiedAction, onCampus, back,
                 onPublish = { isbn ->

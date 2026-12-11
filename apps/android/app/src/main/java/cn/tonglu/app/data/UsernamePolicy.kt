@@ -30,6 +30,8 @@ object UsernamePolicy {
     /** 与后端 USERNAME_RESERVED 逐项一致 */
     val RESERVED: Set<String> = setOf(
         // ① 官方与系统身份
+        "瓶盖校区", "瓶盖", "pinggai", "pinggaicampus", "pinggai_campus",
+        "同路", "同路校园", "苔米林", "苔米厸", "taimiforest",
         "tonglu", "tongluapp", "official", "admin", "administrator", "root", "system",
         "support", "help", "service", "staff", "moderator", "mod", "operator", "owner",
         "security", "privacy", "legal", "billing", "payment",

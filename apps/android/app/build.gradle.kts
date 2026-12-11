@@ -78,8 +78,8 @@ android {
         //              今日/整周小组件裁切与清晰度；网盘容量口径与分享链。
         // M0 内测候选：Android 收口首页/学习/我的，社区入口隐藏，数据与后端保留。
         // 每日预览进preview、每周正式进stable；0.16起预览序号1–98、正式槽99。
-        versionCode = 1020024
-        versionName = "1.2.0-beta.24"
+        versionCode = 1020025
+        versionName = "1.2.0-beta.25"
         if (updateQa) {
             applicationId = "cn.tonglu.app.updateqa"
             versionCode = providers.gradleProperty("updateQaCode").get().toInt().also { require(it in 1..2_100_000_000) }
@@ -289,6 +289,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:${libs.versions.coroutines.get()}")
     // 真实现版 org.json：Android 在 JVM 单测里给的是 stub（方法一律抛 not mocked），
     // 备份 / 计划的 JSON 边界测不了。这份只在单测 classpath 上，不进 APK。
     testImplementation("org.json:json:20240303")

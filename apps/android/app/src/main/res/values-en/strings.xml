@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="navigate_back">Back</string>
-    <string name="app_name">瓶盖校区</string>
+    <string name="app_name">Pinggai Campus</string>
     <string name="books_isbn_missing">This book is missing from the catalog. Enter its details once so other students can scan it to fill them in.</string>
     <string name="community_search">Search community</string>
     <string name="community_highlights">Community highlights</string>

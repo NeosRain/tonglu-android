@@ -1,8 +1,8 @@
-# 苔米林 · Taimi Forest · Android
+# 瓶盖校区 · Pinggai Campus · Android
 
-<img src="apps/android/app/src/main/artwork/store-icon-512.png" width="96" alt="苔米林图标" />
+<img src="apps/android/app/src/main/artwork/store-icon-512.png" width="96" alt="瓶盖校区图标" />
 
-让学习、工作和人与人的连接轻松一点。这是苔米林（Taimi Forest）安卓客户端的完整源码，包含单词学习、阅读与精读、课表与桌面小组件、番茄钟、个人书库、校园工具和局域网传输。
+让学习、工作和人与人的连接轻松一点。这是瓶盖校区（Pinggai Campus）安卓客户端的完整源码，包含单词学习、阅读与精读、课表与桌面小组件、番茄钟、个人书库、校园工具和局域网传输。
 
 技术缩写 **TML**，内部代号 **taimilin**。名称与兼容约定见 [品牌说明](docs/BRAND.md)。
 

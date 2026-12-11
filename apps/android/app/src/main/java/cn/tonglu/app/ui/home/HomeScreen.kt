@@ -31,7 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.tonglu.app.data.*
+import cn.tonglu.app.data.schedule.ScheduleController
 import cn.tonglu.app.data.diary.DiaryData
 import cn.tonglu.app.data.diary.DiaryDates
 import cn.tonglu.app.data.exam.ExamCategory
@@ -59,7 +61,8 @@ import java.io.IOException
 
 @Composable
 internal fun HomeScreen(
-    state: AppUiState,
+    scheduleController: ScheduleController,
+    busy: Boolean,
     search: String,
     onAdd: () -> Unit,
     onEditCourse: (CourseDto)->Unit,
@@ -82,7 +85,6 @@ internal fun HomeScreen(
     onOpenExamCalendar: () -> Unit,
     onOpenExam: (cn.tonglu.app.data.exam.ExamEvent) -> Unit,
     // 成绩入口从学习页搬到首页（用户要求：成绩属于首页）；plan/56 §2.4 再降为周课表标题旁的「成绩 ›」。
-    scoreDemo: Boolean = false,
     onOpenScores: () -> Unit = {},
     onTimetableAppearance: (() -> Unit)? = null,
     highlights: CommunityResource<List<PostDto>>?,
@@ -96,17 +98,18 @@ internal fun HomeScreen(
     widgetShopOpen: Boolean,
     onWidgetShopChange: (Boolean) -> Unit,
 ) {
+    val scheduleState = scheduleController.state.collectAsStateWithLifecycle().value
     // 今天周几、放假横幅都得跟着跨天刷新 —— 写死成 remember{} 的话，
     // 进程活到第二天，「今天」这一列和假期横幅都还停在昨天（与周次不自动切换同源）。
     var today by remember { mutableIntStateOf(ScheduleText.todayWeekday()) }
     var holidayToday by remember { mutableStateOf(Holidays.holidayAt(System.currentTimeMillis())) }
     var epochDay by remember { mutableLongStateOf(ScheduleText.todayEpochDay()) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    var weekFilter by rememberSaveable { mutableIntStateOf(state.currentWeek ?: 0) }
-    LaunchedEffect(state.termStart, state.currentWeek, state.scheduleImportRevision) {
+    var weekFilter by rememberSaveable { mutableIntStateOf(scheduleState.currentWeek ?: 0) }
+    LaunchedEffect(scheduleState.termStart, scheduleState.currentWeek, scheduleState.scheduleImportRevision) {
         // 导入完成、读到学期日期或进入新的教学周时默认看当前周。
         // 普通重组和手动切周不会触发，保留用户正在浏览的周次。
-        weekFilter = state.currentWeek ?: 0
+        weekFilter = scheduleState.currentWeek ?: 0
     }
     var showTermStartDialog by remember { mutableStateOf(false) }
     var fullscreenTimetable by rememberSaveable { mutableStateOf(false) }
@@ -148,14 +151,14 @@ internal fun HomeScreen(
         }
     }
     val week = weekFilter.takeIf { it > 0 }
-    val todayForGrid = if (week != null && week == state.currentWeek) today else null
+    val todayForGrid = if (week != null && week == scheduleState.currentWeek) today else null
     // 列头日期/「休」标跟随所选周（此前锚死本周，切到别的周日期不动）
-    val gridWeekStart = remember(weekFilter, state.termStart) {
-        week?.let { ScheduleText.weekStartOfTerm(state.termStart, it) }
+    val gridWeekStart = remember(weekFilter, scheduleState.termStart) {
+        week?.let { ScheduleText.weekStartOfTerm(scheduleState.termStart, it) }
     }
 
-    val visible = remember(state.courses, weekFilter, search) {
-        state.courses
+    val visible = remember(scheduleState.courses, weekFilter, search) {
+        scheduleState.courses
             .filter { week == null || it.activeInWeek(week) }
             .filter {
                 search.isBlank() || it.name.contains(search, true) ||
@@ -163,25 +166,25 @@ internal fun HomeScreen(
                     it.teacher.orEmpty().contains(search, true)
             }
     }
-    val lastCourseWeek = remember(state.courses) {
-        state.courses.maxOfOrNull { it.weeks.maxOrNull() ?: it.endWeek }
+    val lastCourseWeek = remember(scheduleState.courses) {
+        scheduleState.courses.maxOfOrNull { it.weeks.maxOrNull() ?: it.endWeek }
     }
     val semesterFinished = week != null && lastCourseWeek != null && week > lastCourseWeek
     val emptyMessage = when {
-        state.courses.isEmpty() -> "还没有导入课表"
+        scheduleState.courses.isEmpty() -> "还没有导入课表"
         semesterFinished -> "本学期已上完"
         search.isNotBlank() -> "没搜到这门课，换个词或切到全部周次看看"
         else -> "这一周没有课"
     }
     val weekLabel = when {
-        week == null -> if (state.termStart.isNullOrBlank()) "未设置开学日期" else "全部周次"
-        week == state.currentWeek -> "第 $week 周"
+        week == null -> if (scheduleState.termStart.isNullOrBlank()) "未设置开学日期" else "全部周次"
+        week == scheduleState.currentWeek -> "第 $week 周"
         else -> "第 $week 周"
     }
 
     if (showTermStartDialog) {
         TermStartDialog(
-            initial = state.termStart,
+            initial = scheduleState.termStart,
             onDismiss = { OverlayDismissGuard.arm(); showTermStartDialog = false },
             onConfirm = { value -> OverlayDismissGuard.arm(); onSetTermStart(value); showTermStartDialog = false },
         )
@@ -192,10 +195,10 @@ internal fun HomeScreen(
             originBounds = timetableOrigin,
             returnBounds = timetableBounds,
             courses = visible,
-            allCourses = state.courses, termStart = state.termStart, search = search,
+            allCourses = scheduleState.courses, termStart = scheduleState.termStart, search = search,
             emptyMessage = emptyMessage,
             weekFilter = weekFilter,
-            currentWeek = state.currentWeek,
+            currentWeek = scheduleState.currentWeek,
             weekLabel = weekLabel,
             onWeekChange = { weekFilter = it },
             nowMinutes = nowMinutes,
@@ -266,24 +269,24 @@ internal fun HomeScreen(
 
     val widgets = listOf(
         HomeWidget(HomeWidgetId.Today, preview = {
-            val schedule = rememberTodaySchedule(state.courses, state.termStart)
+            val schedule = rememberTodaySchedule(scheduleState.courses, scheduleState.termStart)
             val course = when (val focus = schedule.focus) {
                 is TodayScheduleFocus.Today -> focus.course
                 is TodayScheduleFocus.Tomorrow -> focus.firstCourse
                 TodayScheduleFocus.NoCourseToday -> null
             }
-            WidgetPreview(course?.name ?: schedule.holiday?.name ?: if (state.courses.isEmpty()) "还没导入课表" else "暂无待上课程",
+            WidgetPreview(course?.name ?: schedule.holiday?.name ?: if (scheduleState.courses.isEmpty()) "还没导入课表" else "暂无待上课程",
                 course?.timeText()?.takeIf { it.isNotBlank() } ?: ScheduleText.todayLabel())
         }) {
             TodayClassesCard(
-                courses = state.courses,
-                semesterFinished = state.currentWeek != null && lastCourseWeek != null && state.currentWeek > lastCourseWeek,
-                termStart = state.termStart,
-                busy = state.busy,
+                courses = scheduleState.courses,
+                semesterFinished = scheduleState.currentWeek != null && lastCourseWeek != null && scheduleState.currentWeek > lastCourseWeek,
+                termStart = scheduleState.termStart,
+                busy = busy,
                 onImport = onImport,
                 onAdd = onAdd,
                 onEditCourse = onEditCourse,
-                deletionWeek = state.currentWeek,
+                deletionWeek = scheduleState.currentWeek,
                 onDeleteCourse = deleteCourse,
             ) {
                 if (inlineExam && exam != null) {
@@ -308,13 +311,13 @@ internal fun HomeScreen(
             }
         },
         HomeWidget(HomeWidgetId.QuickCards, preview = {
-            val first = remember(state.courses, state.termStart, epochDay) {
-                tomorrowFirstLesson(state.courses, state.termStart, System.currentTimeMillis())
+            val first = remember(scheduleState.courses, scheduleState.termStart, epochDay) {
+                tomorrowFirstLesson(scheduleState.courses, scheduleState.termStart, System.currentTimeMillis())
             }
             WidgetPreview(freeRooms?.let { "当前空闲 $it 间" } ?: "空教室 · 现在", first.course?.let { "明天首节 · ${it.name}" }
                 ?: if (first.holiday) "明天放假" else "明天暂无课程")
         }) {
-            HomeQuickCards(state.courses, state.termStart, todayEpochDay = epochDay, freeRooms = freeRooms) {
+            HomeQuickCards(scheduleState.courses, scheduleState.termStart, todayEpochDay = epochDay, freeRooms = freeRooms) {
                 onOpenTool(ToolCatalog.classroom)
             }
         },
@@ -392,12 +395,12 @@ internal fun HomeScreen(
                     if (key == HomeTimetableKey) {
                         TimetableCard(
                             courses = visible,
-                            allCourses = state.courses, termStart = state.termStart, search = search,
+                            allCourses = scheduleState.courses, termStart = scheduleState.termStart, search = search,
                             emptyMessage = emptyMessage,
                             semesterFinished = semesterFinished,
                             weekLabel = weekLabel,
                             weekFilter = weekFilter,
-                            currentWeek = state.currentWeek,
+                            currentWeek = scheduleState.currentWeek,
                             onWeekChange = { weekFilter = it },
                             onSetTermStart = { showTermStartDialog = true },
                             onExpand = { bounds -> timetableOrigin = bounds; fullscreenTimetable = true },
@@ -412,7 +415,7 @@ internal fun HomeScreen(
                             onDeleteCourse = deleteCourse,
                             // 成绩入口：§2.4 从首页独立卡片降为「周课表」标题旁的「成绩 ›」（功能保留）。
                             onOpenScores = onOpenScores,
-                            scoreDemo = scoreDemo,
+                            scoreDemo = scheduleState.scoreSource == "demo",
                             onAppearance = onTimetableAppearance,
                         )
                     } else {

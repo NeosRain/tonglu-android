@@ -47,7 +47,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -400,10 +399,8 @@ private fun TodayCourseContent(
 private fun highlightInk(fill: Color): TimetableInk {
     val auto = LocalTimetableAppearance.current?.settings?.textColor
         ?.let { it == cn.tonglu.app.data.theme.TimetableTextColor.Auto } ?: true
-    // 自动配色：中等深浅的底色上黑字很难辨认，只要白字对比度够 3:1 就用白字。
-    val base = fill.compositeOver(AppColors.Surface)
     val ink = if (auto) {
-        val white = (1.05f / (base.luminance() + .05f)) >= 3f
+        val white = autoInkIsWhite(fill, AppColors.Surface)
         TimetableInk(if (white) Color.White else Color.Black)
     } else timetableInk(AppColors.OnAccent, fill)
     return if (fill.alpha == 1f) ink.copy(backing = timetableInkBacking(ink.color, fill)) else ink

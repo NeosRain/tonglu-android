@@ -192,7 +192,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.lifecycle.viewmodel.compose.viewModel
-import cn.tonglu.app.data.AppUiState
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.books.BooksRepository
 import cn.tonglu.app.BuildConfig
@@ -355,6 +354,7 @@ private fun TongluAppContent(
     onGlassNavChange: (Boolean) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val schedule = viewModel.schedule
     val booksAccess = LocalBooksAccess.current
     cn.tonglu.app.ui.update.AppUpdateHost()
     var showTrustLevel by rememberSaveable { mutableStateOf(false) }
@@ -506,10 +506,11 @@ private fun TongluAppContent(
     val importPromptStatus by homePromptStore.status.collectAsStateWithLifecycle(initialValue = null)
     // 读出来之前先不显示，避免启动闪一下；顺带把旧版按账号存过的「已关闭」迁过来。
     // 所有导入路径都由真实导入记录收口，不再只在「课表后再导成绩」那个按钮上标记完成。
-    LaunchedEffect(homePromptStore, state.lastImport, state.lastScoreImport, state.scoreSource) {
+    val scheduleState by schedule.state.collectAsStateWithLifecycle()
+    LaunchedEffect(homePromptStore, scheduleState.lastImport, scheduleState.lastScoreImport, scheduleState.scoreSource) {
         homePromptStore.ensureInitialized(settingsPrefs)
-        val imported = state.lastImport?.startsWith("教务导入") == true ||
-            (state.scoreSource == "import" && state.scores.isNotEmpty())
+        val imported = scheduleState.lastImport?.startsWith("教务导入") == true ||
+            (scheduleState.scoreSource == "import" && scheduleState.scores.isNotEmpty())
         if (imported && !homePromptStore.complete()) {
             snackbar.showSnackbar("导入已完成，但没保存提示状态；可点叉重新关闭提示")
         }
@@ -524,7 +525,7 @@ private fun TongluAppContent(
             }
         }
     }
-    val courseColors = remember(state.courses) { buildCourseColors(state.courses) }
+    val courseColors = remember(scheduleState.courses) { buildCourseColors(scheduleState.courses) }
     val admissionYearKey = "admission_year@${state.session?.userId ?: state.session?.username ?: "local"}"
     var admissionYear by remember(admissionYearKey) { mutableIntStateOf(settingsPrefs.getInt(admissionYearKey, 0)) }
     // 预测性返回开关。默认开（OverlayMotion.enabled 的缺省值），关掉只是不要跟手，
@@ -535,7 +536,7 @@ private fun TongluAppContent(
     // 主题由 AppTheme 统一管理，个人页面使用三态选择器。
     // 课表/成绩云端同步开关。0.6.47 起**默认开启**（用户要求）—— 缺省值不在这一行，
     // 在 AppViewModel.profileSyncEnabled()：它按账号读，缺省 true，用户显式关掉才停。
-    var profileSyncOn by remember(state.session?.userId) { mutableStateOf(viewModel.profileSyncEnabled()) }
+    var profileSyncOn by remember(state.session?.userId) { mutableStateOf(schedule.profileSyncEnabled()) }
     // 「同步已默认开启」的一次性告知。设备级只弹一次 —— 用户知道之后再弹就是骚扰。
     var showSyncNotice by remember { mutableStateOf(false) }
     LaunchedEffect(state.session?.userId) {
@@ -609,7 +610,7 @@ private fun TongluAppContent(
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(30_000)
-            viewModel.refreshWeek()
+            schedule.refreshWeek()
         }
     }
     // 国家考证年度表：开 App 顺带问一次服务端（#5b）。拉不到就用本地缓存 / 内置表，
@@ -858,10 +859,10 @@ private fun TongluAppContent(
                     courseSaving = true
                     courseSaveError = null
                     val before = editingCourse
-                    if (before == null) viewModel.createCourse(course) { ok ->
+                    if (before == null) schedule.createCourse(course) { ok ->
                         courseSaving = false
                         if (ok) onSaved() else courseSaveError = "保存失败，请重试"
-                    } else viewModel.updateCourse(before, course) { ok, message ->
+                    } else schedule.updateCourse(before, course) { ok, message ->
                         courseSaving = false
                         if (ok) onSaved() else courseSaveError = message
                     }
@@ -1014,7 +1015,8 @@ private fun TongluAppContent(
                         CompositionLocalProvider(
                             LocalCourseColors provides courseColors, LocalCourseScrimUnderlay provides scrimUnderlay,
                         ) { HomeScreen(
-                        state = state,
+                        scheduleController = schedule,
+                        busy = state.busy,
                         search = if (editingHomeWidgets) "" else search,
                         topInset = if (useGlassNav) glassTopInset else 0.dp,
                         backdrop = homeBackdrop.takeIf { useGlassNav },
@@ -1022,18 +1024,17 @@ private fun TongluAppContent(
                         onAdd = { editingCourse=null;courseSaveError=null;showCourseDialog = true },
                         onEditCourse = { editingCourse=it;courseSaveError=null;showCourseDialog=true },
                         courseEditor = courseEditor,
-                        onDeleteCourse = viewModel::deleteCourse,
-                        onRescheduleCourse = viewModel::rescheduleCourse,
+                        onDeleteCourse = schedule::deleteCourse,
+                        onRescheduleCourse = schedule::rescheduleCourse,
                         onImport = openScheduleImport,
                         showImportPrompt = showImportPrompt,
                         onDismissImportPrompt = dismissImportPrompt,
                         onImportBoth = { importBoth = true; jointScheduleSaved = false; showScheduleImport = true },
-                        onSetTermStart = viewModel::setTermStart,
+                        onSetTermStart = schedule::setTermStart,
                         onEditPeriods = { showPeriodEditor = true },
                         shortcuts = toolPreferences.shortcuts,
                         onOpenTool = openTool,
                         openingServiceId = openingServiceId,
-                        scoreDemo = state.scoreSource == "demo",
                         onOpenScores = { showScores = true },
                         onTimetableAppearance = timetableAppearance?.let { { timetableAppearanceOpen = true } },
                         examStore = examStore,
@@ -1220,14 +1221,15 @@ private fun TongluAppContent(
     if (showProfileSettings) {
         ProfileSettingsScreen(
             state = state,
+            schedule = schedule,
             onLogin = viewModel::openLogin,
             onClose = { closeLayer { showProfileSettings = false } },
             onChangePassword = viewModel::changePassword,
-            onAcademicSync = viewModel::syncAcademicNow,
+            onAcademicSync = schedule::syncAcademicNow,
             syncEnabled = profileSyncOn,
             onSyncEnabledChange = { enabled ->
                 profileSyncOn = enabled
-                viewModel.setProfileSyncEnabled(enabled)
+                schedule.setProfileSyncEnabled(enabled)
                 scope.launch {
                     snackbar.showSnackbar(
                         if (enabled) "已开启课表与成绩同步，本机变更会自动上传"
@@ -1236,13 +1238,13 @@ private fun TongluAppContent(
                 }
             },
             onLogout = { clearSchedule -> viewModel.logout(clearSchedule) },
-            onClearSchedule = viewModel::clearCourses,
+            onClearSchedule = schedule::clearCourses,
             onCampusVerification = { showVerification = true },
             onOpenAccountSettings = { showAccountSettings = true },
             onOpenCourseNotes = { courseNotesFromStorage = true; showCourseNotes = true },
             onOpenTrustLevel = { showTrustLevel = true },
             onOpenLaboratory = { showLaboratory = true },
-            onLocalDataRestored = viewModel::reloadLocal,
+            onLocalDataRestored = schedule::reloadLocal,
             glassNav = glassNavSetting,
             onGlassNavChange = onGlassNavChange,
             predictiveBack = predictiveBackSetting,
@@ -1327,7 +1329,7 @@ private fun TongluAppContent(
     if (timetableAppearanceOpen && timetableAppearance != null) {
         CompositionLocalProvider(LocalCourseColors provides courseColors) {
             cn.tonglu.app.ui.timetable.TimetableAppearanceScreen(
-                timetableAppearance, state.courses, state.termStart, state.currentWeek,
+                timetableAppearance, scheduleState.courses, scheduleState.termStart, scheduleState.currentWeek,
                 onClose = { timetableAppearanceOpen = false },
             )
         }
@@ -1356,7 +1358,7 @@ private fun TongluAppContent(
         else -> Unit
     }
     if (toolsAiQuery != null) learningScreen(null) { closeLayer { toolsAiQuery = null } }
-    if (showCourseNotes) CourseNotesPicker(state.courses,
+    if (showCourseNotes) CourseNotesPicker(scheduleState.courses,
         onOpenTimetable = { closeLayer { showCourseNotes = false; courseNotesFromStorage = false; openTimetable() } },
         onClose = { closeLayer { showCourseNotes = false; courseNotesFromStorage = false } },
         backLabel = if (courseNotesFromStorage) "返回我的" else "返回学习页",
@@ -1385,7 +1387,7 @@ private fun TongluAppContent(
     }
     if (showScheduleImport) {
         OverlayLayerHost(backEnabled = !scheduleImportChildOpen, onClose = { closeLayer {
-            viewModel.reloadLocal()
+            schedule.reloadLocal()
             showScheduleImport = false
             if (importBoth && jointScheduleSaved) showScoreImport = true else importBoth = false
         } }) { requestClose ->
@@ -1393,7 +1395,7 @@ private fun TongluAppContent(
                 onClose = requestClose,
                 onChildVisibilityChanged = { scheduleImportChildOpen = it },
                 onSave = { courses, replace, done ->
-                    viewModel.importCourses(courses, replace) { ok, message ->
+                    schedule.importCourses(courses, replace) { ok, message ->
                         if (ok) {
                             jointScheduleSaved = true
                             runCatching { cn.tonglu.app.notify.ClassReminder.scheduleAllAsync(context) }
@@ -1403,7 +1405,7 @@ private fun TongluAppContent(
                     }
                 },
                 onSaveExternal = { data, replace, done ->
-                    viewModel.importCourses(data.courses, replace, data) { ok, message ->
+                    schedule.importCourses(data.courses, replace, data) { ok, message ->
                         // 通用导入只接课程，不把其他学校送进辽东学院的成绩登录流程。
                         if (ok) { jointScheduleSaved = false; importBoth = false }
                         done(ok, message)
@@ -1421,7 +1423,7 @@ private fun TongluAppContent(
                 // 退回学习页只看到一行摘要，还得再点一次才看到哪门没过。
                 onClose = requestClose,
                 onSave = { records, demo, done ->
-                    viewModel.saveScores(records, demo) { ok, message ->
+                    schedule.saveScores(records, demo) { ok, message ->
                         // 导入成功标 Completed（不是 Dismissed）—— 失败绝不能误标，
                         // 否则用户下次不会被提示，还以为导入好了。
                         if (ok && !demo && importBoth && jointScheduleSaved) {
@@ -1436,13 +1438,13 @@ private fun TongluAppContent(
     if (showScores) {
         OverlayLayerHost(onClose = { closeLayer { showScores = false } }) { requestClose ->
             ScoreScreen(
-                records = state.scores,
-                lastImport = state.lastScoreImport,
-                isDemo = state.scoreSource == "demo",
+                records = scheduleState.scores,
+                lastImport = scheduleState.lastScoreImport,
+                isDemo = scheduleState.scoreSource == "demo",
                 // onImport 是「换到下一层」而不是「返回」，保持原样立刻切换；
                 // 只有返回路径（onBack）走带退出动画的 requestClose。
                 onImport = { closeLayer { showScores = false; showScoreImport = true } },
-                onClear = { viewModel.clearScores() },
+                onClear = { schedule.clearScores() },
                 admissionYear = admissionYear.takeIf { it > 0 },
                 onAdmissionYearChange = { year ->
                     admissionYear = year ?: 0
@@ -1623,6 +1625,7 @@ private fun TongluAppContent(
             entry = booksEntry,
             access = booksAccess,
             state = state,
+            schedule = schedule,
             onClose = { closeLayer(onCloseBooks) },
             onLogin = { closeLayer { onCloseBooks(); viewModel.openLogin() } },
             onChanged = onBooksChanged,

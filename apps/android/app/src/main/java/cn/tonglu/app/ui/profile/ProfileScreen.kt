@@ -56,7 +56,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.R
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.tonglu.app.data.AppUiState
+import cn.tonglu.app.data.schedule.ScheduleController
 import cn.tonglu.app.data.PeriodTable
 import cn.tonglu.app.data.PersonalBackup
 import cn.tonglu.app.ui.AppColors
@@ -354,6 +356,7 @@ private fun ProfileShortcutGrid(shortcuts: List<ProfileShortcut>) {
 @Composable
 internal fun ProfileSettingsScreen(
     state: AppUiState,
+    schedule: ScheduleController,
     onLogin: () -> Unit,
     onClose: () -> Unit,
     onChangePassword: suspend (String, String, String) -> Unit,
@@ -393,6 +396,7 @@ internal fun ProfileSettingsScreen(
      */
     onRestoreImportPrompt: () -> Unit,
 ) {
+    val scheduleState by schedule.state.collectAsStateWithLifecycle()
     var showFeedback by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
     var settingsOrigin by remember { mutableStateOf<ContainerOrigin?>(null) }
@@ -412,10 +416,10 @@ internal fun ProfileSettingsScreen(
     var timetableAppearanceOpen by rememberSaveable { mutableStateOf(false) }
     val timetableAppearancePage: (@Composable () -> Unit)? = if (timetableAppearanceOpen && timetableAppearance != null) {
         {
-            val courseColors = remember(state.courses) { cn.tonglu.app.ui.buildCourseColors(state.courses) }
+            val courseColors = remember(scheduleState.courses) { cn.tonglu.app.ui.buildCourseColors(scheduleState.courses) }
             androidx.compose.runtime.CompositionLocalProvider(cn.tonglu.app.ui.LocalCourseColors provides courseColors) {
                 cn.tonglu.app.ui.timetable.TimetableAppearanceScreen(
-                    timetableAppearance, state.courses, state.termStart, state.currentWeek,
+                    timetableAppearance, scheduleState.courses, scheduleState.termStart, scheduleState.currentWeek,
                     onClose = { timetableAppearanceOpen = false },
                 )
             }
@@ -598,7 +602,7 @@ internal fun ProfileSettingsScreen(
                                 Modifier
                                     .fillMaxWidth()
                                     .padding(top = 14.dp)
-                                    .clickable(enabled = state.courses.isNotEmpty()) { confirmClearSchedule = true },
+                                    .clickable(enabled = scheduleState.courses.isNotEmpty()) { confirmClearSchedule = true },
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -606,21 +610,21 @@ internal fun ProfileSettingsScreen(
                                     Text(
                                         "清空课表",
                                         style = MaterialTheme.typography.bodyLarge,
-                                        color = if (state.courses.isEmpty()) Muted else MaterialTheme.colorScheme.onSurface,
+                                        color = if (scheduleState.courses.isEmpty()) Muted else MaterialTheme.colorScheme.onSurface,
                                     )
                                     Text(
-                                        if (state.courses.isEmpty()) {
+                                        if (scheduleState.courses.isEmpty()) {
                                             "本机没有课表数据"
                                         } else {
-                                            "删除全部 ${state.courses.size} 门课程，换账号前先清干净"
+                                            "删除全部 ${scheduleState.courses.size} 门课程，换账号前先清干净"
                                         },
                                         color = Muted,
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
                                 Text(
-                                    if (state.courses.isEmpty()) "无可清空" else "清空",
-                                    color = if (state.courses.isEmpty()) Muted else Danger,
+                                    if (scheduleState.courses.isEmpty()) "无可清空" else "清空",
+                                    color = if (scheduleState.courses.isEmpty()) Muted else Danger,
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             }
@@ -816,13 +820,13 @@ internal fun ProfileSettingsScreen(
                                 androidx.compose.material3.Switch(checked = syncEnabled, onCheckedChange = onSyncEnabledChange)
                             }
                             Text(
-                                "本机课表 ${state.courses.size} 条 · 成绩 ${state.scores.size} 条 · 只同步课表、成绩与学期设置，" +
+                                "本机课表 ${scheduleState.courses.size} 条 · 成绩 ${scheduleState.scores.size} 条 · 只同步课表、成绩与学期设置，" +
                                     "校园登录信息（Cookie）与示例数据都留在本机",
                                 color = Muted, style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(top = 8.dp),
                             )
-                            val syncStatus = state.academicSyncStatus.takeIf {
-                                state.academicSyncSessionId == session.sessionId
+                            val syncStatus = scheduleState.academicSyncStatus.takeIf {
+                                scheduleState.academicSyncSessionId == session.sessionId
                             }
                             Text(
                                 if (!syncEnabled) "自动上传已关闭" else syncStatus ?: "当前登录会话尚无上传成功记录，可点击下方确认同步",
@@ -961,7 +965,7 @@ internal fun ProfileSettingsScreen(
             title = { Text("清空本机课表？") },
             text = {
                 Column {
-                    Text("将删除本机全部 ${state.courses.size} 门课程，不影响教务系统。此操作不可撤销。")
+                    Text("将删除本机全部 ${scheduleState.courses.size} 门课程，不影响教务系统。此操作不可撤销。")
                     Text(
                         "导入记录与上课提醒会一起清掉。",
                         color = Muted,
