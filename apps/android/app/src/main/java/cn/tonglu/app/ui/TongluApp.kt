@@ -1616,7 +1616,8 @@ private fun TongluAppContent(
     if (showNotices) {
         OverlayLayerHost(onClose = { closeLayer { showNotices = false } }) { requestClose ->
             NoticesScreen(
-                load = { notices.loadNotices().map { it.items } },
+                items = noticeState.notices,
+                load = notices::loadNotices,
                 markRead = notices::markNoticeRead,
                 onClose = requestClose,
                 onOpenBook = { booksAccess?.open(BooksEntry(id = it)) },

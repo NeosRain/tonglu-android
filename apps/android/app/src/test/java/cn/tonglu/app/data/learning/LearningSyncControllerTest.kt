@@ -20,6 +20,7 @@ import cn.tonglu.app.data.ReadingLibraryData
 import cn.tonglu.app.data.ReadingProgressRecord
 import cn.tonglu.app.data.ReadingPutResponse
 import cn.tonglu.app.data.ReadingSnapshotDto
+import cn.tonglu.app.data.SessionExpiredException
 import cn.tonglu.app.data.english.EnglishAiConfig
 import cn.tonglu.app.data.english.EnglishAiException
 import java.io.IOException
@@ -120,6 +121,30 @@ class LearningSyncControllerTest {
         assertEquals(0, request.baseVersion)
     }
 
+    @Test fun `test 登录过期换号且首次拉取失败时阅读推送从版本0开始`() = runTest {
+        // 场景：甲的阅读版本为 7，登录过期后换到乙且乙的首次拉取失败，乙的阅读推送用版本 0（issue #006）
+        val fixture = Fixture(this)
+        fixture.remote.reading = ReadingSnapshotDto(version = 7)
+        fixture.controller.syncReadingFromCloud()
+        advanceUntilIdle()
+
+        fixture.remote.readingError = SessionExpiredException("session-a")
+        fixture.controller.syncReadingFromCloud()
+        advanceUntilIdle()
+        assertEquals(null, fixture.session)
+
+        fixture.session = account("b")
+        fixture.remote.readingError = IOException("首次读取失败")
+        fixture.controller.syncReadingFromCloud()
+        advanceUntilIdle()
+        fixture.controller.scheduleReadingSync()
+        advanceUntilIdle()
+
+        val (sessionId, request) = fixture.remote.readingWrites.single()
+        assertEquals("session-b", sessionId)
+        assertEquals(0, request.baseVersion)
+    }
+
     @Test fun `test 换账号后作答增量游标不沿用上一个人的`() = runTest {
         // 场景：甲已拉到游标 42，直接换到本机游标为 9 的乙，乙的首次拉取应从 9 开始（vm-split-learning）
         val fixture = Fixture(this)
@@ -139,7 +164,7 @@ class LearningSyncControllerTest {
     }
 
     private class Fixture(scope: TestScope) {
-        var session = account("a")
+        var session: LocalSession? = account("a")
         var config = EnglishAiConfig()
         var modelResponse: String? = null
         val remote = FakeRemote()
@@ -152,12 +177,13 @@ class LearningSyncControllerTest {
             loadAiConfig = { config },
             readLifeDecisionGuide = { error("不应读取指南") },
             chat = { _, _, _, _, _ -> modelResponse ?: error("不应调用模型") },
-            readingSnapshot = { readingByOwner[session.userId] ?: ReadingLibraryData() },
+            readingSnapshot = { readingByOwner[checkNotNull(session).userId] ?: ReadingLibraryData() },
             mergeReading = { payload ->
-                if (payload == null || payload == readingByOwner[session.userId]) {
+                val owner = checkNotNull(session).userId
+                if (payload == null || payload == readingByOwner[owner]) {
                     false
                 } else {
-                    readingByOwner[session.userId] = payload
+                    readingByOwner[owner] = payload
                     true
                 }
             },
@@ -178,7 +204,7 @@ class LearningSyncControllerTest {
             owner = { it.userId },
             session = { session },
             isPreview = { false },
-            onSessionExpired = { error("会话不应过期") },
+            onSessionExpired = { if (session?.sessionId == it) session = null },
             onLearnReport = { error("不应更新等级") },
             onNotice = { error("不应有通知：$it") },
             scope = scope,
@@ -189,6 +215,7 @@ class LearningSyncControllerTest {
     private class FakeRemote : LearningRemote {
         var translation = LearningTranslateResponse("NEEDS_MODEL", "", null, null)
         var reading = ReadingSnapshotDto()
+        var readingError: Exception? = null
         val readingWrites = mutableListOf<Pair<String, PutReadingRequest>>()
         val practicePages = mutableMapOf<Pair<String, Long>, PracticeChangesDto>()
         val practiceReads = mutableListOf<Pair<String, Long>>()
@@ -197,7 +224,10 @@ class LearningSyncControllerTest {
         override suspend fun translateSubmit(sessionId: String, request: LearningTranslateSubmit): LearningTranslateSubmitResult =
             error("不应提交译文")
 
-        override suspend fun getReading(sessionId: String) = reading
+        override suspend fun getReading(sessionId: String): ReadingSnapshotDto {
+            readingError?.let { throw it }
+            return reading
+        }
         override suspend fun putReading(sessionId: String, request: PutReadingRequest): ReadingPutResponse {
             readingWrites += sessionId to request
             return ReadingPutResponse(version = 8)

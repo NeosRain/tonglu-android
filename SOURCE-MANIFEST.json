@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "e2e0fcb6f77fc1a069d3e8e1fcfba2872dad2c0b",
+  "sourceCommit": "91c7ad5f1e04b1d9aae5c5297ef35467c70b32c6",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 22031,
-      "sha256": "9a6192badc034341e9aa1a2172344eaef7f45ad90200719de7148cbd3931835e"
+      "sha256": "eddf675dce5e8b0e2775fcb1506c835d9ee7a815886617902079fbfbde172300"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
@@ -361,8 +361,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/account/CampusIdentityController.kt",
-      "bytes": 7618,
-      "sha256": "8ae987962bfbb042e4fc8742d0c228345980329adaf885d0a495e47b9bbdbef9"
+      "bytes": 8349,
+      "sha256": "8f9203b47787c89ef64a893d0d8f75a78e8dc5c65017f77096ffc00f479b7571"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/account/StaffController.kt",
@@ -461,13 +461,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/club/ClubController.kt",
-      "bytes": 11247,
-      "sha256": "dfe59da71e5a72541d8ee71b13e904485318d1e6d9ebe956c18ebf365817664a"
+      "bytes": 11391,
+      "sha256": "a4e54781bc9d65b43ed073444090f01a828ead1eb1516aa267ced8bb290b77a4"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/community/CommunityController.kt",
-      "bytes": 31848,
-      "sha256": "be025149e9295c1fafc8dec654553b923f77076b1764611072864c5c38e45e60"
+      "bytes": 31872,
+      "sha256": "87723822cbd52b9d78e11f6b911390950dec9e33f5f96504d3cbf26d50c9ba59"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/community/CommunityEmoji.kt",
@@ -776,8 +776,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/learning/LearningSyncController.kt",
-      "bytes": 33204,
-      "sha256": "b0be9a15b3c98be4d409456fa4caeab295269c63471f730bb1198bdefbde5b85"
+      "bytes": 34288,
+      "sha256": "ef77db8d9e8be614be1206b511f33dbde9cc18c534d00c0117f4daddbb94cfcd"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/LearningCatalog.kt",
@@ -951,8 +951,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/schedule/ScheduleController.kt",
-      "bytes": 27230,
-      "sha256": "a5a9753fc363832bca8a3cf40ce2d860fdb0feba6658c3a642266e1ac2b47e8e"
+      "bytes": 27573,
+      "sha256": "899dc899fe5ac00a788537fa6ca4400b1d6eed1ff00256d9fcfd89aff3610a61"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/ScheduleMetadata.kt",
@@ -1405,6 +1405,11 @@
       "sha256": "721be8f501737829b0af21db75cabc5d610117f7157f33f6deb0e98f78044cd6"
     },
     {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/clubs/ClubListPhase.kt",
+      "bytes": 524,
+      "sha256": "27b06b6f458e6bd23961eac1cef966c98c7e1f31dcf39e15693b83bffd1d7e62"
+    },
+    {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/clubs/ClubNavigation.kt",
       "bytes": 5537,
       "sha256": "fdf6bf0fb221577da8df723f321a0cf34f0758c9872d2509f845855c373d21e0"
@@ -1416,13 +1421,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/clubs/ClubsScreen.kt",
-      "bytes": 18852,
-      "sha256": "a515a1ecc2b53bed187508f0a7500525200fc978209df0d7121c2c1165a2e989"
+      "bytes": 18972,
+      "sha256": "ea305166786eef3c1cc184e970afc7f1faef5654ec61575f8dcaafe478c84455"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/clubs/ClubWorkspaceMotion.kt",
-      "bytes": 14308,
-      "sha256": "49f1b598f308c4dfb7a36e8bca9a7a49276e1153a1016695c2894b835fd84dd0"
+      "bytes": 14514,
+      "sha256": "bd53f9799fd01199e427b70e9bc20d1d615fbee11209e563c1309881f8f13634"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/BoardHome.kt",
@@ -1911,8 +1916,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/LaboratoryScreen.kt",
-      "bytes": 40190,
-      "sha256": "9ff69220676840ebc891295e51454e9310e87116df33b23029eab47b31916beb"
+      "bytes": 40230,
+      "sha256": "970f4f312702bff98350aab875fb1eb738aafbbfddcc1f0af64f78168c2d4e1c"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/LaunchOrigin.kt",
@@ -2246,8 +2251,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/profile/NoticesScreen.kt",
-      "bytes": 7361,
-      "sha256": "6d5f3e849ca081237f7f9237488e9ab2e64e7ea72e2bf77ab6abf48db959353a"
+      "bytes": 6863,
+      "sha256": "4130baf5cb8b50c625a8d9401574342ae4e84ba60daa4dc02c03486f6c32d0a1"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/profile/PasswordForms.kt",
@@ -2651,8 +2656,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 124273,
-      "sha256": "2f172b563d4d310e984e5c69f7263e528983baf68367cf03d82f2414119f96df"
+      "bytes": 124297,
+      "sha256": "6c68815771ef5ad26feb7973958dd74162f4037c451e25d6dd8947a5064fc765"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
@@ -3036,8 +3041,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/account/CampusIdentityControllerTest.kt",
-      "bytes": 6381,
-      "sha256": "da42ff594528825baf05c480dd21da5b4436654c77a4b2dd448d03b04087c35a"
+      "bytes": 7756,
+      "sha256": "e5a95f90fa2a8d342dadd95e69518bc3352c4de3b683731ba6409b1a7d2e8579"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/account/StaffControllerTest.kt",
@@ -3071,8 +3076,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/club/ClubControllerTest.kt",
-      "bytes": 10834,
-      "sha256": "a529abbe538b6bdb6d4ca67436531df189d12be35c9ebb1da2b6b9bd0c6cc76c"
+      "bytes": 12393,
+      "sha256": "4c5d16f5c3b970056a8d4f7e100cd4bac3051940b8f532a40e4401a675dffaba"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/community/CommunityContractTest.kt",
@@ -3081,8 +3086,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/community/CommunityControllerTest.kt",
-      "bytes": 12151,
-      "sha256": "d46b3011ad0d076414db957a108edc06d793536e982241ec44b5497dc819fa9c"
+      "bytes": 13146,
+      "sha256": "9b5994b7ac211fb728892cd291e72aa07c7c7d6e2aac91ddcf5323a10baf847a"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/community/TopicHistoryStoreTest.kt",
@@ -3216,8 +3221,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/learning/LearningSyncControllerTest.kt",
-      "bytes": 11066,
-      "sha256": "4b30cf841b3068be047b2193f31c5e1075fb482ee9d50c637e2728c4e5ff78c5"
+      "bytes": 12430,
+      "sha256": "db827af58412f0f1a7e1fe21bb6912f1379c37d903cab2b9692d9a874083f76c"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/listening/AudioRangeTest.kt",
@@ -3261,8 +3266,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/notice/NoticeLevelControllerTest.kt",
-      "bytes": 7410,
-      "sha256": "285b4f7ebcdb02751333013ad76de1bf8cf98fa347d8af49c78d4c58b3db8865"
+      "bytes": 8135,
+      "sha256": "fd0a7a5244afd539a1c39f36cf91690100e6e6882d7d52cdca85a37b69a0a108"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/PersonalBackupTest.kt",
@@ -3321,8 +3326,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/schedule/ScheduleControllerTest.kt",
-      "bytes": 12520,
-      "sha256": "1a9168bac20cc55d954a3e8fdc8ac2bd8b3029155191d0b5dac05ed109eac812"
+      "bytes": 13436,
+      "sha256": "bde9c4d9de28014da1d6a00d8171874c7e9c2d1ac92c29113ef875381ed5f57f"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/ScheduleMoveRulesTest.kt",
@@ -3503,6 +3508,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/clubs/ClubActivityModelsTest.kt",
       "bytes": 12002,
       "sha256": "14d7f95da84adf0a8e33b278e8f9d63bf71fd952cfb3725b04fc57a247dd95ba"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/clubs/ClubListPhaseTest.kt",
+      "bytes": 1161,
+      "sha256": "5dd9f12d45fc83aed5d5572c51658bc70d205723d3b36879c0f6097241e74008"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/clubs/ClubNavigationTest.kt",

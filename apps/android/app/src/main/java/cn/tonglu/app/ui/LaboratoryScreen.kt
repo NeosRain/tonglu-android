@@ -201,7 +201,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         DisposableEffect(Unit) { onDispose { onLayerVisibilityChanged(false) } }
     }
     val effectiveSearch = mainSearch ?: search
-    val clubWorkspace = rememberClubWorkspaceState()
+    val clubWorkspace = rememberClubWorkspaceState(clubs::refreshMyClubsMembership)
     val clubActivityActions = remember(viewModel) {
         ClubActivityActions(loadActivities = clubs::clubActivities,
             loadPostBody = { viewModel.apiOrNull().postDetail(it).body },
@@ -436,7 +436,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                     ClubsScreen(
                         state = clubState,
                         search = effectiveSearch,
-                        busy = state.busy,
+                        requested = clubsRequested,
                         signedIn = true,
                         myUserId = state.session.userId,
                         topInset = 0.dp,

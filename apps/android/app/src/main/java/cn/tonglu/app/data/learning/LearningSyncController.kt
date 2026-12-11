@@ -99,14 +99,21 @@ class LearningSyncController internal constructor(
     // 本机读写走的调度器；测试传入测试调度器，避免真实 IO 线程让虚拟时钟等不到。
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
-    /** 云端阅读数据版本号，对应独立的乐观锁。 */
-    private var readingVersion = 0
+    /** 阅读和作答各用独立的云端乐观锁，版本号只属于取得它们的会话。 */
+    private class SnapshotVersions(val sessionId: String, var reading: Int = 0, var practice: Int = 0)
+
+    private var snapshotVersions: SnapshotVersions? = null
     private val readingMutex = Mutex()
     private var readingJob: Job? = null
-    /** 云端作答记录版本号。第三套独立乐观锁（后端 practice_snapshots 也是单独一张表）。 */
-    private var practiceVersion = 0
     private val practiceMutex = Mutex()
     private var practiceJob: Job? = null
+
+    private fun versionsFor(sessionId: String): SnapshotVersions =
+        snapshotVersions?.takeIf { it.sessionId == sessionId }
+            ?: SnapshotVersions(sessionId).also { snapshotVersions = it }
+
+    private fun isCurrent(versions: SnapshotVersions): Boolean =
+        snapshotVersions === versions && session()?.sessionId == versions.sessionId
 
     /**
      * 作答**增量**游标（B6，docs/plan/57 §3.3）。存的是服务端发放的事件序号，
@@ -123,8 +130,7 @@ class LearningSyncController internal constructor(
     internal fun reset() {
         readingJob?.cancel()
         practiceJob?.cancel()
-        readingVersion = 0
-        practiceVersion = 0
+        snapshotVersions = null
         practiceEventsJob?.cancel()
         practiceCursorOwner = null
         practiceCursor = 0
@@ -239,11 +245,13 @@ class LearningSyncController internal constructor(
     fun syncReadingFromCloud() {
         val current = session() ?: return
         if (isPreview()) return
+        val versions = versionsFor(current.sessionId)
         scope.launch {
+            if (!isCurrent(versions)) return@launch
             runCatching {
                 val snapshot = remote.getReading(current.sessionId)
-                if (session()?.sessionId != current.sessionId) return@launch
-                readingVersion = snapshot.version
+                if (!isCurrent(versions)) return@launch
+                versions.reading = snapshot.version
                 if (snapshot.version <= 0) return@launch
                 if (mergeReading(snapshot.payload)) scheduleReadingSync()
             }.onFailure { error ->
@@ -263,28 +271,33 @@ class LearningSyncController internal constructor(
     fun scheduleReadingSync() {
         val current = session() ?: return
         if (isPreview()) return
+        val versions = versionsFor(current.sessionId)
         readingJob?.cancel()
         readingJob = scope.launch {
             delay(2_500)
-            pushReading(current.sessionId)
+            pushReading(versions)
         }
     }
 
-    private suspend fun pushReading(sessionId: String) {
+    private suspend fun pushReading(versions: SnapshotVersions) {
         readingMutex.withLock {
+            if (!isCurrent(versions)) return@withLock
+            val sessionId = versions.sessionId
             runCatching {
                 val payload = readingSnapshot()
-                val result = remote.putReading(sessionId, PutReadingRequest(baseVersion = readingVersion, payload = payload))
-                readingVersion = result.version
+                val result = remote.putReading(sessionId, PutReadingRequest(baseVersion = versions.reading, payload = payload))
+                versions.reading = result.version
             }.onFailure { error ->
                 if (error is CancellationException) throw error
+                if (!isCurrent(versions)) return@withLock
                 if (error is SessionExpiredException) {
                     onSessionExpired(error.sessionId)
                 } else if (error is HttpException && error.code() == 409) {
                     // 别的设备先写了：拉一次最新版本号合并回来，不忙等重试
                     runCatching {
                         val snapshot = remote.getReading(sessionId)
-                        readingVersion = snapshot.version
+                        if (!isCurrent(versions)) return@withLock
+                        versions.reading = snapshot.version
                         if (mergeReading(snapshot.payload)) scheduleReadingSync()
                     }.onFailure { logFailure("阅读数据冲突后拉取失败", it) }
                 } else {
@@ -352,16 +365,18 @@ class LearningSyncController internal constructor(
     fun syncPracticeFromCloud() {
         val current = session() ?: return
         if (isPreview()) return
+        val versions = versionsFor(current.sessionId)
         scope.launch {
+            if (!isCurrent(versions)) return@launch
             runCatching {
                 val snapshot = remote.getPractice(current.sessionId)
-                if (session()?.sessionId != current.sessionId) return@launch
-                practiceVersion = snapshot.version
+                if (!isCurrent(versions)) return@launch
+                versions.practice = snapshot.version
                 if (snapshot.version <= 0) return@launch
                 val rows = snapshot.payload?.attempts.orEmpty().map { it.toAttempt() }
                 if (rows.isEmpty()) return@launch
-                val written = withContext(io) { restorePractice(rows) }
-                if (written > 0) {
+                val written = withContext(io) { if (isCurrent(versions)) restorePractice(rows) else 0 }
+                if (written > 0 && isCurrent(versions)) {
                     onNotice("已从云端恢复 $written 条做题记录")
                 }
             }.onFailure { error ->
@@ -381,15 +396,17 @@ class LearningSyncController internal constructor(
     fun schedulePracticeSync() {
         val current = session() ?: return
         if (isPreview()) return
+        val versions = versionsFor(current.sessionId)
         // B6：作答变更走**增量**通道（服务端合流，不覆盖）。
         // 整包 pushPractice 保留给「本机整体覆盖云端」这类显式动作，日常做题不再触发它 ——
         // 否则两台设备各自做过题后，后写的那台会把另一台的作答整包抹掉。
         practiceJob?.cancel()
         practiceJob = scope.launch {
             delay(2_500)
+            if (!isCurrent(versions)) return@launch
             // 防抖把一段连续做题压成一次上传；之后全部走增量。
             syncPracticeEvents()
-            pushPracticeIfNeeded(current.sessionId)
+            pushPracticeIfNeeded(versions)
         }
         // 学习线经验：每答一题 +1（服务端按 exercise.done 的日上限 12 截断）。
         // 挂在这里而不是每个答题页：`onPracticeChanged` 是**唯一漏斗**，
@@ -405,24 +422,22 @@ class LearningSyncController internal constructor(
      * 之后一切作答变更都走增量 —— 整包 PUT 在多设备下会互相覆盖，
      * 不是「同步」该有的语义。
      */
-    private suspend fun pushPracticeIfNeeded(sessionId: String) {
-        if (practiceVersion > 0) return
-        pushPractice(sessionId)
-    }
-
-    private suspend fun pushPractice(sessionId: String) {
+    private suspend fun pushPracticeIfNeeded(versions: SnapshotVersions) {
         practiceMutex.withLock {
+            if (!isCurrent(versions) || versions.practice > 0) return@withLock
+            val sessionId = versions.sessionId
             runCatching {
                 val rows = withContext(io) { exportPractice() }
-                if (rows.isEmpty()) return@runCatching
+                if (!isCurrent(versions) || rows.isEmpty()) return@runCatching
                 val payload = PracticePayload(
                     attempts = rows.map { it.toDto() },
                     savedAt = java.time.Instant.now().toString(),
                 )
-                val result = remote.putPractice(sessionId, PutPracticeRequest(baseVersion = practiceVersion, payload = payload))
-                practiceVersion = result.version
+                val result = remote.putPractice(sessionId, PutPracticeRequest(baseVersion = versions.practice, payload = payload))
+                versions.practice = result.version
             }.onFailure { error ->
                 if (error is CancellationException) throw error
+                if (!isCurrent(versions)) return@withLock
                 if (error is SessionExpiredException) {
                     onSessionExpired(error.sessionId)
                 } else if (error is HttpException && error.code() == 409) {
@@ -430,7 +445,7 @@ class LearningSyncController internal constructor(
                     // 下一次本地变更会带着新版本号重推，本机记录不会被云端覆盖。
                     runCatching {
                         val snapshot = remote.getPractice(sessionId)
-                        practiceVersion = snapshot.version
+                        versions.practice = snapshot.version
                     }.onFailure { logFailure("作答快照冲突后拉取失败", it) }
                 } else {
                     logFailure("上传作答快照失败", error)
@@ -582,7 +597,7 @@ class LearningSyncController internal constructor(
     }
 
     private fun logFailure(message: String, error: Throwable) {
-        Log.w(TAG, "$message：${error::class.java.simpleName}")
+        java.util.logging.Logger.getLogger(TAG).warning("$message：${error::class.java.simpleName}")
     }
 }
 

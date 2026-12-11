@@ -1,5 +1,6 @@
 package cn.tonglu.app.data.club
 
+import androidx.compose.runtime.BroadcastFrameClock
 import cn.tonglu.app.data.ClubActivityDto
 import cn.tonglu.app.data.ClubChannelDto
 import cn.tonglu.app.data.ClubDto
@@ -17,8 +18,12 @@ import cn.tonglu.app.data.PostDetailDto
 import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.ReviewClubRequestRequest
 import cn.tonglu.app.data.SendChannelMessageRequest
+import cn.tonglu.app.ui.EdgeBackState
+import cn.tonglu.app.ui.clubs.ClubWorkspaceState
+import cn.tonglu.app.ui.clubs.toTarget
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -87,7 +92,7 @@ class ClubControllerTest {
     }
 
     @Test fun `test 创建社团成功后排在列表最前`() = runTest {
-        // 场景：已有两个社团时创建成功，服务端返回的新社团插到最前并回调成功（vm-split-clubs）
+        // 场景：已有两个社团时创建成功，新社团排在列表最前并提示「社团已创建」（issue #008）
         val fixture = Fixture(this)
         fixture.controller.refreshClubs()
         runCurrent()
@@ -100,7 +105,34 @@ class ClubControllerTest {
 
         assertEquals(listOf("new", "a", "b"), fixture.controller.state.value.clubs.map { it.id })
         assertEquals(listOf(true to null), results)
-        assertEquals(listOf("频道已创建"), fixture.notices)
+        assertEquals(listOf("社团已创建"), fixture.notices)
+    }
+
+    @Test fun `test 打开工作区后读到服务端已批准的成员关系`() = runTest {
+        // 场景：列表已显示待审批，负责人批准后打开工作区，迟到的列表请求也不能把已加入改回待审批（issue #010）
+        val fixture = Fixture(this)
+        val controller = fixture.controller
+        fixture.remote.fetchMembership = { ClubMineDto(pendingIds = listOf("a")) }
+        controller.refreshClubs()
+        runCurrent()
+        assertEquals(setOf("a"), controller.state.value.pendingClubIds)
+
+        val oldMembership = CompletableDeferred<ClubMineDto>()
+        fixture.remote.fetchMembership = { oldMembership.await() }
+        controller.refreshClubs()
+        runCurrent()
+
+        fixture.remote.fetchMembership = { ClubMineDto(ids = listOf("a")) }
+        val workspace = ClubWorkspaceState(
+            backgroundScope + BroadcastFrameClock(), EdgeBackState(), controller::refreshMyClubsMembership,
+        )
+        workspace.open(controller.state.value.clubs.first { it.id == "a" }.toTarget())
+        runCurrent()
+        oldMembership.complete(ClubMineDto(pendingIds = listOf("a")))
+        runCurrent()
+
+        assertEquals(setOf("a"), controller.state.value.myClubIds)
+        assertEquals(emptySet<String>(), controller.state.value.pendingClubIds)
     }
 
     @Test fun `test 预览模式下不能创建社团`() = runTest {

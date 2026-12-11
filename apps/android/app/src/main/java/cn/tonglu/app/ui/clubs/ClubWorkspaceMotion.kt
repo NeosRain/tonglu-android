@@ -49,7 +49,11 @@ import kotlin.math.roundToInt
  * 详见 [backFraction] 与 docs/BUGS.md A16。
  */
 @Stable
-internal class ClubWorkspaceState(private val scope: CoroutineScope, val edge: EdgeBackState) {
+internal class ClubWorkspaceState(
+    private val scope: CoroutineScope,
+    val edge: EdgeBackState,
+    private val refreshMembership: suspend () -> Unit,
+) {
     val motion = Animatable(0f)
     var target by mutableStateOf<ClubDetailTarget?>(null)
         private set
@@ -102,6 +106,7 @@ internal class ClubWorkspaceState(private val scope: CoroutineScope, val edge: E
         showInfo = false
         channelsReal = false
         target = club
+        if (club.real) scope.launch { refreshMembership() }
     }
 
     fun close() {
@@ -123,10 +128,10 @@ internal class ClubWorkspaceState(private val scope: CoroutineScope, val edge: E
 }
 
 @Composable
-internal fun rememberClubWorkspaceState(): ClubWorkspaceState {
+internal fun rememberClubWorkspaceState(refreshMembership: suspend () -> Unit): ClubWorkspaceState {
     val scope = rememberCoroutineScope()
     val edge = rememberEdgeBackState()
-    return remember(scope, edge) { ClubWorkspaceState(scope, edge) }
+    return remember(scope, edge, refreshMembership) { ClubWorkspaceState(scope, edge, refreshMembership) }
 }
 
 /**

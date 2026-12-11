@@ -431,6 +431,9 @@ class ScheduleController(
             ?: current?.username?.takeIf { it.isNotBlank() }
     }
 
+    private fun canSyncProfile(sessionId: String): Boolean =
+        session()?.sessionId == sessionId && profileSyncEnabled()
+
     /** 同步状态绑定会话，避免延迟结果显示给另一个账号。 */
     private fun reportAcademicSync(sessionId: String, message: String) {
         mutableState.update { current ->
@@ -449,8 +452,9 @@ class ScheduleController(
             try {
                 academicMutex.withLock {
                     profileMutex.withLock profile@{
+                        if (!canSyncProfile(sessionId)) return@profile
                         val cloud = sync.get(sessionId)
-                        if (session()?.sessionId != sessionId) return@profile
+                        if (!canSyncProfile(sessionId)) return@profile
                         val local = snapshot(owner())
                         fun courseKey(c: CourseDto) = listOf(c.name, c.weekday, c.startPeriod, c.endPeriod, c.startWeek, c.endWeek, c.weeks.sorted(), c.location).joinToString("|")
                         val courses = (cloud.payload?.courses.orEmpty() + local.courses.filter { it.source != "demo" })
@@ -460,9 +464,8 @@ class ScheduleController(
                         val payload = ProfilePayload(courses, scores, scheduleStore.termStart?.takeIf { it.isNotBlank() }
                             ?: cloud.payload?.termStart, clock().toString())
                         val saved = sync.put(sessionId, PutProfileRequest(cloud.version, payload))
-                        if (session()?.sessionId != sessionId) return@profile
+                        if (!canSyncProfile(sessionId)) return@profile
                         profileVersion = saved.version
-                        syncPreferenceKey()?.let { sync.setEnabled(it, true) }
                         applyCourses(courses, "课表与成绩已同步", sync = false)
                         scoreStore.save(scores)
                         scoreStore.source = "import"
@@ -483,14 +486,15 @@ class ScheduleController(
         }
     }
 
-    /** 登录后拉取云端版本，只有本机课表和成绩都为空时才恢复。 */
+    /** 开启换机同步时才拉取云端版本；本机课表和成绩都为空时才恢复。 */
     internal fun syncProfileFromCloud() {
         val sessionId = session()?.sessionId ?: return
-        if (isPreview()) return
+        if (isPreview() || !profileSyncEnabled()) return
         scope.launch {
+            if (!canSyncProfile(sessionId)) return@launch
             runCatching {
                 val cloud = sync.get(sessionId)
-                if (session()?.sessionId != sessionId) return@launch
+                if (!canSyncProfile(sessionId)) return@launch
                 profileVersion = cloud.version
                 val payload = cloud.payload ?: return@launch
                 if (cloud.version <= 0) return@launch
@@ -526,7 +530,7 @@ class ScheduleController(
         if (isPreview() || !profileSyncEnabled()) return
         scope.launch {
             profileMutex.withLock {
-                if (session()?.sessionId != sessionId || !profileSyncEnabled()) return@withLock
+                if (!canSyncProfile(sessionId)) return@withLock
                 reportAcademicSync(sessionId, "正在上传课表与成绩…")
                 runCatching {
                     val currentOwner = owner()
@@ -537,12 +541,12 @@ class ScheduleController(
                         savedAt = clock().toString(),
                     )
                     val result = sync.put(sessionId, PutProfileRequest(baseVersion = profileVersion, payload = payload))
-                    if (session()?.sessionId != sessionId) return@withLock
+                    if (!canSyncProfile(sessionId)) return@withLock
                     profileVersion = result.version
                     reportAcademicSync(sessionId, "本次课表与成绩上传成功")
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
-                    if (session()?.sessionId != sessionId) return@withLock
+                    if (!canSyncProfile(sessionId)) return@withLock
                     val conflict = error is HttpException && error.code() == 409
                     reportAcademicSync(sessionId, if (conflict) "其他设备有更新，本机数据已保留，请确认后同步"
                         else "自动上传未完成，本机数据已保留，可立即重试")
@@ -550,7 +554,11 @@ class ScheduleController(
                         error is SessionExpiredException -> reportFailure(error)
                         conflict -> {
                             // 记录其他设备的新版本，等下次变更再上传。
-                            runCatching { profileVersion = sync.get(sessionId).version }.onFailure {
+                            runCatching {
+                                val cloud = sync.get(sessionId)
+                                if (!canSyncProfile(sessionId)) return@withLock
+                                profileVersion = cloud.version
+                            }.onFailure {
                                 if (it is CancellationException) throw it
                                 onBackgroundError(it)
                             }

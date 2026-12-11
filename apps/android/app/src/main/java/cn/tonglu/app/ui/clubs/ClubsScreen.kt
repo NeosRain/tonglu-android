@@ -101,7 +101,7 @@ internal data class ClubDetailTarget(
 @Composable
 internal fun ClubsScreen(
     state: ClubUiState, search: String, topInset: Dp = 0.dp,
-    busy: Boolean, signedIn: Boolean, myUserId: String,
+    requested: Boolean, signedIn: Boolean, myUserId: String,
     onJoin: (String) -> Unit, workspace: ClubWorkspaceState, visible: Boolean,
     channelActions: ClubChannelActions? = null,
     /** 社团帖流动作（C2 壳；C0 契约 §3.2）。null = 未登录或数据源未接 —— 频道仍显示 IM 历史版式。 */
@@ -134,6 +134,7 @@ internal fun ClubsScreen(
     }
     val filtered = state.clubs.filter { search.isBlank() || it.name.contains(search, true) ||
         it.description.contains(search, true) || it.category.contains(search, true) }
+    val phase = clubListPhase(state, hasMatches = filtered.isNotEmpty(), requested = requested)
     val targets = if (current != null) clubRailTargets(railCandidates(state.clubs, membership), current, showExamples || workspace.previewWorkspace)
         else filtered.map { it.toTarget() } +
             if (showExamples) previewClubTargets else emptyList()
@@ -171,17 +172,17 @@ internal fun ClubsScreen(
                     }
                 }
             }
-            if (busy && state.clubs.isEmpty() && !showExamples) item {
+            if (phase == ClubListPhase.Loading && !showExamples) item {
                 Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp), color = Accent)
                 }
             }
-            if (!busy && filtered.isEmpty() && !showExamples && !active) item {
+            if (phase != ClubListPhase.Loading && phase != ClubListPhase.Content && !showExamples && !active) item {
                 // 🔴 空列表有**两种**来源，界面必须分开说：
                 // ① 拉取失败（500 / 断网）→ 「加载失败 + 重试」，绝不写成「暂时没有社团」
                 //    （那等于把一次网络故障说成「平台上一个社团都没有」）；
                 // ② 真的没有 → 才是空态文案。判据就是 `clubsError` / 非空 clubs 有没有。
-                val failed = state.clubs.isEmpty() && state.clubsError != null
+                val failed = phase == ClubListPhase.Failed
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 28.dp)) {
                     if (failed) {
                         Text("社团列表加载失败", fontWeight = FontWeight.SemiBold)

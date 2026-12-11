@@ -86,6 +86,33 @@ class CampusIdentityControllerTest {
         assertFalse(state.identityBusy)
     }
 
+    @Test fun `test 删除成功后迟到的旧查询不恢复已核验`() = runTest {
+        // 场景：删除在途时发起的查询带回旧认证快照，晚于删除成功后的刷新时不得恢复已核验（issue #011）
+        val fixture = Fixture(this)
+        fixture.controller.loadCampusIdentity()
+        runCurrent()
+        val deletion = CompletableDeferred<Unit>()
+        fixture.remote.delete = { deletion.await() }
+        fixture.controller.deleteCampusVerification {}
+        runCurrent()
+        lateinit var oldRead: Continuation<CampusIdentityDto>
+        fixture.remote.fetchIdentity = { suspendCoroutine { oldRead = it } }
+        fixture.controller.loadCampusIdentity()
+        runCurrent()
+
+        fixture.remote.fetchIdentity = { identity("甲学校").copy(studentVerified = false, validUntil = null) }
+        deletion.complete(Unit)
+        runCurrent()
+        assertEquals(false, fixture.controller.state.value.campusIdentity?.studentVerified)
+
+        oldRead.resume(identity("甲学校"))
+        runCurrent()
+
+        assertEquals(false, fixture.controller.state.value.campusIdentity?.studentVerified)
+        assertNull(fixture.controller.state.value.campusIdentity?.validUntil)
+        assertFalse(fixture.controller.state.value.identityLoading)
+    }
+
     @Test fun `test 退出登录后认证状态清空`() = runTest {
         // 场景：本机已有认证状态，退出登录时复位，清空认证信息和操作状态（vm-split-account）
         val fixture = Fixture(this)
@@ -120,6 +147,7 @@ class CampusIdentityControllerTest {
     private class FakeRemote : CampusIdentityRemote {
         var fetchIdentity: suspend (String) -> CampusIdentityDto = { identity("甲学校") }
         var withdraw: suspend (String) -> Unit = {}
+        var delete: suspend () -> Unit = {}
 
         override suspend fun campusIdentity(sessionId: String) = fetchIdentity(sessionId)
         override suspend fun requestEmailCode(sessionId: String, request: EmailCodeRequest): EmailCodeResponse = error("未预期的验证码请求")
@@ -127,7 +155,7 @@ class CampusIdentityControllerTest {
         override suspend fun submitVerification(sessionId: String, fields: Map<String, String>, photos: List<ByteArray>): CampusApplicationDto =
             error("未预期的材料提交")
         override suspend fun withdrawVerification(sessionId: String, id: String) = withdraw(id)
-        override suspend fun deleteCampusVerification(sessionId: String) = Unit
+        override suspend fun deleteCampusVerification(sessionId: String) = delete()
     }
 
     private companion object {

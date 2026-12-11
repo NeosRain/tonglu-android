@@ -420,8 +420,8 @@ class CommunityController(
         mutableState.update { old ->
             val post = old.activePost ?: return@update old
             if (post.id != postId) return@update old
-            val next = (post._count?.comments ?: 0) + 1
-            old.copy(activePost = post.copy(_count = PostCountDto(next)))
+            val counts = post._count ?: PostCountDto()
+            old.copy(activePost = post.copy(_count = counts.copy(comments = counts.comments + 1)))
         }
     }
 

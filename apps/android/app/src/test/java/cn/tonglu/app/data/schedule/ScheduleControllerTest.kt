@@ -5,6 +5,7 @@ import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.data.ExternalSchedule
 import cn.tonglu.app.data.LocalSession
 import cn.tonglu.app.data.ParsedCourse
+import cn.tonglu.app.data.ProfilePayload
 import cn.tonglu.app.data.ProfilePutResponse
 import cn.tonglu.app.data.ProfileSnapshotDto
 import cn.tonglu.app.data.PutProfileRequest
@@ -146,6 +147,20 @@ class ScheduleControllerTest {
         assertTrue(fixture.sync.uploads.isEmpty())
     }
 
+    @Test fun `test 关闭同步后登录不读取云端档案`() = runTest {
+        // 场景：账号关闭换机同步后重新登录，本机数据桶为空也不读取或恢复云端档案（issue #004）
+        val fixture = Fixture(this)
+        fixture.sync.setEnabled("a", false)
+        fixture.sync.cloud = ProfileSnapshotDto(4, ProfilePayload(courses = listOf(course("云端数学"))))
+        fixture.session = account("a")
+        fixture.controller.switchOwner("a")
+        fixture.controller.syncProfileFromCloud()
+        runCurrent()
+
+        assertTrue(fixture.snapshot("a").courses.isEmpty())
+        assertNull(fixture.sync.lastReadSession)
+    }
+
     @Test fun `test 同步失败只报错不清空本机课表`() = runTest {
         // 场景：本机有两门课，手动同步上传失败，应报告异常并保留两门课（vm-split-schedule）
         val fixture = Fixture(this, "a")
@@ -238,10 +253,16 @@ class ScheduleControllerTest {
         private val preferences = mutableMapOf<String, Boolean>()
         val uploads = mutableListOf<PutProfileRequest>()
         var uploadError: Exception? = null
+        var cloud = ProfileSnapshotDto()
+        var lastReadSession: String? = null
+            private set
 
         override fun enabled(key: String) = preferences[key] ?: true
         override fun setEnabled(key: String, enabled: Boolean) { preferences[key] = enabled }
-        override suspend fun get(sessionId: String) = ProfileSnapshotDto()
+        override suspend fun get(sessionId: String): ProfileSnapshotDto {
+            lastReadSession = sessionId
+            return cloud
+        }
         override suspend fun put(sessionId: String, request: PutProfileRequest): ProfilePutResponse {
             uploadError?.let { throw it }
             uploads += request

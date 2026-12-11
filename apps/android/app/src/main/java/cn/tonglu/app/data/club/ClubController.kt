@@ -71,8 +71,10 @@ class ClubController(
 ) {
     private val mutableState = MutableStateFlow(ClubUiState())
     val state: StateFlow<ClubUiState> = mutableState.asStateFlow()
+    private var membershipRequest = 0L
 
     fun reset() {
+        membershipRequest++
         mutableState.value = ClubUiState()
     }
 
@@ -114,13 +116,14 @@ class ClubController(
     /** 重新拉「我与社团的关系」。失败时保留上次成功的快照。 */
     private suspend fun refreshClubMembership(sessionId: String) {
         if (session() != sessionId) return
+        val request = ++membershipRequest
         val mine = clubResult { remote.clubMine(sessionId) }
             .onFailure { error ->
                 Logger.getLogger(ClubController::class.java.name)
                     .warning("社团成员关系拉取失败（${error.javaClass.simpleName}）")
             }
             .getOrNull() ?: return
-        if (session() != sessionId) return
+        if (session() != sessionId || request != membershipRequest) return
         mutableState.update {
             it.copy(
                 myClubIds = mine.ids.toSet(), ownerClubIds = mine.ownerIds.toSet(),
@@ -216,7 +219,7 @@ class ClubController(
                 .onSuccess { club ->
                     if (session() != sessionId) return@onSuccess
                     mutableState.update { it.copy(clubs = listOf(club) + it.clubs) }
-                    onNotice("频道已创建")
+                    onNotice("社团已创建")
                     onComplete(true, null)
                 }
                 .onFailure { error ->

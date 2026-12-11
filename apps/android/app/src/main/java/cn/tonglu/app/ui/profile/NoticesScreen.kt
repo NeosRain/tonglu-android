@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.NoticeDto
+import cn.tonglu.app.data.NoticesDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.launch
@@ -47,19 +48,20 @@ import top.yukonga.miuix.kmp.basic.Card as MiuixCard
  */
 @Composable
 internal fun NoticesScreen(
-    load: suspend () -> Result<List<NoticeDto>>,
+    items: List<NoticeDto>,
+    load: suspend () -> Result<NoticesDto>,
     markRead: suspend (String) -> Result<Unit>,
     onClose: () -> Unit,
     topInset: Dp = 0.dp,
     onOpenBook: (String) -> Unit = {},
 ) {
-    var items by remember { mutableStateOf<List<NoticeDto>?>(null) }
+    var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
-        load().onSuccess { items = it; error = null }
-            .onFailure { error = "消息加载失败：${it.message ?: "网络异常"}" }
+        load().onFailure { error = "消息加载失败：${it.message ?: "网络异常"}" }
+        loading = false
     }
 
     // 🔴 状态栏安全区：这一层是 edge-to-edge 全屏层，不自己留顶部内边距的话标题会压在状态栏上，
@@ -78,10 +80,7 @@ internal fun NoticesScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 40.dp + topInset),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 🔴 列表内容用 `items`（捕获的var）直接读，**不要**先val list = items 再判空 ——
-            // Kotlin 对被闭包捕获的 var 不做 smart-cast，`list.isEmpty()` 会编译不过。
-            val list = items
-            if (list == null) {
+            if (loading || error != null) {
                 item {
                     Text(
                         error ?: "正在读取消息…",
@@ -91,7 +90,7 @@ internal fun NoticesScreen(
                 }
                 return@LazyColumn
             }
-            if (list.isEmpty()) {
+            if (items.isEmpty()) {
                 item {
                     Text(
                         "暂时没有消息。等级变动、被处理的内容和社区规则更新会出现在这里。",
@@ -101,16 +100,12 @@ internal fun NoticesScreen(
                 }
                 return@LazyColumn
             }
-            list.forEach { notice ->
+            items.forEach { notice ->
                 item(key = notice.id) {
                     NoticeCard(notice) {
                         val bookId = notice.refId?.takeIf { notice.refType == "BOOK_LISTING" }
                         if (notice.readAt == null) scope.launch {
-                            markRead(notice.id).onSuccess {
-                                if (bookId != null) items = items?.map {
-                                    if (it.id == notice.id) it.copy(readAt = java.time.Instant.now().toString()) else it
-                                }
-                            }.onFailure {
+                            markRead(notice.id).onFailure {
                                 android.util.Log.w("TongluNotices", "消息已读更新失败（${it.javaClass.simpleName}）")
                             }
                         }

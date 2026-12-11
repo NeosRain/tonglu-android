@@ -42,6 +42,20 @@ class NoticeLevelControllerTest {
         assertNull(state.notices.single { it.id == "other" }.readAt)
     }
 
+    @Test fun `test 普通通知标记已读后列表该条readAt非空`() = runTest {
+        // 场景：普通通知没有二手书引用，标记已读成功后当前通知列表立即更新该行（issue #007）
+        val fixture = Fixture(this)
+        fixture.remote.fetchNotices = {
+            NoticesDto(listOf(NoticeDto("rule", "RULE_UPDATE", "社区规则已更新", "")), unread = 1)
+        }
+        fixture.controller.loadNotices().getOrThrow()
+        assertNull(fixture.controller.state.value.notices.single().readAt)
+
+        fixture.controller.markNoticeRead("rule").getOrThrow()
+
+        assertEquals("2026-12-11T08:00:00Z", fixture.controller.state.value.notices.single().readAt)
+    }
+
     @Test fun `test 未读数不会减成负数`() = runTest {
         // 场景：服务端给出的未读数为零但列表仍有未读项，点开后未读数仍为零（vm-split-notices）
         val fixture = Fixture(this)

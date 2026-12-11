@@ -12,6 +12,7 @@ import cn.tonglu.app.data.LikeResponse
 import cn.tonglu.app.data.LocalSession
 import cn.tonglu.app.data.MyPostDto
 import cn.tonglu.app.data.PostCommentDto
+import cn.tonglu.app.data.PostCountDto
 import cn.tonglu.app.data.PostDetailDto
 import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.PostLikeState
@@ -121,6 +122,24 @@ class CommunityControllerTest {
         assertEquals(listOf("p2"), fixture.controller.state.value.favorites.map { it.id })
     }
 
+    @Test fun `test 回复成功后只加评论数不丢收藏数`() = runTest {
+        // 场景：公开帖已有收藏和阅读等计数，可见回复发送成功而详情刷新在途时只加评论数（issue #005）
+        val fixture = Fixture(this)
+        fixture.remote.fetchDetail = {
+            PostDetailDto(it, "talk", body = "帖子正文", _count = PostCountDto(2, 5, 7, 11))
+        }
+        fixture.controller.openPost("p1")
+        runCurrent()
+        val refreshed = CompletableDeferred<PostDetailDto>()
+        fixture.remote.fetchDetail = { refreshed.await() }
+        fixture.remote.sendComment = { PostCommentDto("reply", visible = true) }
+
+        fixture.controller.createComment("p1", "回复正文", null) { assertNull(it) }
+        runCurrent()
+
+        assertEquals(PostCountDto(3, 5, 7, 11), fixture.controller.state.value.activePost?._count)
+    }
+
     @Test fun `test 管理员隐藏帖子后社区列表和收藏都移除且详情评论清空`() = runTest {
         // 场景：管理员隐藏当前打开的帖子，从社区列表和收藏移除该帖并清掉详情评论（vm-split-community）
         val fixture = Fixture(this)
@@ -187,6 +206,7 @@ class CommunityControllerTest {
         }
         var fetchDetail: suspend (String) -> PostDetailDto = { PostDetailDto(it, "talk", body = "帖子正文") }
         var fetchComments: suspend () -> List<PostCommentDto> = { listOf(PostCommentDto("c1")) }
+        var sendComment: () -> PostCommentDto = { unexpected() }
         var fetchFavorites: suspend () -> List<FavoritePostDto> = {
             listOf(FavoritePostDto("p1", "talk"), FavoritePostDto("p2", "talk"))
         }
@@ -210,7 +230,7 @@ class CommunityControllerTest {
         override suspend fun setCommentLiked(sessionId: String, postId: String, commentId: String, liked: Boolean): LikeResponse = unexpected()
         override suspend fun updatePost(sessionId: String, postId: String, request: UpdatePostRequest): PostDetailDto = unexpected()
         override suspend fun updateComment(sessionId: String, postId: String, commentId: String, request: UpdateCommentRequest): PostCommentDto = unexpected()
-        override suspend fun createComment(sessionId: String, postId: String, ref: ClubPostRef?, request: CreateCommentRequest): PostCommentDto = unexpected()
+        override suspend fun createComment(sessionId: String, postId: String, ref: ClubPostRef?, request: CreateCommentRequest) = sendComment()
         override suspend fun createPost(sessionId: String, request: CreatePostRequest): PostDto = unexpected()
         override suspend fun reportPost(sessionId: String, postId: String, clubId: String?, request: CreateReportRequest): Unit = unexpected()
         override suspend fun submitAppeal(sessionId: String, postId: String, request: CreateAppealRequest): Unit = unexpected()

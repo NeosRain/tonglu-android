@@ -41,34 +41,45 @@ class CampusIdentityController(
     val state = mutableState.asStateFlow()
     private var identityJob: Job? = null
     private var identityOwner: String? = null
+    private var identityGeneration = 0L
 
     fun reset() {
-        identityJob?.cancel()
-        identityJob = null
+        invalidateIdentityRead()
         identityOwner = null
         mutableState.value = CampusIdentityUiState()
     }
 
+    private fun invalidateIdentityRead(): Long {
+        val generation = ++identityGeneration
+        identityJob?.cancel()
+        identityJob = null
+        return generation
+    }
+
+    private fun isCurrentRead(owner: String, generation: Long): Boolean =
+        sessionId() == owner && identityGeneration == generation
+
     fun loadCampusIdentity() {
         val owner = sessionId() ?: return
         if (identityJob?.isActive == true && identityOwner == owner) return
-        identityJob?.cancel()
+        val generation = invalidateIdentityRead()
         identityOwner = owner
         identityJob = scope.launch {
             mutableState.update { it.copy(identityLoading = true) }
             try {
                 val identity = remote.campusIdentity(owner)
-                if (sessionId() == owner) mutableState.update {
+                if (isCurrentRead(owner, generation)) mutableState.update {
                     it.copy(campusIdentity = identity, identityMessage = null)
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
+                if (!isCurrentRead(owner, generation)) return@launch
                 if (error is SessionExpiredException) onSessionExpired(error, owner)
-                else if (sessionId() == owner) mutableState.update {
+                else mutableState.update {
                     it.copy(identityMessage = error.toFriendlyMessage())
                 }
             } finally {
-                if (sessionId() == owner) mutableState.update { it.copy(identityLoading = false) }
+                if (isCurrentRead(owner, generation)) mutableState.update { it.copy(identityLoading = false) }
             }
         }
     }
@@ -76,21 +87,24 @@ class CampusIdentityController(
     private fun identityAction(onDone: (Boolean) -> Unit = {}, action: suspend (String) -> String) {
         val owner = sessionId() ?: return onDone(false)
         if (mutableState.value.identityBusy) return
-        identityJob?.cancel()
-        mutableState.update { it.copy(identityBusy = true, identityMessage = null) }
+        invalidateIdentityRead()
+        mutableState.update { it.copy(identityLoading = false, identityBusy = true, identityMessage = null) }
         scope.launch {
             try {
                 val message = action(owner)
                 if (sessionId() != owner) return@launch
-                mutableState.update { it.copy(identityMessage = message) }
+                // 操作在途时页面可能发起查询；成功后用新代号刷新，丢弃操作前的快照。
+                val generation = invalidateIdentityRead()
+                mutableState.update { it.copy(identityLoading = false, identityMessage = message) }
                 onDone(true)
                 try {
                     val identity = remote.campusIdentity(owner)
-                    if (sessionId() == owner) mutableState.update { it.copy(campusIdentity = identity) }
+                    if (isCurrentRead(owner, generation)) mutableState.update { it.copy(campusIdentity = identity) }
                 } catch (error: Throwable) {
                     if (error is CancellationException) throw error
+                    if (!isCurrentRead(owner, generation)) return@launch
                     if (error is SessionExpiredException) onSessionExpired(error, owner)
-                    else if (sessionId() == owner) mutableState.update {
+                    else mutableState.update {
                         it.copy(identityMessage = "$message。状态暂未更新，可稍后刷新")
                     }
                 }
