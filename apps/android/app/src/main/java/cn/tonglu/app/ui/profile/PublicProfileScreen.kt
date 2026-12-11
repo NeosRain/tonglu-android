@@ -155,8 +155,8 @@ private fun EditProfileRoute(
     if (viewingLevel) {
         OverlayLayerHost(backEnabled = active, onClose = { OverlayDismissGuard.arm(); viewingLevel = false }) { close ->
             MyLevelScreen(
-                load = { viewModel.loadMyLevel() },
-                onToggleGrowth = { viewModel.setGrowthOptOut(it) },
+                load = viewModel.notices::loadMyLevel,
+                onToggleGrowth = viewModel.notices::setGrowthOptOut,
                 onClose = close,
             )
         }

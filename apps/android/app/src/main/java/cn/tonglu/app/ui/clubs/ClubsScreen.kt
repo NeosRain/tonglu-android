@@ -63,8 +63,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cn.tonglu.app.data.AppUiState
 import cn.tonglu.app.data.ClubDto
+import cn.tonglu.app.data.club.ClubUiState
 import cn.tonglu.app.ui.AppColors
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.Text
@@ -100,7 +100,8 @@ internal data class ClubDetailTarget(
 /** 列表与头像栏共用一个 LazyColumn，头像原地收拢，滚动位置不重建。 */
 @Composable
 internal fun ClubsScreen(
-    state: AppUiState, search: String, topInset: Dp = 0.dp,
+    state: ClubUiState, search: String, topInset: Dp = 0.dp,
+    busy: Boolean, signedIn: Boolean, myUserId: String,
     onJoin: (String) -> Unit, workspace: ClubWorkspaceState, visible: Boolean,
     channelActions: ClubChannelActions? = null,
     /** 社团帖流动作（C2 壳；C0 契约 §3.2）。null = 未登录或数据源未接 —— 频道仍显示 IM 历史版式。 */
@@ -111,7 +112,7 @@ internal fun ClubsScreen(
     adminActions: ClubAdminActions? = null,
     /** 我在各社团的关系（`clubs/mine`）。默认空快照 = 一律「状态未知」，不猜。 */
     membership: ClubMembershipSnapshot = ClubMembershipSnapshot(),
-    /** 列表加载失败时的重试入口（接到 `viewModel::refreshClubs`）。 */
+    /** 列表加载失败时的重试入口（接到 `viewModel.clubs::refreshClubs`）。 */
     onRetry: () -> Unit = {},
     /** 活动数据动作。**与频道动作分开**：活动接口是公开的，未登录也能看真实活动。 */
     activityActions: ClubActivityActions? = null,
@@ -170,12 +171,12 @@ internal fun ClubsScreen(
                     }
                 }
             }
-            if (state.busy && state.clubs.isEmpty() && !showExamples) item {
+            if (busy && state.clubs.isEmpty() && !showExamples) item {
                 Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(24.dp), color = Accent)
                 }
             }
-            if (!state.busy && filtered.isEmpty() && !showExamples && !active) item {
+            if (!busy && filtered.isEmpty() && !showExamples && !active) item {
                 // 🔴 空列表有**两种**来源，界面必须分开说：
                 // ① 拉取失败（500 / 断网）→ 「加载失败 + 重试」，绝不写成「暂时没有社团」
                 //    （那等于把一次网络故障说成「平台上一个社团都没有」）；
@@ -203,7 +204,7 @@ internal fun ClubsScreen(
             }
             items(targets, key = { it.id }) { club ->
                 MorphClubRow(club, current?.id == club.id, active, morph, listBg, fullWidth,
-                    state.session != null, membership.of(club.id), { onJoin(club.id) }, { workspace.open(club) })
+                    signedIn, membership.of(club.id), { onJoin(club.id) }, { workspace.open(club) })
             }
         }
         if (current != null) {
@@ -216,7 +217,7 @@ internal fun ClubsScreen(
                         fadeOut(tween(120))
                 }, label = "社团分组切换") { club ->
                     ClubTopics(club, workspace.showInfo && club.id == current.id, bottomInset = LocalMainNavigationBottomPadding.current,
-                        signedIn = state.session != null, myUserId = state.session?.userId ?: "",
+                        signedIn = signedIn, myUserId = myUserId,
                         workspace = workspace, actions = channelActions,
                         postsActions = postsActions,
                         onOpenPost = onOpenPost,

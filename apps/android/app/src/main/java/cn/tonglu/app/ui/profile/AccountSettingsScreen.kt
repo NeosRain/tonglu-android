@@ -24,6 +24,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.AppUiState
+import cn.tonglu.app.data.CampusIdentityDto
+import cn.tonglu.app.data.MyLevelDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AvatarCropDialog
 import cn.tonglu.app.ui.ContainerOrigin
@@ -45,6 +47,8 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 @Composable
 internal fun AccountSettingsScreen(
     state: AppUiState,
+    campusIdentity: CampusIdentityDto?,
+    myLevel: MyLevelDto?,
     onAvatar: (android.net.Uri) -> Unit,
     onSetDisplayName: (String) -> Unit,
     onOpenMyLevel: () -> Unit,
@@ -142,7 +146,7 @@ internal fun AccountSettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             if (session == null) {
-                                ProfileHeader(state, onLogin = onLogin, onEdit = onClose)
+                                ProfileHeader(state, studentVerified = campusIdentity?.studentVerified == true, onLogin = onLogin, onEdit = onClose, myLevel = myLevel)
                             } else {
                                 if (forcePasswordChange) {
                                     Text(
@@ -204,10 +208,10 @@ internal fun AccountSettingsScreen(
                                     ProfileFieldRow("用户名", "@${session.username}")
                                 }
                                 ProfileGroup {
-                                    ProfileFieldRow("校园认证", state.campusIdentity?.summary() ?: "校园身份待查询",
+                                    ProfileFieldRow("校园认证", campusIdentity?.summary() ?: "校园身份待查询",
                                         Modifier.launchClickable("verification", onClick = onCampusVerification), actionable = true)
                                     ProfileFieldDivider()
-                                    val identity = state.campusIdentity
+                                    val identity = campusIdentity
                                     val email = identity?.email ?: if (identity == null) "邮箱绑定状态待查询" else "未绑定邮箱"
                                     ProfileFieldRow("邮箱绑定", email,
                                         Modifier.launchClickable("campus-email", onClick = onOpenCampusEmail), actionable = true)
@@ -223,7 +227,7 @@ internal fun AccountSettingsScreen(
                                         actionable = true,
                                     )
                                 }
-                                state.myLevel?.let {
+                                myLevel?.let {
                                     ProfileGroup {
                                         ProfileFieldRow("我的等级", "Lv${it.level} ${it.levelName} · 学习 ${it.expLearn} · 社区 ${it.expSocial}",
                                             Modifier.launchClickable("level", onClick = onOpenMyLevel), actionable = true)

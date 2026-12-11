@@ -170,7 +170,7 @@ internal fun CommunityComposer(
                 return@launch
             }
             val pack = draft.linkedPack?.let { meta -> meta.packageId?.let { id -> meta.version?.let { id to it } } }
-            viewModel.createPost(
+            viewModel.community.createPost(
                 draft.category, body, draft.title.trim().ifBlank { null }, pack,
                 boardId = if (legacy) null else checkNotNull(draft.board).id,
                 topics = topics, onCommunityError = { error = it },

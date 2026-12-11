@@ -38,6 +38,7 @@ import kotlinx.coroutines.withContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.tonglu.app.data.PreparedProofPhoto
 import cn.tonglu.app.data.ProofPhoto
 import cn.tonglu.app.data.campusMethodLabel
@@ -54,8 +55,10 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
     // 返回由外层统一处理，本页表单没有独立的返回层级。
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val identity = state.campusIdentity
-    val busy = state.identityBusy
+    val controller = viewModel.identity
+    val identityState by controller.state.collectAsStateWithLifecycle()
+    val identity = identityState.campusIdentity
+    val busy = identityState.identityBusy
     val lifecycleOwner = LocalLifecycleOwner.current
     val sessionId = state.session?.sessionId
     var method by rememberSaveable(sessionId, openEmail) {
@@ -83,11 +86,11 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
     val prepared = campusProofPhoto(sessionId, photo)
     val preparedChsi = campusProofPhoto(sessionId, chsiPhoto)
     DisposableEffect(lifecycleOwner, state.session?.sessionId) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && state.session != null) viewModel.loadCampusIdentity() }
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME && state.session != null) controller.loadCampusIdentity() }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    LaunchedEffect(state.session?.sessionId) { if (state.session != null) viewModel.loadCampusIdentity() }
+    LaunchedEffect(state.session?.sessionId) { if (state.session != null) controller.loadCampusIdentity() }
     LaunchedEffect(countdownEnd) {
         while (true) {
             seconds = ((countdownEnd - System.currentTimeMillis() + 999) / 1000).toInt().coerceAtLeast(0)
@@ -121,7 +124,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
     fun submitChsi(photo: ByteArray, extract: String? = null) {
         val device = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
             ?.takeIf { it.matches(Regex("[a-fA-F0-9]{1,16}")) }?.padStart(16, '0')
-        viewModel.submitCampusVerification("CHSI", name, reportCode, "", listOf(photo), CHSI_CLIENT_CONSENT, extract, device, ::onProofSubmitted)
+        controller.submitCampusVerification("CHSI", name, reportCode, "", listOf(photo), CHSI_CLIENT_CONSENT, extract, device, ::onProofSubmitted)
     }
     val selectedMethod = method
     val showVerified = identity?.studentVerified == true && !updating && selectedMethod == null
@@ -132,7 +135,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                 BackButton(onClick = onBack)
                 Text("校园身份", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (sessionId != null && !showVerified) {
-                    TextButton(onClick = viewModel::loadCampusIdentity, enabled = !busy && !state.identityLoading) { Text("刷新") }
+                    TextButton(onClick = controller::loadCampusIdentity, enabled = !busy && !identityState.identityLoading) { Text("刷新") }
                 }
             }
             Column(
@@ -158,10 +161,10 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                             colors = ButtonDefaults.textButtonColors(contentColor = AppColors.AccentInk)) { Text("更新认证") }
                     }
                     else -> {
-                        if (state.identityLoading || (identity == null && state.identityMessage == null)) {
+                        if (identityState.identityLoading || (identity == null && identityState.identityMessage == null)) {
                             LinearProgressIndicator(Modifier.fillMaxWidth(), color = AppColors.Accent)
                         }
-                        state.identityMessage?.let { message ->
+                        identityState.identityMessage?.let { message ->
                             Text(message, Modifier.fillMaxWidth().background(AppColors.ChipIdle, RoundedCornerShape(14.dp)).padding(14.dp),
                                 color = AppColors.TextPrimary)
                         }
@@ -191,7 +194,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                                                         modifier = Modifier.weight(1f), keyboardType = KeyboardType.Number)
                                                     TextButton(onClick = {
                                                         val recipient = email.trim().lowercase()
-                                                        viewModel.requestCampusEmailCode(recipient) { ok ->
+                                                        controller.requestCampusEmailCode(recipient) { ok ->
                                                             if (ok) {
                                                                 sentTo = recipient
                                                                 countdownEnd = System.currentTimeMillis() + 60000
@@ -201,7 +204,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                                                         Text(if (seconds > 0) "${seconds}s" else "发送")
                                                     }
                                                 }
-                                                Button(onClick = { viewModel.bindCampusEmail(email, code) },
+                                                Button(onClick = { controller.bindCampusEmail(email, code) },
                                                     enabled = !busy && code.length == 6 && sentTo == email.trim().lowercase(),
                                                     modifier = Modifier.fillMaxWidth()) { Text("验证邮箱") }
                                             }
@@ -311,7 +314,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                         if (chsiClient) {
                             if (consentForScreenshot) chsiFallback = true else showChsi = true
                         } else {
-                            viewModel.submitCampusVerification(selectedMethod.name, name, reportCode, "", photos, campusConsentVersion, onDone = ::onProofSubmitted)
+                            controller.submitCampusVerification(selectedMethod.name, name, reportCode, "", photos, campusConsentVersion, onDone = ::onProofSubmitted)
                         }
                     }
                 }) { Text(if (chsiClient) "同意并继续" else "同意并提交") }
@@ -339,7 +342,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                     }
                     Image(result.screenshot.asImageBitmap(), "将提交的学信网报告截图",
                         Modifier.fillMaxWidth().heightIn(max = 320.dp), contentScale = ContentScale.Fit)
-                    state.identityMessage?.takeIf { captureSubmissionStarted && !busy }?.let {
+                    identityState.identityMessage?.takeIf { captureSubmissionStarted && !busy }?.let {
                         Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -363,13 +366,13 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
             TextButton(enabled = !busy, onClick = {
                 closeWith {
                     showDelete = false
-                    viewModel.deleteCampusVerification { ok -> if (ok) clearDraft() }
+                    controller.deleteCampusVerification { ok -> if (ok) clearDraft() }
                 }
             }) { Text("删除", color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } },
     )
-    if (withdrawId != null) OriginAlertDialog(onDismissRequest = { withdrawId = null }, title = { Text("撤回申请？") }, text = { Text("原始材料将移除。你可以重新补充材料后提交。") }, confirmButton = { TextButton(onClick = { closeWith { withdrawId?.let(viewModel::withdrawCampusVerification); withdrawId = null } }) { Text("撤回") } }, dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } })
+    if (withdrawId != null) OriginAlertDialog(onDismissRequest = { withdrawId = null }, title = { Text("撤回申请？") }, text = { Text("原始材料将移除。你可以重新补充材料后提交。") }, confirmButton = { TextButton(onClick = { closeWith { withdrawId?.let(controller::withdrawCampusVerification); withdrawId = null } }) { Text("撤回") } }, dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } })
 }
 
 private const val campusConsentVersion = "2026-12-04"

@@ -65,7 +65,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import cn.tonglu.app.data.AppUiState
+import cn.tonglu.app.data.community.CommunityUiState
 import cn.tonglu.app.data.LinkedPackDto
 import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.ui.AppColors
@@ -112,7 +112,7 @@ private val CardInside = PaddingValues(12.dp)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SquareScreen(
-    state: AppUiState,
+    state: CommunityUiState,
     search: String,
     topInset: Dp = 0.dp,
     onRefresh: (String?) -> Unit,

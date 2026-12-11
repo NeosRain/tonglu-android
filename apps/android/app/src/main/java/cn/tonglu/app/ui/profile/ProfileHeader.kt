@@ -29,7 +29,8 @@ import cn.tonglu.app.ui.launchClickable
 
 @Composable
 internal fun ProfileHeader(
-    state: AppUiState, onLogin: () -> Unit, onEdit: () -> Unit,
+    state: AppUiState, studentVerified: Boolean, onLogin: () -> Unit, onEdit: () -> Unit,
+    myLevel: MyLevelDto?,
     onOpenMyLevel: (() -> Unit)? = null,
 ) {
     val session = state.session
@@ -76,15 +77,15 @@ internal fun ProfileHeader(
                     style = MaterialTheme.typography.bodySmall)
             } else {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), maxLines = 1) {
-                    if (profile?.verifiedStudent ?: (state.campusIdentity?.studentVerified == true)) {
+                    if (profile?.verifiedStudent ?: studentVerified) {
                         VerifiedStudentBadge()
                     }
                     if ("developer" in profile?.badges.orEmpty()) DeveloperBadge()
-                    state.myLevel?.trustName?.takeIf { it.isNotBlank() }?.let {
+                    myLevel?.trustName?.takeIf { it.isNotBlank() }?.let {
                         ProfileBadge("信任 · $it", AppColors.TextSecondary)
                     }
                 }
-                onOpenMyLevel?.let { ProfileLevelEntry(state.myLevel, it) }
+                onOpenMyLevel?.let { ProfileLevelEntry(myLevel, it) }
                 val stats = profile?.ownStats ?: profile?.stats
                 val id = profile?.id ?: session.userId.ifBlank { session.username }
                 Row(Modifier.fillMaxWidth()) {

@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.tonglu.app.data.AppUiState
+import cn.tonglu.app.data.CampusIdentityDto
 import cn.tonglu.app.data.schedule.ScheduleController
 import cn.tonglu.app.data.books.*
 import cn.tonglu.app.ui.AppColors
@@ -89,6 +90,7 @@ internal fun BooksHost(
     entry: BooksEntry,
     access: BooksAccess,
     state: AppUiState,
+    campusIdentity: CampusIdentityDto?,
     schedule: ScheduleController,
     onClose: () -> Unit,
     onLogin: () -> Unit,
@@ -120,10 +122,9 @@ internal fun BooksHost(
         Unit
     }
     val verify: (() -> Unit, () -> Unit, (String) -> Unit) -> Unit = { action, onUnverified, onError ->
-        val identity = state.campusIdentity
         when {
             repository == null -> onLogin()
-            identity != null -> if (identity.studentVerified || identity.emailAssociated) action() else onUnverified()
+            campusIdentity != null -> if (campusIdentity.studentVerified || campusIdentity.emailAssociated) action() else onUnverified()
             !checkingIdentity -> {
                 checkingIdentity = true
                 scope.launch {

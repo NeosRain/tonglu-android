@@ -23,10 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import cn.tonglu.app.data.AppUiState
 import cn.tonglu.app.data.LocalSession
 import cn.tonglu.app.data.PostAuthorDto
 import cn.tonglu.app.data.PostDetailDto
+import cn.tonglu.app.data.community.CommunityUiState
 
 /** 仅本地内存示例；不实例化API/ViewModel/数据库，不存在有效令牌。 */
 class CommentPreviewActivity : ComponentActivity() {
@@ -47,9 +47,11 @@ class CommentPreviewActivity : ComponentActivity() {
             MaterialTheme(colorScheme = scheme) {
                 CompositionLocalProvider(LocalContentColor provides AppColors.TextPrimary) {
                     var showPost by remember { mutableStateOf(true) }
+                    val session = remember {
+                        LocalSession(token = "", username = "本地示例", displayName = "本地示例", userId = "local-comment-preview")
+                    }
                     val sample = remember {
-                        AppUiState(ready = true, previewMode = true,
-                            session = LocalSession(token = "", username = "本地示例", displayName = "本地示例", userId = "local-comment-preview"),
+                        CommunityUiState(
                             activePost = PostDetailDto(id = "local-example-comment", category = "GENERAL",
                                 title = "仅本地示例 · 不入库不联网",
                                 body = "用于验证评论输入、emoji、键盘和返回。所有数据仅在内存。\n\n发送按钮仅模拟失败，绝不发布到广场。",
@@ -61,7 +63,7 @@ class CommentPreviewActivity : ComponentActivity() {
                             Text("本地预览主页 · 示例")
                             TextButton(onClick = { showPost = true }) { Text("打开评论示例") }
                         }
-                        if (showPost) PostDetailScreen(sample, isLocalPreview = true, emojiGateway = sampleEmoji,
+                        if (showPost) PostDetailScreen(sample, session, isLocalPreview = true, emojiGateway = sampleEmoji,
                             onBack = { showPost = false }, onRefresh = {}, onReport = {}, onMore = {},
                             onOrder = {}, onCommentAction = { _, _ -> },
                             onReply = { _, _, done -> done("本地预览不会发送") })

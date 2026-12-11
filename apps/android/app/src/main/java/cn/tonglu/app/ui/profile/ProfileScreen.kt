@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import cn.tonglu.app.R
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.tonglu.app.data.AppUiState
+import cn.tonglu.app.data.CampusIdentityDto
+import cn.tonglu.app.data.MyLevelDto
 import cn.tonglu.app.data.schedule.ScheduleController
 import cn.tonglu.app.data.PeriodTable
 import cn.tonglu.app.data.PersonalBackup
@@ -198,6 +200,10 @@ internal fun ProfileCategoryPage(
 @Composable
 internal fun ProfileScreen(
     state: AppUiState,
+    studentVerified: Boolean,
+    staffUnread: Int,
+    myLevel: MyLevelDto?,
+    noticeUnread: Int,
     active: Boolean,
     history: ProfileActivityState?,
     onOpenActivityPost: (ProfilePostTarget) -> Unit,
@@ -226,7 +232,7 @@ internal fun ProfileScreen(
         if (active && ownProfile != null) ownProfile.attempt++
     }
     LaunchedEffect(session?.sessionId) {
-        if (session != null && state.myLevel == null) onLoadMyLevel()
+        if (session != null && myLevel == null) onLoadMyLevel()
     }
     val listState = rememberLazyListState()
     BindMainTopBarScroll { listState.topBarScrollPx() }
@@ -239,7 +245,7 @@ internal fun ProfileScreen(
                 ProfileToolbarAction("扫一扫登录电脑", Icons.Rounded.QrCodeScanner, foreground, onOpen = onOpenQrLogin)
             }
             ProfileToolbarAction("我的消息", Icons.Rounded.Notifications, foreground,
-                unread = state.noticeUnread.takeIf { session != null } ?: 0,
+                unread = noticeUnread.takeIf { session != null } ?: 0,
                 onOpen = if (session != null) onOpenNotices else onLogin)
             IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Rounded.Settings, "设置", tint = foreground)
@@ -263,7 +269,7 @@ internal fun ProfileScreen(
         ) {
             if (!flatHeader) item("profile-toolbar") { header(Modifier) }
             item("profile-header") {
-                ProfileHeader(state, onLogin = onLogin, onEdit = onOpenAccountSettings, onOpenMyLevel = onOpenMyLevel)
+                ProfileHeader(state, studentVerified, onLogin = onLogin, onEdit = onOpenAccountSettings, myLevel = myLevel, onOpenMyLevel = onOpenMyLevel)
             }
             item("profile-grid") {
                 ProfileShortcutGrid(buildList {
@@ -277,7 +283,7 @@ internal fun ProfileScreen(
                         add(ProfileShortcut("校园认证", Icons.Rounded.VerifiedUser, ProfileGreen, onOpen = onCampusVerification))
                         onOpenStaffReview?.let {
                             add(ProfileShortcut("审核中心", Icons.Rounded.Gavel, ProfilePurple,
-                                unread = state.staffCounts?.total ?: 0, onOpen = it))
+                                unread = staffUnread, onOpen = it))
                         }
                         add(ProfileShortcut(stringResource(R.string.profile_browsing_history), Icons.Rounded.History,
                             ProfileGray, onOpen = onOpenHistory))
@@ -356,6 +362,7 @@ private fun ProfileShortcutGrid(shortcuts: List<ProfileShortcut>) {
 @Composable
 internal fun ProfileSettingsScreen(
     state: AppUiState,
+    campusIdentity: CampusIdentityDto?,
     schedule: ScheduleController,
     onLogin: () -> Unit,
     onClose: () -> Unit,
@@ -519,7 +526,7 @@ internal fun ProfileSettingsScreen(
                     ProfileCategoryRow("账号与数据", session?.let { "已登录 @${it.username}" } ?: "未登录",
                         Icons.Rounded.ManageAccounts, ProfileBlue, onOpen = ::openSettings)
                     ProfileLinkRow("校园认证", Icons.Rounded.VerifiedUser, ProfileGreen,
-                        summary = session?.let { state.campusIdentity?.summary() ?: "校园身份待查询" },
+                        summary = session?.let { campusIdentity?.summary() ?: "校园身份待查询" },
                         onOpen = onCampusVerification)
                     ProfileLinkRow("我的信任等级", Icons.Rounded.VerifiedUser, ProfileGreen, "社区准则与晋升条件",
                         onOpen = onOpenTrustLevel)

@@ -129,6 +129,12 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     mainBackdrop: LayerBackdrop? = null,
     mainHeaderBackdrop: LayerBackdrop? = null,
 ) {
+    val community = viewModel.community
+    val communityState by community.state.collectAsState()
+    val clubs = viewModel.clubs
+    val clubState by clubs.state.collectAsState()
+    val staff = viewModel.staff
+    val staffState by staff.state.collectAsState()
     fun closeLayer(action: () -> Unit) { OverlayDismissGuard.arm(); action() }
     val sessionId = state.session?.sessionId
     val destinations = remember(sessionId, initialTopicId) {
@@ -141,7 +147,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     var capabilityError by remember { mutableStateOf<String?>(null) }
     var capabilityAttempt by remember { mutableIntStateOf(0) }
     var localFeedRevision by remember { mutableIntStateOf(0) }
-    val feedRevision = localFeedRevision + state.staffRevision
+    val feedRevision = localFeedRevision + staffState.staffRevision
     var openedClubId by remember { mutableStateOf<String?>(null) }
     var showClubLayer by remember { mutableStateOf(false) }
     var pendingDestination by remember { mutableStateOf<CommunityDestination?>(null) }
@@ -197,10 +203,10 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     val effectiveSearch = mainSearch ?: search
     val clubWorkspace = rememberClubWorkspaceState()
     val clubActivityActions = remember(viewModel) {
-        ClubActivityActions(loadActivities = viewModel::clubActivities,
+        ClubActivityActions(loadActivities = clubs::clubActivities,
             loadPostBody = { viewModel.apiOrNull().postDetail(it).body },
-            loadMyRsvps = { viewModel.myClubRsvps() },
-            rsvp = { id, status -> viewModel.rsvpClubActivity(id, status) })
+            loadMyRsvps = { clubs.myClubRsvps() },
+            rsvp = { id, status -> clubs.rsvpClubActivity(id, status) })
     }
     suspend fun loadCapability() {
         if (clubsOnly || showMyPosts || initialTopicId != null) return
@@ -212,24 +218,24 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     LaunchedEffect(clubsOnly, capabilityAttempt, showMyPosts, initialTopicId) { loadCapability() }
     LaunchedEffect(clubsOnly, legacy, sessionId) {
         if (clubsOnly && sessionId != null) {
-            viewModel.refreshClubs()
+            clubs.refreshClubs()
             clubsRequested = true
         }
     }
-    LaunchedEffect(legacy, profileContent, state.staffRevision) {
-        if (!clubsOnly && legacy == true && profileContent == null) viewModel.refreshPosts()
+    LaunchedEffect(legacy, profileContent, staffState.staffRevision) {
+        if (!clubsOnly && legacy == true && profileContent == null) community.refreshPosts()
     }
     var initialClubOpened by remember(initialClubId) { mutableStateOf(false) }
-    LaunchedEffect(initialClubId, state.clubs, sessionId) {
+    LaunchedEffect(initialClubId, clubState.clubs, sessionId) {
         if (!initialClubOpened && sessionId != null && initialClubId != null) {
-            state.clubs.firstOrNull { it.id == initialClubId }?.let {
+            clubState.clubs.firstOrNull { it.id == initialClubId }?.let {
                 initialClubOpened = true
                 clubWorkspace.open(it.toTarget())
             }
         }
     }
     DisposableEffect(Unit) {
-        onDispose { if (detailPostId != null) viewModel.closePost() }
+        onDispose { if (detailPostId != null) community.closePost() }
     }
     fun navigate(destination: CommunityDestination) {
         val previous = destinations.indexOf(destination)
@@ -241,8 +247,8 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         if (privatePost) {
             val clubId = post.clubId ?: return
             if (sessionId == null) return
-            viewModel.openClubPost(clubId, post.channelId, post.id)
-        } else viewModel.openPost(post.id)
+            community.openClubPost(clubId, post.channelId, post.id)
+        } else community.openPost(post.id)
         detailPostId = post.id
     }
     val actions = CommunityActions(::navigate, ::openPost, {
@@ -271,7 +277,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     } else null
     val useFallbackBanners = bannerRequested &&
         (managedBanners == null || managedBanners.error != null || managedBanners.value?.isEmpty() == true)
-    val featured = if (useFallbackBanners && legacy == false) key(state.staffRevision) {
+    val featured = if (useFallbackBanners && legacy == false) key(staffState.staffRevision) {
         rememberCommunityResource("精选帖加载失败") {
             communityFeaturedPosts(viewModel.apiOrNull().communityFeed("featured", null, null))
         }
@@ -321,7 +327,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         if (detailPostId != id) {
             detailPostId = id
             val club = initialPostClubRef
-            if (club == null) viewModel.openPost(id) else viewModel.openClubPost(club.clubId, club.channelId, id)
+            if (club == null) community.openPost(id) else community.openClubPost(club.clubId, club.channelId, id)
         }
         onInitialPostOpened()
     }
@@ -338,8 +344,8 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             },
         )
         if (clubsOnly && clubWorkspace.target != null) ClubWorkspaceHeader(
-            clubWorkspace, state.session != null, viewModel::joinClub,
-            membership = state.clubMembership().of(clubWorkspace.target!!.id))
+            clubWorkspace, state.session != null, clubs::joinClub,
+            membership = clubState.clubMembership().of(clubWorkspace.target!!.id))
         if (mainSearch == null && !clubsOnly && legacy != true) {
             BackButton(onClick = onClose)
         }
@@ -376,11 +382,11 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                         Box(Modifier.fillMaxSize().then(if (mainBackdrop != null)
                             Modifier.topEdgeFade(headerHeight).layerBackdrop(mainBackdrop) else Modifier)) {
                             SquareScreen(
-                                state, effectiveSearch, onRefresh = viewModel::refreshPosts, onReport = { reportTarget = it },
+                                communityState, effectiveSearch, onRefresh = community::refreshPosts, onReport = { reportTarget = it },
                                 onOpen = ::openPost, onOpenPack = { openedPack = it },
                                 onPullRefresh = { category ->
                                     coroutineScope {
-                                        launch { viewModel.refreshPostsAndAwait(category) }
+                                        launch { community.refreshPostsAndAwait(category) }
                                         launch { loadCapability() }
                                         refreshBanner()
                                     }
@@ -420,45 +426,48 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                     contentPadding = PaddingValues(horizontal = 32.dp, vertical = 12.dp)) { Text("登录或注册", fontSize = 15.sp) }
             }
             else if (initialClubId != null && !initialClubOpened) {
-                val loading = !clubsRequested || state.clubsLoading
+                val loading = !clubsRequested || clubState.clubsLoading
                 CommunityStatus(
                     busy = loading,
-                    error = state.clubsError ?: "未找到该社团".takeUnless { loading },
-                    onNext = viewModel::refreshClubs,
+                    error = clubState.clubsError ?: "未找到该社团".takeUnless { loading },
+                    onNext = clubs::refreshClubs,
                 )
             } else {
                     ClubsScreen(
-                        state,
-                        effectiveSearch,
+                        state = clubState,
+                        search = effectiveSearch,
+                        busy = state.busy,
+                        signedIn = true,
+                        myUserId = state.session.userId,
                         topInset = 0.dp,
-                        onJoin = viewModel::joinClub,
+                        onJoin = clubs::joinClub,
                         workspace = clubWorkspace,
                         visible = visible,
                         // 「我的社团关系」快照：由服务端 `clubs/mine` 算好，界面只做展示与优先级判定。
-                        membership = state.clubMembership(),
-                        onRetry = viewModel::refreshClubs,
+                        membership = clubState.clubMembership(),
+                        onRetry = clubs::refreshClubs,
                         // 团长管理动作：只有负责人会用到它（ClubsScreen 里按身份决定要不要往下传）。
                         adminActions = ClubAdminActions(
-                            loadRequests = viewModel::clubJoinRequests,
-                            review = viewModel::reviewClubJoinRequest,
+                            loadRequests = clubs::clubJoinRequests,
+                            review = clubs::reviewClubJoinRequest,
                         ),
                         channelActions = ClubChannelActions(
-                            loadChannels = viewModel::clubChannels,
-                            loadMessages = { id, before -> viewModel.clubMessages(id, before) },
-                            send = { id, text, reply -> viewModel.sendClubMessage(id, text, reply) },
-                            delete = viewModel::deleteClubMessage,
+                            loadChannels = clubs::clubChannels,
+                            loadMessages = { id, before -> clubs.clubMessages(id, before) },
+                            send = { id, text, reply -> clubs.sendClubMessage(id, text, reply) },
+                            delete = clubs::deleteClubMessage,
                         ),
                         // 社团帖流（C2 壳；C0 契约 §3.2）：与频道动作分开注入 —— 讨论频道
                         // 主版式换帖子流，历史消息保留 IM 入口。打开帖子走社团路由详情层。
                         postsActions = ClubChannelPostsActions(
-                            loadPosts = { clubId, channelId, cursor -> viewModel.clubPosts(clubId, channelId, cursor) },
+                            loadPosts = { clubId, channelId, cursor -> clubs.clubPosts(clubId, channelId, cursor) },
                             createPost = { clubId, channelId, cohortYear, category, body, title ->
-                                viewModel.createClubPost(clubId, channelId, cohortYear, category, body, title)
+                                clubs.createClubPost(clubId, channelId, cohortYear, category, body, title)
                             },
                         ),
                         onOpenPost = { clubId, channelId, postId ->
                             detailPostId = postId
-                            viewModel.openClubPost(clubId, channelId, postId)
+                            community.openClubPost(clubId, channelId, postId)
                         },
                         // 活动动作不随登录态给 null：活动列表是公开的（未登录只看不报名）。
                         activityActions = clubActivityActions,
@@ -494,38 +503,38 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             )
         }
     }
-    LaunchedEffect(showMyPosts, state.staffRevision) { if (showMyPosts) viewModel.loadMyPosts() }
+    LaunchedEffect(showMyPosts, staffState.staffRevision) { if (showMyPosts) community.loadMyPosts() }
     if (showMyPosts) {
         OverlayLayerHost(onClose = { closeLayer(onClose) }) { requestClose ->
             MyPostsScreen(
-                posts = state.myPosts,
-                loading = state.myPostsLoading,
+                posts = communityState.myPosts,
+                loading = communityState.myPostsLoading,
                 // 传「我的内容」自己的失败文案，不是共用的 error（见 AppUiState.myPostsError）
-                error = state.myPostsError,
+                error = communityState.myPostsError,
                 onBack = requestClose,
-                onRefresh = { viewModel.loadMyPosts() },
-                onAppeal = { id, reason, done -> viewModel.appealPost(id, reason, done) },
+                onRefresh = { community.loadMyPosts() },
+                onAppeal = { id, reason, done -> community.appealPost(id, reason, done) },
             )
         }
     }
 
-    LaunchedEffect(showFavorites, state.staffRevision) { if (showFavorites) viewModel.refreshFavorites() }
+    LaunchedEffect(showFavorites, staffState.staffRevision) { if (showFavorites) community.refreshFavorites() }
     if (showFavorites) {
         OverlayLayerHost(onClose = { closeLayer(onClose) },
             modifier = Modifier.blurScrimUnderlay(detailUnderlay::progress)
                 .hideCoveredCommunityLayer(detailPostId != null)) { requestClose ->
             FavoritesScreen(
-                posts = state.favorites,
-                loading = state.favoritesLoading,
-                error = state.favoritesError,
+                posts = communityState.favorites,
+                loading = communityState.favoritesLoading,
+                error = communityState.favoritesError,
                 onBack = requestClose,
-                onRefresh = { viewModel.refreshFavorites() },
+                onRefresh = { community.refreshFavorites() },
                 onOpen = { postId ->
-                    val post = state.favorites.first { it.id == postId }
+                    val post = communityState.favorites.first { it.id == postId }
                     detailPostId = postId
                     if (post.clubId != null && (post.visibility == "MEMBERS" || post.visibility == "COHORT")) {
-                        viewModel.openClubPost(post.clubId, post.channelId, postId)
-                    } else viewModel.openPost(postId)
+                        community.openClubPost(post.clubId, post.channelId, postId)
+                    } else community.openPost(postId)
                 },
             )
         }
@@ -564,31 +573,32 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                 onClose = { closeLayer { showDraftList = false } })
         }
     }
-    val active = state.activePost?.takeIf { it.id == detailPostId }
+    val active = communityState.activePost?.takeIf { it.id == detailPostId }
     val boardId = active?.boardId
     val boardName = if (modernCommunity && boardId != null) key(boardId) {
         rememberCommunityResource("无法加载圈子名称") { viewModel.apiOrNull().communityBoard(boardId) }.value?.name
     } else null
-    LaunchedEffect(active?.id, active?._count?.favorites, state.postLiked, state.postLikeCount) {
+    LaunchedEffect(active?.id, active?._count?.favorites, communityState.postLiked, communityState.postLikeCount) {
         if (active != null) {
-            interactions.likes[active.id] = PostLikeState(state.postLiked, state.postLikeCount)
+            interactions.likes[active.id] = PostLikeState(communityState.postLiked, communityState.postLikeCount)
             active._count?.favorites?.let { interactions.favorites[active.id] = it }
         }
     }
     if (detailPostId != null) CompositionLocalProvider(LocalScrimUnderlay provides detailUnderlay) {
     PostDetailScreen(
         emojiGateway = viewModel.communityEmoji,
-        state = state,
-        onMore = viewModel::moreComments,
-        onOrder = viewModel::changeCommentOrder,
-        onCommentAction = viewModel::commentAction,
+        state = communityState,
+        session = state.session,
+        onMore = community::moreComments,
+        onOrder = community::changeCommentOrder,
+        onCommentAction = community::commentAction,
         onBack = {
             closeLayer {
                 if (hideOnClose) {
                     detailPostId?.let { interactions.hidden[it] = Unit }
                     hideOnClose = false
                 }
-                viewModel.closePost()
+                community.closePost()
                 detailPostId = null
                 if (followChanged) {
                     followingRevision++
@@ -603,27 +613,27 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                 pendingBoardOrigin = null
             }
         },
-        onRefresh = { detailPostId?.let(viewModel::refreshComments) },
+        onRefresh = { detailPostId?.let(community::refreshComments) },
         onReport = {
             if (sessionId == null) viewModel.openLogin()
             else active?.let { post ->
-                val ref = state.activePostClubRef
+                val ref = communityState.activePostClubRef
                 reportTarget = PostDto(post.id, post.category, post.title, post.body, post.status, post.author,
                     clubId = ref?.clubId, channelId = ref?.channelId, visibility = "MEMBERS".takeIf { ref != null })
             }
         },
         onReply = { body, parentId, done ->
             val id = detailPostId
-            if (id != null) viewModel.createComment(id, body, parentId, done) else done("帖子已关闭，请重新打开后再回复")
+            if (id != null) community.createComment(id, body, parentId, done) else done("帖子已关闭，请重新打开后再回复")
         },
         onStaffOperation = sessionId?.let { owner ->
-            { operation, reason, days -> viewModel.applyStaffOperation(owner, operation, reason, days) }
+            { operation, reason, days -> staff.applyStaffOperation(owner, operation, reason, days) }
         },
-        onEditPost = viewModel::editPost,
-        onEditComment = viewModel::editComment,
+        onEditPost = community::editPost,
+        onEditComment = community::editComment,
         onOpenPack = { pack -> openedPack = pack },
-        onToggleLike = viewModel::togglePostLike,
-        onToggleFavorite = viewModel::togglePostFavorite,
+        onToggleLike = community::togglePostLike,
+        onToggleFavorite = community::togglePostFavorite,
         community = modernCommunity,
         boardName = boardName,
         onOpenBoard = {
@@ -631,7 +641,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             pendingDestination = CommunityDestination.Board(it)
         },
         onOpenTopic = { pendingDestination = CommunityDestination.Topic(it) },
-        onRead = if ((modernCommunity || profileDetail) && sessionId != null) viewModel::reportCommunityRead else null,
+        onRead = if ((modernCommunity || profileDetail) && sessionId != null) community::reportCommunityRead else null,
         readingVisible = visible && reportTarget == null && openedPack == null,
         shareCount = active?.let { interactions.shares[it.id] ?: it.shares },
         onShareOpened = { active?.let { interactions.recordShare(it.id, it.shares != null) } },
@@ -671,7 +681,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         // 关层走 closeLayer（带 1.2s 护栏）；草稿留在 App 级状态里，回来还在。
         onClose = { closeLayer { showClubCreate = false } },
         onCreate = { request, done ->
-            viewModel.createClub(request) { ok, message ->
+            clubs.createClub(request) { ok, message ->
                 done(ok, message)
                 if (ok) {
                     // 成功才清稿（页面收到 ok 后自己播退出动画 → onClose → 这里已清）。
@@ -685,12 +695,12 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         if (modernCommunity) CommunityReportDialog(post, onDismiss = { closeLayer { reportTarget = null } },
             appGlass = modernMainFeed && detailPostId == null && destinations.isEmpty()) { category, details, done ->
             val clubId = post.clubId?.takeIf { post.visibility == "MEMBERS" || post.visibility == "COHORT" }
-            viewModel.reportPost(post.id, category.label, details, category.name, clubId) { error ->
+            community.reportPost(post.id, category.label, details, category.name, clubId) { error ->
                 done(error)
             }
         }
         else ReportDialog(post, onDismiss = { reportTarget = null }, onSubmit = { reason, details ->
-            if (sessionId == null) viewModel.openLogin() else viewModel.reportPost(post.id, reason, details)
+            if (sessionId == null) viewModel.openLogin() else community.reportPost(post.id, reason, details)
             reportTarget = null
         })
     }
@@ -699,7 +709,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         OverlayLayerHost(onClose = { closeLayer { activeActivity = null } }) { requestClose ->
             ClubActivityScreen(
                 activity = activity,
-                membership = state.clubMembership().of(activity.clubId),
+                membership = clubState.clubMembership().of(activity.clubId),
                 signedIn = state.session != null,
                 actions = clubActivityActions,
                 onBack = requestClose,
@@ -709,7 +719,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                     closeLayer {
                         activeActivity = null
                         detailPostId = postId
-                        viewModel.openPost(postId)
+                        community.openPost(postId)
                     }
                 },
             )

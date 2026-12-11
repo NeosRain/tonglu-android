@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.R
 import cn.tonglu.app.data.AppUiState
-import cn.tonglu.app.data.CampusIdentityDto
 import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.data.LocalSession
 import cn.tonglu.app.data.MyLevelDto
@@ -182,18 +181,16 @@ private fun GridViewport(courses: List<CourseDto>, width: Dp, visiblePeriods: In
 
 @Composable
 private fun SampleProfile(signedIn: Boolean) {
-    ProfileHeader(state = if (signedIn) signedInSample else guestSample,
-        onLogin = {}, onEdit = {}, onOpenMyLevel = {})
+    ProfileHeader(state = if (signedIn) signedInSample else guestSample, studentVerified = signedIn,
+        onLogin = {}, onEdit = {}, myLevel = sampleLevel.takeIf { signedIn }, onOpenMyLevel = {})
 }
 
 private val guestSample = AppUiState(ready = true, previewMode = true)
 private val signedInSample = guestSample.copy(
     session = LocalSession(token = "", username = "taimi_demo", displayName = "苔米同学（示例）",
         userId = "qa-timetable-overlap", avatarUrl = sampleAvatarPath),
-    campusIdentity = CampusIdentityDto("辽东学院", emptyList(), emailAvailable = false, manualAvailable = false,
-        email = null, emailAssociated = false, studentVerified = true, validUntil = null, applications = emptyList()),
-    myLevel = MyLevelDto(nextLevel = 2, expToNext = 34, progress = .66f, trustLevel = 2, trustName = "骨干"),
 )
+private val sampleLevel = MyLevelDto(nextLevel = 2, expToNext = 34, progress = .66f, trustLevel = 2, trustName = "骨干")
 
 // 与 TimetableSegmentsTest 的课程名、节次与示例标记一致，按星期排到同一张预览表。
 private val sampleCourses = listOf(

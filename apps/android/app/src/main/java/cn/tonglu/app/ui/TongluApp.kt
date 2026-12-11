@@ -354,6 +354,11 @@ private fun TongluAppContent(
     onGlassNavChange: (Boolean) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val notices = viewModel.notices
+    val noticeState by notices.state.collectAsStateWithLifecycle()
+    val staff = viewModel.staff
+    val staffState by staff.state.collectAsStateWithLifecycle()
+    val identityState by viewModel.identity.state.collectAsStateWithLifecycle()
     val schedule = viewModel.schedule
     val booksAccess = LocalBooksAccess.current
     cn.tonglu.app.ui.update.AppUpdateHost()
@@ -618,7 +623,7 @@ private fun TongluAppContent(
     LaunchedEffect(Unit) {
         val appContext = context.applicationContext
         cn.tonglu.app.data.exam.ExamCalendarFeed.prime(appContext)
-        viewModel.syncExamCalendar()
+        viewModel.learning.syncExamCalendar()
     }
     // 校园官方入口：App 内「电脑版」浏览器（不甩给系统浏览器，否则会被学校系统按手机 UA 赶去企业微信）
     var browserUrl by remember { mutableStateOf<String?>(null) }
@@ -791,13 +796,13 @@ private fun TongluAppContent(
     val profileActive = settledTab == MainTab.Profile
     val profileHistory = state.session?.let {
         rememberProfileActivity(viewModel, it, profileActive || profileActivityPage == ProfileActivityKind.History,
-            ProfileActivityKind.History, profileActivityRevision + state.staffRevision)
+            ProfileActivityKind.History, profileActivityRevision + staffState.staffRevision)
     }
     LaunchedEffect(state.session?.sessionId, profileActive) {
-        state.session?.sessionId?.let { viewModel.refreshStaffAccess(it) }
+        state.session?.sessionId?.let { staff.refreshStaffAccess(it) }
     }
-    LaunchedEffect(staffSessionId, state.staffRevision, profileActive, staffReviewOpen) {
-        if (profileActive) staffSessionId?.let { viewModel.refreshStaffCounts(it) }
+    LaunchedEffect(staffSessionId, staffState.staffRevision, profileActive, staffReviewOpen) {
+        if (profileActive) staffSessionId?.let { staff.refreshStaffCounts(it) }
     }
     /** 首页倒计时条目 → 详情弹窗（存 id 而不是对象：store 里的数据可能已经被改过） */
     var examDetailId by remember { mutableStateOf<String?>(null) }
@@ -876,24 +881,24 @@ private fun TongluAppContent(
             search = if (destination == null) toolsAiQuery.orEmpty() else "",
             owner = state.session?.userId ?: state.session?.username ?: cn.tonglu.app.data.SessionStore.LOCAL_OWNER,
             signedIn = state.session != null,
-            onAsk = viewModel::askLearning,
-            onTranslate = viewModel::translateLearningBlocks,
+            onAsk = viewModel.learning::askLearning,
+            onTranslate = viewModel.learning::translateLearningBlocks,
             // 在线正文（服务端每天抓上游 README）与阅读数据的云端同步
-            onSyncFeed = viewModel::syncLearningFeed,
-            onReadingChanged = viewModel::scheduleReadingSync,
+            onSyncFeed = viewModel.learning::syncLearningFeed,
+            onReadingChanged = viewModel.learning::scheduleReadingSync,
             // 作答记录（题库题 / 材料题）变动 → 同一套防抖推云端（T5）
-            onPracticeChanged = viewModel::schedulePracticeSync,
+            onPracticeChanged = viewModel.learning::schedulePracticeSync,
             // 学习线：阅读停留秒数（服务端按 300 秒 = 2 点、日上限 6 点截断）。
             // 累计在本机，攒到 flush 时机再发 —— 断网时不会白读。
             onReadingSeconds = { seconds ->
-                viewModel.recordLearning("read.seconds", seconds)
-                viewModel.flushLearnReport()
+                viewModel.learning.recordLearning("read.seconds", seconds)
+                viewModel.learning.flushLearnReport()
             },
             // 学习线：首次记住一个单词（服务端按 20 词 = 2 点、日上限 10 点截断）。
             // 只在「第一次记住」时 +1，复习答对不算 —— 判据在 EnglishRepository 里。
             onWordLearned = {
-                viewModel.recordLearning("words.learned", 1)
-                viewModel.flushLearnReport()
+                viewModel.learning.recordLearning("words.learned", 1)
+                viewModel.learning.flushLearnReport()
             },
             // 从考试详情「去备考」过来的：直接开英语中心的对应 route。
             // 用完上层清回 null，
@@ -1006,7 +1011,7 @@ private fun TongluAppContent(
                         }
                         var visited by remember { mutableStateOf(selectedTab == page) }
                         if (selectedTab == page && !visited) SideEffect { visited = true }
-                        val highlights = if (visited || selectedTab == page) key(state.staffRevision) {
+                        val highlights = if (visited || selectedTab == page) key(staffState.staffRevision) {
                             rememberCommunityResource("社区精选加载失败") {
                                 homeCommunityHighlights(viewModel.apiOrNull().communityFeed("recommended", null, 0))
                             }
@@ -1095,6 +1100,10 @@ private fun TongluAppContent(
                     }
                     MainTab.Profile -> ProfileScreen(
                         state = state,
+                        studentVerified = identityState.campusIdentity?.studentVerified == true,
+                        staffUnread = staffState.staffCounts?.total ?: 0,
+                        myLevel = noticeState.myLevel,
+                        noticeUnread = noticeState.noticeUnread,
                         active = mainPager.settledPage == page,
                         history = profileHistory,
                         onOpenActivityPost = { profilePost = it },
@@ -1106,7 +1115,7 @@ private fun TongluAppContent(
                         onLogin = viewModel::openLogin,
                         onOpenAccountSettings = { showAccountSettings = true },
                         onOpenMyLevel = { showMyLevel = true },
-                        onLoadMyLevel = { viewModel.loadMyLevel() },
+                        onLoadMyLevel = { notices.loadMyLevel() },
                         onOpenNotices = { showNotices = true },
                         onOpenSettings = { showProfileSettings = true },
                         onOpenQrLogin = openQrLogin,
@@ -1221,6 +1230,7 @@ private fun TongluAppContent(
     if (showProfileSettings) {
         ProfileSettingsScreen(
             state = state,
+            campusIdentity = identityState.campusIdentity,
             schedule = schedule,
             onLogin = viewModel::openLogin,
             onClose = { closeLayer { showProfileSettings = false } },
@@ -1290,7 +1300,7 @@ private fun TongluAppContent(
         val activity = when (activityKind) {
             ProfileActivityKind.History -> profileHistory
             ProfileActivityKind.Likes -> rememberProfileActivity(viewModel, activitySession, true, activityKind,
-                profileActivityRevision + state.staffRevision)
+                profileActivityRevision + staffState.staffRevision)
         }
         OverlayLayerHost(onClose = { closeLayer { profileActivityPage = null } }, backEnabled = !activity.deleting) { requestClose ->
             ProfileActivityPage(activityKind, activity, viewModel, activitySession.sessionId,
@@ -1531,6 +1541,8 @@ private fun TongluAppContent(
     if (showAccountSettings || mustChangePassword) {
         AccountSettingsScreen(
             state = state,
+            campusIdentity = identityState.campusIdentity,
+            myLevel = noticeState.myLevel,
             onAvatar = viewModel::uploadAvatar,
             onSetDisplayName = viewModel::setDisplayName,
             onOpenMyLevel = { showMyLevel = true },
@@ -1547,8 +1559,8 @@ private fun TongluAppContent(
         OverlayLayerHost(onClose = { closeLayer { showMyLevel = false } },
             dialog = showAccountSettings) { requestClose ->
             MyLevelScreen(
-                load = { viewModel.loadMyLevel() },
-                onToggleGrowth = { optOut -> viewModel.setGrowthOptOut(optOut) },
+                load = notices::loadMyLevel,
+                onToggleGrowth = notices::setGrowthOptOut,
                 onClose = requestClose,
             )
         }
@@ -1595,7 +1607,7 @@ private fun TongluAppContent(
     if (staffReviewOpen && staffSessionId != null) {
         OverlayLayerHost(onClose = { closeLayer { staffReviewOpen = false } }) { requestClose ->
             StaffReviewScreen(
-                viewModel, staffSessionId, state.staffRevision,
+                viewModel, staffSessionId, staffState.staffRevision,
                 canReviewCompetitions = state.session?.staffRole == "SUPER_ADMIN",
                 onClose = requestClose,
             )
@@ -1604,8 +1616,8 @@ private fun TongluAppContent(
     if (showNotices) {
         OverlayLayerHost(onClose = { closeLayer { showNotices = false } }) { requestClose ->
             NoticesScreen(
-                load = { viewModel.loadNotices().map { it.items } },
-                markRead = { viewModel.markNoticeRead(it) },
+                load = { notices.loadNotices().map { it.items } },
+                markRead = notices::markNoticeRead,
                 onClose = requestClose,
                 onOpenBook = { booksAccess?.open(BooksEntry(id = it)) },
             )
@@ -1625,6 +1637,7 @@ private fun TongluAppContent(
             entry = booksEntry,
             access = booksAccess,
             state = state,
+            campusIdentity = identityState.campusIdentity,
             schedule = schedule,
             onClose = { closeLayer(onCloseBooks) },
             onLogin = { closeLayer { onCloseBooks(); viewModel.openLogin() } },

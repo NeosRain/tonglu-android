@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui.clubs
 
 import cn.tonglu.app.data.ClubDto
+import cn.tonglu.app.data.club.ClubUiState
 
 /** 列表入口与左侧头像栏共用同一份示例，切换时不丢掉其他社团。 */
 internal val previewClubTargets = listOf(
@@ -71,8 +72,8 @@ internal data class ClubMembershipSnapshot(
     }
 }
 
-/** 从 [cn.tonglu.app.data.AppUiState] 取快照。放在这里是为了让三个调用点（列表/顶栏/详情）口径一致。 */
-internal fun cn.tonglu.app.data.AppUiState.clubMembership(): ClubMembershipSnapshot =
+/** 从 [ClubUiState] 取快照，让列表、顶栏和详情使用同一口径。 */
+internal fun ClubUiState.clubMembership(): ClubMembershipSnapshot =
     ClubMembershipSnapshot(
         myIds = myClubIds, ownerIds = ownerClubIds,
         pendingIds = pendingClubIds, loaded = clubMembershipLoaded,

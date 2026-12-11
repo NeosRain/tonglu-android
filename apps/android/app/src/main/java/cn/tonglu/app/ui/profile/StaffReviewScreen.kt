@@ -198,7 +198,7 @@ internal fun StaffReviewScreen(
             pending,
             onDismiss = { operation = null },
             onRefresh = { operation = null; selected = null; attempt++ },
-            onSubmit = { reason, days -> viewModel.applyStaffOperation(sessionId, pending, reason, days) },
+            onSubmit = { reason, days -> viewModel.staff.applyStaffOperation(sessionId, pending, reason, days) },
             onSuccess = {
                 confirmation = "已${pending.action.label}"
                 operation = null

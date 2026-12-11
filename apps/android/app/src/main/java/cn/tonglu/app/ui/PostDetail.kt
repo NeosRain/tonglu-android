@@ -119,7 +119,8 @@ import cn.tonglu.app.ui.glass.blurScrimUnderlay
 import cn.tonglu.app.ui.glass.blurredScrim
 import cn.tonglu.app.ui.glass.rememberComposerMotion
 import androidx.compose.ui.graphics.graphicsLayer
-import cn.tonglu.app.data.AppUiState
+import cn.tonglu.app.data.LocalSession
+import cn.tonglu.app.data.community.CommunityUiState
 import cn.tonglu.app.data.LinkedPackDto
 import cn.tonglu.app.data.PostCommentDto
 import cn.tonglu.app.data.StaffAction
@@ -153,7 +154,8 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun PostDetailScreen(
-    state: AppUiState,
+    state: CommunityUiState,
+    session: LocalSession?,
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onReport: () -> Unit,
@@ -186,7 +188,7 @@ internal fun PostDetailScreen(
 ) {
     // 三套配色下统一取主题强调色：不再沿用发帖器写死的品牌蓝。
     val accent = AppColors.Accent
-    val staff = state.session?.takeIf {
+    val staff = session?.takeIf {
         it.canReviewCommunity && !isLocalPreview && state.activePostClubRef == null && onStaffOperation != null
     }
     val staffWithheld = state.staffRetainedPostId?.let { it == state.activePost?.id } == true
@@ -229,12 +231,12 @@ internal fun PostDetailScreen(
     // 「正在回复谁」的**唯一**来源：底部写评论条点开时是 null（发新楼层），
     // 楼层里的「回复」点开时是那一层。以前 `replyTo` 挂在旧的内联输入框上，
     // 现在输入升成底部面板，这个值就是它唯一的驱动源 —— 不再有第二个布尔量。
-    var composerTarget by remember(post?.id, state.session?.userId) { mutableStateOf<PostCommentDto?>(null) }
-    var composerOpen by remember(post?.id, state.session?.userId) { mutableStateOf(false) }
+    var composerTarget by remember(post?.id, session?.userId) { mutableStateOf<PostCommentDto?>(null) }
+    var composerOpen by remember(post?.id, session?.userId) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<PostCommentDto?>(null) }
     var editPostOpen by remember { mutableStateOf(false) }
     var editCommentTarget by remember { mutableStateOf<PostCommentDto?>(null) }
-    val readingSession = state.session?.sessionId
+    val readingSession = session?.sessionId
     if (post != null && onRead != null && readingSession != null) {
         val visible = readingVisible && !staffWithheld && staffOperation == null && !editPostOpen && editCommentTarget == null && confirmDelete == null
         TrackCommunityRead(post.id, readingSession, visible, onRead)
@@ -378,7 +380,7 @@ internal fun PostDetailScreen(
                         PostLikeHero(
                             liked = state.postLiked,
                             count = state.postLikeCount,
-                            signedIn = state.session != null,
+                            signedIn = session != null,
                             accent = accent,
                             onToggle = onToggleLike,
                         )
@@ -396,7 +398,7 @@ internal fun PostDetailScreen(
                         }
                     }
                     if (!staffWithheld && state.postComments.isEmpty()) item(key = "empty") {
-                        CommentEmptyState(accent = accent, signedIn = state.session != null) {
+                        CommentEmptyState(accent = accent, signedIn = session != null) {
                             composerTarget = null
                             composerOpen = true
                         }
@@ -408,6 +410,7 @@ internal fun PostDetailScreen(
                             accent = accent,
                             onReply = { composerTarget = comment; composerOpen = true },
                             state = state,
+                            session = session,
                             onAction = ::action,
                             onNestedReply = { composerTarget = it; composerOpen = true },
                             postAuthorId = post.author?.id,
@@ -420,7 +423,7 @@ internal fun PostDetailScreen(
                             Text("已隐藏评论", color = AppColors.TextSecondary)
                         }
                         items(hiddenComments.values.toList(), key = { "hidden-${it.id}" }) { comment ->
-                            HiddenStaffComment(comment, state, ::action, selectCommentAction)
+                            HiddenStaffComment(comment, state, session, ::action, selectCommentAction)
                         }
                     }
                     if (!staffWithheld && state.commentsHasMore && state.commentOrder == "hot") item(key = "hot-limit") {
@@ -472,14 +475,14 @@ internal fun PostDetailScreen(
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (authorId != null && state.session?.userId != authorId) authorAction(authorId)
+            if (authorId != null && session?.userId != authorId) authorAction(authorId)
             if (post != null) CommunityPostMenu(
                 postId = post.id,
                 onReport = onReport.takeIf { !staffWithheld && (state.activePostClubRef == null || community) },
                 onShare = share,
                 onHide = onNotInterested?.takeUnless { staffWithheld }?.let { hide -> { hide(); motion.requestClose() } },
                 onEdit = if (!staffWithheld && state.activePostClubRef == null && authorId != null &&
-                    state.session?.userId == authorId && !state.postLoading
+                    session?.userId == authorId && !state.postLoading
                 ) ({ editPostOpen = true }) else null,
                 onRefresh = onRefresh.takeUnless { state.postLoading || staffWithheld },
                 staffActions = staffPostActions,
@@ -494,7 +497,7 @@ internal fun PostDetailScreen(
             favoriteCount = post._count?.favorites,
             shareCount = shareCount,
             replyTo = composerTarget.takeIf { composerOpen },
-            signedIn = state.session != null,
+            signedIn = session != null,
             onCancelReplyTo = { composerTarget = null },
             onOpenComposer = { composerTarget = it; composerOpen = true },
             postLiked = state.postLiked,
@@ -511,14 +514,14 @@ internal fun PostDetailScreen(
         ComposerPanel(
             backdrop = backdrop,
             emojiGateway = emojiGateway,
-            sessionId = state.session?.sessionId,
+            sessionId = session?.sessionId,
             localPreview = isLocalPreview,
-            draftOwner = state.session?.userId?.takeIf { it.isNotBlank() } ?: state.session?.username,
+            draftOwner = session?.userId?.takeIf { it.isNotBlank() } ?: session?.username,
             postId = post?.id,
             motion = composerMotion,
             scrimUnderlay = composerUnderlay,
             target = composerTarget,
-            signedIn = state.session != null,
+            signedIn = session != null,
             accent = accent,
             onDismiss = {
                 // 关面板 = 关掉一层浮层 → 必须 arm 一次，否则这一次触摸的 UP 会穿透到
@@ -744,7 +747,7 @@ private fun GlassPill(
  * 逐条评论开 backdrop 会把整屏玻璃开销乘上屏内条数（见 `GlassPill` 注释）。
  */
 @Composable
-private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit, state: AppUiState, onAction: (PostCommentDto, String) -> Unit, onNestedReply: (PostCommentDto) -> Unit, postAuthorId: String? = null, onStaffAction: ((PostCommentDto, StaffAction) -> Unit)? = null) {
+private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit, state: CommunityUiState, session: LocalSession?, onAction: (PostCommentDto, String) -> Unit, onNestedReply: (PostCommentDto) -> Unit, postAuthorId: String? = null, onStaffAction: ((PostCommentDto, StaffAction) -> Unit)? = null) {
     var menu by remember(comment.id) { mutableStateOf(false) }
     var expanded by remember(comment.id) { mutableStateOf(false) }
     val liked = comment.id in state.likedComments
@@ -797,7 +800,7 @@ private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit
                 GlassPill(
                     active = liked,
                     accent = accent,
-                    enabled = state.session != null,
+                    enabled = session != null,
                     onClick = { onAction(comment, "like") },
                 ) {
                     Icon(Icons.Outlined.ThumbUp, "点赞", Modifier.size(14.dp), tint = if (liked) accent else AppColors.TextMuted)
@@ -809,9 +812,9 @@ private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit
             GlassPill(active = false, accent = accent, onClick = onReply) {
                 Text("回复", fontSize = 11.sp, color = AppColors.TextSecondary)
             }
-            AcceptPill(comment, state, accent, onAction)
+            AcceptPill(comment, state, session, accent, onAction)
             Spacer(Modifier.weight(1f))
-            CommentMenu(comment, state, onAction, menu, { menu = it }, onStaffAction)
+            CommentMenu(comment, state, session, onAction, menu, { menu = it }, onStaffAction)
         }
         val replies = comment.replies.orEmpty()
         if (replies.isNotEmpty()) {
@@ -825,7 +828,7 @@ private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                replies.take(if (expanded) replies.size else 3).forEach { reply -> NestedReply(reply, accent, state, onAction, { onNestedReply(reply) }, isPostAuthor = isPostAuthor(reply.author?.id, postAuthorId), onStaffAction = onStaffAction) }
+                replies.take(if (expanded) replies.size else 3).forEach { reply -> NestedReply(reply, accent, state, session, onAction, { onNestedReply(reply) }, isPostAuthor = isPostAuthor(reply.author?.id, postAuthorId), onStaffAction = onStaffAction) }
                 if (replies.size > 3) TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) { Text(if (expanded) "收起回复" else "展开 ${replies.size} 条回复", fontSize = 12.sp) }
             }
         }
@@ -834,7 +837,7 @@ private fun FloorRow(comment: PostCommentDto, accent: Color, onReply: () -> Unit
 
 /** 楼中楼：只显示「谁 · 什么时间 · 说了什么」，不再缩进第二层。 */
 @Composable
-private fun NestedReply(reply: PostCommentDto, accent: Color, state: AppUiState, onAction: (PostCommentDto, String) -> Unit, onReply: () -> Unit, isPostAuthor: Boolean = false, onStaffAction: ((PostCommentDto, StaffAction) -> Unit)? = null) {
+private fun NestedReply(reply: PostCommentDto, accent: Color, state: CommunityUiState, session: LocalSession?, onAction: (PostCommentDto, String) -> Unit, onReply: () -> Unit, isPostAuthor: Boolean = false, onStaffAction: ((PostCommentDto, StaffAction) -> Unit)? = null) {
     var menu by remember(reply.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -871,7 +874,7 @@ private fun NestedReply(reply: PostCommentDto, accent: Color, state: AppUiState,
                 GlassPill(
                     active = liked,
                     accent = accent,
-                    enabled = state.session != null,
+                    enabled = session != null,
                     onClick = { onAction(reply, "like") },
                 ) {
                     Icon(Icons.Outlined.ThumbUp, "点赞", Modifier.size(13.dp), tint = if (liked) accent else AppColors.TextMuted)
@@ -883,9 +886,9 @@ private fun NestedReply(reply: PostCommentDto, accent: Color, state: AppUiState,
             GlassPill(active = false, accent = accent, onClick = onReply) {
                 Text("回复", fontSize = 11.sp, color = AppColors.TextSecondary)
             }
-            AcceptPill(reply, state, accent, onAction)
+            AcceptPill(reply, state, session, accent, onAction)
             Spacer(Modifier.weight(1f))
-            CommentMenu(reply, state, onAction, menu, { menu = it }, onStaffAction)
+            CommentMenu(reply, state, session, onAction, menu, { menu = it }, onStaffAction)
         }
     }
 }
@@ -895,15 +898,15 @@ private fun NestedReply(reply: PostCommentDto, accent: Color, state: AppUiState,
  * 已采纳的那条显示「取消采纳」（active 态），其余显示「采纳」；改选直接点另一条的「采纳」。
  */
 @Composable
-private fun AcceptPill(comment: PostCommentDto, state: AppUiState, accent: Color, onAction: (PostCommentDto, String) -> Unit) {
+private fun AcceptPill(comment: PostCommentDto, state: CommunityUiState, session: LocalSession?, accent: Color, onAction: (PostCommentDto, String) -> Unit) {
     val post = state.activePost ?: return
     // 社团帖：采纳路由是公共帖专属（C1 无社团对应物）—— 胶囊不显示。
     if (state.activePostClubRef != null) return
     if (post.category != "QUESTION") return
-    if (state.session?.userId != post.author?.id) return
+    if (session?.userId != post.author?.id) return
     val accepted = post.answerCommentId == comment.id
     Spacer(Modifier.width(8.dp))
-    GlassPill(active = accepted, accent = accent, enabled = state.session != null,
+    GlassPill(active = accepted, accent = accent, enabled = session != null,
         onClick = { onAction(comment, if (accepted) "unaccept" else "accept") }) {
         Text(if (accepted) "取消采纳" else "采纳", fontSize = 11.sp, color = if (accepted) AppColors.AccentInk else AppColors.TextSecondary)
     }
@@ -1422,20 +1425,21 @@ private fun Modifier.staffCommentLongPress(
 @Composable
 private fun HiddenStaffComment(
     comment: PostCommentDto,
-    state: AppUiState,
+    state: CommunityUiState,
+    session: LocalSession?,
     onAction: (PostCommentDto, String) -> Unit,
     onStaffAction: (PostCommentDto, StaffAction) -> Unit,
 ) {
     var menu by remember(comment.id) { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).staffCommentLongPress(onStaffAction) { menu = true }) { CommentBody(comment.body, selectable = false) }
-        CommentMenu(comment, state, onAction, menu, { menu = it }, onStaffAction, staffHidden = true)
+        CommentMenu(comment, state, session, onAction, menu, { menu = it }, onStaffAction, staffHidden = true)
     }
 }
 
 @Composable
 private fun CommentMenu(
-    comment: PostCommentDto, state: AppUiState, onAction: (PostCommentDto, String) -> Unit,
+    comment: PostCommentDto, state: CommunityUiState, session: LocalSession?, onAction: (PostCommentDto, String) -> Unit,
     menu: Boolean, setMenu: (Boolean) -> Unit,
     onStaffAction: ((PostCommentDto, StaffAction) -> Unit)?,
     staffHidden: Boolean = false,
@@ -1447,9 +1451,9 @@ private fun CommentMenu(
             DropdownMenuItem(text = { Text("复制文字") }, onClick = { setMenu(false); onAction(comment, "copy") })
             // 社团帖的操作沿用社团路由。公开已隐藏评论只保留员工处置及复制。
             val publicComment = state.activePostClubRef == null && !staffHidden
-            if (publicComment && state.session?.userId == comment.author?.id) DropdownMenuItem(text = { Text("编辑自己的回复") }, onClick = { setMenu(false); onAction(comment, "edit") })
-            if (publicComment && state.session != null) DropdownMenuItem(text = { Text("举报回复") }, onClick = { setMenu(false); onAction(comment, "report") })
-            if (publicComment && state.session?.userId == comment.author?.id) DropdownMenuItem(text = { Text("删除自己的回复") }, onClick = { setMenu(false); onAction(comment, "delete") })
+            if (publicComment && session?.userId == comment.author?.id) DropdownMenuItem(text = { Text("编辑自己的回复") }, onClick = { setMenu(false); onAction(comment, "edit") })
+            if (publicComment && session != null) DropdownMenuItem(text = { Text("举报回复") }, onClick = { setMenu(false); onAction(comment, "report") })
+            if (publicComment && session?.userId == comment.author?.id) DropdownMenuItem(text = { Text("删除自己的回复") }, onClick = { setMenu(false); onAction(comment, "delete") })
             if (onStaffAction != null) {
                 val visibilityAction = if (comment.visible == false) StaffAction.Restore else StaffAction.Hide
                 listOf(visibilityAction, StaffAction.Delete).forEach { action ->

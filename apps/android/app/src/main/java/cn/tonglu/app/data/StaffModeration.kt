@@ -96,11 +96,15 @@ internal fun Throwable.staffMessage(): String = when (this) {
     else -> toFriendlyMessage()
 }
 
-internal suspend fun <T> staffResult(request: suspend () -> T): Result<T> = try {
+internal fun logStaffFailure(error: Exception) {
+    Log.w("StaffModeration", "审核请求失败：${error.javaClass.simpleName} ${error.message}")
+}
+
+internal suspend fun <T> staffResult(onFailure: (Exception) -> Unit = ::logStaffFailure, request: suspend () -> T): Result<T> = try {
     Result.success(request())
 } catch (error: CancellationException) {
     throw error
 } catch (error: Exception) {
-    Log.w("StaffModeration", "审核请求失败：${error.javaClass.simpleName} ${error.message}")
+    onFailure(error)
     Result.failure(error)
 }

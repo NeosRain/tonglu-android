@@ -75,7 +75,7 @@ internal fun StaffCompetitionQueue(
                 val done = rows.size - rejected.size
                 if (done > 0) {
                     notice = if (publish) "已发布 $done 场竞赛" else "已忽略"
-                    viewModel.refreshStaffCounts(sessionId)
+                    viewModel.staff.refreshStaffCounts(sessionId)
                 }
                 failures = rejected
                 attempt++
