@@ -70,7 +70,7 @@ import cn.tonglu.app.data.LinkedPackDto
 import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.PostPackCard
-import cn.tonglu.app.ui.SquarePullRefresh
+import cn.tonglu.app.ui.PullRefreshQuote
 import cn.tonglu.app.ui.UserAvatar
 import cn.tonglu.app.ui.community.CommunityPostFab
 import cn.tonglu.app.ui.community.CommunityPostFabClearance
@@ -119,7 +119,7 @@ internal fun SquareScreen(
     onReport: (PostDto) -> Unit,
     onOpen: (PostDto) -> Unit,
     onOpenPack: (LinkedPackDto) -> Unit = {},
-    onPullRefresh: (String?) -> Unit = onRefresh,
+    onPullRefresh: suspend (String?) -> Unit,
     feedHeaderHeight: Dp = 0.dp,
     banner: (@Composable () -> Unit)? = null,
     bannerStatus: (@Composable () -> Unit)? = null,
@@ -177,7 +177,7 @@ internal fun SquareScreen(
     if (feedHeaderHeight > 0.dp) BindMainTopBarScroll { listState.topBarScrollPx() }
     Column(Modifier.fillMaxSize()) {
     if (fixedTabs) categories(Modifier)
-    SquarePullRefresh(
+    PullRefreshQuote(
         onRefresh = { onPullRefresh(SquareCategories.serverQuery(category)) },
         topInset = topInset + feedHeaderHeight,
         modifier = Modifier.weight(1f).fillMaxWidth().then(if (fixedTabs) Modifier.clipToBounds() else Modifier),

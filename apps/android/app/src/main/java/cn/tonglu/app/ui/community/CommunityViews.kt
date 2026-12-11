@@ -36,6 +36,8 @@ import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.square.CategoryTab
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 internal const val POST_PAGE_SIZE = 20
 internal const val DIRECTORY_PAGE_SIZE = 50
@@ -57,14 +59,14 @@ internal class CommunityList<T>(
         private set
     var hasMore by mutableStateOf(false)
         private set
-    private var inFlight = false
+    private val requests = Mutex()
     private var page = 0
     private var cursor: String? = null
     private var retryReset = false
 
     suspend fun load(reset: Boolean = false) {
-        if (inFlight) return
-        inFlight = true
+        // 下拉刷新排在正在加载的一页之后，普通加载保持单飞。
+        if (reset) requests.lock() else if (!requests.tryLock()) return
         busy = true
         error = null
         val replacing = reset || retryReset
@@ -81,8 +83,8 @@ internal class CommunityList<T>(
             retryReset = replacing
             error = communityErrorMessage(failure, failureMessage)
         } finally {
-            inFlight = false
             busy = false
+            requests.unlock()
         }
     }
 }
@@ -108,23 +110,36 @@ internal fun <T> rememberCommunityList(
     return list
 }
 
-internal class CommunityResource<T> {
+internal open class CommunityResource<T> {
     var value by mutableStateOf<T?>(null)
     var error by mutableStateOf<String?>(null)
     var attempt by mutableIntStateOf(0)
 }
 
+internal class LoadableCommunityResource<T>(
+    private val failureMessage: () -> String,
+    private val request: suspend () -> T,
+) : CommunityResource<T>() {
+    private val requests = Mutex()
+
+    suspend fun load() {
+        requests.withLock {
+            error = null
+            communityResult { request() }
+                .onSuccess { value = it }
+                .onFailure { error = communityErrorMessage(it, failureMessage()) }
+        }
+    }
+}
+
 @Composable
 internal fun <T> rememberCommunityResource(
     failureMessage: String, refreshRevision: Int = 0, request: suspend () -> T,
-): CommunityResource<T> {
-    val result = remember { CommunityResource<T>() }
-    LaunchedEffect(result.attempt, refreshRevision) {
-        result.error = null
-        communityResult { request() }
-            .onSuccess { result.value = it }
-            .onFailure { result.error = communityErrorMessage(it, failureMessage) }
-    }
+): LoadableCommunityResource<T> {
+    val latestRequest by rememberUpdatedState(request)
+    val latestMessage by rememberUpdatedState(failureMessage)
+    val result = remember { LoadableCommunityResource({ latestMessage }) { latestRequest() } }
+    LaunchedEffect(result.attempt, refreshRevision) { result.load() }
     return result
 }
 

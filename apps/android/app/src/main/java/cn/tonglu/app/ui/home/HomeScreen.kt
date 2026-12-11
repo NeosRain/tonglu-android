@@ -109,7 +109,6 @@ internal fun HomeScreen(
         weekFilter = state.currentWeek ?: 0
     }
     var showTermStartDialog by remember { mutableStateOf(false) }
-    var quickRefreshKey by remember { mutableIntStateOf(0) }
     var fullscreenTimetable by rememberSaveable { mutableStateOf(false) }
     var timetableOrigin by remember { mutableStateOf(Rect.Zero) }
     var timetableBounds by remember { mutableStateOf(Rect.Zero) }
@@ -240,7 +239,9 @@ internal fun HomeScreen(
     val quickCardVisible by remember(listState) {
         derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == HomeWidgetId.QuickCards.key } }
     }
-    val freeRooms = rememberHomeFreeRooms(quickRefreshKey, active && (quickCardVisible || widgetShopOpen))
+    val quickCardsActive = active && (quickCardVisible || widgetShopOpen)
+    val freeRoomsState = rememberHomeFreeRooms(quickCardsActive)
+    val freeRooms = freeRoomsState.count
     val quote = rememberPullRefreshQuote()
     val exam = rememberHomeExam(examStore)
     val inlineExam = layout.inlineExam && !editingWidgets
@@ -371,10 +372,7 @@ internal fun HomeScreen(
     HomeWidgetShopHost(widgetShopOpen, shopDragging, widgets.values.toList(), layout, dragSession,
         onAdd = { id -> updateLayout { it.add(id) } }, onClose = closeShop,
     ) {
-        PullRefreshQuote(quote = quote.current, onRefresh = {
-            quickRefreshKey++
-            quote.refreshWithMinimumDuration()
-        },
+        PullRefreshQuote(onRefresh = { if (quickCardsActive) freeRoomsState.refresh() }, quoteState = quote,
             topInset = topInset, modifier = Modifier.fillMaxSize()
                 .topEdgeFade(topInset).then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
             LazyColumn(

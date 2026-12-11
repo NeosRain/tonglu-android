@@ -992,16 +992,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshPosts(category: String? = null) {
+        startPostsRefresh(category)
+    }
+
+    internal suspend fun refreshPostsAndAwait(category: String?) {
+        startPostsRefresh(category).join()
+    }
+
+    private fun startPostsRefresh(category: String?): Job {
         val sessionId = mutableState.value.session?.sessionId
         postsJob?.cancel()
         mutableState.update { it.copy(postsLoading = true, error = null, postsError = null) }
-        postsJob = viewModelScope.launch {
+        return viewModelScope.launch {
             runCatching { api.posts(category) }
                 .onSuccess { items -> mutableState.update {
                     if (it.session?.sessionId == sessionId) it.copy(posts = items, error = null, postsError = null, postsLoading = false) else it
                 } }
                 .onFailure { error -> if (error is CancellationException) throw error; mutableState.update { it.copy(postsLoading = false, postsError = error.toFriendlyMessage()) }; handleFailure(error, sessionId) }
-        }
+        }.also { postsJob = it }
     }
 
     // ---- 帖子详情 / 楼层回复 ----

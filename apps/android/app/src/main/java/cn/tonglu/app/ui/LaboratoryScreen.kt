@@ -44,6 +44,8 @@ import cn.tonglu.app.ui.community.*
 import cn.tonglu.app.ui.square.*
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 private fun Modifier.hideCoveredCommunityLayer(covered: Boolean): Modifier =
     if (covered) clearAndSetSemantics { hideFromAccessibility() } else this
@@ -200,13 +202,14 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             loadMyRsvps = { viewModel.myClubRsvps() },
             rsvp = { id, status -> viewModel.rsvpClubActivity(id, status) })
     }
-    LaunchedEffect(clubsOnly, capabilityAttempt, showMyPosts, initialTopicId) {
-        if (clubsOnly || showMyPosts || initialTopicId != null) return@LaunchedEffect
+    suspend fun loadCapability() {
+        if (clubsOnly || showMyPosts || initialTopicId != null) return
         capabilityError = null
         communityResult { viewModel.apiOrNull().supportsCommunity() }
             .onSuccess { legacy = !it }
             .onFailure { capabilityError = communityErrorMessage(it, "社区加载失败") }
     }
+    LaunchedEffect(clubsOnly, capabilityAttempt, showMyPosts, initialTopicId) { loadCapability() }
     LaunchedEffect(clubsOnly, legacy, sessionId) {
         if (clubsOnly && sessionId != null) {
             viewModel.refreshClubs()
@@ -304,10 +307,12 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             activities?.error?.let { CommunityStatus(error = it) { activities.attempt++ } }
         }
     }
-    val refreshBanner: () -> Unit = {
-        managedBanners?.let { it.attempt++ }
-        featured?.let { it.attempt++ }
-        activities?.let { it.attempt++ }
+    val refreshBanner: suspend () -> Unit = {
+        coroutineScope {
+            managedBanners?.let { launch { it.load() } }
+            featured?.let { launch { it.load() } }
+            activities?.let { launch { it.load() } }
+        }
     }
     // 深链打开帖子：和列表点击走**同一条** openPost + detailPostId 的路，
     // 详情页、返回、举报、点赞收藏都复用现有实现。
@@ -373,7 +378,13 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                             SquareScreen(
                                 state, effectiveSearch, onRefresh = viewModel::refreshPosts, onReport = { reportTarget = it },
                                 onOpen = ::openPost, onOpenPack = { openedPack = it },
-                                onPullRefresh = { category -> viewModel.refreshPosts(category); capabilityAttempt++; refreshBanner() },
+                                onPullRefresh = { category ->
+                                    coroutineScope {
+                                        launch { viewModel.refreshPostsAndAwait(category) }
+                                        launch { loadCapability() }
+                                        refreshBanner()
+                                    }
+                                },
                                 feedHeaderHeight = headerHeight,
                                 banner = legacyBanner, bannerStatus = bannerStatus, bottomBarInset = bottomBarInset,
                                 fixedTabs = mainHeader != null && !LocalGlassNavigationEnabled.current,

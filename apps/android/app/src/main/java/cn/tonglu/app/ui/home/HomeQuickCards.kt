@@ -34,6 +34,8 @@ import cn.tonglu.app.ui.classroom.emptyState
 import cn.tonglu.app.ui.glass.AppSurface
 import cn.tonglu.app.ui.shortPlace
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.Calendar
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -70,14 +72,13 @@ internal fun HomeQuickCards(
     }
 }
 
-@Composable
-internal fun rememberHomeFreeRooms(refreshKey: Int, active: Boolean): Int? {
-    val api = remember { ApiFactory.createService(ClassroomApi::class.java) }
-    var freeRooms by remember { mutableStateOf<Int?>(null) }
-    // 只在进入首页（active）和下拉刷新时查一次；不做后台轮询。
-    LaunchedEffect(api, refreshKey, active) {
-        if (!active) return@LaunchedEffect
-        freeRooms = try {
+internal class HomeFreeRooms(private val api: ClassroomApi) {
+    private val requests = Mutex()
+    var count by mutableStateOf<Int?>(null)
+        private set
+
+    suspend fun refresh() = requests.withLock {
+        count = try {
             val (today, _) = campusDates()
             classroomFreeCount(ClassroomQuery(today, ClassroomPeriodSelection(), null, false).run(api))
         } catch (cancel: CancellationException) {
@@ -87,6 +88,13 @@ internal fun rememberHomeFreeRooms(refreshKey: Int, active: Boolean): Int? {
             null
         }
     }
+}
+
+@Composable
+internal fun rememberHomeFreeRooms(active: Boolean): HomeFreeRooms {
+    val freeRooms = remember { HomeFreeRooms(ApiFactory.createService(ClassroomApi::class.java)) }
+    // 只在卡片可见时进入首页或下拉刷新，不做后台轮询。
+    LaunchedEffect(active) { if (active) freeRooms.refresh() }
     return freeRooms
 }
 
