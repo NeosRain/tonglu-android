@@ -183,10 +183,7 @@ private fun CommunityHeadlineCard(
         }
         val labels = listOfNotNull("置顶".takeIf { post.pinnedAt != null }, "精华".takeIf { post.featuredAt != null })
         if (labels.isNotEmpty()) Text(labels.joinToString(" · "), color = accentInk, fontSize = 12.sp)
-        post.title?.takeIf(String::isNotBlank)?.let {
-            Text(it, color = AppColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-        }
+        CommunityPostTitle(post.title, post.school, FontWeight.SemiBold)
         if (body.isNotEmpty()) Text(body, color = AppColors.TextPrimary, fontSize = 15.sp, lineHeight = 22.sp,
             maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         CommunityFeedImages(media, layout = null, fixedGrid = true)

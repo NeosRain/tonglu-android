@@ -1,5 +1,8 @@
 package cn.tonglu.app.ui.home
 
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
+import cn.tonglu.app.ui.school.SchoolVisitorBanner
+
 import android.animation.ValueAnimator
 import android.os.Build
 import android.util.Log
@@ -387,12 +390,14 @@ internal fun HomeScreen(
         PullRefreshQuote(onRefresh = { if (quickCardsActive) freeRoomsState.refresh() }, quoteState = quote,
             topInset = topInset, modifier = Modifier.fillMaxSize()
                 .topEdgeFade(topInset).then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
+            val schoolVisitor = LocalSchoolNavigation.current?.postRestriction != null
             LazyColumn(
                 modifier = Modifier.fillMaxSize().then(dropTarget),
                 state = listState,
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset, bottom = LocalMainNavigationBottomPadding.current),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                if (schoolVisitor) item(key = "school_visitor") { SchoolVisitorBanner() }
                 if (ToolCatalog.classroomMatch(search)) item(key = "classroom_search_result") {
                     ToolTile(ToolCatalog.classroom, onOpenTool, Modifier.widthIn(min = 72.dp))
                 }

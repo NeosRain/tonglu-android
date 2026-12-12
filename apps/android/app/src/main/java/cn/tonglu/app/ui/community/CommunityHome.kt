@@ -1,5 +1,13 @@
 package cn.tonglu.app.ui.community
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import cn.tonglu.app.data.school.CommunityScope
+import cn.tonglu.app.data.school.defaultCommunityScope
+import cn.tonglu.app.ui.school.CommunityScopeTabs
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
+import cn.tonglu.app.ui.school.SchoolLabel
+import cn.tonglu.app.ui.school.SchoolVisitorBanner
+
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -119,6 +127,14 @@ internal fun CommunityHome(
     fun requested(channel: CommunityHomeTab) = channel in loadedTabs || (visible && tab == channel)
 
     val api = viewModel.apiOrNull()
+    val schools = LocalSchoolNavigation.current
+    val schoolId = schools?.school?.id
+    var range by rememberSaveable(schoolId) { mutableStateOf(defaultCommunityScope(schoolId)) }
+    val scopeQuery = range.query.takeIf { schools?.assignmentReady == true }
+    val postRestriction = schools?.postRestriction
+    val loadScopedFeed: CommunityFeedPageLoader = { sort, cursor, page ->
+        api.scopedCommunityFeed(sort, cursor, page, scopeQuery, schoolId)
+    }
     val sessionId = session?.sessionId
     val userId = session?.userId
     var followChanges by remember(sessionId) { mutableIntStateOf(0) }
@@ -135,18 +151,20 @@ internal fun CommunityHome(
     }
     val catalog = circles.items
     val boardNames = remember(catalog) { catalog.associate { it.id to it.name } }
-    val headlines = if (requested(CommunityHomeTab.Recommended)) key(revision) {
+    val headlines = if (requested(CommunityHomeTab.Recommended)) key(revision, scopeQuery, schoolId) {
         rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "社区帖子加载失败") { cursor, page ->
-            loadCommunityFeedPage(api::communityFeed, "recommended", cursor, page)
+            loadCommunityFeedPage(loadScopedFeed, "recommended", cursor, page)
         }
     } else null
     val following = if (requested(CommunityHomeTab.Following) && sessionId != null) {
-        key(sessionId, revision, followingRevision, followChanges) { rememberFollowingPosts(viewModel, sessionId, userId) }
+        key(sessionId, revision, followingRevision, followChanges, scopeQuery, schoolId) {
+            rememberFollowingPosts(viewModel, sessionId, userId, scopeQuery, schoolId)
+        }
     } else null
-    val hot = if (requested(CommunityHomeTab.Hot)) key(revision) {
+    val hot = if (requested(CommunityHomeTab.Hot)) key(revision, scopeQuery, schoolId) {
         rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "热榜加载失败", moreAvailable = { false }) { _, _ ->
-            loadHotWithFallback(api::communityHotToday, {
-                loadCommunityFeedPage(api::communityFeed, "recommended", null, 0)
+            loadHotWithFallback({ api.communityHotToday(scopeQuery, schoolId) }, {
+                loadCommunityFeedPage(loadScopedFeed, "recommended", null, 0)
             }) { failure -> Log.w("Community", "今日热榜加载失败，退回推荐流", failure) }
         }
     } else null
@@ -184,6 +202,7 @@ internal fun CommunityHome(
     val header: @Composable () -> Unit = {
         CommunityChannelHeader(
             session, search, onSearchChange, closeSearch, tab, selectTab, notifications,
+            range, schoolId != null, onScope = { range = it },
             onProfile = {
                 if (session == null) viewModel.openLogin()
                 else openProfile?.invoke(session.userId.ifBlank { session.username })
@@ -276,7 +295,13 @@ internal fun CommunityHome(
                 }
             }
             val origin = rememberLaunchSource("community-post", 28.dp, AppColors.Accent)
-            FloatingActionButton(
+            if (postRestriction != null) Button(
+                onClick = {}, enabled = false,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomBarInset + 16.dp),
+                colors = ButtonDefaults.buttonColors(disabledContainerColor = AppColors.ChipIdle,
+                    disabledContentColor = AppColors.TextSecondary),
+            ) { Text(postRestriction) }
+            else FloatingActionButton(
                 onClick = { origin.launch { actions.compose(CommunityComposeTarget()) } },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomBarInset + 16.dp)
                     .size(56.dp).launchOrigin(origin),
@@ -292,6 +317,7 @@ internal fun CommunityHome(
 private fun CommunityChannelHeader(
     session: LocalSession?, search: String, onSearchChange: (String) -> Unit, onClear: () -> Unit,
     tab: CommunityHomeTab, onSelect: (CommunityHomeTab) -> Unit, notifications: (@Composable () -> Unit)?,
+    range: CommunityScope, schoolSelected: Boolean, onScope: (CommunityScope) -> Unit,
     onProfile: () -> Unit,
 ) {
     val enabled = !OverlayDismissGuard.cooling()
@@ -310,6 +336,7 @@ private fun CommunityChannelHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        SchoolLabel(enabled)
         Box(
             Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onProfile)
                 .semantics { contentDescription = if (session == null) "注册或登录" else "个人资料" },
@@ -326,6 +353,8 @@ private fun CommunityChannelHeader(
         }
         notifications?.invoke()
     }
+    SchoolVisitorBanner(Modifier.padding(horizontal = 12.dp))
+    CommunityScopeTabs(range, schoolSelected, onScope, modifier = Modifier.padding(horizontal = 12.dp), enabled = enabled)
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -352,7 +381,9 @@ private fun CommunityChannelHeader(
 }
 
 @Composable
-private fun rememberFollowingPosts(viewModel: AppViewModel, sessionId: String, userId: String?): CommunityList<PostDto> {
+private fun rememberFollowingPosts(
+    viewModel: AppViewModel, sessionId: String, userId: String?, scope: String?, schoolId: String?,
+): CommunityList<PostDto> {
     val followedAuthors = remember { mutableMapOf<String, Boolean>() }
     var joinedIds by remember { mutableStateOf(emptySet<String>()) }
     return rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "关注的帖子加载失败", include = {
@@ -368,7 +399,7 @@ private fun rememberFollowingPosts(viewModel: AppViewModel, sessionId: String, u
                     emptySet()
                 }
             }
-            val page = communityFollowing(bearer, cursor)
+            val page = communityFollowing(bearer, cursor, scope, schoolId)
             val authorIds = page.filterNot { it.boardId in joinedIds }
                 .mapNotNull { it.author?.id }.distinct().filter { it != userId }
             val unknown = if (cursor == null) authorIds else authorIds.filterNot(followedAuthors::containsKey)

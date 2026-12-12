@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui.competition
 
+import cn.tonglu.app.data.CampusServices
+
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.themeColor
@@ -190,7 +192,7 @@ internal fun CompetitionScreen(
                     else if (catalogError != null) "暂时无法取得赛事目录。"
                     else "平台尚未发布赛事目录，不代表学校没有比赛。可先查看学校双创平台的原公告。"
                 )
-                TextButton(onClick = { onOpenUrl(cn.tonglu.app.data.CampusServices.SC_URL) }) {
+                TextButton(onClick = { onOpenUrl(CampusServices.SC_URL) }) {
                     Text("查看学校双创平台（需校园网）")
                 }
             } else {
@@ -261,8 +263,8 @@ internal fun CompetitionScreen(
             Spacer(Modifier.height(16.dp))
             SectionTitle("赛事原公告")
             HintCard("报名资格、校内选拔与截止时间以原公告为准。这些入口不表示当前正在报名。")
-            TextButton(onClick = { onOpenUrl(cn.tonglu.app.data.CampusServices.SC_URL) }) {
-                Text("辽东学院双创平台（需校园网）")
+            TextButton(onClick = { onOpenUrl(CampusServices.SC_URL) }) {
+                Text("${CampusServices.LEGACY_SCHOOL_NAME}双创平台（需校园网）")
             }
             TextButton(onClick = { onOpenUrl("https://www.cms.org.cn/index.php/Home/comp/comp/cid/16.html") }) {
                 Text("全国大学生数学竞赛 · 中国数学会")

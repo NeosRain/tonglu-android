@@ -1,5 +1,9 @@
 package cn.tonglu.app.data
 
+import cn.tonglu.app.data.school.SchoolAssignment
+import cn.tonglu.app.data.school.SchoolCity
+import cn.tonglu.app.data.school.SetSchoolRequest
+
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -87,12 +91,29 @@ interface TongluApi : BooksApi {
     @POST("users/{id}/profile/reports")
     suspend fun reportProfile(@Header("Authorization") bearer: String, @Path("id") id: String, @Body input: CreateReportRequest)
 
+    @GET("schools")
+    suspend fun schools(): List<SchoolCity>
+
+    @GET("me/school")
+    suspend fun mySchool(@Header("Authorization") bearer: String): SchoolAssignment
+
+    @PUT("me/school")
+    suspend fun setMySchool(@Header("Authorization") bearer: String, @Body request: SetSchoolRequest): SchoolAssignment
+
+    @GET("posts/feed")
+    suspend fun scopedCommunityFeed(
+        @Query("sort") sort: String, @Query("cursor") cursor: String?, @Query("page") page: Int?,
+        @Query("scope") scope: String?, @Query("schoolId") schoolId: String?,
+    ): List<PostDto>
+
     @GET("posts/feed")
     suspend fun communityFeed(@Query("sort") sort: String, @Query("cursor") cursor: String?, @Query("page") page: Int?): List<PostDto>
 
     /** 今日热榜，与推荐流一样直接返回帖子数组（最多 20 条，不分页）。 */
     @GET("hot/today")
-    suspend fun communityHotToday(): List<PostDto>
+    suspend fun communityHotToday(
+        @Query("scope") scope: String? = null, @Query("schoolId") schoolId: String? = null,
+    ): List<PostDto>
 
     @GET("stats/public")
     suspend fun communityPublicStats(): CommunityPublicStatsDto
@@ -101,7 +122,10 @@ interface TongluApi : BooksApi {
     suspend fun communityHomeBanners(): List<CommunityHomeBannerDto>
 
     @GET("posts/feed/following")
-    suspend fun communityFollowing(@Header("Authorization") bearer: String, @Query("cursor") cursor: String?): List<PostDto>
+    suspend fun communityFollowing(
+        @Header("Authorization") bearer: String, @Query("cursor") cursor: String?,
+        @Query("scope") scope: String? = null, @Query("schoolId") schoolId: String? = null,
+    ): List<PostDto>
 
     @GET("boards")
     suspend fun communityBoards(@Query("cursor") cursor: String? = null,

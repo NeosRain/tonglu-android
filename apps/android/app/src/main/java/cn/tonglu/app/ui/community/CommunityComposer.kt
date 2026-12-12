@@ -1,5 +1,10 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.data.school.CommunityScope
+import cn.tonglu.app.data.school.defaultCommunityScope
+import cn.tonglu.app.ui.school.CommunityScopeTabs
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
+
 import android.net.Uri
 import android.util.Log
 import android.view.WindowManager
@@ -86,7 +91,11 @@ internal fun CommunityComposer(
 ) {
     var fields by remember { mutableStateOf(initial) }
     var value by remember { mutableStateOf(TextFieldValue(initial.body, TextRange(initial.body.length))) }
-    val draft = fields.copy(body = value.text)
+    val schools = LocalSchoolNavigation.current
+    val schoolId = schools?.assignment?.school?.id
+    val postRestriction = schools?.postRestriction
+    val range = fields.scope?.takeIf { schoolId != null || it == CommunityScope.PROVINCE } ?: defaultCommunityScope(schoolId)
+    val draft = fields.copy(body = value.text, scope = range)
     var pickingBoard by remember { mutableStateOf(false) }
     var pickingTopic by remember { mutableStateOf(false) }
     var pickingPack by remember { mutableStateOf(false) }
@@ -127,7 +136,7 @@ internal fun CommunityComposer(
         bodySize > POST_BODY_MAX -> "内容太长了（最多 $POST_BODY_MAX 字），删减一点再发吧"
         else -> null
     }
-    val canPublish = enabled && (legacy || draft.board != null) && (draft.title.isNotBlank() || !article) &&
+    val canPublish = enabled && postRestriction == null && (legacy || draft.board != null) && (draft.title.isNotBlank() || !article) &&
         (draftImageTokens.replace(value.text, "").isNotBlank() || images.isNotEmpty()) && inputLimitMessage == null
 
     fun publish() {
@@ -174,6 +183,8 @@ internal fun CommunityComposer(
                 draft.category, body, draft.title.trim().ifBlank { null }, pack,
                 boardId = if (legacy) null else checkNotNull(draft.board).id,
                 topics = topics, onCommunityError = { error = it },
+                scope = range.name.takeIf { schools?.assignmentReady == true },
+                schoolId = schools?.school?.id,
             ) { ok ->
                 submitting = false
                 if (ok) {
@@ -339,6 +350,8 @@ internal fun CommunityComposer(
                         val destination = if (legacy) PostCategories.firstOrNull { it.second == draft.category }?.first.orEmpty()
                             else draft.board?.name ?: "选择圈子（必选）"
                         ComposerOption("发布到", destination, enabled, onClick = { hideInput(); pickingBoard = true })
+                        CommunityScopeTabs(range, schoolId != null, { fields = fields.copy(scope = it) }, enabled = enabled)
+                        postRestriction?.let { Text(it, color = AppColors.TextSecondary) }
                         if (!legacy && draft.topics.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                                 draft.topics.forEach { topic ->

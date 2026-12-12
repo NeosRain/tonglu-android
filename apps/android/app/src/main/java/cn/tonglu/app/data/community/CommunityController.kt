@@ -437,6 +437,8 @@ class CommunityController(
         boardId: String? = null,
         topics: List<String>? = null,
         onCommunityError: ((String) -> Unit)? = null,
+        scope: String? = null,
+        schoolId: String? = null,
         onComplete: (Boolean) -> Unit,
     ) {
         if (isPreview()) return onComplete(false)
@@ -448,7 +450,7 @@ class CommunityController(
                     CreatePostRequest(
                         category = category.takeIf { boardId == null }, body = body, title = title,
                         packageId = linkedPack?.first, packageVersion = linkedPack?.second,
-                        boardId = boardId, topics = topics,
+                        boardId = boardId, topics = topics, scope = scope, schoolId = schoolId,
                     ),
                 )
             }

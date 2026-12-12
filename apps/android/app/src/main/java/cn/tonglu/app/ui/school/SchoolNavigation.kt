@@ -1,0 +1,78 @@
+package cn.tonglu.app.ui.school
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import cn.tonglu.app.data.AppViewModel
+import cn.tonglu.app.data.CampusIdentityDto
+import cn.tonglu.app.data.LocalSession
+import cn.tonglu.app.data.community.communityErrorMessage
+import cn.tonglu.app.data.school.*
+import cn.tonglu.app.data.community.communityResult
+
+internal val LocalSchoolNavigation = staticCompositionLocalOf<SchoolNavigation?> { null }
+
+internal class SchoolNavigation(private val preferences: SharedPreferences, private val owner: String) {
+    var assignment by mutableStateOf(SchoolAssignment())
+        private set
+    var assignmentReady by mutableStateOf(false)
+        private set
+    var assignmentError by mutableStateOf<String?>(null)
+    var skipped by mutableStateOf(preferences.getBoolean("$owner:skipped", false))
+        private set
+    var recent by mutableStateOf(preferences.getString("$owner:recent", null)?.lines().orEmpty())
+        private set
+    var viewed by mutableStateOf<SchoolInfo?>(null)
+        private set
+    var sheetOpen by mutableStateOf(false)
+    var changeOpen by mutableStateOf(false)
+    var refresh by mutableIntStateOf(0)
+    val school: SchoolInfo? get() = viewed ?: assignment.school
+    val postRestriction: String? get() = schoolPostRestriction(assignment.school?.id, viewed?.id)
+
+    fun applyAssignment(value: SchoolAssignment) {
+        val changedSchool = assignment.school?.id != value.school?.id
+        assignment = value
+        assignmentReady = true
+        assignmentError = null
+        if (changedSchool && value.school != null) returnHome()
+    }
+
+    fun skip() {
+        skipped = true
+        preferences.edit().putBoolean("$owner:skipped", true).apply()
+    }
+
+    fun visit(school: SchoolInfo) {
+        sheetOpen = false
+        if (school.id == assignment.school?.id) {
+            returnHome()
+            return
+        }
+        viewed = school
+        recent = rememberSchoolVisit(recent, school.id)
+        preferences.edit().putString("$owner:recent", recent.joinToString("\n")).apply()
+    }
+
+    fun returnHome() { viewed = null }
+}
+
+@Composable
+internal fun rememberSchoolNavigation(
+    viewModel: AppViewModel, session: LocalSession?, identity: CampusIdentityDto?, ready: Boolean,
+): SchoolNavigation {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("tonglu_school", Context.MODE_PRIVATE) }
+    val owner = session?.let { it.userId.ifBlank { it.username } } ?: "@local"
+    val sessionId = session?.sessionId
+    val schools = remember(prefs, owner, sessionId) { SchoolNavigation(prefs, owner) }
+    LaunchedEffect(schools, ready, identity, schools.refresh) {
+        if (!ready) return@LaunchedEffect
+        if (sessionId == null) schools.applyAssignment(SchoolAssignment())
+        else communityResult { viewModel.communityAuthorized(sessionId) { mySchool(it) } }
+            .onSuccess(schools::applyAssignment)
+            .onFailure { schools.assignmentError = communityErrorMessage(it, "无法获取我的学校") }
+    }
+    return schools
+}

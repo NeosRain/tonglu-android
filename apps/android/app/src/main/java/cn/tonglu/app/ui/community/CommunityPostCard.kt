@@ -1,5 +1,9 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.data.school.SchoolBadge
+import cn.tonglu.app.data.school.postSchoolLabel
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
+
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -271,9 +275,7 @@ internal fun CommunityPostCard(post: PostDto, source: String?, actions: Communit
                         .then(if (appGlass) Modifier else Modifier.background(AppColors.ChipIdle, RoundedCornerShape(50)))
                         .padding(horizontal = 8.dp, vertical = 2.dp))
             }
-            if (headline.isNotBlank()) Text(headline, fontWeight = FontWeight.Bold, fontSize = 17.sp,
-                color = AppColors.TextPrimary, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp))
+            CommunityPostTitle(headline, post.school, FontWeight.Bold)
             CommunityFeedImages(media, content.layout)
             if (excerpt.isNotBlank()) Text(excerpt, fontSize = 14.sp, lineHeight = 21.sp,
                 color = AppColors.TextPrimary, maxLines = 3, overflow = TextOverflow.Ellipsis,
@@ -294,6 +296,24 @@ internal fun CommunityPostCard(post: PostDto, source: String?, actions: Communit
                 if (share != null) PostInteractionCount(Icons.Outlined.Share, "分享",
                     interactions.shares[post.id] ?: post.shares, Modifier.weight(1f), onClick = share)
             }
+        }
+    }
+}
+
+@Composable
+internal fun CommunityPostTitle(title: String?, school: SchoolBadge?, weight: FontWeight) {
+    val label = postSchoolLabel(LocalSchoolNavigation.current?.assignment?.school?.id, school)
+    if (title.isNullOrBlank() && label == null) return
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        title?.takeIf(String::isNotBlank)?.let {
+            Text(it, fontWeight = weight, fontSize = 17.sp, color = AppColors.TextPrimary, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        }
+        label?.let {
+            Text(it, color = AppColors.AccentInk, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 106.dp).background(AppColors.ChipIdle, RoundedCornerShape(50))
+                    .padding(horizontal = 6.dp, vertical = 2.dp))
         }
     }
 }

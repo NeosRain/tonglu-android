@@ -1,5 +1,11 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.data.school.defaultCommunityScope
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
+import cn.tonglu.app.ui.school.SchoolLabel
+import cn.tonglu.app.ui.school.SchoolOverlays
+import cn.tonglu.app.ui.school.rememberSchoolNavigation
+
 import cn.tonglu.app.ui.profile.AccountSettingsScreen
 import cn.tonglu.app.ui.profile.MyLevelScreen
 import cn.tonglu.app.ui.profile.NoticesScreen
@@ -303,6 +309,8 @@ internal fun TongluApp(
     }
     val startupState by viewModel.state.collectAsStateWithLifecycle()
     val launchOwner by viewModel.launchOwner.collectAsStateWithLifecycle()
+    val schoolIdentity by viewModel.identity.state.collectAsStateWithLifecycle()
+    val schools = rememberSchoolNavigation(viewModel, startupState.session, schoolIdentity.campusIdentity, startupState.ready)
     val booksSession = startupState.session?.sessionId
     val booksRepository = remember(viewModel, booksSession) { booksSession?.let { BooksRepository(viewModel, it) } }
     var booksEntry by remember(booksSession) { mutableStateOf<BooksEntry?>(null) }
@@ -337,6 +345,7 @@ internal fun TongluApp(
             LocalGlassScrimEnabled provides glassNavSetting,
             LocalScrimUnderlay provides scrimUnderlay,
             LocalBooksAccess provides booksAccess,
+            LocalSchoolNavigation provides schools,
             cn.tonglu.app.ui.timetable.LocalTimetableAppearance provides timetableAppearance,
         ) {
             PublicProfileNavigation(viewModel, startupState.session) {
@@ -384,6 +393,7 @@ private fun TongluAppContent(
     val staff = viewModel.staff
     val staffState by staff.state.collectAsStateWithLifecycle()
     val identityState by viewModel.identity.state.collectAsStateWithLifecycle()
+    val schools = LocalSchoolNavigation.current
     val schedule = viewModel.schedule
     val booksAccess = LocalBooksAccess.current
     cn.tonglu.app.ui.update.AppUpdateHost()
@@ -725,6 +735,13 @@ private fun TongluAppContent(
     var scheduleImportChildOpen by remember { mutableStateOf(false) }
     var showScores by rememberSaveable { mutableStateOf(false) }
     var showVerification by rememberSaveable { mutableStateOf(false) }
+    var openVerificationChsi by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showVerification) {
+        if (!showVerification) {
+            openVerificationChsi = false
+            if (schools?.assignmentReady == true) schools.refresh++
+        }
+    }
     var openVerificationEmail by rememberSaveable { mutableStateOf(false) }
     var showScoreImport by rememberSaveable { mutableStateOf(false) }
     var showExamCalendar by rememberSaveable { mutableStateOf(false) }
@@ -1063,9 +1080,13 @@ private fun TongluAppContent(
                         }
                         var visited by remember { mutableStateOf(selectedTab == page) }
                         if (selectedTab == page && !visited) SideEffect { visited = true }
-                        val highlights = if (visited || selectedTab == page) key(staffState.staffRevision) {
+                        val highlights = if (visited || selectedTab == page) key(staffState.staffRevision, schools?.school?.id, schools?.assignmentReady) {
                             rememberCommunityResource("社区精选加载失败") {
-                                homeCommunityHighlights(viewModel.apiOrNull().communityFeed("recommended", null, 0))
+                                homeCommunityHighlights(viewModel.apiOrNull().scopedCommunityFeed(
+                                    "recommended", null, 0,
+                                    defaultCommunityScope(schools?.school?.id).query.takeIf { schools?.assignmentReady == true },
+                                    schools?.school?.id,
+                                ))
                             }
                         } else null
                         Box(Modifier.weight(1f).fillMaxWidth().then(if (useGlassNav) Modifier else Modifier.clipToBounds())) {
@@ -1214,7 +1235,8 @@ private fun TongluAppContent(
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Row(Modifier.widthIn(max = if (useRail) 720.dp else Dp.Unspecified).fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically) {
-                    // 手机左侧是头像 → 个人资料（用户点名「搜索框右移一点，左边改成头像」）；平板头像在侧栏顶部。
+                    if (!editingHomeWidgets) SchoolLabel(enabled = !topBarCooling)
+                    // 手机保留个人资料快捷操作；平板头像在侧栏顶部。
                     if (!useRail) TopBarAvatar(
                         name = state.session?.displayName,
                         path = state.session?.avatarUrl,
@@ -1284,6 +1306,14 @@ private fun TongluAppContent(
         ProfileSettingsScreen(
             state = state,
             campusIdentity = identityState.campusIdentity,
+            onChangeSchool = {
+                if (state.session == null) viewModel.openLogin()
+                else if (schools?.assignmentReady == true) schools.changeOpen = true
+                else {
+                    schools?.refresh = (schools?.refresh ?: 0) + 1
+                    scope.launch { snackbar.showSnackbar(schools?.assignmentError ?: "正在加载我的学校") }
+                }
+            },
             schedule = schedule,
             onLogin = viewModel::openLogin,
             onClose = { closeLayer { showProfileSettings = false } },
@@ -1445,7 +1475,7 @@ private fun TongluAppContent(
             CampusVerificationScreen(state, viewModel,
                 onBack = requestClose,
                 onLogin = { closeLayer { showVerification = false; openVerificationEmail = false; viewModel.openLogin() } },
-                openEmail = openVerificationEmail)
+                openEmail = openVerificationEmail, openChsi = openVerificationChsi)
         }
     }
     if (showScheduleImport) {
@@ -1702,6 +1732,11 @@ private fun TongluAppContent(
         }
     }
 
+    SchoolOverlays(viewModel, state.session?.sessionId) {
+        openVerificationChsi = true
+        showVerification = true
+    }
+
     DiaryNavigation(diary, diaryRoutes, openDiary, writeFocusRequest = diaryWriteFocusRequest) { route ->
         if (diaryRoutes.lastOrNull() == route) closeLayer { diaryRoutes = ArrayList(diaryRoutes.dropLast(1)) }
     }
@@ -1744,7 +1779,7 @@ private fun TopActionRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 与玻璃模式保持同一套顺序：左头像、右搜索。
+        if (searchReplacement == null) SchoolLabel(enabled)
         TopBarAvatar(avatarName, avatarPath, enabled = enabled, size = 38.dp, onClick = onOpenProfile)
         if (searchReplacement != null) searchReplacement() else SearchField(value = search, onValueChange = onSearchChange,
             hint = searchHint ?: "搜索当前页面", enabled = enabled, modifier = Modifier.weight(1f),

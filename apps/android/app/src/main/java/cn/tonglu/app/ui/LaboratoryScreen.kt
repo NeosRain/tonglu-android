@@ -1,5 +1,8 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.data.school.defaultCommunityScope
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
+
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -201,6 +204,9 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         DisposableEffect(Unit) { onDispose { onLayerVisibilityChanged(false) } }
     }
     val effectiveSearch = mainSearch ?: search
+    val schools = LocalSchoolNavigation.current
+    val featuredSchoolId = schools?.school?.id
+    val featuredScope = defaultCommunityScope(featuredSchoolId).query.takeIf { schools?.assignmentReady == true }
     val clubWorkspace = rememberClubWorkspaceState(clubs::refreshMyClubsMembership)
     val clubActivityActions = remember(viewModel) {
         ClubActivityActions(loadActivities = clubs::clubActivities,
@@ -256,7 +262,9 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     }, { openedPack = it },
         compose = {
             val origin = LaunchOrigin.takeContainer()
-            if (sessionId == null) viewModel.openLogin()
+            val restriction = schools?.postRestriction
+            if (restriction != null) Toast.makeText(context, restriction, Toast.LENGTH_SHORT).show()
+            else if (sessionId == null) viewModel.openLogin()
             else {
                 composeOrigin = origin
                 composeTarget = it
@@ -277,9 +285,9 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     } else null
     val useFallbackBanners = bannerRequested &&
         (managedBanners == null || managedBanners.error != null || managedBanners.value?.isEmpty() == true)
-    val featured = if (useFallbackBanners && legacy == false) key(staffState.staffRevision) {
+    val featured = if (useFallbackBanners && legacy == false) key(staffState.staffRevision, featuredScope, featuredSchoolId) {
         rememberCommunityResource("精选帖加载失败") {
-            communityFeaturedPosts(viewModel.apiOrNull().communityFeed("featured", null, null))
+            communityFeaturedPosts(viewModel.apiOrNull().scopedCommunityFeed("featured", null, null, featuredScope, featuredSchoolId))
         }
     } else null
     val activities = if (useFallbackBanners) rememberCommunityResource("近期活动加载失败") {

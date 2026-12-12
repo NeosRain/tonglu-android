@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui.map
 
+import cn.tonglu.app.data.CampusServices
+
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -165,7 +167,7 @@ internal fun CampusMapScreen(
         ) {
             Image(
                 bitmap = bitmap.asImageBitmap(),
-                contentDescription = "辽东学院${zone.label}校园示意图（学校官网发布）",
+                contentDescription = zone.title,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
@@ -202,7 +204,7 @@ internal fun CampusMapScreen(
         // 出处说明：来源页 / 发布日期逐项来自 [CampusZone]（与 assets/map/PROVENANCE.json 一致）。
         // 🔴 出处与许可是两件事，这里只写「从哪来的」；「能怎么用」在 PROVENANCE.json 的 rights 里。
         Text(
-            "图片来源：辽东学院官网《辽东学院各校区平面图》（${zone.publishedAt} 发布），版权归学校所有；" +
+            "图片来源：${CampusServices.LEGACY_SCHOOL_NAME} 官网《${zone.title}》（${zone.publishedAt} 发布），版权归学校所有；" +
                 "楼栋名称以图内图例与学校最新通知为准。",
             color = themeColor(Color(0xFF9CA3AF), AppColors.TextMuted),
             style = MaterialTheme.typography.labelSmall,

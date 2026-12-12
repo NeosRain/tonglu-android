@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -33,6 +35,7 @@ fun ScheduleImportScreen(
 ) {
     val context = LocalContext.current
     val owner = SessionStore.currentOwner(context)
+    val accountSchoolName = LocalSchoolNavigation.current?.assignment?.school?.name
     val prefs = remember { context.getSharedPreferences("schedule_school", android.content.Context.MODE_PRIVATE) }
     var route by rememberSaveable { mutableStateOf("home") }
     LaunchedEffect(route) { onChildVisibilityChanged(route != "home") }
@@ -110,7 +113,7 @@ fun ScheduleImportScreen(
                     item {
                         OutlinedCard(onClick = { route = "liaodong" }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(18.dp)) {
-                                Text("辽东学院", fontWeight = FontWeight.SemiBold)
+                                Text(CampusServices.LEGACY_SCHOOL_NAME, fontWeight = FontWeight.SemiBold)
                                 Text("保留现有教务导入方式", color = AppColors.TextSecondary)
                             }
                         }
@@ -118,7 +121,8 @@ fun ScheduleImportScreen(
                     item {
                         Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = AppColors.SurfaceOpaque)) {
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("其他学校 · 官方教务", fontWeight = FontWeight.SemiBold)
+                                Text(accountSchoolName?.takeUnless { it == CampusServices.LEGACY_SCHOOL_NAME }
+                                    ?.let { "$it · 官方教务" } ?: "其他学校 · 官方教务", fontWeight = FontWeight.SemiBold)
                                 FilledTonalButton(onClick = { showSchools = true }) { Text("选择辽宁高校") }
                                 OutlinedTextField(school, { school = it.take(80) }, label = { Text("学校名称") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 OutlinedTextField(address, { address = it.take(2048) }, label = { Text("学校官方教务 HTTPS 地址") }, modifier = Modifier.fillMaxWidth(), singleLine = true)

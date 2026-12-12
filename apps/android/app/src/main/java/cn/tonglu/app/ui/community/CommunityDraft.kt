@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.data.school.CommunityScope
+
 import android.content.Context
 import androidx.annotation.Keep
 import cn.tonglu.app.data.LinkedPackDto
@@ -44,6 +46,7 @@ internal data class CommunityDraft(
     val linkedPack: LinkedPackDto? = null,
     val photos: List<DraftImage> = emptyList(),
     val cover: DraftImage? = null,
+    val scope: CommunityScope? = null,
 ) {
     val inlinePhotos: List<DraftImage> get() {
         val byId = photos.associateBy(DraftImage::id)

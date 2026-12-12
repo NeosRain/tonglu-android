@@ -1,5 +1,8 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
+import androidx.compose.ui.unit.sp
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -269,7 +272,16 @@ internal fun ProfileScreen(
         ) {
             if (!flatHeader) item("profile-toolbar") { header(Modifier) }
             item("profile-header") {
-                ProfileHeader(state, studentVerified, onLogin = onLogin, onEdit = onOpenAccountSettings, myLevel = myLevel, onOpenMyLevel = onOpenMyLevel)
+                Column {
+                    ProfileHeader(state, studentVerified, onLogin = onLogin, onEdit = onOpenAccountSettings,
+                        myLevel = myLevel, onOpenMyLevel = onOpenMyLevel)
+                    val assignment = LocalSchoolNavigation.current?.assignment
+                    assignment?.school?.let { school ->
+                        Text(listOfNotNull(school.name, assignment.campus?.name,
+                            "学信网已认证 ✓".takeIf { assignment.chsiVerified }).joinToString(" · "),
+                            modifier = Modifier.padding(top = 8.dp), color = AppColors.TextSecondary, fontSize = 13.sp)
+                    }
+                }
             }
             item("profile-grid") {
                 ProfileShortcutGrid(buildList {
@@ -363,6 +375,7 @@ private fun ProfileShortcutGrid(shortcuts: List<ProfileShortcut>) {
 internal fun ProfileSettingsScreen(
     state: AppUiState,
     campusIdentity: CampusIdentityDto?,
+    onChangeSchool: () -> Unit,
     schedule: ScheduleController,
     onLogin: () -> Unit,
     onClose: () -> Unit,
@@ -528,6 +541,7 @@ internal fun ProfileSettingsScreen(
                     ProfileLinkRow("校园认证", Icons.Rounded.VerifiedUser, ProfileGreen,
                         summary = session?.let { campusIdentity?.summary() ?: "校园身份待查询" },
                         onOpen = onCampusVerification)
+                    ProfileLinkRow("更换学校", Icons.Rounded.School, ProfileBlue, onOpen = onChangeSchool)
                     ProfileLinkRow("我的信任等级", Icons.Rounded.VerifiedUser, ProfileGreen, "社区准则与晋升条件",
                         onOpen = onOpenTrustLevel)
                 }

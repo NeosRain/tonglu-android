@@ -51,7 +51,7 @@ import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 
 @Composable
 fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack: () -> Unit, onLogin: () -> Unit,
-    openEmail: Boolean = false) {
+    openEmail: Boolean = false, openChsi: Boolean = false) {
     // 返回由外层统一处理，本页表单没有独立的返回层级。
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -61,8 +61,12 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
     val busy = identityState.identityBusy
     val lifecycleOwner = LocalLifecycleOwner.current
     val sessionId = state.session?.sessionId
-    var method by rememberSaveable(sessionId, openEmail) {
-        mutableStateOf(if (openEmail) CampusMethod.EMAIL else null)
+    var method by rememberSaveable(sessionId, openEmail, openChsi) {
+        mutableStateOf(when {
+            openEmail -> CampusMethod.EMAIL
+            openChsi -> CampusMethod.CHSI
+            else -> null
+        })
     }
     var updating by rememberSaveable(sessionId) { mutableStateOf(false) }
     var email by remember(sessionId) { mutableStateOf("") }

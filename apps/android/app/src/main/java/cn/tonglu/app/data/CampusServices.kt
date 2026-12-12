@@ -27,6 +27,7 @@ data class CampusService(
 )
 
 object CampusServices {
+    const val LEGACY_SCHOOL_NAME = "辽东学院"
     const val PORTAL_URL = "https://bsdt.ldxy.cn/bsdt/home"
     const val JW_URL = "https://jw.liaodongu.edu.cn/jwapp/sys/homeapp/home/index.html?contextPath=/jwapp#/"
     const val SC_URL = "https://10.2.41.124/ucenter/auth/caslogin"

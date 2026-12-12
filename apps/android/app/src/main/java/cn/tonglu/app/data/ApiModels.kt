@@ -1,5 +1,7 @@
 package cn.tonglu.app.data
 
+import cn.tonglu.app.data.school.SchoolBadge
+
 import cn.tonglu.app.data.community.PostTopicDto
 
 import com.google.gson.annotations.SerializedName
@@ -266,6 +268,9 @@ data class PostDto(
     val pinnedAt: String? = null,
     val featuredAt: String? = null,
     val shares: Int? = null,
+    val school: SchoolBadge? = null,
+    val scope: String? = null,
+    val city: String? = null,
 )
 
 /**
@@ -283,6 +288,8 @@ data class CreatePostRequest(
     val packageVersion: Int? = null,
     val boardId: String? = null,
     val topics: List<String>? = null,
+    val scope: String? = null,
+    val schoolId: String? = null,
 )
 
 /** `GET /posts/:id` 的 `_count` 字段（Prisma 的关联计数）。 */
