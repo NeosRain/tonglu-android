@@ -10,6 +10,11 @@ import cn.tonglu.app.ui.profile.ProfileSettingsScreen
 import cn.tonglu.app.ui.profile.ProfileTopicHistory
 import cn.tonglu.app.ui.profile.rememberProfileActivity
 import cn.tonglu.app.ui.profile.ProfilePostTarget
+import cn.tonglu.app.notify.IslandActivities
+import cn.tonglu.app.notify.IslandOpenRequest
+import cn.tonglu.app.notify.ClassReminder
+import cn.tonglu.app.notify.DeadlineReminder
+import cn.tonglu.app.data.books.BookTradeActivities
 import cn.tonglu.app.ui.notifications.NotificationBell
 import cn.tonglu.app.ui.notifications.NotificationCenter
 import cn.tonglu.app.ui.notifications.rememberNotificationInbox
@@ -136,6 +141,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -284,6 +290,8 @@ internal fun TongluApp(
     /** App Links / `taimilin://` 带进来的帖子 id（已在 MainActivity 用 parsePostId 校验过）。 */
     postLinkId: String? = null,
     onPostLinkHandled: () -> Unit = {},
+    islandRequest: IslandOpenRequest? = null,
+    onIslandLinkHandled: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val settingsPrefs = remember { context.getSharedPreferences("tonglu_settings", android.content.Context.MODE_PRIVATE) }
@@ -309,6 +317,19 @@ internal fun TongluApp(
     LaunchedEffect(startupOwner) {
         if (startupOwner != null) DiaryReminders.scheduleAsync(context)
     }
+    LifecycleResumeEffect(startupOwner) {
+        if (startupOwner != null) {
+            IslandActivities.run { ClassReminder.refreshIsland(context) }
+            IslandActivities.run { DeadlineReminder.refreshIsland(context) }
+            IslandActivities.run { IslandActivities.refreshExam(context) }
+        }
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(startupState.ready, booksSession) {
+        if (startupState.ready) IslandActivities.guarded {
+            BookTradeActivities.refresh(context, booksRepository)
+        }
+    }
     val scrimUnderlay = remember { ScrimUnderlay() }
     cn.tonglu.app.ui.startup.LaunchAnimationHost(ready = startupState.ready, owner = launchOwner) {
         CompositionLocalProvider(
@@ -323,6 +344,8 @@ internal fun TongluApp(
                     viewModel, glassNavSetting, diaryRequest, onDiaryRequestHandled, onDiaryWriteVisible,
                     postLinkId = postLinkId,
                     onPostLinkHandled = onPostLinkHandled,
+                    islandRequest = islandRequest,
+                    onIslandLinkHandled = onIslandLinkHandled,
                     booksEntry = booksEntry,
                     onCloseBooks = { booksEntry = null },
                     onBooksChanged = { booksRevision++ },
@@ -348,6 +371,8 @@ private fun TongluAppContent(
     onDiaryWriteVisible: (Boolean) -> Unit,
     postLinkId: String?,
     onPostLinkHandled: () -> Unit,
+    islandRequest: IslandOpenRequest?,
+    onIslandLinkHandled: () -> Unit,
     booksEntry: BooksEntry?,
     onCloseBooks: () -> Unit,
     onBooksChanged: () -> Unit,
@@ -704,6 +729,8 @@ private fun TongluAppContent(
     var showScoreImport by rememberSaveable { mutableStateOf(false) }
     var showExamCalendar by rememberSaveable { mutableStateOf(false) }
     var showCompetitions by rememberSaveable { mutableStateOf(false) }
+    var linkedCompetition by rememberSaveable { mutableStateOf<String?>(null) }
+    var timetableRequest by rememberSaveable { mutableIntStateOf(0) }
     var showClassroom by rememberSaveable { mutableStateOf(false) }
     var showCampusMap by rememberSaveable { mutableStateOf(false) }
     var campusMapOrigin by remember { mutableStateOf<ContainerOrigin?>(null) }
@@ -809,6 +836,31 @@ private fun TongluAppContent(
     val openListeningMaterial: (String) -> Unit = {
         labListeningMaterial = it
         learningTool = ToolDestination.Page.English
+    }
+
+    LaunchedEffect(islandRequest, diaryOwner) {
+        val request = islandRequest ?: return@LaunchedEffect
+        if (request.owner == diaryOwner) {
+            val link = request.link
+            when (link.destination) {
+                "course" -> { openTimetable(); timetableRequest++ }
+                "exam" -> examDetailId = link.id
+                "competition" -> { linkedCompetition = link.id; showCompetitions = true }
+                "book", "book-contact" -> link.id?.let {
+                    selectMainTab(MainTab.Books)
+                    booksAccess?.open(BooksEntry(id = it, contactRequestId = link.requestId.takeIf { link.destination == "book-contact" }))
+                }
+                "pomodoro" -> PomodoroUi.openFromTool()
+            }
+        }
+        onIslandLinkHandled()
+    }
+    val bookTradeScope = rememberCoroutineScope()
+    LifecycleResumeEffect(currentTab, booksEntry, booksAccess) {
+        val refresh = if (currentTab == MainTab.Books || booksEntry != null) bookTradeScope.launch {
+            IslandActivities.guarded { BookTradeActivities.refresh(context, booksAccess?.repository) }
+        } else null
+        onPauseOrDispose { refresh?.cancel() }
     }
 
     // 「课表成绩已默认开启同步」的一次性告知（0.6.47）。**放在所有全屏层的提前返回之后**
@@ -1045,6 +1097,7 @@ private fun TongluAppContent(
                         examStore = examStore,
                         onOpenExamCalendar = { showExamCalendar = true },
                         onOpenExam = { examDetailId = it.id },
+                        timetableRequest = timetableRequest,
                         highlights = highlights,
                         onOpenPost = { homeFeaturedPostId = it.id },
                         onOpenCommunity = { selectMainTab(MainTab.Community) },
@@ -1274,13 +1327,13 @@ private fun TongluAppContent(
             onRemindEnabledChange = { enabled ->
                 remindEnabled = enabled
                 scheduleStore.remindEnabled = enabled
-                runCatching { cn.tonglu.app.notify.ClassReminder.scheduleAllAsync(context) }
+                runCatching { ClassReminder.scheduleAllAsync(context) }
             },
             remindLead = remindLead,
             onRemindLeadChange = { lead ->
                 remindLead = lead
                 scheduleStore.remindLeadMinutes = lead
-                runCatching { cn.tonglu.app.notify.ClassReminder.scheduleAllAsync(context) }
+                runCatching { ClassReminder.scheduleAllAsync(context) }
             },
             onEditPeriods = { showPeriodEditor = true },
             onRestoreImportPrompt = {
@@ -1316,7 +1369,7 @@ private fun TongluAppContent(
         onSave = { slots ->
             scheduleStore.savePeriodTable(slots)
             closeLayer { showPeriodEditor = false }
-            runCatching { cn.tonglu.app.notify.ClassReminder.scheduleAllAsync(context) }
+            runCatching { ClassReminder.scheduleAllAsync(context) }
             scope.launch {
                 snackbar.showSnackbar(if (slots == null) "已恢复教务默认作息" else "作息时间表已更新，课表与课前提醒同步生效")
             }
@@ -1408,7 +1461,7 @@ private fun TongluAppContent(
                     schedule.importCourses(courses, replace) { ok, message ->
                         if (ok) {
                             jointScheduleSaved = true
-                            runCatching { cn.tonglu.app.notify.ClassReminder.scheduleAllAsync(context) }
+                            runCatching { ClassReminder.scheduleAllAsync(context) }
                             scope.launch { snackbar.showSnackbar(message) }
                         }
                         done(ok, message)
@@ -1492,12 +1545,13 @@ private fun TongluAppContent(
             // 2026-10-06 修「按返回直接退桌面」：这层原先裸调用（Column 直排、不接返回键），
             // 返回 fall through 到 Activity 默认行为 = finish()。包进 OverlayLayerHost 后
             // 返回键 / 预测性返回 / 左滑跟手 / 进出场动画一次到位（与考试日历同一套）。
-            OverlayLayerHost(onClose = { closeLayer { showCompetitions = false } }) { requestClose ->
+            OverlayLayerHost(onClose = { closeLayer { showCompetitions = false; linkedCompetition = null } }) { requestClose ->
                 CompetitionScreen(
                     api = api,
                     // 订阅要跟着账号走；未登录时页面只读（按钮显示「登录后可订阅」）。
                     bearer = state.session?.let { "Bearer ${it.token}" },
                     onClose = requestClose,
+                    initialEventId = linkedCompetition,
                     // 「查看原公告」走 App 内浏览器 —— 同 CampusBrowserScreen 那条路，
                     // 不在外部浏览器里开（用户刚看的是校内赛事，跳出去容易断上下文）。
                     onOpenUrl = { url -> browserUrl = url; browserTitle = "竞赛公告"; browserDesktop = false },

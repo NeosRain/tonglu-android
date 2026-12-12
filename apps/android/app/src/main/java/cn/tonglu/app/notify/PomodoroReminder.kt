@@ -13,7 +13,6 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import cn.tonglu.app.MainActivity
-import cn.tonglu.app.R
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.ai.AssistantPersona
 import cn.tonglu.app.data.focus.*
@@ -27,6 +26,20 @@ object PomodoroReminder {
         val intent=Intent(context,PomodoroReceiver::class.java).setAction("cn.tonglu.app.focus.$action")
         state?.let { intent.putExtra("owner",it.owner).putExtra("id",it.id).putExtra("sequence",it.sequence) }
         return PendingIntent.getBroadcast(context,request,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    internal fun refreshIsland(context: Context, state: PomodoroState?) {
+        val clock = PomodoroClock(SystemClock.elapsedRealtime(), System.currentTimeMillis(), state?.boot ?: 0)
+        IslandAdapter.publish(context, IslandScene.Pomodoro, IslandContent.pomodoro(state, clock)) { action ->
+            state?.let {
+                when (action) {
+                    IslandAction.Pause -> pending(context, it, "pause", 27044)
+                    IslandAction.Resume -> pending(context, it, "resume", 27044)
+                    IslandAction.End -> pending(context, it, "stop", 27045)
+                    else -> null
+                }
+            }
+        }
     }
 
     fun sync(context: Context, state: PomodoroState?, options: PomodoroStore.Options, previous: PomodoroState?): String? {
@@ -47,6 +60,7 @@ object PomodoroReminder {
                 warning="后台提醒可能延迟，可在系统设置中允许闹钟和提醒"
             }
         }
+        refreshIsland(context, state)
         val manager=NotificationManagerCompat.from(context)
         if(state==null || state.phase==PomodoroPhase.Stopped || !options.reminders) {
             manager.cancel(NOTICE);return warning

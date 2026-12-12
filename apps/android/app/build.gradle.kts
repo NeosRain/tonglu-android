@@ -78,8 +78,8 @@ android {
         //              今日/整周小组件裁切与清晰度；网盘容量口径与分享链。
         // M0 内测候选：Android 收口首页/学习/我的，社区入口隐藏，数据与后端保留。
         // 每日预览进preview、每周正式进stable；0.16起预览序号1–98、正式槽99。
-        versionCode = 1020027
-        versionName = "1.2.0-beta.27"
+        versionCode = 1020028
+        versionName = "1.2.0-beta.28"
         if (updateQa) {
             applicationId = "cn.tonglu.app.updateqa"
             versionCode = providers.gradleProperty("updateQaCode").get().toInt().also { require(it in 1..2_100_000_000) }
@@ -270,6 +270,21 @@ androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(generateLegalAssets, GenerateLegalAssets::outputDirectory)
 }
 
+// Robolectric 的 SDK 35/36 需要在现代 JDK 上访问 Android 沙箱所用的 JDK 内部 API。
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    jvmArgs(
+        "--add-opens=java.base/java.lang=ALL-UNNAMED",
+        "--add-opens=java.base/java.util=ALL-UNNAMED",
+        "--add-opens=java.base/java.io=ALL-UNNAMED",
+        "--add-opens=java.base/java.net=ALL-UNNAMED",
+        "--add-opens=java.base/java.security=ALL-UNNAMED",
+        "--add-opens=java.base/java.text=ALL-UNNAMED",
+        "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+        "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+        "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+    )
+}
+
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
     // 压缩 APK 内的 .so，由包管理器安装时解压，按库名加载。
     variant.packaging.jniLibs.useLegacyPackaging.set(true)
@@ -299,6 +314,10 @@ dependencies {
     implementation(libs.image.cropper)
     implementation(libs.reorderable)
     implementation(libs.androidx.core.splashscreen)
+    implementation(libs.androidx.core.library)
+    implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.media3.session)
+    testImplementation(libs.robolectric)
     implementation("androidx.webkit:webkit:1.14.0")
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)

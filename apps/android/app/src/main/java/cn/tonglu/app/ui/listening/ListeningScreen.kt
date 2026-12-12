@@ -41,6 +41,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -575,7 +576,7 @@ private fun StudioPane(material: ListeningMaterial, library: ListeningLibrary, r
                        onChanged: () -> Unit, onNotice: (String?) -> Unit, onToast: (String) -> Unit,
                        onLookupWord: (String) -> Unit, owner: String) {
     val context = LocalContext.current
-    val player = remember { ListeningPlayer() }
+    val player = remember(context, material.id) { ListeningPlayer(context, material.title) }
     val preview = remember { ListeningPlayer() }
     val playback by player.playback.collectAsState()
     val previewPlayback by preview.playback.collectAsState()
@@ -688,7 +689,7 @@ private fun StudioPane(material: ListeningMaterial, library: ListeningLibrary, r
             delay(120)
             if (!player.isPlaying) break
             if (player.positionMs >= r.second) {
-                if (loop) player.seek(r.first) else { player.pause(); break }
+                if (loop) player.seek(r.first) else { player.finishSegment(); break }
             }
         }
     }
@@ -700,7 +701,7 @@ private fun StudioPane(material: ListeningMaterial, library: ListeningLibrary, r
             delay(100)
             if (stage != SentenceStage.Playing) break
             if (player.positionMs >= r.second - 30) {
-                player.pause()
+                player.finishSegment()
                 if (activeIndex >= 0 && !recorder.isRecording) {
                     stage = SentenceStage.AwaitingMic
                     pendingRecord = activeIndex
@@ -727,6 +728,21 @@ private fun StudioPane(material: ListeningMaterial, library: ListeningLibrary, r
         range = start.toInt() to end
         player.seek(start.toInt())
         return player.play()
+    }
+
+    SideEffect {
+        fun step(direction: Int) {
+            val position = player.currentPositionMs()
+            val starts = material.sentences.mapNotNull { it.startMs }.distinct().sorted()
+            val current = starts.indexOfLast { it <= position }
+            val target = starts.getOrNull(current + direction) ?: return
+            range = null
+            if (stage == SentenceStage.Playing) stage = SentenceStage.Idle
+            player.seek(target.toInt())
+        }
+        val hasSentences = material.sentences.any { it.startMs != null }
+        player.previousSentence = if (hasSentences) ({ step(-1) }) else null
+        player.nextSentence = if (hasSentences) ({ step(1) }) else null
     }
 
     /**

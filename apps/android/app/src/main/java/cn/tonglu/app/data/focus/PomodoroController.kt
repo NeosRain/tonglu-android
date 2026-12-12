@@ -40,6 +40,10 @@ class PomodoroController private constructor(context: Context) {
         }
     }
 
+    internal suspend fun refreshIsland(expectedOwner: String) = mutex.withLock {
+        if (readyOwner == expectedOwner) cn.tonglu.app.notify.PomodoroReminder.refreshIsland(app, _state.value)
+    }
+
     fun clock()=PomodoroClock(SystemClock.elapsedRealtime(),System.currentTimeMillis(),
         Settings.Global.getInt(app.contentResolver,Settings.Global.BOOT_COUNT,0))
 

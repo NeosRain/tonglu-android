@@ -394,13 +394,15 @@ internal fun ExamCalendarScreen(
     if (adding) {
         AddExamDialog(
             onDismiss = { adding = false },
-            onConfirm = { title, date ->
+            onConfirm = { title, date, startTime, location ->
                 store.upsert(
                     ExamEvent(
                         id = UUID.randomUUID().toString(),
                         title = title,
                         subjectKey = ExamSubjects.CUSTOM,
                         date = date,
+                        timeText = startTime,
+                        location = location,
                         category = ExamCategory.OTHER,
                         source = ExamSource.MANUAL,
                         pinned = true,
@@ -583,14 +585,20 @@ private fun MonthGrid(
  * 但**格式必须校验并如实提示**，不能让用户存进去一个算不出天数的日期。
  */
 @Composable
-internal fun AddExamDialog(onDismiss: () -> Unit, onConfirm: (String, String) -> Unit) {
+internal fun AddExamDialog(onDismiss: () -> Unit, onConfirm: (String, String, String?, String?) -> Unit) {
     var title by rememberSaveable { mutableStateOf("") }
     var date by rememberSaveable { mutableStateOf("") }
-    var confirmed by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var startTime by rememberSaveable { mutableStateOf("") }
+    var location by rememberSaveable { mutableStateOf("") }
+    var confirmed by remember { mutableStateOf(false) }
+    val validTime = startTime.isBlank() || cn.tonglu.app.notify.IslandContent.validExamStart(startTime.trim())
     val validDate = ExamCountdown.dateToEpochDay(date.trim()) != null
-    val valid = title.isNotBlank() && validDate
+    val valid = title.isNotBlank() && validDate && validTime
     val motion = rememberOverlayMotion(
-        onClose = { confirmed?.let { onConfirm(it.first, it.second) } ?: onDismiss() },
+        onClose = {
+            if (confirmed) onConfirm(title.trim(), date.trim(), startTime.trim().ifEmpty { null }, location.trim().ifEmpty { null })
+            else onDismiss()
+        },
         predictive = false, selfDrag = true,
     )
     val dialogBack = remember { mutableStateOf<() -> Unit>({ motion.requestClose() }) }
@@ -608,7 +616,7 @@ internal fun AddExamDialog(onDismiss: () -> Unit, onConfirm: (String, String) ->
         SideEffect { dialogBack.value = { requestBack() } }
         fun submit() {
             if (valid && motion.canHandleBack) {
-                confirmed = title.trim() to date.trim()
+                confirmed = true
                 focus.clearFocus(force = true)
                 keyboard?.hide()
                 motion.requestClose()
@@ -648,13 +656,28 @@ internal fun AddExamDialog(onDismiss: () -> Unit, onConfirm: (String, String) ->
                             label = { Text("考试日期") }, placeholder = { Text("例如 2026-12-19") },
                             singleLine = true, shape = RoundedCornerShape(20.dp), colors = fields,
                             enabled = motion.canHandleBack, isError = date.isNotBlank() && !validDate,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { submit() }),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
                         )
                         AnimatedVisibility(visible = date.isNotBlank() && !validDate) {
                             Text("请输入有效日期，例如 2026-12-19", fontSize = 12.sp,
                                 color = AppColors.Danger, modifier = Modifier.padding(top = 8.dp))
                         }
+                        TextField(
+                            startTime, { startTime = it }, Modifier.fillMaxWidth().padding(top = 12.dp),
+                            label = { Text("开考时间（选填）") }, placeholder = { Text("例如 09:00") },
+                            singleLine = true, shape = RoundedCornerShape(20.dp), colors = fields,
+                            enabled = motion.canHandleBack, isError = !validTime,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
+                        )
+                        TextField(
+                            location, { location = it }, Modifier.fillMaxWidth().padding(top = 12.dp),
+                            label = { Text("考场（选填）") }, singleLine = true,
+                            shape = RoundedCornerShape(20.dp), colors = fields, enabled = motion.canHandleBack,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { submit() }),
+                        )
                     }
                     Row(Modifier.fillMaxWidth().padding(top = 12.dp),
                         horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {

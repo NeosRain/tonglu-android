@@ -29,6 +29,7 @@ internal data class BooksEntry(
     val requestWanted: Boolean = false,
     val action: BooksAction? = null,
     val scanBuybackOnOpen: Boolean = false,
+    val contactRequestId: String? = null,
 )
 
 internal sealed interface BooksAction {
@@ -202,6 +203,7 @@ internal fun BooksHost(
                         onEdit = { layers.add(BooksRoute.Publish(it)) }, onChanged = onChanged,
                         contact = { contactPrefs.getString(userId, "").orEmpty() },
                         rememberContact = { contactPrefs.edit().putString(userId, it).apply() },
+                        contactRequestId = entry.contactRequestId.takeIf { route.id == entry.id },
                     )
                 }
             }

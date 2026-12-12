@@ -36,6 +36,7 @@ data class ExamEvent(
     val updatedAt: Long = 0L,
     /** 考试结束 30 天后自动打上，仅归档不删除 */
     val archivedAt: Long? = null,
+    val location: String? = null,
 )
 
 object ExamCategory {

@@ -58,7 +58,23 @@ internal class ListeningSpeed {
 }
 
 /** 在主线程操作系统 MediaPlayer。准备、用户操作和媒体回调共用一份播放状态。 */
-internal class ListeningPlayer {
+internal class ListeningPlayer(
+    context: Context? = null,
+    private val mediaTitle: String = "听力",
+) {
+    private val mediaContext = context?.applicationContext
+    var previousSentence: (() -> Unit)? = null
+    var nextSentence: (() -> Unit)? = null
+
+    private fun updateMedia(playing: Boolean) {
+        val context = mediaContext ?: return
+        ListeningMedia.update(context, this, ListeningMedia.Playback(
+            title = mediaTitle, playing = playing, position = { positionMs.toLong() }, durationMs = durationMs.toLong(),
+            setPlaying = { resume -> if (resume) player?.let(::start) else pause(clearRange = false) },
+            stop = ::finishSegment,
+            previous = previousSentence, next = nextSentence,
+        ))
+    }
 
     private var player: MediaPlayer? = null
     private var source: File? = null
@@ -74,7 +90,7 @@ internal class ListeningPlayer {
             updatePlayback(mp)
             if (player !== mp) return
             if (range.onPosition(positionMs)) {
-                pause()
+                finishSegment()
                 return
             }
             if (playRequested || isPlaying) handler.postDelayed(this, 100L)
@@ -166,6 +182,7 @@ internal class ListeningPlayer {
                 playRequested = false
                 range.clear()
                 refreshPlayback()
+                mediaContext?.let { ListeningMedia.stop(it, this) }
                 if (player === mp) onCompleted?.invoke()
             }
         }
@@ -202,16 +219,25 @@ internal class ListeningPlayer {
         }
         playRequested = true
         refreshPlayback()
+        if (player === mp) updateMedia(true)
         return player === mp
     }
 
-    fun pause() {
+    fun pause() = pause(clearRange = true)
+
+    fun finishSegment() {
+        pause()
+        mediaContext?.let { ListeningMedia.stop(it, this) }
+    }
+
+    private fun pause(clearRange: Boolean) {
         val mp = player ?: return
-        range.clear()
+        if (clearRange) range.clear()
         try {
             if (playRequested || mp.isPlaying) mp.pause()
             playRequested = false
             refreshPlayback()
+            if (player === mp) updateMedia(false)
         } catch (cause: IllegalStateException) {
             fail(mp, IOException("暂停失败", cause))
         }
@@ -280,6 +306,7 @@ internal class ListeningPlayer {
     }
 
     fun release() {
+        mediaContext?.let { ListeningMedia.stop(it, this) }
         handler.removeCallbacks(tick)
         val mp = player
         player = null

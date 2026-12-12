@@ -134,14 +134,17 @@ class CompetitionSubscriptionStore private constructor(private val context: Cont
     fun consumeMessage() { _message.value = null }
 
     suspend fun refresh(api: TongluApi, bearer: String): Boolean = withContext(Dispatchers.IO) {
+        val owner = SessionStore.currentOwner(context)
+        if (owner == SessionStore.LOCAL_OWNER) return@withContext false
         runCatching { api.mySubscriptions(bearer) }.fold(
             onSuccess = {
+                if (owner != SessionStore.currentOwner(context)) return@fold false
                 _subs.value = it.items.orEmpty().mapNotNull { item -> item.toSubscription() }
                 // 兑现「截止前会提醒你」：订阅列表一变就重排截止提醒（订阅 / 取消都会走到这里）。
-                cn.tonglu.app.notify.DeadlineReminder.scheduleAllAsync(context, _subs.value)
                 // 落一份本机镜像：桌面小组件读订阅只能走盘上（打不了网络，也不该打）。
                 // 按身份分桶存 —— 换账号后小部件不能显示上一个人的竞赛。
-                CompetitionMirror.write(context, SessionStore.currentOwner(context), _subs.value.orEmpty())
+                CompetitionMirror.write(context, owner, _subs.value.orEmpty())
+                cn.tonglu.app.notify.DeadlineReminder.scheduleAllAsync(context, _subs.value)
                 true
             },
             onFailure = {
@@ -159,8 +162,18 @@ class CompetitionSubscriptionStore private constructor(private val context: Cont
      */
     suspend fun setEnabled(api: TongluApi, bearer: String, eventId: String, deadlineId: String, enabled: Boolean): Boolean =
         withContext(Dispatchers.IO) {
+            val owner = SessionStore.currentOwner(context)
+            if (owner == SessionStore.LOCAL_OWNER) return@withContext false
             runCatching { api.setSubscription(bearer, SubscriptionRequest(eventId, deadlineId, enabled)) }.fold(
                 onSuccess = {
+                    if (owner != SessionStore.currentOwner(context)) return@fold false
+                    if (!enabled) {
+                        val remaining = (_subs.value ?: CompetitionMirror.read(context, owner))
+                            .filterNot { it.eventId == eventId && it.deadlineId == deadlineId }
+                        _subs.value = remaining
+                        CompetitionMirror.write(context, owner, remaining)
+                        cn.tonglu.app.notify.DeadlineReminder.scheduleAllAsync(context, remaining)
+                    }
                     _message.value = if (enabled) "已订阅，截止前会提醒你" else "已取消订阅"
                     refresh(api, bearer)
                     true

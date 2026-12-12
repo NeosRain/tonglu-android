@@ -94,8 +94,8 @@ class LearningMotionPreviewActivity : ComponentActivity() {
                                         }
                                         if (showing) cn.tonglu.app.ui.exam.AddExamDialog(
                                             onDismiss = { result = "已取消"; showing = false },
-                                            onConfirm = { title, date ->
-                                                saves++; result = "$title · $date"; showing = false
+                                            onConfirm = { title, date, time, location ->
+                                                saves++; result = listOfNotNull(title, date, time, location).joinToString(" · "); showing = false
                                             },
                                         )
                                     } else if (intent.getBooleanExtra("catalogMotion", false)) {

@@ -97,6 +97,7 @@ internal fun HomeScreen(
     onWidgetEditingChange: (Boolean) -> Unit,
     widgetShopOpen: Boolean,
     onWidgetShopChange: (Boolean) -> Unit,
+    timetableRequest: Int = 0,
 ) {
     val scheduleState = scheduleController.state.collectAsStateWithLifecycle().value
     // 今天周几、放假横幅都得跟着跨天刷新 —— 写死成 remember{} 的话，
@@ -113,6 +114,14 @@ internal fun HomeScreen(
     }
     var showTermStartDialog by remember { mutableStateOf(false) }
     var fullscreenTimetable by rememberSaveable { mutableStateOf(false) }
+    var openedRequest by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(active, timetableRequest) {
+        if (active && openedRequest != timetableRequest) {
+            openedRequest = timetableRequest
+            weekFilter = scheduleState.currentWeek ?: 0
+            fullscreenTimetable = true
+        }
+    }
     var timetableOrigin by remember { mutableStateOf(Rect.Zero) }
     var timetableBounds by remember { mutableStateOf(Rect.Zero) }
     val snackbar = remember { SnackbarHostState() }

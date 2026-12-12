@@ -32,6 +32,9 @@ import cn.tonglu.app.data.diary.DiaryOpenRequest
 import cn.tonglu.app.data.diary.DiaryReminderKind
 import cn.tonglu.app.data.diary.DiaryReminders
 import cn.tonglu.app.notify.ClassReminder
+import cn.tonglu.app.notify.IslandAdapter
+import cn.tonglu.app.notify.IslandLink
+import cn.tonglu.app.notify.IslandOpenRequest
 import cn.tonglu.app.share.PostShareLinks
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.appMaterialColors
@@ -71,6 +74,17 @@ class MainActivity : ComponentActivity() {
      * `openPost + 详情层` 的路），这样登录引导、未登录预览、返回栈都沿用现有逻辑。
      */
     private var postLinkId by mutableStateOf<String?>(null)
+    private var islandRequest by mutableStateOf<IslandOpenRequest?>(null)
+
+    private fun readIslandLink(intent: Intent) {
+        if (intent.action != IslandAdapter.ACTION_OPEN) return
+        val uri = intent.data ?: return
+        if (uri.scheme != "taimilin" || uri.host != "live-activity") return
+        val destination = uri.pathSegments.firstOrNull() ?: return
+        val owner = intent.getStringExtra("owner") ?: return
+        val link = IslandLink(destination, uri.pathSegments.getOrNull(1), uri.getQueryParameter("request"))
+        islandRequest = IslandOpenRequest(owner, link)
+    }
 
     private fun readDiaryRequest(intent: Intent) {
         if (intent.action == DiaryWriteShortcutActivity.ACTION_WRITE) {
@@ -88,6 +102,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         readDiaryRequest(intent)
         readPostLink(intent)
+        readIslandLink(intent)
     }
 
     /**
@@ -209,6 +224,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) readDiaryRequest(intent)
         if (savedInstanceState?.getBoolean("diary_write_pending") == true) diaryRequest = DiaryOpenRequest.Write
         // 冷启动从链接进来：解析失败/非帖子链接时 postLinkId 保持 null，照常进首页。
+        if (savedInstanceState == null) readIslandLink(intent)
         if (savedInstanceState == null) readPostLink(intent)
         else postLinkId = savedInstanceState.getString("post_link_id")
         updateDiaryOrientation(savedInstanceState?.getBoolean("diary_write_visible") == true)
@@ -295,6 +311,8 @@ class MainActivity : ComponentActivity() {
                                 onDiaryWriteVisible = ::updateDiaryOrientation,
                                 postLinkId = postLinkId,
                                 onPostLinkHandled = { postLinkId = null },
+                                islandRequest = islandRequest,
+                                onIslandLinkHandled = { islandRequest = null },
                             )
                         }
                     }

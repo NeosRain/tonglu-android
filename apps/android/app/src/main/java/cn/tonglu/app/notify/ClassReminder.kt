@@ -52,7 +52,7 @@ object ClassReminder {
     private val scheduleMutex = Mutex()
 
     fun scheduleAllAsync(context: Context) {
-        scope.launch { runCatching { scheduleAll(context.applicationContext) } }
+        IslandActivities.run { scheduleAll(context.applicationContext) }
     }
 
     /**
@@ -65,7 +65,7 @@ object ClassReminder {
      */
     fun scheduleFromReceiver(context: Context, onDone: () -> Unit) {
         scope.launch {
-            try { runCatching { scheduleAll(context.applicationContext) } }
+            try { IslandActivities.guarded { scheduleAll(context.applicationContext) } }
             finally { onDone() }
         }
     }
@@ -105,7 +105,7 @@ object ClassReminder {
                         if (alarm in current && owner == SessionStore.currentOwner(app)) show(app, alarm)
                     }
                 }
-                runCatching { scheduleAll(app) }
+                IslandActivities.guarded { scheduleAll(app) }
             } finally { pendingResult.finish() }
         }
     }
@@ -151,7 +151,7 @@ object ClassReminder {
 
     /** 读取课表并重排全部提醒（打开 App、导入课表、改设置后调用） */
     suspend fun scheduleAll(context: Context) = scheduleMutex.withLock {
-        cancelAll(context)
+        cancelReminderAlarms(context)
         // 更新安装/打开应用时清掉此前已经发出的假期课程通知，仅清本频道。
         if (Holidays.isHoliday(System.currentTimeMillis()) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.getSystemService(NotificationManager::class.java)?.let { manager ->
@@ -164,8 +164,9 @@ object ClassReminder {
         val owner = SessionStore.currentOwner(context)
         val store = ScheduleStore(context, owner)
         store.applyPeriodTable()
-        if (!store.remindEnabled) return@withLock
         val courses = store.loadCourses()
+        refreshIsland(context, store, courses)
+        if (!store.remindEnabled) return@withLock
         if (courses.isEmpty()) return@withLock
         val alarms = plan(courses, store.termStart, store.remindLeadMinutes, System.currentTimeMillis())
         if (alarms.isEmpty()) return@withLock
@@ -182,7 +183,26 @@ object ClassReminder {
         }
     }
 
+    internal suspend fun refreshIsland(context: Context) = scheduleMutex.withLock {
+        val store = ScheduleStore(context, SessionStore.currentOwner(context))
+        store.applyPeriodTable()
+        refreshIsland(context, store, store.loadCourses())
+    }
+
+    private fun refreshIsland(context: Context, store: ScheduleStore, courses: List<CourseDto>) {
+        val now = System.currentTimeMillis()
+        val starts = plan(courses, store.termStart, 0, now, includeStartsOnly = true)
+        val active = if (Holidays.isHoliday(now)) null else starts.firstNotNullOfOrNull { IslandContent.course(it, now) }
+        val next = starts.firstOrNull { it.fireAt - IslandContent.COURSE_WINDOW > now }
+        IslandActivities.updateTimed(context, IslandScene.Course, active, next?.fireAt?.minus(IslandContent.COURSE_WINDOW))
+    }
+
     fun cancelAll(context: Context) {
+        cancelReminderAlarms(context)
+        IslandActivities.updateTimed(context, IslandScene.Course, null, null)
+    }
+
+    private fun cancelReminderAlarms(context: Context) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         for (index in 0 until MAX_ALARMS) manager.cancel(pendingIntent(context, index, null))
     }
@@ -202,8 +222,9 @@ object ClassReminder {
         termStart: String?,
         leadMinutes: Int,
         now: Long,
+        includeStartsOnly: Boolean = false,
     ): List<ClassAlarm> {
-        val leads = listOf(leadMinutes, SECOND_LEAD).filter { it > 0 }.distinct().sortedDescending()
+        val leads = (if (includeStartsOnly) emptyList() else listOf(leadMinutes, SECOND_LEAD)).filter { it > 0 }.distinct().sortedDescending()
         val out = mutableListOf<ClassAlarm>()
         val dayStart = ScheduleText.startOfDay(now)
         for (offset in 0 until LOOKAHEAD_DAYS) {
@@ -225,7 +246,7 @@ object ClassReminder {
                             out += ClassAlarm(fireAt, course.name, course.location, course.teacher, slot.start, endSlot.end, lead)
                         }
                     }
-                    if (startAt > now + 3_000) {
+                    if (includeStartsOnly || startAt > now + 3_000) {
                         out += ClassAlarm(startAt, course.name, course.location, course.teacher, slot.start, endSlot.end, 0)
                     }
                 }
@@ -265,9 +286,6 @@ object ClassReminder {
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-
-        // 各家"灵动岛"的附加参数（无授权时系统忽略，不影响普通通知）
-        IslandAdapter.applyVendorExtras(context, builder, title, text, subText)
 
         val id = NOTIFICATION_BASE + (((alarm.fireAt / 60_000L) % 100_000L).toInt() * 8 + alarm.leadMinutes)
         runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }
@@ -323,7 +341,7 @@ class BootReceiver : BroadcastReceiver() {
             // 只取一次 PendingResult，各排期共享同一个收尾；等**全部**完成才 finish
             // （早于最后一条完成就 finish，进程可能被回收，剩下那条排期会丢）。
             val pending = goAsync()
-            val remaining = AtomicInteger(3)
+            val remaining = AtomicInteger(4)
             val done = { if (remaining.decrementAndGet() == 0) pending.finish() }
             ClassReminder.scheduleFromReceiver(context, done)
             // 🔴 闹钟**不跨重启存活** —— 小部件的刷新闹钟同样没了，
@@ -332,6 +350,7 @@ class BootReceiver : BroadcastReceiver() {
             runCatching { cn.tonglu.app.widget.TodayWidgetUpdater.refreshAndReschedule(context.applicationContext) }
             // 竞赛截止提醒同样不跨重启存活 —— 从快照（files/competition/deadline-reminders.json）重排。
             DeadlineReminder.scheduleFromReceiver(context, done)
+            IslandActivities.fromAlarm(context.applicationContext, IslandScene.Exam, done)
             cn.tonglu.app.data.diary.DiaryReminders.scheduleAsync(context, done)
         }
     }

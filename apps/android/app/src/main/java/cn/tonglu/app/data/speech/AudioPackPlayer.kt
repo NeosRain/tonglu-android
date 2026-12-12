@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.SystemClock
 import android.util.Log
+import cn.tonglu.app.data.listening.ListeningMedia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -18,6 +19,7 @@ internal class AudioPackPlayer(
     private val scope: CoroutineScope,
     private val status: (String, String?) -> Unit,
 ) {
+    private val app = context.applicationContext
     private var generation = 0L
     private var job: Job? = null
     private var player: MediaPlayer? = null
@@ -34,21 +36,32 @@ internal class AudioPackPlayer(
     }
 
     fun stop() {
-        generation++
-        job?.cancel(); job = null
-        player?.release(); player = null
-        abandonFocus()
+        ListeningMedia.stop(app, this)
+        reset()
         Log.i("TongluAudioPack", "stop generation=$generation")
         status("已停止", null)
     }
 
+    private fun reset() {
+        generation++
+        job?.cancel(); job = null
+        player?.release(); player = null
+        abandonFocus()
+    }
+
     fun play(items: List<PackedAudio>, speed: Float = 1f) {
-        require(speed.isFinite() && speed in 0.25f..4f)
         stop()
+        playFrom(items, speed, 0)
+    }
+
+    private fun playFrom(items: List<PackedAudio>, speed: Float, from: Int) {
+        require(speed.isFinite() && speed in 0.25f..4f)
+        reset()
         val token = generation
         val requestedAt = SystemClock.elapsedRealtime()
         job = scope.launch {
-            for ((index, item) in items.withIndex()) {
+            for (index in from until items.size) {
+                val item = items[index]
                 if (token != generation) return@launch
                 status("正在准备…", item.id)
                 try {
@@ -80,6 +93,25 @@ internal class AudioPackPlayer(
                                 Log.i("TongluAudioPack", "prepared id=${item.id} voice=${item.voiceId} generation=$token elapsedMs=${SystemClock.elapsedRealtime() - requestedAt}")
                                 it.playbackParams = android.media.PlaybackParams().setPitch(1f).setSpeed(speed)
                                 status("正在播放", item.id); it.start()
+                                fun updateMedia(playing: Boolean) {
+                                    if (player !== media) return
+                                    ListeningMedia.update(app, this@AudioPackPlayer, ListeningMedia.Playback(
+                                        title = "朗读 · 第 ${index + 1}/${items.size} 句",
+                                        playing = playing, position = { if (player === media) media.currentPosition.toLong() else 0 },
+                                        durationMs = media.duration.toLong(),
+                                        setPlaying = { resume ->
+                                            if (player === media) {
+                                                if (resume) media.start() else media.pause()
+                                                status(if (resume) "正在播放" else "已暂停", item.id)
+                                                updateMedia(resume)
+                                            }
+                                        },
+                                        stop = ::stop,
+                                        previous = if (index > 0) ({ playFrom(items, speed, index - 1) }) else null,
+                                        next = if (index < items.lastIndex) ({ playFrom(items, speed, index + 1) }) else null,
+                                    ))
+                                }
+                                updateMedia(true)
                             }
                         }
                         media.setOnCompletionListener {
@@ -96,11 +128,11 @@ internal class AudioPackPlayer(
                     player?.release(); player = null
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
-                    if (token == generation) { player?.release(); player = null; abandonFocus(); status(e.message ?: "播放失败，请重试", null) }
+                    if (token == generation) { ListeningMedia.stop(app, this@AudioPackPlayer); player?.release(); player = null; abandonFocus(); status(e.message ?: "播放失败，请重试", null) }
                     return@launch
                 }
             }
-            if (token == generation) { abandonFocus(); status("播放完成", null) }
+            if (token == generation) { ListeningMedia.stop(app, this@AudioPackPlayer); abandonFocus(); status("播放完成", null) }
         }
     }
 }

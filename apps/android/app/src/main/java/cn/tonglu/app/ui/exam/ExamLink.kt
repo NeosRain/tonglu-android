@@ -169,6 +169,9 @@ internal fun ExamDetailContent(
         style = MaterialTheme.typography.bodyMedium,
         color = themeColor(Color(0xFF4B5563), AppColors.TextSecondary),
     )
+    if (!event.location.isNullOrBlank()) {
+        Text("考场 ${event.location}", style = MaterialTheme.typography.bodyMedium, color = AppColors.TextSecondary)
+    }
     result?.let {
         Text(
             it.label,

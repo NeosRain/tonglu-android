@@ -537,6 +537,7 @@ internal fun ProfileSettingsScreen(
                     ProfileCategoryRow("课表与提醒",
                         if (remindEnabled) "课前提醒已开启 · 提前 $remindLead 分钟" else "课前提醒已关闭",
                         Icons.Rounded.EventNote, ProfileGreen, onOpen = ::openSettings)
+                    ProfileCategoryRow("通知", "管理实时活动", Icons.Rounded.Notifications, ProfileGreen, onOpen = ::openSettings)
                     ProfileCategoryRow("外观与动画",
                         if (glassNav) "液态玻璃已开启" else "液态玻璃已关闭",
                         Icons.Rounded.Palette, ProfilePurple, onOpen = ::openSettings)
@@ -570,6 +571,30 @@ internal fun ProfileSettingsScreen(
         ProfileCategoryPage(page, settingsOrigin, onClose = { settingsPage = null; settingsOrigin = null },
             foreground = timetableAppearancePage) {
             when (page) {
+                "通知" -> {
+                    item {
+                        var settings by remember { mutableStateOf(cn.tonglu.app.notify.IslandSettings.read(context)) }
+                        ProfileCard(insideMargin = PaddingValues(16.dp)) {
+                            ProfileSwitchRow(
+                                title = "在状态栏岛显示实时活动",
+                                summary = "在支持的设备上显示进行中的课程、计时和交易等活动",
+                                checked = settings.enabled,
+                                onCheckedChange = { settings = settings.copy(enabled = it).also { value -> value.save(context) } },
+                            )
+                            if (settings.enabled) cn.tonglu.app.notify.IslandScene.entries.forEach { scene ->
+                                ProfileSwitchRow(
+                                    title = scene.label,
+                                    summary = "",
+                                    checked = settings.allows(scene),
+                                    onCheckedChange = { checked ->
+                                        val disabled = if (checked) settings.disabled - scene else settings.disabled + scene
+                                        settings = settings.copy(disabled = disabled).also { it.save(context) }
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
                 "课表与提醒" -> {
                     item {
                         // 考试倒计时开关（`docs/plan/54` M2）。关掉 = 首页不留任何入口（连引导卡都不留），
@@ -1075,7 +1100,7 @@ private fun ProfileSwitchRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(summary, color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (summary.isNotBlank()) Text(summary, color = Muted, style = MaterialTheme.typography.bodySmall)
         }
         Switch(checked = checked, onCheckedChange = null)
     }

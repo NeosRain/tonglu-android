@@ -61,7 +61,7 @@ internal fun BankOriginalAudio(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val player = remember(questionKey, url) { ListeningPlayer() }
+    val player = remember(context, questionKey, url) { ListeningPlayer(context, "真题听力") }
     val playback by player.playback.collectAsState()
 
     var loading by remember(player) { mutableStateOf(false) }

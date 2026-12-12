@@ -65,7 +65,7 @@ internal object CourseAsr {
                     val config = vadConfig ?: createVadConfig(dir).also { vadConfig = it }
                     val vad = Vad(config = config)
                     val waveform = try {
-                        capture(vad, decoder, finishRequested) { send(it) }
+                        capture(context, vad, decoder, finishRequested) { send(it) }
                     } finally {
                         vad.release()
                     }
@@ -116,6 +116,7 @@ internal object CourseAsr {
     )
 
     private suspend fun capture(
+        context: Context,
         vad: Vad,
         decoder: OfflineRecognizer,
         finishRequested: () -> Boolean,
@@ -127,6 +128,8 @@ internal object CourseAsr {
         var lastPartial = ""
         var lastSpeechMs: Long? = null
         val recorder = createRecorder()
+        val stopFromNotification = java.util.concurrent.atomic.AtomicBoolean()
+        var activity: Long? = null
         try {
             try {
                 recorder.startRecording()
@@ -135,13 +138,14 @@ internal object CourseAsr {
             }
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw MicException("录音未启动")
             val started = SystemClock.elapsedRealtime()
+            activity = cn.tonglu.app.notify.RecordingActivity.begin(context) { stopFromNotification.set(true) }
             var speaking = false
             var lastDecodeMs = 0L
             val pcm = ShortArray(CHUNK_SAMPLES)
             var pending = 0
             emit(CourseAsrEvent.Listening)
             while (sampleCount < audio.size &&
-                !courseAsrShouldStop(SystemClock.elapsedRealtime() - started, lastSpeechMs, finishRequested())
+                !courseAsrShouldStop(SystemClock.elapsedRealtime() - started, lastSpeechMs, stopFromNotification.get() || finishRequested())
             ) {
                 ensureActive()
                 val count = recorder.read(pcm, pending, pcm.size - pending, AudioRecord.READ_NON_BLOCKING)
@@ -186,7 +190,8 @@ internal object CourseAsr {
             try {
                 if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) recorder.stop()
             } finally {
-                recorder.release()
+                try { recorder.release() }
+                finally { activity?.let { cn.tonglu.app.notify.RecordingActivity.end(context, it) } }
             }
         }
         emit(CourseAsrEvent.Processing)

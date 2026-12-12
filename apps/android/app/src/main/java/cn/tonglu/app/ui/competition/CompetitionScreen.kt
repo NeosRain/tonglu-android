@@ -86,6 +86,7 @@ internal fun CompetitionScreen(
     bearer: String?,
     onClose: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    initialEventId: String? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -128,6 +129,18 @@ internal fun CompetitionScreen(
         }
 
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+            if (initialEventId != null) {
+                val target = items.firstOrNull { it.id == initialEventId }
+                if (target != null) CompetitionCard(
+                    competition = target, nowMillis = todayMillis,
+                    subscribedIds = mySubs.map { it.deadlineId }.toSet(), canSubscribe = bearer != null,
+                    onSubscribe = { deadline, enabled ->
+                        if (bearer != null) scope.launch { store.setEnabled(api, bearer, target.id, deadline.id, enabled) }
+                    },
+                    onOpenUrl = onOpenUrl,
+                ) else HintCard(if (loading) "正在同步…" else "赛事详情暂不可用")
+                return@Column
+            }
             Surface(color = CardBg, shape = RoundedCornerShape(16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Outlined.Wifi, null, tint = Accent, modifier = Modifier.size(24.dp))

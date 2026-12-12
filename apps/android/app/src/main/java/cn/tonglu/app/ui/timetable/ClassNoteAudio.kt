@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import cn.tonglu.app.notify.RecordingActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -160,6 +161,7 @@ internal class NoteRecorder(private val context: android.content.Context, privat
     private var accumulated = 0L
     private var started = 0L
     private var recoveryFailed = false
+    private var recordingActivity: Long? = null
     init {
         if (recoveryFile.exists() || File(recoveryFile.path + ".bak").exists()) try {
             val row = android.util.AtomicFile(recoveryFile).openRead().bufferedReader().use { org.json.JSONObject(it.readText()) }
@@ -170,7 +172,7 @@ internal class NoteRecorder(private val context: android.content.Context, privat
             insertAfter = row.optString("after").takeIf { !row.isNull("after") }
         } catch (e: Exception) { recoveryFailed = true; error = "读取录音恢复信息失败：${e.localizedMessage}" }
     }
-    fun start(output: File, noteId: String, after: String?) {
+    fun start(output: File, noteId: String, after: String?, stop: () -> Unit) {
         if (active || pending || recoveryFailed) { error = error ?: "请先保存当前录音"; return }
         val recorder = if (android.os.Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(context)
             else @Suppress("DEPRECATION") android.media.MediaRecorder()
@@ -180,15 +182,20 @@ internal class NoteRecorder(private val context: android.content.Context, privat
             recorder.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
             recorder.setOutputFile(output.absolutePath)
             recorder.setOnErrorListener { mr, what, extra ->
-                if (native === mr) { native = null; active = false; paused = false; mr.release(); output.delete(); file = null; error = "录音中断：$what/$extra" }
+                if (native === mr) { native = null; active = false; paused = false; endRecordingActivity(); mr.release(); output.delete(); file = null; error = "录音中断：$what/$extra" }
             }
             recorder.prepare(); recorder.start()
             native = recorder; file = output; target = noteId; insertAfter = after
             active = true; paused = false; pending = false; error = null
             accumulated = 0; elapsed = 0; started = android.os.SystemClock.elapsedRealtime()
+            recordingActivity = RecordingActivity.begin(context, stop)
         } catch (e: Exception) {
             recorder.release(); output.delete(); error = "录音失败：${e.localizedMessage}"; android.util.Log.w("NoteRecorder", "启动录音失败", e)
         }
+    }
+    private fun endRecordingActivity() {
+        recordingActivity?.let { RecordingActivity.end(context, it) }
+        recordingActivity = null
     }
     fun tick() { if (active) elapsed = accumulated + if (paused) 0 else android.os.SystemClock.elapsedRealtime() - started }
     fun togglePause() {
@@ -196,6 +203,7 @@ internal class NoteRecorder(private val context: android.content.Context, privat
         try {
             if (paused) { recorder.resume(); started = android.os.SystemClock.elapsedRealtime(); paused = false }
             else { recorder.pause(); accumulated += android.os.SystemClock.elapsedRealtime() - started; paused = true; elapsed = accumulated }
+            recordingActivity?.let { RecordingActivity.pauseChanged(context, it, accumulated, paused) }
         } catch (e: Exception) { error = "暂停/继续失败：${e.localizedMessage}"; android.util.Log.w("NoteRecorder", "暂停或继续录音失败", e) }
     }
     fun finish(save: (File, String, String?) -> Boolean): Boolean {
@@ -204,7 +212,7 @@ internal class NoteRecorder(private val context: android.content.Context, privat
             tick(); native = null; active = false; paused = false
             try { recorder.stop(); pending = true }
             catch (e: Exception) { file?.delete(); file = null; error = "录音太短或无法完成：${e.localizedMessage}"; android.util.Log.w("NoteRecorder", "完成录音失败", e); return false }
-            finally { recorder.release() }
+            finally { try { recorder.release() } finally { endRecordingActivity() } }
         }
         if (!pending) return true
         val output = file ?: return false

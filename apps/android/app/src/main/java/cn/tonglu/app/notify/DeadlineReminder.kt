@@ -14,6 +14,8 @@ import androidx.core.app.NotificationManagerCompat
 import cn.tonglu.app.MainActivity
 import cn.tonglu.app.R
 import cn.tonglu.app.data.SessionStore
+import cn.tonglu.app.data.competition.CompetitionKind
+import cn.tonglu.app.data.competition.CompetitionMirror
 import cn.tonglu.app.data.competition.CompetitionPrecision
 import cn.tonglu.app.data.competition.Subscription
 import cn.tonglu.app.data.exam.ExamCountdown
@@ -98,7 +100,8 @@ object DeadlineReminder {
 
     fun scheduleAllAsync(context: Context, subs: List<Subscription>?) {
         if (subs == null) return
-        scope.launch { runCatching { scheduleAll(context.applicationContext, subs) } }
+        val owner = SessionStore.currentOwner(context)
+        IslandActivities.run { scheduleAll(context.applicationContext, subs, owner) }
     }
 
     /**
@@ -109,7 +112,7 @@ object DeadlineReminder {
      */
     fun scheduleFromReceiver(context: Context, onDone: () -> Unit) {
         scope.launch {
-            try { runCatching { rescheduleFromSnapshot(context.applicationContext) } }
+            try { IslandActivities.guarded { rescheduleFromSnapshot(context.applicationContext) } }
             finally { onDone() }
         }
     }
@@ -145,7 +148,7 @@ object DeadlineReminder {
                         ),
                     )
                 }
-                runCatching { rescheduleFromSnapshot(app) }
+                IslandActivities.guarded { rescheduleFromSnapshot(app) }
             } finally { pendingResult.finish() }
         }
     }
@@ -170,7 +173,9 @@ object DeadlineReminder {
     }
 
     /** 读当前订阅列表重排全部提醒（订阅列表刷新后调用）。 */
-    suspend fun scheduleAll(context: Context, subs: List<Subscription>) = scheduleMutex.withLock {
+    suspend fun scheduleAll(context: Context, subs: List<Subscription>, owner: String = SessionStore.currentOwner(context)) = scheduleMutex.withLock {
+        if (owner != SessionStore.currentOwner(context)) return@withLock
+        refreshIslandFromSnapshot(context, subs, owner)
         cancelAll(context)
         val alarms = plan(subs, System.currentTimeMillis())
         persistSnapshot(context, alarms)
@@ -179,10 +184,41 @@ object DeadlineReminder {
 
     /** 重启后从快照重排（快照里存的是已算好触发点的闹钟）。 */
     suspend fun rescheduleFromSnapshot(context: Context) = scheduleMutex.withLock {
+        refreshIslandFromSnapshot(context)
         cancelAll(context)
         val snapshot = readSnapshot(context) ?: return@withLock
         val now = System.currentTimeMillis()
         arm(context, snapshot.filter { it.deadlineMillis > now })
+    }
+
+    private data class Registration(val eventId: String, val title: String, val deadline: Long)
+
+    internal suspend fun refreshIsland(context: Context) = scheduleMutex.withLock {
+        refreshIslandFromSnapshot(context)
+    }
+
+    private fun refreshIslandFromSnapshot(
+        context: Context,
+        subscriptions: List<Subscription>? = null,
+        owner: String = SessionStore.currentOwner(context),
+    ) {
+        if (owner != SessionStore.currentOwner(context)) return
+        val now = System.currentTimeMillis()
+        val subs = if (owner == SessionStore.LOCAL_OWNER) emptyList() else subscriptions ?: CompetitionMirror.read(context, owner)
+        val items = subs.mapNotNull { sub ->
+            if (!sub.enabled || sub.invalidated) return@mapNotNull null
+            // 用户把这条订阅的提醒设为 off（或未知策略）= 不想被打扰，实时活动也不显示。
+            if (policyDays(sub.reminderPolicy) == null) return@mapNotNull null
+            val deadline = sub.deadline ?: return@mapNotNull null
+            if (!deadline.countable || deadline.kind != CompetitionKind.REGISTRATION ||
+                deadline.precision != CompetitionPrecision.DATETIME) return@mapNotNull null
+            val at = deadline.deadlineAt?.let(::isoToEpochMillis) ?: return@mapNotNull null
+            if (at <= now) return@mapNotNull null
+            Registration(sub.eventId, sub.title, at)
+        }.sortedBy { it.deadline }
+        val active = items.firstNotNullOfOrNull { IslandContent.competition(it.eventId, it.title, it.deadline, true, now) }
+        val next = items.firstOrNull { it.deadline - IslandContent.COMPETITION_WINDOW > now }
+        IslandActivities.updateTimed(context, IslandScene.Competition, active, next?.deadline?.minus(IslandContent.COMPETITION_WINDOW))
     }
 
     private fun arm(context: Context, alarms: List<DeadlineAlarm>) {
@@ -358,8 +394,6 @@ object DeadlineReminder {
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-
-        IslandAdapter.applyVendorExtras(context, builder, title, text, subText)
 
         val id = NOTIFICATION_BASE + ((alarm.subscriptionId.hashCode().rem(100_000) + 100_000) % 100_000)
         runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }

@@ -6,6 +6,10 @@
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- 上课提醒：课前 N 分钟发通知 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 定时提醒用精确闹钟；Android 14+ 需用户在系统设置里允许，未允许时自动退化为大致准点 -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
@@ -129,6 +133,16 @@
             android:exported="true" android:excludeFromRecents="true"
             android:taskAffinity="${applicationId}.widgetpicker" />
         <receiver android:name=".widget.WidgetPinReceiver" android:exported="false" />
+        <receiver android:name=".notify.IslandAlarmReceiver" android:exported="false" />
+        <service android:name=".notify.RecordingActivityService" android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <!-- Media3 要求导出并声明 MediaSessionService，系统媒体控件/蓝牙才能连上会话；权限由 onConnect 控制。 -->
+        <service android:name=".data.listening.ListeningMediaService" android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
         <receiver android:name=".notify.PomodoroReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

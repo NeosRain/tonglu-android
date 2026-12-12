@@ -310,17 +310,17 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
         else cameraPermission.launch(Manifest.permission.CAMERA)
     }
 
+    fun stopRecording(): Boolean = recorder.finish { file, id, after -> saveMedia(file, false, id, after) }
     fun startRecording() {
         runCatching {
             val target = mediaTarget()
             audioPlayer.pause()
-            recorder.start(store.media("m4a"), target, insertionAnchor())
+            recorder.start(store.media("m4a"), target, insertionAnchor()) { stopRecording() }
         }.onFailure { error = "录音失败：${it.localizedMessage}" }
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startRecording() else error = "需要麦克风权限才能录音"
     }
-    fun stopRecording(): Boolean = recorder.finish { file, id, after -> saveMedia(file, false, id, after) }
     fun toggleRecording() {
         if (recorder.active || recorder.pending) stopRecording()
         else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startRecording()

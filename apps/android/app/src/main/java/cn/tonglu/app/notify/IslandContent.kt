@@ -1,0 +1,201 @@
+package cn.tonglu.app.notify
+
+import cn.tonglu.app.data.books.BookRequestStatus
+import cn.tonglu.app.data.exam.ExamCategory
+import cn.tonglu.app.data.exam.ExamCountdown
+import cn.tonglu.app.data.exam.ExamEvent
+import cn.tonglu.app.data.focus.PomodoroClock
+import cn.tonglu.app.data.focus.PomodoroPhase
+import cn.tonglu.app.data.focus.PomodoroState
+import cn.tonglu.app.data.books.formatBookYuan
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
+
+enum class IslandScene(val label: String) {
+    Course("课程倒计时"), BookTrade("二手书交易"), Pomodoro("番茄钟"), Competition("竞赛报名截止"),
+    Exam("考试当天"), Listening("听力与朗读"), Recording("课堂录音转写"),
+}
+
+data class IslandLink(val destination: String, val id: String? = null, val requestId: String? = null)
+
+internal data class IslandOpenRequest(val owner: String, val link: IslandLink)
+
+enum class IslandAction(val label: String) {
+    Contact("联系对方"), Pause("暂停"), Resume("继续"), End("结束"), StopRecording("停止"),
+}
+
+data class IslandSpec(
+    val chipLeft: String,
+    val chipRight: String? = null,
+    val title: String,
+    val text: String,
+    val progress: Int? = null,
+    val progressMax: Int = 100,
+    val actions: List<IslandAction> = emptyList(),
+    val deepLink: IslandLink,
+    val endsAt: Long? = null,
+    val startedAt: Long? = null,
+    val expiresAt: Long? = endsAt,
+)
+
+data class IslandBook(
+    val listingId: String,
+    val title: String,
+    val price: Int,
+    val status: BookRequestStatus,
+    val seller: Boolean,
+    val terminalAt: Long? = null,
+    val canContact: Boolean = status == BookRequestStatus.ACCEPTED,
+    val requestId: String? = null,
+)
+
+internal val BookRequestStatus.unfinished: Boolean
+    get() = this == BookRequestStatus.PENDING || this == BookRequestStatus.ACCEPTED
+
+internal fun bookTradePollMinutes(loggedIn: Boolean, statuses: List<BookRequestStatus>): Long? =
+    15L.takeIf { loggedIn && statuses.any { it.unfinished } }
+
+object IslandContent {
+    internal const val COURSE_WINDOW = 15 * 60_000L
+    private const val DAY_MS = 24 * 60 * 60_000L
+    internal const val COMPETITION_WINDOW = DAY_MS
+    private const val EXAM_WINDOW = 3 * 60 * 60_000L
+    internal const val TRADE_WINDOW = 10 * 60_000L
+    private val beijing = TimeZone.getTimeZone("GMT+08:00")
+    private val utc = TimeZone.getTimeZone("UTC")
+    private val examTime = Regex("""^\s*(\d{1,2})[:：](\d{2})(?!\d)""")
+
+    fun course(alarm: ClassAlarm, now: Long): IslandSpec? {
+        val start = alarm.fireAt + alarm.leadMinutes * 60_000L
+        if (start - now !in 1..COURSE_WINDOW) return null
+        return IslandSpec(
+            chipLeft = listOfNotNull(shortName(alarm.courseName), alarm.location?.takeIf(String::isNotBlank)).joinToString(" "),
+            title = alarm.courseName,
+            text = listOfNotNull("${alarm.startText} 上课", alarm.location, alarm.teacher).joinToString(" · "),
+            progress = elapsedProgress(start, now, COURSE_WINDOW),
+            deepLink = IslandLink("course"),
+            endsAt = start,
+        )
+    }
+
+    fun book(trade: IslandBook, now: Long): IslandSpec? {
+        val expiry = if (trade.status.unfinished) null else (trade.terminalAt ?: return null) + TRADE_WINDOW
+        if (expiry != null && now >= expiry) return null
+        val state = when (trade.status) {
+            BookRequestStatus.PENDING -> if (trade.seller) "待处理" else "等卖家"
+            BookRequestStatus.ACCEPTED -> "待面交"
+            else -> trade.status.label
+        }
+        val price = "¥" + formatBookYuan(trade.price)
+        return IslandSpec(
+            chipLeft = "${shortName(trade.title)} $price",
+            chipRight = state,
+            title = "《${trade.title}》 · $price",
+            text = state,
+            progress = when (trade.status) {
+                BookRequestStatus.PENDING -> 25
+                BookRequestStatus.ACCEPTED -> 50
+                BookRequestStatus.DONE -> 100
+                else -> null
+            },
+            actions = if (trade.canContact && trade.status.unfinished) listOf(IslandAction.Contact) else emptyList(),
+            deepLink = IslandLink("book", trade.listingId, trade.requestId),
+            expiresAt = expiry,
+        )
+    }
+
+    fun pomodoro(state: PomodoroState?, clock: PomodoroClock): IslandSpec? {
+        state ?: return null
+        val paused = state.phase == PomodoroPhase.Paused
+        val phase = if (paused) state.resumePhase else state.phase
+        val (label, minutes) = when (phase) {
+            PomodoroPhase.Focus -> TimerPhase("专注", state.preset.focusMinutes)
+            PomodoroPhase.Rest -> TimerPhase("休息", state.preset.restMinutes)
+            else -> return null
+        }
+        val remaining = state.remaining(clock.elapsed)
+        if (remaining == 0L) return null
+        val seconds = (remaining + 999) / 1000
+        val time = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60)
+        return IslandSpec(
+            chipLeft = "$label ${state.round}/${state.preset.rounds}",
+            title = "番茄钟",
+            text = if (paused) "已暂停 · 剩余 $time" else state.label,
+            progress = (remaining * 100 / (minutes * 60_000L)).toInt().coerceIn(0, 100),
+            actions = listOf(if (paused) IslandAction.Resume else IslandAction.Pause, IslandAction.End),
+            deepLink = IslandLink("pomodoro"),
+            endsAt = if (paused) null else clock.wall + remaining,
+        )
+    }
+
+    fun competition(id: String, title: String, deadline: Long, subscribed: Boolean, now: Long): IslandSpec? {
+        if (!subscribed || deadline - now !in 1..COMPETITION_WINDOW) return null
+        return IslandSpec(title, title = title, text = "报名即将截止",
+            progress = elapsedProgress(deadline, now, COMPETITION_WINDOW),
+            deepLink = IslandLink("competition", id), endsAt = deadline)
+    }
+
+    internal fun validExamStart(time: String): Boolean =
+        examTime.find(time)?.takeIf { it.value == time }?.let(::examStartMinutes) != null
+
+    private fun examStartMinutes(time: MatchResult): Int? {
+        val hour = time.groupValues[1].toInt()
+        val minute = time.groupValues[2].toInt()
+        if (hour !in 0..23 || minute !in 0..59) return null
+        return hour * 60 + minute
+    }
+
+    internal data class ExamWindow(val begins: Long, val ends: Long)
+
+    internal fun examWindow(event: ExamEvent, deviceZone: TimeZone): ExamWindow? {
+        if (event.archivedAt != null) return null
+        val day = ExamCountdown.dateToEpochDay(event.date) ?: return null
+        val time = examTime.find(event.timeText.orEmpty()) ?: return null
+        val minutes = examStartMinutes(time) ?: return null
+        val date = Calendar.getInstance(utc).apply { timeInMillis = day * DAY_MS }
+        val zone = if (event.category == ExamCategory.NATIONAL) beijing else deviceZone
+        val local = Calendar.getInstance(zone).apply {
+            clear()
+            set(date.get(Calendar.YEAR), date.get(Calendar.MONTH), date.get(Calendar.DAY_OF_MONTH))
+        }
+        val midnight = local.timeInMillis
+        local.set(Calendar.HOUR_OF_DAY, minutes / 60)
+        local.set(Calendar.MINUTE, minutes % 60)
+        val end = local.timeInMillis
+        return ExamWindow((end - EXAM_WINDOW).coerceAtLeast(midnight), end)
+    }
+
+    fun exam(event: ExamEvent, now: Long, deviceZone: TimeZone = beijing): IslandSpec? {
+        val window = examWindow(event, deviceZone) ?: return null
+        if (now < window.begins || now >= window.ends) return null
+        val location = event.location?.takeIf(String::isNotBlank) ?: "考场请以考试通知为准"
+        return IslandSpec(
+            chipLeft = listOfNotNull(event.title, event.location?.takeIf(String::isNotBlank)).joinToString(" "),
+            title = event.title,
+            text = "$location · 记得带：准考证、身份证和考试用品",
+            progress = elapsedProgress(window.ends, now, window.ends - window.begins),
+            deepLink = IslandLink("exam", event.id), endsAt = window.ends,
+        )
+    }
+
+    fun recording(startedAt: Long?, now: Long, paused: Boolean = false): IslandSpec? {
+        startedAt ?: return null
+        return IslandSpec(
+            chipLeft = "课堂录音", title = "课堂录音",
+            text = if (paused) "已暂停" else "录音中", actions = listOf(IslandAction.StopRecording),
+            deepLink = IslandLink("recording"), startedAt = if (paused) null else startedAt.coerceAtMost(now),
+        )
+    }
+
+    private data class TimerPhase(val label: String, val minutes: Int)
+
+    private fun elapsedProgress(end: Long, now: Long, window: Long): Int =
+        ((window - (end - now)) * 100 / window).toInt()
+
+    private fun shortName(title: String): String = when {
+        title.startsWith("高等数学") -> "高数"
+        title.startsWith("线性代数") -> "线代"
+        else -> title
+    }
+}

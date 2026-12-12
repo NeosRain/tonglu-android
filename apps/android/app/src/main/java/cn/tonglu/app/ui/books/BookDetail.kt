@@ -54,6 +54,7 @@ internal fun BookDetail(
     onChanged: () -> Unit,
     contact: () -> String,
     rememberContact: (String) -> Unit,
+    contactRequestId: String? = null,
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var reviewed by rememberSaveable(id) { mutableStateOf(false) }
@@ -114,6 +115,7 @@ internal fun BookDetail(
         seller = seller,
         requests = if (seller) requests.value.orEmpty() else listOfNotNull(buyerRequest),
         requestsLoaded = requests.value != null,
+        contactRequestId = contactRequestId,
         stats = stats.value,
         repository = repository,
         reviewed = reviewed,
@@ -268,6 +270,7 @@ internal fun BookDetailContent(
     error: String? = null,
     notice: String? = null,
     example: Boolean = false,
+    contactRequestId: String? = null,
     onBack: () -> Unit,
     onRetry: () -> Unit = {},
     onRefresh: (() -> Unit)? = null,
@@ -305,6 +308,11 @@ internal fun BookDetailContent(
     val contactRequester = remember { BringIntoViewRequester() }
     val sellerContact = listing.contact?.takeIf { it.isNotBlank() && !seller &&
         (reservationActive && accepted != null || listing.status == BookListingStatus.SOLD) }
+    val linkedBuyerContact = contactRequestId != null && seller &&
+        requests.any { it.id == contactRequestId && !it.buyerContact.isNullOrBlank() }
+    LaunchedEffect(contactRequestId, sellerContact, linkedBuyerContact) {
+        if (contactRequestId != null && (sellerContact != null || linkedBuyerContact)) contactRequester.bringIntoView()
+    }
     val primary = when {
         BookAction.SOLD in actions && reservationActive -> BookAction.SOLD
         BookAction.REVIEW in actions -> BookAction.REVIEW
@@ -431,7 +439,10 @@ internal fun BookDetailContent(
                                     BookSectionLabel(row.buyer?.displayName ?: "买家")
                                     Text(row.status.label, color = BooksColors.secondary)
                                     BookDetailLine("留言", row.message)
-                                    row.buyerContact?.let { BookContactLine("买家联系方式", it) }
+                                    row.buyerContact?.let {
+                                        BookContactLine("买家联系方式", it,
+                                            if (row.id == contactRequestId) Modifier.bringIntoViewRequester(contactRequester) else Modifier)
+                                    }
                                     if (BookAction.ACCEPT in rowActions || BookAction.DECLINE in rowActions) {
                                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             if (BookAction.ACCEPT in rowActions) TextButton(enabled = !busy,
@@ -540,9 +551,9 @@ private fun BookDetailLine(label: String, text: String?) {
 }
 
 @Composable
-private fun BookContactLine(label: String, text: String) {
+private fun BookContactLine(label: String, text: String, modifier: Modifier = Modifier) {
     val clipboard = LocalClipboardManager.current
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text("$label · $text", Modifier.weight(1f), color = BooksColors.ink)
         TextButton(
             onClick = { clipboard.setText(AnnotatedString(text)) },

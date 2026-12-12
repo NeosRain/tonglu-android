@@ -47,7 +47,7 @@ object ExamSettings {
  * **P0 不进 `ProfileSync`**（plan 54 Q2 的建议）：考试是短周期数据，换手机重新勾一次
  * 成本很低，而同步多一条链路就多一处可能出错的地方。
  */
-class ExamStore private constructor(context: Context, owner: String) {
+class ExamStore private constructor(private val context: Context, owner: String) {
     private val preferences = context.applicationContext.getSharedPreferences("tonglu_exam", Context.MODE_PRIVATE)
     private val gson = Gson()
     private val key = "events@$owner"
@@ -67,6 +67,7 @@ class ExamStore private constructor(context: Context, owner: String) {
     private fun write(list: List<ExamEvent>) {
         preferences.edit().putString(key, gson.toJson(list)).apply()
         _events.value = list
+        cn.tonglu.app.notify.IslandActivities.run { cn.tonglu.app.notify.IslandActivities.refreshExam(context) }
     }
 
     fun reload() {
@@ -121,7 +122,7 @@ class ExamStore private constructor(context: Context, owner: String) {
                 if (again != null && instanceOwner == owner) {
                     again
                 } else {
-                    ExamStore(context, owner).also { instance = it; instanceOwner = owner }
+                    ExamStore(context.applicationContext, owner).also { instance = it; instanceOwner = owner }
                 }
             }
         }
