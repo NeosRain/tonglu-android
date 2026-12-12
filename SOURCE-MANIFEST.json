@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "38a7d1de813119258f795192ba1c6566e84351c6",
+  "sourceCommit": "bd9ca443c9195a938241c6f557cdba768a10421f",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -36,8 +36,8 @@
     },
     {
       "path": "apps/android/app/build.gradle.kts",
-      "bytes": 22936,
-      "sha256": "dc822041121107d1bae2500c316197d33e8367cf17f21d43d9c779da02b290c7"
+      "bytes": 22973,
+      "sha256": "ecff9b92672e8321a9d3ee193e7839a7c0e4d13866f56e20c2c4e53b536bcea4"
     },
     {
       "path": "apps/android/app/schemas/cn.tonglu.app.data.english.EnglishDatabase/1.json",
@@ -401,8 +401,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/books/BookRules.kt",
-      "bytes": 4191,
-      "sha256": "bf2f5bda83ec0b25eb81dbc69cf3bf7bfa752e511b36140de3fac20daec40005"
+      "bytes": 4443,
+      "sha256": "816b25c568dea83406e1446ba75e1da56985936e52ac8e1d20e41af55c156684"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/books/BooksApi.kt",
@@ -411,13 +411,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/books/BooksModels.kt",
-      "bytes": 3378,
-      "sha256": "4fc83ef5f79db5250ab15a99dbbae370074c8c91357fb073e6c8febaa10994d9"
+      "bytes": 4008,
+      "sha256": "91fe316525e501c67e943662ba250739a5ef9b345c2dd0caf17bb0b8c39297b3"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/books/BooksRepository.kt",
-      "bytes": 4891,
-      "sha256": "61a1f5fde714a27585b67eebb13612d2a143af93f5603799fdd8ffb68d25a012"
+      "bytes": 5111,
+      "sha256": "c4155e3adee804c118753a05ef466d59afdbcc9fb860fb09aadf1f90c0a605b8"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/books/BookTradeActivities.kt",
@@ -741,13 +741,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/ExternalSchedule.kt",
-      "bytes": 6481,
-      "sha256": "38994dffb8005572fe621efd313963c4e9e4f1c55ec56dfbe005b3282795cfa4"
+      "bytes": 6936,
+      "sha256": "7979fb9653c99fa89dbaf56cf92f2084c77881498023af1b67c86f28fae28276"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/focus/PomodoroController.kt",
-      "bytes": 7328,
-      "sha256": "02038aa8f58e60647eb3ad9d770829cdaceaeba93f96f56becc7f73739f844ea"
+      "bytes": 7689,
+      "sha256": "7790093d34e1e9c70931779a7df1bd2c1c83e89a737914d6472f992555a5ea63"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/focus/PomodoroEngine.kt",
@@ -986,8 +986,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/ScheduleParsers.kt",
-      "bytes": 20442,
-      "sha256": "627e1365e31398965b36d1272a02c3af9505343147328470eab113b2daae04a0"
+      "bytes": 20642,
+      "sha256": "aa8e0248a70e79f8281372dcfd6eb045aafc391d563638f5f74b5f8ff38b109e"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/ScheduleStore.kt",
@@ -1195,6 +1195,11 @@
       "sha256": "d7a602c6b2c685f315ed5d5f183616f6d9e56512b921e079deefb87326e2bc7c"
     },
     {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/data/WakeUpImport.kt",
+      "bytes": 9898,
+      "sha256": "71a2a14cfebf00f00b5d18cc92040aae3dd6fd8ade53ac144f875aa99c288132"
+    },
+    {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/MainActivity.kt",
       "bytes": 19054,
       "sha256": "a1586f80232cb87910f89c20c8662896c2cd8b62dae258b516e8eb75844bc06c"
@@ -1211,13 +1216,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/IslandActivities.kt",
-      "bytes": 5432,
-      "sha256": "020b26a2ce5cb0547ffc7e028f9ea3d9248620e227700729d1f6dba2adcdf31a"
+      "bytes": 5306,
+      "sha256": "649238fdd9b1483d6428fa4b8b48b886d6165bd83c95353f2915de15fcdcb5c6"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/IslandAdapter.kt",
-      "bytes": 5888,
-      "sha256": "607745d926499dd4cd36675936114ebeef8fffc69b8f5238e65ac89014195894"
+      "bytes": 6056,
+      "sha256": "3b532a067500444fa2efcf73d85792e72324f890ff338c2ca58a642b9b875efa"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/IslandContent.kt",
@@ -1230,9 +1235,14 @@
       "sha256": "31a5567c4889fe73c112072bacec67a1ec1614d3deccb8bf42a3e904e19699ee"
     },
     {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/PomodoroNoticePlan.kt",
+      "bytes": 296,
+      "sha256": "777f42d92500eb0acccb200e799fe66e23288d2c83cd51151f55e9e30193cd72"
+    },
+    {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/PomodoroReminder.kt",
-      "bytes": 8180,
-      "sha256": "d7c8ea03a2e3b5e0da796867fea787b2dd5f43a110162e1de18ab3a99e1a285f"
+      "bytes": 9109,
+      "sha256": "f81ca0e8e009dd4f19966c800e28a07d2ebf548fa49956e5d65fb5d5e8995500"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/RecordingActivityService.kt",
@@ -1321,8 +1331,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BookPublish.kt",
-      "bytes": 20634,
-      "sha256": "271f792a720233b55daf4adeb434b02076359587af3162fa3ddac7cc30d04756"
+      "bytes": 21426,
+      "sha256": "c2eea59e15bb217ab84d8dc3ec86a3fa589ee4da84b6349cdf6531c21af2af0b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksEntryCard.kt",
@@ -1331,13 +1341,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksHome.kt",
-      "bytes": 20566,
-      "sha256": "460ec63e8f12ce303eed50f60fa51ee4bc0af8da8778bcae3b42cc9ed3905521"
+      "bytes": 21915,
+      "sha256": "6afed99777937401525c31704fbe073328c0599c3d4f491001bc6c3435b95a27"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksHomeContent.kt",
-      "bytes": 13073,
-      "sha256": "d41623034603eca6e138bed6e03019d43f4faaeed82f4a6c5500334cb77e8056"
+      "bytes": 13634,
+      "sha256": "43e4cca866027fb574bd763fbd766e89d70a20044685758edbc9e0ce1f78eb41"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksMine.kt",
@@ -1346,8 +1356,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksNavigation.kt",
-      "bytes": 12939,
-      "sha256": "7f0fe72b9b5a37e42552362a32b11375376699f3fa0b42ce096545eb74d5d37d"
+      "bytes": 13607,
+      "sha256": "924d743ec2538a55bad33b1fa8f08092cefd9a5d548a334433cefc7b8e72f62e"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksSkin.kt",
@@ -1356,8 +1366,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/books/BooksUi.kt",
-      "bytes": 9685,
-      "sha256": "2ba809465520f48cbf7b4bd6a0fed2ed12e7d989db4636eb468263bb218e9398"
+      "bytes": 9790,
+      "sha256": "4475b7cf79c2ab5ac31673b105ccdf741a95907103d2775b0d227b0540c48e6f"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/CampusBrowserScreen.kt",
@@ -2426,8 +2436,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ScheduleImportHome.kt",
-      "bytes": 14898,
-      "sha256": "7a1c11a927f701df5dd066c25d9a940752949177f1b19e3ffb0af4b22e31ab2d"
+      "bytes": 16618,
+      "sha256": "96f7d27a461f0ae7a231efefd4c7dc9aa72a9a1c5bdeb0b557934d2e430bb778"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ScheduleImportScreen.kt",
@@ -2446,8 +2456,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/school/SchoolPicker.kt",
-      "bytes": 16328,
-      "sha256": "95aff8f64c0dd81970362681429430ccf0c2e0414b872f24066c177e1aa8aaf5"
+      "bytes": 16370,
+      "sha256": "3169b5ac74752cfb61bcf2d851e2d706d62019c490cce10f8f8f1fcc7943987b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ScoreImportScreen.kt",
@@ -2701,8 +2711,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 128640,
-      "sha256": "9e16ed4f65de1b77e761e0a02575ca6b3cc7ef0c9f7ee055167b2a7642920873"
+      "bytes": 128677,
+      "sha256": "73c05eae89ecfabf987d5f761c59595df7e40320dadfe32cd3462c9914bb3770"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
@@ -2893,6 +2903,11 @@
       "path": "apps/android/app/src/main/res/drawable/ic_stat_class.xml",
       "bytes": 517,
       "sha256": "11ee4337f8c6f0478181f89c570cbb9625695febc7c5db2697cdf428d870edf5"
+    },
+    {
+      "path": "apps/android/app/src/main/res/drawable/ic_stat_pinggai.xml",
+      "bytes": 2019,
+      "sha256": "8672b1a0c8272f875a65d9c1abd09ed5dbb005e240fba4724516443333c43b01"
     },
     {
       "path": "apps/android/app/src/main/res/drawable/ic_week_widget_preview.xml",
@@ -3098,6 +3113,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/AuthResponseMustChangePasswordTest.kt",
       "bytes": 1035,
       "sha256": "bcd49303c83bb1092bf471020ab7db11378c16ef94353087ec9b219635cf41b0"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/data/books/BookRangeTest.kt",
+      "bytes": 1453,
+      "sha256": "cb77ce78133b16bcf509867fca1a5bfc0d4eb1a4dd0bd2f3d1bc1740a6b16cfd"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/books/BookRulesTest.kt",
@@ -3385,6 +3405,11 @@
       "sha256": "5d38bd8181fcb6ca8fc699fc5ad33102bfe530db42fce81403eb2ba3504afe6a"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/data/ScheduleParsersTest.kt",
+      "bytes": 2201,
+      "sha256": "5a6e4cf28c431908289128a7eee7b3e443e750f759f467fdb1973f2affa80d3c"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/ScheduleRegressionTest.kt",
       "bytes": 4733,
       "sha256": "11af71e5cb10c77e83d320a9ddb7240d4c457770db871d65a520112b3e0768ad"
@@ -3530,6 +3555,11 @@
       "sha256": "0e3249706b5dbd642f9dec53b76b830499670cabc76c79b8d298db4c60c740c5"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/data/WakeUpImportTest.kt",
+      "bytes": 5224,
+      "sha256": "89be22e3cc20321d5a52c18bd746a4fa6ae3e1c39c9e437b76ca2910b9df9af2"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/notify/DaylightSavingScheduleTest.kt",
       "bytes": 2270,
       "sha256": "9317853166a999c2590632957f54f7e5d7f8e7b44a08a03ce46077075279a60e"
@@ -3546,13 +3576,23 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/notify/IslandPublisherTest.kt",
-      "bytes": 3100,
-      "sha256": "b94d90ba8593ea5cbe5861bf282b728876721a8ddaedc6cf9ea9e6dc386e3995"
+      "bytes": 3611,
+      "sha256": "f6d0f0a6f46d1023bd250da4c9e5eb1676409ec6e235ac492a503b18acf9be82"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/notify/IslandSettingsTest.kt",
       "bytes": 1625,
       "sha256": "26387b857d38b0a3e06970213924a03347de9e4ce39efffdb95d09501925bf25"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/notify/PomodoroNoticePlanTest.kt",
+      "bytes": 1166,
+      "sha256": "84f2ca0ef3e33232a16e3ae06b7dab9f3ff2d81115eb67985f9969a82e8cfef8"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/notify/PomodoroReminderTest.kt",
+      "bytes": 2674,
+      "sha256": "d50da5e2dd352809ffad9f2901c5900dccafa6b2eda9ff944bbeeacb481b3d4e"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/share/PostShareLinksTest.kt",
@@ -3941,8 +3981,8 @@
     },
     {
       "path": "apps/android/gradle/libs.versions.toml",
-      "bytes": 5082,
-      "sha256": "05bf02b648b1d198128f86d3b1a3c86b1be4bbb3d8fd9bb49832a2bcce6f1887"
+      "bytes": 5194,
+      "sha256": "1c60a73f665f56fe394ccbc15c8b8aac3b065c336c41d125c30cba224f57a24a"
     },
     {
       "path": "apps/android/gradle/wrapper/gradle-wrapper.jar",

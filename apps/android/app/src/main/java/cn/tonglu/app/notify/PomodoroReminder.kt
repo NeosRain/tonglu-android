@@ -13,6 +13,7 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import cn.tonglu.app.MainActivity
+import cn.tonglu.app.R
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.ai.AssistantPersona
 import cn.tonglu.app.data.focus.*
@@ -22,15 +23,16 @@ import kotlinx.coroutines.*
 object PomodoroReminder {
     private const val ALARM = 27041
     private const val NOTICE = 27042
+    private const val STAGE_NOTICE = 27046
     private fun pending(context: Context, state: PomodoroState?, action: String = "tick", request: Int = ALARM): PendingIntent {
         val intent=Intent(context,PomodoroReceiver::class.java).setAction("cn.tonglu.app.focus.$action")
         state?.let { intent.putExtra("owner",it.owner).putExtra("id",it.id).putExtra("sequence",it.sequence) }
         return PendingIntent.getBroadcast(context,request,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    internal fun refreshIsland(context: Context, state: PomodoroState?) {
+    private fun refreshIsland(context: Context, state: PomodoroState?): Boolean {
         val clock = PomodoroClock(SystemClock.elapsedRealtime(), System.currentTimeMillis(), state?.boot ?: 0)
-        IslandAdapter.publish(context, IslandScene.Pomodoro, IslandContent.pomodoro(state, clock)) { action ->
+        return IslandAdapter.publish(context, IslandScene.Pomodoro, IslandContent.pomodoro(state, clock)) { action ->
             state?.let {
                 when (action) {
                     IslandAction.Pause -> pending(context, it, "pause", 27044)
@@ -60,12 +62,33 @@ object PomodoroReminder {
                 warning="后台提醒可能延迟，可在系统设置中允许闹钟和提醒"
             }
         }
-        refreshIsland(context, state)
+        return refreshNotifications(context,state,options,previous,warning)
+    }
+
+    internal fun refreshNotifications(
+        context: Context,
+        state: PomodoroState?,
+        options: PomodoroStore.Options,
+        previous: PomodoroState? = null,
+        warning: String? = null,
+    ): String? {
+        val islandPublished=refreshIsland(context,state)
         val manager=NotificationManagerCompat.from(context)
         if(state==null || state.phase==PomodoroPhase.Stopped || !options.reminders) {
-            manager.cancel(NOTICE);return warning
+            manager.cancel(NOTICE)
+            manager.cancel(STAGE_NOTICE)
+            return warning
         }
         if(!manager.areNotificationsEnabled()) return listOfNotNull(warning,"通知未开启，离开应用后无法显示阶段提醒").joinToString("；")
+        val marker="${state.id}:${state.sequence}"
+        val prefs=context.getSharedPreferences("pomodoro-notices",Context.MODE_PRIVATE)
+        val boundary=previous!=null && previous.id==state.id && previous.sequence!=state.sequence
+        val plan=pomodoroNoticePlan(islandPublished,
+            boundary && state.phase!=PomodoroPhase.Preparing && prefs.getString("delivered",null)!=marker)
+        if(!plan.showLegacy) {
+            manager.cancel(NOTICE)
+            if(!plan.alertStage) return warning
+        }
         val channelId="pomodoro-${options.sound}-${options.vibrate}"
         if(Build.VERSION.SDK_INT>=26) {
             val channel=NotificationChannel(channelId,"番茄钟 · ${if(options.sound) "声音" else "静音"} · ${if(options.vibrate) "振动" else "不振动"}",NotificationManager.IMPORTANCE_HIGH)
@@ -89,26 +112,30 @@ object PomodoroReminder {
             PomodoroPhase.Review -> state.interruption.orEmpty()
             else -> state.label
         }
-        val marker="${state.id}:${state.sequence}"
-        val prefs=context.getSharedPreferences("pomodoro-notices",Context.MODE_PRIVATE)
-        val boundary=previous!=null && previous.id==state.id && previous.sequence!=state.sequence
-        val alert=boundary && state.phase!=PomodoroPhase.Preparing && prefs.getString("delivered",null)!=marker
         // Deduplicate alarm/foreground races. Only mark a boundary that is actually being notified.
-        if(alert) check(prefs.edit().putString("delivered",marker).commit()) { "阶段提醒状态保存失败" }
-        val builder=NotificationCompat.Builder(context,channelId).setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        if(plan.alertStage) check(prefs.edit().putString("delivered",marker).commit()) { "阶段提醒状态保存失败" }
+        val ongoing=plan.showLegacy && state.unfinished
+        val builder=NotificationCompat.Builder(context,channelId).setSmallIcon(R.drawable.ic_stat_pinggai)
             .setContentTitle("${AssistantPersona.NAME} · $title").setContentText(detail)
             .setStyle(NotificationCompat.BigTextStyle().bigText(detail)).setContentIntent(open)
-            .setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(!alert).setOnlyAlertOnce(!alert)
-            .setOngoing(state.unfinished).setAutoCancel(!state.unfinished)
-        if(state.running) builder.setUsesChronometer(true).setChronometerCountDown(true)
-            .setWhen(System.currentTimeMillis()+state.remaining(SystemClock.elapsedRealtime()))
-        if(state.running || state.phase==PomodoroPhase.Paused) {
-            val resume=state.phase==PomodoroPhase.Paused
-            builder.addAction(0,if(resume) "继续" else "暂停",pending(context,state,if(resume) "resume" else "pause",27044))
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setSilent(!plan.alertStage).setOnlyAlertOnce(!plan.alertStage)
+            .setOngoing(ongoing).setAutoCancel(!ongoing)
+        if(plan.showLegacy) {
+            if(state.running) builder.setUsesChronometer(true).setChronometerCountDown(true)
+                .setWhen(System.currentTimeMillis()+state.remaining(SystemClock.elapsedRealtime()))
+            if(state.running || state.phase==PomodoroPhase.Paused) {
+                val resume=state.phase==PomodoroPhase.Paused
+                builder.addAction(0,if(resume) "继续" else "暂停",pending(context,state,if(resume) "resume" else "pause",27044))
+            }
+            if(state.unfinished) builder.addAction(0,"结束",pending(context,state,"stop",27045))
         }
-        if(state.unfinished) builder.addAction(0,"结束",pending(context,state,"stop",27045))
-        try { manager.notify(NOTICE,builder.build()) }
-        catch(e:SecurityException) { Log.w("Pomodoro","通知权限已变化",e);warning="通知未开启，离开应用后无法显示阶段提醒" }
+        try {
+            manager.notify(if(plan.showLegacy) NOTICE else STAGE_NOTICE,builder.build())
+            if(plan.showLegacy) manager.cancel(STAGE_NOTICE)
+        } catch(e:SecurityException) {
+            Log.w("Pomodoro","通知权限已变化",e)
+            return "通知未开启，离开应用后无法显示阶段提醒"
+        }
         return warning
     }
 }

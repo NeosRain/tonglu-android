@@ -29,11 +29,15 @@ internal class BooksRepository(private val viewModel: AppViewModel, private val 
         cursor: String? = null,
         includeReserved: Boolean = true,
         limit: Int = 20,
+        range: BookRange = DEFAULT_BOOK_RANGE,
+        schoolId: String? = null,
     ): BookPage {
         val filters = buildMap {
             put("sort", sort)
             put("includeReserved", if (includeReserved) "1" else "0")
             put("limit", limit.toString())
+            put("range", range.query)
+            schoolId?.let { put("schoolId", it) }
             course?.let { put("course", it) }
             query.trim().takeIf(String::isNotEmpty)?.let { text ->
                 val isbn = normalizeBookIsbn(text)
@@ -45,11 +49,11 @@ internal class BooksRepository(private val viewModel: AppViewModel, private val 
         return call { if (myCourses) booksForMyCourses(it, filters) else bookListings(it, filters) }
     }
 
-    suspend fun countForCourse(course: String): Int {
+    suspend fun countForCourse(course: String, schoolId: String? = null): Int {
         var cursor: String? = null
         var total = 0
         do {
-            val page = list(course = course, cursor = cursor, includeReserved = false, limit = 50)
+            val page = list(course = course, cursor = cursor, includeReserved = false, limit = 50, schoolId = schoolId)
             total += page.items.size
             cursor = page.nextCursor
         } while (cursor != null)

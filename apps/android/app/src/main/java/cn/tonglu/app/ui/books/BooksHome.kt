@@ -28,6 +28,8 @@ import cn.tonglu.app.ui.glass.TopEdgeContentLayout
 import cn.tonglu.app.ui.glass.topEdgeFade
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
+import cn.tonglu.app.ui.school.SchoolLabel
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlinx.coroutines.delay
@@ -51,6 +53,11 @@ internal fun BooksHome(
     backdrop: LayerBackdrop? = null,
     headerBackdrop: LayerBackdrop? = null,
 ) {
+    val schools = LocalSchoolNavigation.current
+    val referenceSchoolId = schools?.school?.id
+    val viewedSchoolId = schools?.viewed?.id
+    var selectedRange by rememberSaveable(repository) { mutableStateOf(DEFAULT_BOOK_RANGE) }
+    val range = if (referenceSchoolId == null) DEFAULT_BOOK_RANGE else selectedRange
     var mine by rememberSaveable(course) { mutableStateOf(course == null) }
     var activeCourse by rememberSaveable(course) { mutableStateOf(course) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -61,17 +68,18 @@ internal fun BooksHome(
     val browse = activeCourse == null && !courseResults && !officialOnly &&
         query.isBlank() && condition == null && sort == "new"
     val loadMine = mine && !browse && !officialOnly
-    var attempt by remember(repository, loadMine, activeCourse, query, condition, sort, revision) { mutableIntStateOf(0) }
-    var cursor by remember(repository, loadMine, activeCourse, query, condition, sort, revision) { mutableStateOf<String?>(null) }
-    var rows by remember(repository, loadMine, activeCourse, query, condition, sort, revision, examples) {
+    val listKeys = arrayOf(repository, loadMine, activeCourse, query, condition, sort, revision, range, referenceSchoolId, viewedSchoolId)
+    var attempt by remember(*listKeys) { mutableIntStateOf(0) }
+    var cursor by remember(*listKeys) { mutableStateOf<String?>(null) }
+    var rows by remember(*listKeys, examples) {
         mutableStateOf(examples.orEmpty())
     }
-    var nextCursor by remember(repository, loadMine, activeCourse, query, condition, sort, revision) {
+    var nextCursor by remember(*listKeys) {
         mutableStateOf<String?>(null)
     }
-    val load = if (repository == null) null else bookLoad(repository, loadMine, activeCourse, query, sort, condition, revision, cursor, attempt) {
+    val load = if (repository == null) null else bookLoad(*listKeys, cursor, attempt) {
         if (cursor == null && query.isNotBlank()) delay(300)
-        repository.list(loadMine, activeCourse, query, condition, sort, cursor)
+        repository.list(loadMine, activeCourse, query, condition, sort, cursor, range = range, schoolId = viewedSchoolId)
     }
     LaunchedEffect(load?.value) {
         load?.value?.let { page ->
@@ -81,8 +89,8 @@ internal fun BooksHome(
     }
 
     var courseAttempt by remember { mutableIntStateOf(0) }
-    val matches = if (repository == null) null else bookLoad(repository, revision, courseAttempt) {
-        repository.list(myCourses = true, includeReserved = false, limit = 50)
+    val matches = if (repository == null) null else bookLoad(repository, revision, courseAttempt, range, referenceSchoolId, viewedSchoolId) {
+        repository.list(myCourses = true, includeReserved = false, limit = 50, range = range, schoolId = viewedSchoolId)
     }
     val courseRows = matches?.value?.items ?: remember(examples) {
         examples.orEmpty().filter { it.book?.courseTags.orEmpty().isNotEmpty() }
@@ -94,7 +102,7 @@ internal fun BooksHome(
     } else null
     val upcoming = sessions?.value?.firstOrNull { it.remaining > 0 }
     val hasBooksAccess = repository != null || examples != null
-    val scroll = rememberLazyListState()
+    val scroll = key(referenceSchoolId) { rememberLazyListState() }
     val scope = rememberCoroutineScope()
     val openCourses = {
         mine = true
@@ -195,11 +203,27 @@ internal fun BooksHome(
                             scan()
                             if (inlineFilters) filters(Modifier.widthIn(max = 390.dp))
                         }
+                        if (repository != null) SchoolLabel()
                         if (hasBooksAccess) TextButton(onClick = { mineOrigin.launch(onMine) },
                             modifier = Modifier.launchOrigin(mineOrigin)) { Text("我的") }
                         if (wide && publishAvailable) BookPublishPill(onPublish)
                     }
                     if (examples != null) BookExampleMark()
+                    if (repository != null && referenceSchoolId != null) {
+                        Row(
+                            Modifier.padding(horizontal = gutter).horizontalScroll(rememberScrollState()).selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            BookRange.entries.forEach { choice ->
+                                BookChip(choice.label, selected = choice == range, onClick = {
+                                    if (choice != range) {
+                                        selectedRange = choice
+                                        scope.launch { scroll.scrollToItem(0) }
+                                    }
+                                })
+                            }
+                        }
+                    }
                     if (wide && hasBooksAccess && !inlineFilters) filters(Modifier.padding(horizontal = gutter))
                 }
             }) { headerHeight ->

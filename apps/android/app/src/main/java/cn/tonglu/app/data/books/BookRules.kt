@@ -6,6 +6,7 @@ import java.util.Locale
 
 const val MAX_BOOK_PRICE = 100_000
 const val BOOK_CAMPUS_REQUIRED = "完成校园认证后可用"
+internal const val BOOK_SCHOOL_REQUIRED = "先选择你的学校再发布"
 
 fun formatBookYuan(cents: Int): String = BigDecimal.valueOf(cents.toLong(), 2).stripTrailingZeros().toPlainString()
 
@@ -33,12 +34,18 @@ fun normalizeBookIsbn(input: String): String? {
     }
 }
 
-data class BookError(val message: String, val campusRequired: Boolean = false, val conflict: Boolean = false)
+data class BookError(
+    val message: String,
+    val campusRequired: Boolean = false,
+    val conflict: Boolean = false,
+    val schoolRequired: Boolean = false,
+)
 
 fun bookHttpError(status: Int, code: String? = null, message: String? = null): BookError {
     val detail = message?.takeIf { it.any { char -> char in '\u4e00'..'\u9fff' } }
     return when {
         status == 401 -> BookError("登录已过期，请重新登录")
+        status == 403 && code == "BOOK_SCHOOL_REQUIRED" -> BookError(BOOK_SCHOOL_REQUIRED, schoolRequired = true)
         status == 403 && (code == "CAMPUS_VERIFICATION_REQUIRED" || detail == "请先完成校园认证") ->
             BookError(BOOK_CAMPUS_REQUIRED, campusRequired = true)
         status == 403 -> BookError(detail ?: "当前账号无权执行此操作")

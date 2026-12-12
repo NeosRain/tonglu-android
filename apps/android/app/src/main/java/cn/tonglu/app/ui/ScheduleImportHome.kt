@@ -48,6 +48,7 @@ fun ScheduleImportScreen(
     )) { mutableStateOf(prefs.getString("url@$owner", "").orEmpty()) }
     var payload by rememberSaveable { mutableStateOf("") }
     var uri by rememberSaveable { mutableStateOf<String?>(null) }
+    var wakeUpOnly by rememberSaveable { mutableStateOf(false) }
     var readAttempt by remember { mutableIntStateOf(0) }
     var parsed by remember { mutableStateOf<ExternalSchedule?>(null) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
@@ -55,7 +56,7 @@ fun ScheduleImportScreen(
     var replace by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    LaunchedEffect(parsed) { if (parsed != null) listState.animateScrollToItem(if (message == null) 4 else 5) }
+    LaunchedEffect(parsed) { if (parsed != null) listState.animateScrollToItem(5) }
     fun parse(text: String) {
         scope.launch {
             busy = true; parsed = null; message = null
@@ -71,7 +72,7 @@ fun ScheduleImportScreen(
         try {
             parsed = withContext(Dispatchers.IO) {
                 context.contentResolver.openInputStream(android.net.Uri.parse(selected))?.use {
-                    ExternalScheduleParser.read(it)
+                    ExternalScheduleParser.read(it, wakeUpOnly)
                 } ?: error("文件无法打开，请重新选择")
             }
         } catch (error: CancellationException) { throw error }
@@ -80,7 +81,14 @@ fun ScheduleImportScreen(
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { selected ->
         if (selected != null) {
-            uri = null
+            wakeUpOnly = false
+            uri = selected.toString()
+            readAttempt++
+        }
+    }
+    val wakeUpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { selected ->
+        if (selected != null) {
+            wakeUpOnly = true
             uri = selected.toString()
             readAttempt++
         }
@@ -145,22 +153,34 @@ fun ScheduleImportScreen(
                         OutlinedTextField(payload, { payload = it.take(64_000) }, label = { Text("或粘贴课表 JSON / HTML") }, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp), minLines = 2, maxLines = 5)
                         TextButton(enabled = !busy && payload.isNotBlank(), onClick = { uri = null; parse(payload) }) { Text("解析并预览") }
                     }
+                    item {
+                        // 文件提供方可能不给 .wakeup_schedule 分配专用 MIME，读取后按内容识别。
+                        FilledTonalButton(enabled = !busy, onClick = { wakeUpPicker.launch(arrayOf("*/*")) }) {
+                            Text("从 WakeUp 课程表导入")
+                        }
+                        Text("在 WakeUp 里：我的 → 导出 → 导出为文件，再回来选择它", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                        Text("支持 .wakeup_schedule 和 .csv，最多 2 MB。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                    }
                     if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     message?.let { text -> item { Text(text, color = AppColors.TextSecondary) } }
                     parsed?.let { data ->
                         item {
+                            val wakeUpBackup = data.format == WakeUpImport.BACKUP_FORMAT
                             Text("导入预览 · ${data.courses.size} 条课程", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             if (data.courses.any { it.source == "demo" }) Text("示例课表 · 仅用于体验", color = AppColors.Accent)
                             Text(data.format + " · " + (if (data.periods.isEmpty()) "沿用当前作息，请核对下方时间" else "包含 ${data.periods.size} 节作息") +
                                 (data.termStart?.let { " · 开学 $it" } ?: " · 沿用当前开学日期"), color = AppColors.TextSecondary)
                             if (data.periods.isNotEmpty()) Text(data.periods.joinToString("\n") { "第${it.period}节 ${it.start}–${it.end}" }, style = MaterialTheme.typography.bodySmall)
+                            if (wakeUpBackup && data.periods.isNotEmpty()) Text("备份作息仅供预览，导入后沿用当前作息。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                            data.warning?.let { Text(it, color = AppColors.TextSecondary) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(replace, { replace = it }, enabled = !busy)
-                                Text("替换原导入课程（手动课程保留）", modifier = Modifier.weight(1f))
+                                Checkbox(replace && data.warning == null, { replace = it }, enabled = !busy && data.warning == null)
+                                Text(if (data.warning == null) "替换原导入课程（手动课程保留）" else "这份文件有无效记录，本次仅添加有效课程", modifier = Modifier.weight(1f))
                             }
                             Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = {
                                 busy = true
-                                onSaveExternal(data, replace) { ok, result ->
+                                val savedData = if (wakeUpBackup) data.copy(periods = emptyList()) else data
+                                onSaveExternal(savedData, replace && data.warning == null) { ok, result ->
                                     busy = false; message = result
                                     if (ok) {
                                         val safeAddress = runCatching { ExternalScheduleParser.officialUrl(address) }.getOrDefault("")

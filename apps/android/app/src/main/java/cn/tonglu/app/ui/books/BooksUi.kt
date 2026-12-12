@@ -211,6 +211,7 @@ internal class BookOperation {
         onCampus: () -> Unit,
         onConflict: (String) -> Unit,
         block: suspend () -> T,
+        onSchool: (() -> Unit)? = null,
         onSuccess: (T) -> Unit,
     ) {
         if (busy) return
@@ -223,6 +224,7 @@ internal class BookOperation {
                 error = failure.message
                 if (failure.conflict) onConflict(failure.message)
                 if (failure.campusRequired) onCampus()
+                if (failure.schoolRequired) onSchool?.invoke()
             }
         } finally {
             busy = false

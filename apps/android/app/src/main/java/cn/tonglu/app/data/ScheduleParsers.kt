@@ -20,12 +20,15 @@ object ScheduleParsers {
         val courses: List<ParsedCourse>,
         val format: String,
         val message: String,
+        val periods: List<PeriodSlot> = emptyList(),
+        val warning: String? = null,
     )
 
-    /** 自动识别 payload 是 JSON 还是 HTML */
+    /** 自动识别导出的课表文件与教务 JSON / HTML。 */
     fun parseAuto(payload: String): ParseResult {
         val text = payload.trim()
         if (text.isEmpty()) return ParseResult(emptyList(), "unknown", "内容为空")
+        WakeUpImport.parseAuto(text.removePrefix("\uFEFF").trimStart())?.let { return it }
 
         if (text.startsWith("{") || text.startsWith("[")) {
             // 金智（Wisedu）kbapp 课表接口优先：本校教务实测就是这个格式

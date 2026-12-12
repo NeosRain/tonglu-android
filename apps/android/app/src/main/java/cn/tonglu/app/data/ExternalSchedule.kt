@@ -10,12 +10,13 @@ data class ExternalSchedule(
     val format: String,
     val periods: List<PeriodSlot> = emptyList(),
     val termStart: String? = null,
+    val warning: String? = null,
 )
 
 object ExternalScheduleParser {
     const val MAX_BYTES = 2 * 1024 * 1024
 
-    fun read(input: java.io.InputStream): ExternalSchedule {
+    fun read(input: java.io.InputStream, wakeUpOnly: Boolean = false): ExternalSchedule {
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {
@@ -24,7 +25,7 @@ object ExternalScheduleParser {
             require(output.size() + count <= MAX_BYTES) { "文件最多支持 2 MB" }
             output.write(buffer, 0, count)
         }
-        return parse(output.toString("UTF-8"))
+        return parse(output.toString("UTF-8"), wakeUpOnly)
     }
 
     fun officialUrl(raw: String): String {
@@ -39,17 +40,21 @@ object ExternalScheduleParser {
         return uri.toASCIIString()
     }
 
-    fun parse(payload: String): ExternalSchedule {
+    fun parse(payload: String): ExternalSchedule = parse(payload, wakeUpOnly = false)
+
+    private fun parse(payload: String, wakeUpOnly: Boolean): ExternalSchedule {
         require(payload.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "文件最多支持 2 MB" }
         val text = payload.removePrefix("\uFEFF").trim()
         require(text.isNotEmpty()) { "文件内容为空" }
-        val root = if (text.startsWith("{")) JSONObject(text) else null
+        val wakeUp = WakeUpImport.parseAuto(text)
+        require(!wakeUpOnly || wakeUp != null) { "不是 WakeUp 格式的文件，请选择 .wakeup_schedule 或 .csv" }
+        val root = if (wakeUp == null && text.startsWith("{")) JSONObject(text) else null
         if (root?.has("courses") == true) return shiguang(root)
-        val result = ScheduleParsers.parseAuto(text)
-        require(result.courses.isNotEmpty()) { "未识别到课程。可导入拾光单课表 JSON、正方/金智 JSON 或教务 HTML 课表。" }
+        val result = wakeUp ?: ScheduleParsers.parseAuto(text)
+        require(result.courses.isNotEmpty()) { wakeUp?.message ?: "未识别到课程。可导入拾光单课表 JSON、正方/金智 JSON 或教务 HTML 课表。" }
         require(result.courses.size <= 2000) { "一次最多导入 2000 条课程" }
         result.courses.forEachIndexed { index, course -> validate(course, index) }
-        return ExternalSchedule(result.courses.map { it.copy(source = "school_import") }, result.format)
+        return ExternalSchedule(result.courses.map { it.copy(source = "school_import") }, result.format, result.periods, warning = result.warning)
     }
 
     private fun shiguang(root: JSONObject): ExternalSchedule {

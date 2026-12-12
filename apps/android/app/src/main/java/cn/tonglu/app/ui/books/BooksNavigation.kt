@@ -21,6 +21,7 @@ import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayLayerHost
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import kotlinx.coroutines.launch
 
 internal data class BooksEntry(
@@ -64,7 +65,11 @@ private sealed interface BooksRoute {
 internal fun CourseBooksLink(course: String) {
     val access = LocalBooksAccess.current ?: return
     val repo = access.repository
-    val count = if (repo == null) null else bookLoad(repo, course, access.revision) { repo.countForCourse(course) }
+    val schools = LocalSchoolNavigation.current
+    val viewedSchoolId = schools?.viewed?.id
+    val count = if (repo == null) null else bookLoad(repo, course, access.revision, schools?.school?.id, viewedSchoolId) {
+        repo.countForCourse(course, viewedSchoolId)
+    }
     val origin = rememberLaunchSource("course-books-$course", 12.dp, AppColors.SurfaceOpaque)
     Column(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).launchOrigin(origin).clickable {
@@ -99,6 +104,8 @@ internal fun BooksHost(
     verification: @Composable (onClose: () -> Unit) -> Unit,
 ) {
     val repository = access.repository
+    val schools = LocalSchoolNavigation.current
+    val needsSchool = schools?.assignmentReady == true && schools.assignment.school == null
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val layers = remember { mutableStateListOf<BooksRoute>() }
@@ -146,6 +153,10 @@ internal fun BooksHost(
     val verifiedAction: (() -> Unit) -> Unit = { action ->
         verify(action, onCampus) { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
+    val openPublish: (BooksRoute.Publish) -> Unit = { route ->
+        if (repository != null && needsSchool) layers.add(route)
+        else verifiedAction { layers.add(route) }
+    }
     var actionAttempt by remember(entry) { mutableIntStateOf(0) }
     var actionError by remember(entry) { mutableStateOf<String?>(null) }
     LaunchedEffect(entry, actionAttempt) {
@@ -155,6 +166,10 @@ internal fun BooksHost(
             else -> return@LaunchedEffect
         }
         actionError = null
+        if (route is BooksRoute.Publish && repository != null && needsSchool) {
+            rootRoute = route
+            return@LaunchedEffect
+        }
         verify({ rootRoute = route }, {
             Toast.makeText(context, BOOK_CAMPUS_REQUIRED, Toast.LENGTH_SHORT).show()
             rootRoute = BooksRoute.Verify
@@ -172,7 +187,7 @@ internal fun BooksHost(
         if (route == BooksRoute.Home || repository == null) {
             BooksHome(
                 repository, entry.course, access.revision, back, onLogin,
-                onPublish = { verifiedAction { layers.add(BooksRoute.Publish()) } },
+                onPublish = { openPublish(BooksRoute.Publish()) },
                 onMine = { layers.add(BooksRoute.Mine()) },
                 onDetail = { layers.add(BooksRoute.Detail(it)) },
                 onWanted = { seed, course -> verifiedAction { layers.add(BooksRoute.Wanted(seed, course)) } },
@@ -231,7 +246,7 @@ internal fun BooksHost(
                     if (isbn == route.isbn && route.condition != null) {
                         back()
                     } else {
-                        verifiedAction { layers.add(BooksRoute.Publish(isbn = isbn)) }
+                        openPublish(BooksRoute.Publish(isbn = isbn))
                     }
                 },
                 onBooked = {

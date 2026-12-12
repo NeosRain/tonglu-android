@@ -2,6 +2,7 @@ package cn.tonglu.app.notify
 
 import android.app.Notification
 import androidx.core.app.NotificationCompat
+import cn.tonglu.app.R
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -14,6 +15,15 @@ import org.robolectric.annotation.Config
 class IslandPublisherTest {
     private val spec = IslandSpec("高数 3-201", title = "高数", text = "即将上课", progress = 40,
         deepLink = IslandLink("course"), endsAt = 1796954400000L)
+
+    @Test @Config(sdk = [36]) fun `实时活动使用品牌小图标`() {
+        // 场景：构造七个场景的实时活动，通知都使用瓶盖校区小图标。（island-polish）
+        val context = RuntimeEnvironment.getApplication()
+        for (scene in IslandScene.entries) {
+            val notification = IslandAdapter.build(context, scene, spec)
+            assertEquals(scene.label, R.drawable.ic_stat_pinggai, notification.smallIcon.resId)
+        }
+    }
 
     @Test @Config(sdk = [36]) fun `SDK36请求提升为实时活动`() {
         // 场景：Android 16 构造标准进度通知并让系统运行倒计时。

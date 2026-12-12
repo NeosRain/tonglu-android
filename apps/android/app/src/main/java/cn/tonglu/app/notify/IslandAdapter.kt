@@ -58,12 +58,8 @@ object IslandAdapter {
         channel: String = CHANNEL_ID,
         actionIntent: (IslandAction) -> PendingIntent? = { null },
     ): Notification {
-        val icon = when (scene) {
-            IslandScene.Course, IslandScene.Exam -> R.drawable.ic_stat_class
-            IslandScene.Pomodoro -> android.R.drawable.ic_lock_idle_alarm
-            IslandScene.Recording -> android.R.drawable.ic_btn_speak_now
-            else -> R.drawable.ic_stat_class
-        }
+        val icon = if (scene == IslandScene.Recording && channel == RECORDING_CHANNEL_ID)
+            android.R.drawable.ic_btn_speak_now else R.drawable.ic_stat_pinggai
         val accent = AppPalette.Moss.colors(isDark = false).accent.toArgb()
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icon)
@@ -106,19 +102,25 @@ object IslandAdapter {
     }
 
     @SuppressLint("MissingPermission")
-    fun publish(context: Context, scene: IslandScene, spec: IslandSpec?, tag: String? = null, actionIntent: (IslandAction) -> PendingIntent? = { null }) {
+    fun publish(context: Context, scene: IslandScene, spec: IslandSpec?, tag: String? = null, actionIntent: (IslandAction) -> PendingIntent? = { null }): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java)
         val visible = IslandSettings.read(context).show(scene, spec)
         if (visible == null) {
             manager.cancel(tag, id(scene))
-            return
+            return false
         }
-        if (!manager.areNotificationsEnabled()) return
-        ensureChannels(context)
-        try {
+        if (!manager.areNotificationsEnabled()) return false
+        return try {
+            ensureChannels(context)
+            if (Build.VERSION.SDK_INT >= 26) {
+                val channel = manager.getNotificationChannel(CHANNEL_ID) ?: return false
+                if (channel.importance == NotificationManager.IMPORTANCE_NONE) return false
+            }
             manager.notify(tag, id(scene), build(context, scene, visible, actionIntent = actionIntent))
+            true
         } catch (error: SecurityException) {
             Log.w("LiveActivity", "发布实时活动失败（${error.javaClass.simpleName}）", error)
+            false
         }
     }
 }

@@ -46,9 +46,7 @@ internal object IslandActivities {
                 IslandScene.Competition -> run { DeadlineReminder.refreshIsland(app) }
                 IslandScene.Exam -> run { refreshExam(app) }
                 IslandScene.Pomodoro -> run {
-                    val owner = SessionStore.currentOwner(app)
-                    if (settings.allows(scene)) PomodoroController.get(app).refreshIsland(owner)
-                    else IslandAdapter.publish(app, scene, null)
+                    PomodoroController.get(app).refreshNotifications(SessionStore.currentOwner(app))
                 }
                 IslandScene.BookTrade -> {
                     if (!settings.allows(scene)) IslandAdapter.cancelAll(app, scene)

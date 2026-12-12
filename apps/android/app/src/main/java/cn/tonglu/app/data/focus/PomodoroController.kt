@@ -4,6 +4,10 @@ import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import cn.tonglu.app.notify.IslandAdapter
+import cn.tonglu.app.notify.IslandScene
+import cn.tonglu.app.notify.IslandSettings
+import cn.tonglu.app.notify.PomodoroReminder
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,8 +44,12 @@ class PomodoroController private constructor(context: Context) {
         }
     }
 
-    internal suspend fun refreshIsland(expectedOwner: String) = mutex.withLock {
-        if (readyOwner == expectedOwner) cn.tonglu.app.notify.PomodoroReminder.refreshIsland(app, _state.value)
+    internal suspend fun refreshNotifications(expectedOwner: String): Unit = mutex.withLock {
+        if (readyOwner == expectedOwner) {
+            PomodoroReminder.refreshNotifications(app, _state.value, _options.value)
+        } else if (!IslandSettings.read(app).allows(IslandScene.Pomodoro)) {
+            IslandAdapter.publish(app, IslandScene.Pomodoro, null)
+        }
     }
 
     fun clock()=PomodoroClock(SystemClock.elapsedRealtime(),System.currentTimeMillis(),

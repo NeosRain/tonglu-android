@@ -31,6 +31,7 @@ import cn.tonglu.app.ui.media.SelectedImagePreview
 import cn.tonglu.app.ui.media.moveSelectedImage
 import cn.tonglu.app.ui.media.rememberImagePickerLauncher
 import cn.tonglu.app.ui.rememberLaunchSource
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.UUID
@@ -61,6 +62,8 @@ internal fun BookPublish(
     val context = LocalContext.current
     val edit = editing != null
     val example = exampleBook != null
+    val schools = LocalSchoolNavigation.current
+    val schoolPicker = schools?.takeIf { !edit && !example && it.assignmentReady && it.assignment.school == null }
     val initialBook = editing?.book ?: exampleBook
     val operation = bookPageOperation()
     var isbn by remember { mutableStateOf((initialBook?.isbn ?: initialIsbn).orEmpty()) }
@@ -283,19 +286,25 @@ internal fun BookPublish(
         }
 
         Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (!operation.busy && readyProblem != null) {
-                Text(readyProblem, color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
+            val problem = if (schoolPicker != null) BOOK_SCHOOL_REQUIRED else readyProblem
+            if (!operation.busy && problem != null) {
+                Text(problem, color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
             }
             BookActionButton(
                 when {
                     example -> "发布（示例）"
+                    schoolPicker != null -> "去选学校"
                     operation.busy && (edit || ready) -> "提交中…"
                     edit -> "保存"
                     else -> "发布"
                 },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = enabled && !example && readyProblem == null,
+                enabled = enabled && !example && (schoolPicker != null || readyProblem == null),
                 onClick = {
+                    if (schoolPicker != null) {
+                        schoolPicker.changeOpen = true
+                        return@BookActionButton
+                    }
                     val repo = checkNotNull(repository) { "提交二手书需要登录" }
                     val cents = checkNotNull(priceCents) { "提交二手书需要有效价格" }
                     val targets = photos
@@ -335,7 +344,12 @@ internal fun BookPublish(
                                 )
                                 repo.call { createBook(it, input) }.id
                             }
-                        }, onSaved)
+                        }, onSchool = {
+                            schools?.let {
+                                it.refresh++
+                                it.changeOpen = true
+                            }
+                        }, onSuccess = onSaved)
                     }
                 },
             )

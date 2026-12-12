@@ -1732,7 +1732,7 @@ private fun TongluAppContent(
         }
     }
 
-    SchoolOverlays(viewModel, state.session?.sessionId) {
+    SchoolOverlays(viewModel, state.session?.sessionId, dialog = booksEntry?.course != null) {
         openVerificationChsi = true
         showVerification = true
     }

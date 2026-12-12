@@ -1,5 +1,13 @@
 package cn.tonglu.app.data.books
 
+import cn.tonglu.app.data.school.SchoolBadge
+
+internal enum class BookRange(val label: String, val query: String) {
+    NEARBY("本校+同城", "nearby"), SCHOOL("只看本校", "school"),
+}
+
+internal val DEFAULT_BOOK_RANGE = BookRange.NEARBY
+
 enum class BookCondition(val label: String) {
     NEW("全新"), LIKE_NEW("近全新"), GOOD("良好"), WORN("有磨损"),
 }
@@ -31,6 +39,7 @@ data class BookMetadata(
 
 data class BookCourseTag(val courseName: String)
 data class BookUser(val id: String, val displayName: String)
+data class BookCampus(val name: String)
 
 data class BookListing(
     val id: String,
@@ -49,7 +58,14 @@ data class BookListing(
     val reservedUntil: String? = null,
     val official: Boolean = false,
     val pickup: String? = null,
+    val school: SchoolBadge? = null,
+    val campus: BookCampus? = null,
 )
+
+internal fun BookListing.locationLabel(referenceSchoolId: String?): String? {
+    val schoolName = school?.takeUnless { it.id == referenceSchoolId }?.name
+    return listOfNotNull(schoolName, campus?.name).joinToString(" · ").takeIf(String::isNotEmpty)
+}
 
 data class BookPage(val items: List<BookListing>, val nextCursor: String?)
 

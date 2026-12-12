@@ -27,6 +27,7 @@ import cn.tonglu.app.R
 import cn.tonglu.app.data.books.*
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
 
 @Composable
 internal fun BookPublishPill(onPublish: () -> Unit, modifier: Modifier = Modifier) {
@@ -166,6 +167,7 @@ private fun BookShelfTile(listing: BookListing, poster: BookPoster, course: Bool
         }
         Text(listing.book?.title ?: "已移除的二手书", style = MaterialTheme.typography.titleSmall,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BookLocationTag(listing)
         val metadata = listOfNotNull(listing.book?.edition?.takeIf(String::isNotBlank), listing.condition?.label)
         if (metadata.isNotEmpty()) Text(metadata.joinToString(" · "), color = palette.secondary,
             style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -217,6 +219,7 @@ internal fun BookListingRow(
                 val summary = listing.summary(supporting)
                 if (summary.isNotBlank()) Text(summary, color = palette.secondary, style = MaterialTheme.typography.bodySmall,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
+                BookLocationTag(listing)
                 if (listing.official) BookOfficialTag()
             }
             if (listing.book != null) Column(horizontalAlignment = Alignment.End) {
@@ -226,6 +229,14 @@ internal fun BookListingRow(
         }
         HorizontalDivider(color = palette.line)
     }
+}
+
+@Composable
+private fun BookLocationTag(listing: BookListing) {
+    val label = listing.locationLabel(LocalSchoolNavigation.current?.school?.id) ?: return
+    Text(label, Modifier.background(BooksColors.chip, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
+        color = BooksColors.secondary, style = MaterialTheme.typography.labelSmall,
+        maxLines = 2, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable

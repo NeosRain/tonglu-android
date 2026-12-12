@@ -77,7 +77,7 @@ internal fun CommunityScopeTabs(
 }
 
 @Composable
-internal fun SchoolOverlays(viewModel: AppViewModel, sessionId: String?, onVerification: () -> Unit) {
+internal fun SchoolOverlays(viewModel: AppViewModel, sessionId: String?, dialog: Boolean = false, onVerification: () -> Unit) {
     val nav = LocalSchoolNavigation.current ?: return
     val initial = nav.assignmentReady && nav.assignment.school == null && !nav.skipped
     if (nav.sheetOpen) SchoolSwitchSheet(viewModel, nav)
@@ -110,7 +110,7 @@ internal fun SchoolOverlays(viewModel: AppViewModel, sessionId: String?, onVerif
             busy = false
         }
     }
-    OverlayLayerHost(onClose = ::close, backEnabled = !busy) { requestClose ->
+    OverlayLayerHost(onClose = ::close, backEnabled = !busy, dialog = dialog) { requestClose ->
         BackHandler(enabled = campusSchool != null) { if (!busy) campusSchool = null }
         Column(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding().imePadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
