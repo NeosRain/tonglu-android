@@ -19,6 +19,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import cn.tonglu.app.data.english.MyReadingArticle
 import cn.tonglu.app.data.ReadingLibrary
+import cn.tonglu.app.data.LearningArticle
+import cn.tonglu.app.data.LearningSection
+import cn.tonglu.app.ui.copyArticleSource
+import cn.tonglu.app.ui.coursePalette
+import cn.tonglu.app.ui.themedCourseColor
+import cn.tonglu.app.ui.launchClickable
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.filledSearchFieldColors
 import androidx.compose.ui.Alignment
@@ -167,7 +173,13 @@ internal fun PersonalLibraryShelf(
                         Text(if (paper) "${rows.size} 页 · $pending 页待校对" else if (row.documentId != null) "${row.sourceFormat} · ${rows.size} 个章节/页面" else "文章 · ${row.sourceFormat}",
                             style = MaterialTheme.typography.labelMedium, color = AppColors.TextSecondary)
                         Text(row.sourceNote, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (complete == rows.size) "已读完 · 再读一次" else if (started > 0) "正在读 · 已读完 $complete / ${rows.size}" else "开始阅读",
+                        val status = when {
+                            complete == rows.size -> "已读完 · 再读一次"
+                            started == 0 -> "开始阅读"
+                            row.documentId == null -> resumeText(progress[row.id]?.score, false) ?: "开始阅读"
+                            else -> libraryProgress(complete, rows.size, if (row.sourcePage != null) "页" else "节")
+                        }
+                        Text(status,
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     }
                     Box {
@@ -178,6 +190,76 @@ internal fun PersonalLibraryShelf(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryBadge(label: String, slot: Int) {
+    Surface(Modifier.size(46.dp, 52.dp), shape = RoundedCornerShape(10.dp),
+        color = themedCourseColor(coursePalette[slot], AppColors.Accent), contentColor = AppColors.OnAccent) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+internal fun LibrarySubjectCard(section: LearningSection, slot: Int, count: Int, children: Int, read: Int, onClick: () -> Unit) {
+    Surface(onClick = onClick, modifier = Modifier.fillMaxWidth().height(72.dp),
+        shape = RoundedCornerShape(16.dp), color = learningCardColor(AppColors.SurfaceOpaque)) {
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LibraryBadge(section.title.take(2), slot)
+            Column(Modifier.weight(1f)) {
+                Text(section.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(section.description, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("$count 篇" + if (children > 0) " · $children 子类" else "",
+                    style = MaterialTheme.typography.labelSmall, color = AppColors.TextSecondary)
+                Text("已读 $read/$count 篇 ›", style = MaterialTheme.typography.labelSmall, color = AppColors.AccentInk)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LibraryArticleCard(article: LearningArticle, progress: String, favorite: Boolean, onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val titleFormat = libraryFormat(article.title)
+    val format = when {
+        article.kind == "LINK" -> "WEB"
+        titleFormat != "DOC" -> titleFormat
+        article.documentUrl.isBlank() && article.kind == "MARKDOWN" -> "MD"
+        else -> libraryFormat(article.documentUrl)
+    }
+    val slot = when (format) {
+        "PDF" -> 7
+        "MD" -> 3
+        "PY" -> 6
+        "WEB" -> 0
+        else -> 1
+    }
+    Surface(shape = RoundedCornerShape(16.dp), color = learningCardColor(AppColors.SurfaceOpaque)) {
+        Row(Modifier.fillMaxWidth().launchClickable(article.id, 16.dp, onClick = onOpen).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LibraryBadge(format, slot)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(article.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val description = listOf(article.author, article.summary).filter { it.isNotBlank() }.joinToString(" · ")
+                if (description.isNotEmpty()) Text(description, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                Text(progress + if (favorite) " · 已收藏" else "", style = MaterialTheme.typography.labelMedium,
+                    color = AppColors.AccentInk)
+            }
+            if (article.sourceUrl.isNotBlank()) IconButton(onClick = { copyArticleSource(context, article) }) {
+                Icon(Icons.Outlined.ContentCopy, if (article.isGitHub) "复制 GitHub 原文链接" else "复制原文链接",
+                    tint = AppColors.TextSecondary, modifier = Modifier.size(18.dp))
             }
         }
     }

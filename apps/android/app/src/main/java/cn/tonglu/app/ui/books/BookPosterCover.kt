@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.books.BookListing
 
 internal fun BookListing.poster(): BookPoster = bookPoster(
-    book?.isbn, book?.title ?: "已移除", book?.edition, condition?.label,
+    book?.isbn, book?.title ?: "已移除", book?.edition, condition?.let { bookConditionLabel(it.name) },
 )
 
 @Composable
@@ -45,7 +45,7 @@ internal fun BookPosterCover(
     val ink = Color(colors.ink)
     val band = Color(colors.subBg)
     val bandInk = Color(colors.subInk)
-    val shape = RoundedCornerShape(if (fullBleed) 0.dp else 5.dp)
+    val shape = RoundedCornerShape(if (fullBleed) 0.dp else BookSize.coverCorner)
     BoxWithConstraints(
         modifier.aspectRatio(4f / 5f)
             .clip(shape).background(paper).border(1.dp, ink.copy(alpha = .14f), shape)

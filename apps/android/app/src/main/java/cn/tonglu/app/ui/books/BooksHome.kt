@@ -1,12 +1,10 @@
 package cn.tonglu.app.ui.books
 
-import cn.tonglu.app.ui.glass.GlassTopBar
-import cn.tonglu.app.ui.components.BackButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
@@ -19,7 +17,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.R
@@ -58,6 +55,8 @@ internal fun BooksHome(
     val schools = LocalSchoolNavigation.current
     val referenceSchoolId = schools?.school?.id
     val viewedSchoolId = schools?.viewed?.id
+    val showTabs = onBack == null && examples == null
+    var courier by rememberSaveable { mutableStateOf(false) }
     var selectedRange by rememberSaveable(repository) { mutableStateOf(DEFAULT_BOOK_RANGE) }
     val range = if (referenceSchoolId == null) DEFAULT_BOOK_RANGE else selectedRange
     var mine by rememberSaveable(course) { mutableStateOf(course == null) }
@@ -127,16 +126,14 @@ internal fun BooksHome(
         if (wasOfficial) scope.launch { scroll.scrollToItem(0) }
         Unit
     }
-    val mineOrigin = rememberLaunchSource("books-mine", 20.dp)
     val scanOrigin = rememberLaunchSource("books-scan-sell", 18.dp, BooksColors.chip)
-    val wantedOrigin = rememberLaunchSource("books-wanted", 16.dp, BooksColors.slip)
     val scanAction = onScan ?: LocalBooksAccess.current?.let { access ->
         {
             if (repository == null) onLogin()
             else access.open(BooksEntry(action = BooksAction.Buyback, scanBuybackOnOpen = true))
         }
     }
-    val openWanted = { wantedOrigin.launch { onWanted(query.trim().ifEmpty { activeCourse.orEmpty() }, activeCourse) } }
+    val openWanted = { onWanted(query.trim().ifEmpty { activeCourse.orEmpty() }, activeCourse) }
     val coursePreview = courseRows.take(4)
     val officialPreview = remember(rows, coursePreview) {
         (rows + coursePreview).distinctBy(BookListing::id)
@@ -169,9 +166,6 @@ internal fun BooksHome(
     val ticket: @Composable () -> Unit = {
         if (onBuyback != null) BookBuybackEntry(upcoming, sessions, { sessionAttempt++ }, onBuyback)
     }
-    val wanted: @Composable () -> Unit = {
-        if (hasBooksAccess) BookWantedCard(openWanted, Modifier.launchOrigin(wantedOrigin))
-    }
     BooksSkin {
         val underlap = backdrop != null
         val topInset = if (underlap) WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() else 0.dp
@@ -180,39 +174,42 @@ internal fun BooksHome(
         BoxWithConstraints(Modifier.fillMaxSize().background(BooksColors.ground).windowInsetsPadding(insets).imePadding()) {
             val wide = maxWidth >= 840.dp && maxWidth > maxHeight - topInset
             val inlineFilters = wide && maxWidth >= 1080.dp
-            val gutter = if (wide) 24.dp else 16.dp
-            val publishAvailable = hasBooksAccess || onBack == null
-            val recentCount = if (browse) minOf(if (wide) 4 else 5, visible.size) else 0
-            val posters = remember(visible) { distinctBookPosters(visible.map(BookListing::poster)) }
-            val hero: @Composable (Modifier) -> Unit = { modifier ->
-                if (showHero) BookHeroPager(coursePreview, matchCount, upcoming, officialPreview,
-                    openCourses, onBuyback, openOfficial, modifier, wide = wide)
+            val gutter = if (wide) BookSize.wideInset else BookSize.inset
+            if (showTabs && courier) {
+                key(repository, referenceSchoolId) {
+                    CourierHome(repository, onLogin, { courier = false }, topInset, navigationBottomInset,
+                        gutter, backdrop, headerBackdrop)
+                }
+                return@BoxWithConstraints
             }
+            val publishAvailable = hasBooksAccess || onBack == null
+            val columns = bookCoverColumns(maxWidth.value.toInt())
+            val courses = if (browse) coursePreview else emptyList()
+            val posters = remember(visible, columns) { distinctBookPosters(visible.map(BookListing::poster), columns) }
+            val coursePosters = remember(courses, columns) { distinctBookPosters(courses.map(BookListing::poster), columns) }
             TopEdgeContentLayout(underlap, header = {
                 Column(Modifier.fillMaxWidth().padding(top = topInset)
                     .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)) {
-                    GlassTopBar(Modifier.padding(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (onBack != null) BackButton(onClick = onBack)
-                        Text(stringResource(R.string.book_market_title),
-                            modifier = if (wide && hasBooksAccess) Modifier else Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+                    BooksTopBar(stringResource(R.string.book_market_title), onBack, compactTitle = wide && hasBooksAccess,
+                        titleContent = if (showTabs) {
+                            { BooksTabs(false, { courier = it }, if (wide && hasBooksAccess) Modifier else Modifier.weight(1f)) }
+                        } else null) {
                         if (wide && hasBooksAccess) {
                             search(Modifier.weight(1f))
                             scan()
                             if (inlineFilters) filters(Modifier.widthIn(max = 390.dp))
                         }
-                        if (repository != null) SchoolLabel()
-                        if (hasBooksAccess) TextButton(onClick = { mineOrigin.launch(onMine) },
-                            modifier = Modifier.launchOrigin(mineOrigin)) { Text("我的") }
+                        if (repository != null && (!showTabs || wide)) SchoolLabel()
                         if (wide && publishAvailable) BookPublishPill(onPublish)
                     }
                     if (examples != null) BookExampleMark()
-                    if (repository != null && referenceSchoolId != null) {
+                    if (repository != null && (referenceSchoolId != null || showTabs && !wide)) {
                         Row(
                             Modifier.padding(horizontal = gutter).horizontalScroll(rememberScrollState()).selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(BookSize.small),
                         ) {
-                            BookRange.entries.forEach { choice ->
+                            if (showTabs && !wide) SchoolLabel()
+                            if (referenceSchoolId != null) BookRange.entries.forEach { choice ->
                                 BookChip(choice.label, selected = choice == range, onClick = {
                                     if (choice != range) {
                                         selectedRange = choice
@@ -231,28 +228,18 @@ internal fun BooksHome(
                         modifier = Modifier.fillMaxSize().topEdgeFade(headerHeight)
                             .then(if (backdrop != null) Modifier.layerBackdrop(backdrop).background(BooksColors.ground) else Modifier),
                         contentPadding = PaddingValues(
-                            top = headerHeight + 4.dp, bottom = navigationBottomInset + if (wide || !publishAvailable) 24.dp else 88.dp,
+                            top = headerHeight + BookSize.tight,
+                            bottom = navigationBottomInset + if (wide || !publishAvailable) BookSize.wideInset else BookSize.publishClearance,
                         ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(BookSize.gap),
                     ) {
-                        if (wide && browse && (showHero || onBuyback != null || hasBooksAccess)) item(key = "showcase") {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = gutter),
-                                horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                                if (showHero) hero(Modifier.weight(1.6f))
-                                Column(
-                                    Modifier.weight(1f).heightIn(min = if (showHero && onBuyback != null && hasBooksAccess) 276.dp else 0.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                                ) {
-                                    ticket()
-                                    wanted()
-                                }
-                            }
+                        if (hasBooksAccess) item(key = "shortcuts") {
+                            BooksShortcuts(onMine, openWanted, Modifier.padding(horizontal = gutter))
                         }
-                        if (!wide && showHero) item(key = "hero") { hero(Modifier.padding(horizontal = gutter)) }
                         if (!wide && hasBooksAccess) item(key = "controls") {
                             Column {
                                 Row(Modifier.fillMaxWidth().padding(horizontal = gutter),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(BookSize.small),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     search(Modifier.weight(1f))
                                     scan()
@@ -269,45 +256,27 @@ internal fun BooksHome(
                             }
                         }
                         if (!hasBooksAccess) item(key = "login") {
-                            Column(Modifier.padding(gutter), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                Text("登录瓶盖校区账号后可浏览校内二手书", color = BooksColors.secondary)
-                                BookActionButton("去登录", onLogin)
-                            }
+                            BookEmptyState("登录后浏览校内二手书", "使用瓶盖校区账号登录", "去登录", onLogin,
+                                Modifier.padding(horizontal = gutter))
                         }
                         if (browse && matches?.error != null) item(key = "course-error") {
                             Column(Modifier.padding(horizontal = gutter)) {
                                 BookErrorText(matches.error.message) { courseAttempt++ }
                             }
                         }
-                        if (wide && browse && (coursePreview.isNotEmpty() || recentCount > 0)) item(key = "wide-shelves") {
-                            Row(Modifier.fillMaxWidth().padding(horizontal = gutter),
-                                horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                                if (coursePreview.isNotEmpty()) BookShelf(
-                                    stringResource(R.string.book_course_shelf), coursePreview, onDetail,
-                                    Modifier.weight(1.8f), courses = true, columns = 4, onMore = openCourses,
-                                )
-                                if (recentCount > 0) BookRecentPanel(
-                                    visible.take(recentCount), posters.take(recentCount), onDetail, Modifier.weight(1f),
-                                )
+                        if (courses.isNotEmpty()) {
+                            item(key = "course-heading") {
+                                Row(Modifier.padding(horizontal = gutter), verticalAlignment = Alignment.CenterVertically) {
+                                    BookSectionLabel(stringResource(R.string.book_course_shelf), Modifier.weight(1f))
+                                    TextButton(onClick = openCourses) { Text(stringResource(R.string.book_shelf_all)) }
+                                }
                             }
+                            bookGrid("course", courses, coursePosters, columns, gutter, onDetail)
                         }
-                        if (!wide && browse && coursePreview.isNotEmpty()) item(key = "courses") {
-                            BookShelf(stringResource(R.string.book_course_shelf), coursePreview, onDetail,
-                                courses = true, onMore = openCourses)
+                        if (browse && visible.isNotEmpty()) item(key = "recent") {
+                            BookSectionLabel(stringResource(R.string.book_recent_shelf), Modifier.padding(horizontal = gutter))
                         }
-                        if (!wide || !browse) {
-                            if (onBuyback != null) item(key = "buyback") {
-                                Box(Modifier.padding(horizontal = gutter)) { ticket() }
-                            }
-                        }
-                        if (!wide && recentCount > 0) item(key = "recent") {
-                            BookShelf(stringResource(R.string.book_recent_shelf), visible.take(recentCount), onDetail)
-                        }
-                        itemsIndexed(visible.drop(recentCount), key = { _, row -> "listing-${row.id}" }) { index, listing ->
-                            BookListingRow(listing, posters[recentCount + index], Modifier.padding(horizontal = gutter)) {
-                                onDetail(listing.id)
-                            }
-                        }
+                        bookGrid("listing", visible, posters, columns, gutter, onDetail)
                         when {
                             load?.error != null -> item(key = "load-error") {
                                 Column(Modifier.padding(horizontal = gutter)) { BookErrorText(load.error.message) { attempt++ } }
@@ -325,18 +294,40 @@ internal fun BooksHome(
                             }
                             hasBooksAccess && visible.isEmpty() && (!browse || rows.isEmpty() && coursePreview.isEmpty()) ->
                                 item(key = "empty") {
-                                    Text(if (browse) "这里暂时没有二手书" else "暂时没有符合条件的二手书",
-                                        Modifier.padding(horizontal = gutter), color = BooksColors.secondary)
+                                    BookEmptyState(if (browse) "这里暂时没有二手书" else "暂时没有符合条件的二手书",
+                                        "发布求购，有匹配的书上架时会通知你", "发布求购", openWanted,
+                                        Modifier.padding(horizontal = gutter))
                                 }
                         }
-                        if (hasBooksAccess && (!wide || !browse)) item(key = "wanted") {
-                            Box(Modifier.padding(horizontal = gutter)) { wanted() }
+                        if (onBuyback != null) item(key = "buyback") {
+                            Box(Modifier.padding(horizontal = gutter)) { ticket() }
+                        }
+                        if (showHero) item(key = "hero") {
+                            BookHeroPager(coursePreview, matchCount, upcoming, officialPreview,
+                                openCourses, onBuyback, openOfficial, Modifier.padding(horizontal = gutter), wide = wide)
                         }
                     }
                     if (!wide && publishAvailable) BookPublishPill(
                         onPublish, Modifier.align(Alignment.BottomEnd)
-                            .padding(end = gutter, bottom = 16.dp + navigationBottomInset),
+                            .padding(end = gutter, bottom = BookSize.inset + navigationBottomInset),
                     )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.bookGrid(
+    section: String, rows: List<BookListing>, posters: List<BookPoster>, columns: Int, gutter: Dp, onDetail: (String) -> Unit,
+) {
+    items((rows.size + columns - 1) / columns, key = { "$section-${rows[it * columns].id}" }) { row ->
+        Row(Modifier.fillMaxWidth().padding(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(BookSize.small)) {
+            repeat(columns) { column ->
+                val index = row * columns + column
+                val listing = rows.getOrNull(index)
+                if (listing == null) Spacer(Modifier.weight(1f))
+                else key(listing.id) {
+                    BookListingCard(listing, posters[index], Modifier.weight(1f), layout = BookCardLayout.Grid) { onDetail(listing.id) }
                 }
             }
         }
@@ -358,16 +349,16 @@ private fun BooksFilters(
 ) {
     Row(
         modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(BookSize.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(BookSize.small)) {
             BookChip(if (count == null) "我的课程" else stringResource(R.string.book_my_courses_count, count),
                 onMine, selected = mine && !official)
             BookChip("全部", onAll, selected = !mine && !official)
         }
-        BookFilterMenu(condition?.label ?: "全部成色", listOf(null) + BookCondition.entries,
-            { it?.label ?: "全部成色" }, onCondition)
+        BookFilterMenu(condition?.let { bookConditionLabel(it.name) } ?: "全部成色", listOf(null) + BookCondition.entries,
+            { it?.let { grade -> bookConditionLabel(grade.name) } ?: "全部成色" }, onCondition)
         BookFilterMenu(if (sort == "new") "最新上架" else "价格优先", listOf("new", "price"),
             { if (it == "new") "最新上架" else "价格从低到高" }, onSort)
     }

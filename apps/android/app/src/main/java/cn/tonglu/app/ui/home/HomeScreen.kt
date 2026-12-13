@@ -108,6 +108,7 @@ internal fun HomeScreen(
     widgetShopOpen: Boolean,
     onWidgetShopChange: (Boolean) -> Unit,
     timetableRequest: Int = 0,
+    timetableCourseId: String? = null,
 ) {
     val schools = LocalSchoolNavigation.current
     val school = schools?.school
@@ -132,11 +133,15 @@ internal fun HomeScreen(
     }
     var showTermStartDialog by remember { mutableStateOf(false) }
     var fullscreenTimetable by rememberSaveable { mutableStateOf(false) }
+    var locatedCourse by rememberSaveable { mutableStateOf<String?>(null) }
     var openedRequest by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(active, timetableRequest) {
         if (active && openedRequest != timetableRequest) {
             openedRequest = timetableRequest
-            weekFilter = scheduleState.currentWeek ?: 0
+            val target = scheduleState.courses.find { it.id == timetableCourseId }
+            locatedCourse = target?.name
+            weekFilter = scheduleState.currentWeek?.takeIf { target == null || target.activeInWeek(it) }
+                ?: target?.weeks?.minOrNull() ?: target?.startWeek ?: 0
             fullscreenTimetable = true
         }
     }
@@ -221,8 +226,8 @@ internal fun HomeScreen(
         FullscreenTimetableDialog(
             originBounds = timetableOrigin,
             returnBounds = timetableBounds,
-            courses = visible,
-            allCourses = scheduleState.courses, termStart = scheduleState.termStart, search = search,
+            courses = locatedCourse?.let { name -> visible.filter { it.name == name } } ?: visible,
+            allCourses = scheduleState.courses, termStart = scheduleState.termStart, search = locatedCourse ?: search,
             emptyMessage = emptyMessage,
             weekFilter = weekFilter,
             currentWeek = scheduleState.currentWeek,
@@ -240,7 +245,7 @@ internal fun HomeScreen(
             onRescheduleCourse = onRescheduleCourse,
             // AnimatedTimetableWindow.close 内部已 arm（BACK / 下拉 / 关闭按钮共用），
             // 这里再包一层防御未来新增的关闭路径 —— 重复 arm 无害（只是重置冷却起点）。
-            onDismiss = { OverlayDismissGuard.arm(); fullscreenTimetable = false },
+            onDismiss = { OverlayDismissGuard.arm(); locatedCourse = null; fullscreenTimetable = false },
             onDeleteCourse = deleteCourse,
             snackbar = snackbar,
         )
@@ -564,4 +569,3 @@ private fun TermStartDialog(initial: String?, onDismiss: () -> Unit, onConfirm: 
         dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } },
     )
 }
-

@@ -36,7 +36,17 @@ import java.util.UUID
 data class FeedbackSubmission(val submissionId: String, val title: String, val detail: String, val appVersion: String)
 data class FeedbackReceipt(val receiptId: String, val acceptedAt: String)
 
+data class SearchHit(val id: String, val title: String, val subtitle: String)
+data class GlobalSearchResponse(val books: List<SearchHit>, val posts: List<SearchHit>)
+
 interface TongluApi : BooksApi {
+    @GET("search")
+    suspend fun globalSearch(
+        @Header("Authorization") bearer: String,
+        @Query("q") query: String,
+        @Query("types") types: String = "books,posts",
+    ): GlobalSearchResponse
+
     @GET("community/quickchat")
     suspend fun quickChat(@Header("Authorization") bearer: String): QuickChatFeed
 

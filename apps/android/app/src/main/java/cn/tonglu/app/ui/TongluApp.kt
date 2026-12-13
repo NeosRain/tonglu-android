@@ -493,7 +493,8 @@ private fun TongluAppContent(
             homeWidgetShopOpen = false
         }
     }
-    var search by rememberSaveable { mutableStateOf("") }
+    var showGlobalSearch by remember(state.session?.sessionId) { mutableStateOf(false) }
+    var timetableCourseId by rememberSaveable { mutableStateOf<String?>(null) }
     var communitySearch by rememberSaveable { mutableStateOf("") }
     var toolsAiQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var showCourseDialog by remember { mutableStateOf(false) }
@@ -889,7 +890,7 @@ private fun TongluAppContent(
         if (request.owner == diaryOwner) {
             val link = request.link
             when (link.destination) {
-                "course" -> { openTimetable(); timetableRequest++ }
+                "course" -> { timetableCourseId = null; openTimetable(); timetableRequest++ }
                 "exam" -> examDetailId = link.id
                 "competition" -> { linkedCompetition = link.id; showCompetitions = true }
                 "book", "book-contact" -> link.id?.let {
@@ -1057,14 +1058,15 @@ private fun TongluAppContent(
                 .graphicsLayer { alpha = bottomBarAlpha }
             val mainSearchHeader: @Composable (MainTab) -> Unit = { tab ->
                     TopActionRow(
-                        search = if (tab == MainTab.Community) communitySearch else search,
+                        search = if (tab == MainTab.Community) communitySearch else "",
                         searchHint = if (tab == MainTab.Community) stringResource(R.string.community_search) else null,
-                        onSearchChange = { if (tab == MainTab.Community) communitySearch = it else search = it },
+                        onSearchChange = { if (tab == MainTab.Community) communitySearch = it },
                         avatarName = state.session?.displayName,
                         avatarPath = state.session?.avatarUrl,
                         onOpenProfile = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
                         enabled = !OverlayDismissGuard.cooling(),
                         appGlass = tab == MainTab.Home,
+                        onGlobalSearch = if (tab == MainTab.Home) ({ showGlobalSearch = true }) else null,
                         searchReplacement = if (tab == MainTab.Home && editingHomeWidgets) {
                             { HomeWidgetEditBar({ setWidgetEditing(false) }, Modifier.weight(1f)) }
                         } else null,
@@ -1129,7 +1131,7 @@ private fun TongluAppContent(
                         ) { HomeScreen(
                         scheduleController = schedule,
                         busy = state.busy,
-                        search = if (editingHomeWidgets) "" else search,
+                        search = "",
                         topInset = if (useGlassNav) glassTopInset else 0.dp,
                         safeTop = if (useGlassNav) statusBarTop else 0.dp,
                         headerHidden = { if (editingHomeWidgets) 0f else barAutoHide.hiddenFraction },
@@ -1155,6 +1157,7 @@ private fun TongluAppContent(
                         onTimetableAppearance = timetableAppearance?.let { { timetableAppearanceOpen = true } },
                         examStore = examStore,
                         timetableRequest = timetableRequest,
+                        timetableCourseId = timetableCourseId,
                         highlights = highlights,
                         onOpenPost = { homeFeaturedPostId = it.id },
                         onOpenCommunity = { selectMainTab(MainTab.Community) },
@@ -1199,15 +1202,7 @@ private fun TongluAppContent(
                             if (!useRail) Spacer(Modifier.width(8.dp))
                             if (editingHomeWidgets) {
                                 HomeWidgetEditBar({ setWidgetEditing(false) }, Modifier.weight(1f))
-                            } else SearchField(
-                                value = search,
-                                onValueChange = { search = it },
-                                onGlass = true,
-                                hint = "搜索当前页面",
-                                appGlass = true,
-                                enabled = !topBarCooling,
-                                modifier = Modifier.weight(1f),
-                            )
+                            } else GlobalSearchEntry(Modifier.weight(1f), !topBarCooling) { showGlobalSearch = true }
                             }
                             }
                         }
@@ -1457,6 +1452,29 @@ private fun TongluAppContent(
             cn.tonglu.app.ui.timetable.TimetableAppearanceScreen(
                 timetableAppearance, scheduleState.courses, scheduleState.termStart, scheduleState.currentWeek,
                 onClose = { timetableAppearanceOpen = false },
+            )
+        }
+    }
+    if (showGlobalSearch) key(diaryOwner, schools?.school?.id) {
+        OverlayLayerHost(onClose = { closeLayer { showGlobalSearch = false } }, fadeIfOriginMissing = true) { requestClose ->
+            val sessionId = state.session?.sessionId
+            GlobalSearchScreen(
+                owner = diaryOwner, courses = scheduleState.courses, week = scheduleState.currentWeek,
+                tools = toolPreferences.visibleEntries,
+                classroomsEnabled = schools?.school.usesLiaodongData() && schools?.access(SchoolFeature.CLASSROOM)?.canOpen == true,
+                remote = if (sessionId == null || state.previewMode || schools?.assignmentReady != true ||
+                    schools.assignment.school == null || schools.school?.id != schools.assignment.school?.id) null
+                    else { q -> viewModel.communityAuthorized(sessionId) { globalSearch(it, q) } },
+                onClose = requestClose,
+                onTool = { closeLayer { showGlobalSearch = false; openTool(it) } },
+                onCourse = { closeLayer {
+                    showGlobalSearch = false
+                    timetableCourseId = it
+                    openTimetable()
+                    timetableRequest++
+                } },
+                onBook = { closeLayer { showGlobalSearch = false; booksAccess?.open(BooksEntry(id = it)) } },
+                onPost = { closeLayer { showGlobalSearch = false; homeFeaturedPostId = it } },
             )
         }
     }
@@ -1820,6 +1838,7 @@ private fun TopActionRow(
     onOpenProfile: () -> Unit = {},
     enabled: Boolean = true,
     appGlass: Boolean = false,
+    onGlobalSearch: (() -> Unit)? = null,
     searchReplacement: (@Composable RowScope.() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -1832,7 +1851,9 @@ private fun TopActionRow(
     ) {
         if (searchReplacement == null) SchoolLabel(enabled)
         TopBarAvatar(avatarName, avatarPath, enabled = enabled, size = 38.dp, onClick = onOpenProfile)
-        if (searchReplacement != null) searchReplacement() else SearchField(value = search, onValueChange = onSearchChange,
+        if (searchReplacement != null) searchReplacement()
+        else if (onGlobalSearch != null) GlobalSearchEntry(Modifier.weight(1f), enabled, onGlobalSearch)
+        else SearchField(value = search, onValueChange = onSearchChange,
             hint = searchHint ?: "搜索当前页面", enabled = enabled, modifier = Modifier.weight(1f),
             headerColors = if (appGlass) null else headerSearchColors(AppColors.Header, AppTheme.darkState),
             appGlass = appGlass)

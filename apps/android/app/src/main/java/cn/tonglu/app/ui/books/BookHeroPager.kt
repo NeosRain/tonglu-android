@@ -79,7 +79,7 @@ internal fun BookHeroPager(
         HorizontalPager(
             state = pager,
             modifier = modifier.fillMaxWidth().height((if (wide) 276.dp else 306.dp) * fontScale)
-                .clip(RoundedCornerShape(18.dp)),
+                .clip(RoundedCornerShape(BookSize.corner)),
         ) { page ->
             val hero = slides[page]
             when (hero) {
@@ -128,7 +128,7 @@ private fun BookHeroSlide(
     onClick: () -> Unit,
     art: @Composable (Dp) -> Unit,
 ) {
-    val inset = if (wide) 24.dp else 16.dp
+    val inset = if (wide) BookSize.wideInset else BookSize.inset
     val largeText = LocalDensity.current.fontScale >= 1.4f
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(hero.start, hero.end)))) {
         Canvas(Modifier.matchParentSize()) {
@@ -153,7 +153,7 @@ private fun BookHeroSlide(
             contentAlignment = Alignment.CenterEnd) {
             art(artWidth)
         }
-        Column(Modifier.fillMaxSize().padding(horizontal = inset, vertical = 12.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = inset, vertical = BookSize.gap)) {
             Column(Modifier.width(copyWidth - inset).weight(1f).padding(top = 5.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(label, color = hero.accent, style = MaterialTheme.typography.labelMedium,
@@ -204,7 +204,7 @@ private fun BookHeroFan(rows: List<BookListing>, width: Dp, wide: Boolean) {
             }
             BookPosterCover(posters[index], Modifier.align(Alignment.TopEnd).padding(top = y, end = x)
                 .width(if (index == 0) coverWidth else coverWidth * .90f)
-                .rotate(angle).shadow(9.dp, RoundedCornerShape(5.dp)))
+                .rotate(angle).shadow(9.dp, RoundedCornerShape(BookSize.coverCorner)))
         }
     }
 }

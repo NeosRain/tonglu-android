@@ -72,16 +72,16 @@ internal fun BooksMine(
             modifier = Modifier.launchOrigin(wantedOrigin)) { Text("发求购") }
     }) {
         LazyRow(Modifier.fillMaxWidth().selectableGroup(), state = tabScroll,
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            contentPadding = PaddingValues(horizontal = BookSize.inset),
+            horizontalArrangement = Arrangement.spacedBy(BookSize.small)) {
             items(MineTab.entries.filter { it != MineTab.BUYBACK || repository != null }) { item ->
                 BookChip(item.label, { tab = item; operation.error = null }, selected = tab == item, enabled = !operation.busy)
             }
         }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(horizontal = BookSize.inset, vertical = BookSize.inset),
+            verticalArrangement = Arrangement.spacedBy(BookSize.small),
         ) {
             if (error != null) {
                 item { BookErrorText(error.message) { attempt++ } }
@@ -91,19 +91,19 @@ internal fun BooksMine(
                 MineTab.LISTINGS -> {
                     listingEmptyState(listings.value.size)?.let { empty ->
                         item {
-                            Column(Modifier.fillParentMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
-                                Text(empty.message, style = MaterialTheme.typography.bodyMedium, color = BooksColors.secondary)
-                                BookActionButton(empty.action, onPublish)
-                            }
+                            BookEmptyState(empty.message, "扫一下 ISBN，把闲置教材转给学弟学妹",
+                                empty.action, onPublish, Modifier.padding(top = BookSize.inset))
                         }
                     }
                     itemsIndexed(listings.value, key = { _, listing -> listing.id }) { index, listing ->
-                        BookListingRow(listing, listingPosters[index], onClick = { onDetail(listing.id) })
+                        BookListingCard(listing, listingPosters[index], onClick = { onDetail(listing.id) })
                     }
                 }
                 MineTab.REQUESTS -> {
-                    if (requests.value.isEmpty()) item { BookStatement("还没有发出购书请求") }
+                    if (requests.value.isEmpty()) item {
+                        BookEmptyState("还没有发出购书请求", "在书籍详情点「我想要」后可在这里查看",
+                            "返回", onBack, Modifier.padding(top = BookSize.inset))
+                    }
                     itemsIndexed(requests.value, key = { _, request -> request.id }) { index, request ->
                         val listing = checkNotNull(request.listing) { "我的购书请求缺少上架记录" }
                         val canOpen = when (listing.status) {
@@ -111,12 +111,15 @@ internal fun BooksMine(
                             BookListingStatus.SOLD -> request.status == BookRequestStatus.DONE
                             else -> false
                         }
-                        BookListingRow(listing, requestPosters[index], supporting = request.status.label,
+                        BookListingCard(listing, requestPosters[index], supporting = request.status.label,
                             onClick = if (canOpen) ({ onDetail(listing.id) }) else null)
                     }
                 }
                 MineTab.WANTED -> {
-                    if (wanted.value.isEmpty()) item { BookStatement("还没有求购记录") }
+                    if (wanted.value.isEmpty()) item {
+                        BookEmptyState("还没有求购记录", "发布求购，匹配到新书时会收到通知",
+                            "＋发布求购", onWanted, Modifier.padding(top = BookSize.inset))
+                    }
                     items(wanted.value, key = BookWanted::id) { row ->
                         BookSection {
                             row.keyword?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
@@ -130,7 +133,10 @@ internal fun BooksMine(
                     val orders = buyback.value
                     operation.error?.let { item { BookErrorText(it) } }
                     if (orders.isEmpty()) {
-                        item { BookStatement("还没有收书预约") }
+                        item {
+                            BookEmptyState("还没有收书预约", "预约成功后可在这里查看时间和地点",
+                                "返回", onBack, Modifier.padding(top = BookSize.inset))
+                        }
                     } else {
                         val now = System.currentTimeMillis()
                         val next = orders.asSequence().filter { it.status == BuybackOrderStatus.BOOKED }
@@ -143,24 +149,24 @@ internal fun BooksMine(
                             BigDecimal.valueOf(paidAmounts.sumOf(Int::toLong), 2).stripTrailingZeros().toPlainString()
                         val history = orders.filterNot { it.id == next?.id }
                         val posters = distinctBookPosters((listOfNotNull(next) + history).map {
-                            bookPoster(it.isbn, it.title, condition = it.condition.label)
+                            bookPoster(it.isbn, it.title, condition = bookConditionLabel(it.condition.name))
                         })
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                                BookStatement("你的收书记录。")
+                            Column(verticalArrangement = Arrangement.spacedBy(BookSize.inset)) {
+                                BookSectionLabel("收书记录")
                                 BookFigureTrio(listOf(paid.size.toString() to "已卖出", received to "实收（元）",
                                     orders.count { it.status == BuybackOrderStatus.BOOKED }.toString() to "待送达"))
                             }
                         }
                         if (next != null) item(key = next.id) {
-                            Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(Modifier.padding(top = BookSize.inset), verticalArrangement = Arrangement.spacedBy(BookSize.gap)) {
                                 BookSectionLabel("下一场收书")
                                 BuybackTicket(next, posters.first())
                                 BookSecondaryButton("取消预约", { cancelOrder = next }, enabled = !operation.busy)
                             }
                         }
                         if (history.isNotEmpty()) item {
-                            BookSectionLabel(if (next == null) "预约记录" else "其他预约", Modifier.padding(top = 20.dp))
+                            BookSectionLabel(if (next == null) "预约记录" else "其他预约", Modifier.padding(top = BookSize.inset))
                         }
                         itemsIndexed(history, key = { _, order -> order.id }) { index, order ->
                             BuybackOrderRow(order, posters[index + if (next == null) 0 else 1], operation.busy) { cancelOrder = order }
@@ -210,24 +216,25 @@ internal fun BooksMine(
 @Composable
 private fun BuybackTicket(order: BuybackOrder, poster: BookPoster) {
     val session = order.session
-    val tearWidth = 84.dp
-    BookSlip(tearWidth) {
-        Row(Modifier.weight(1f).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+    val priceWidth = 84.dp
+    BookSlip {
+        Row(Modifier.weight(1f).padding(BookSize.gap), horizontalArrangement = Arrangement.spacedBy(BookSize.gap),
             verticalAlignment = Alignment.CenterVertically) {
             BookPosterCover(poster, Modifier.width(60.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(order.title, style = MaterialTheme.typography.titleMedium)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BookSize.tight)) {
+                BookTitle(order.title)
                 Text(bookSessionTime(session.startsAt, session.endsAt), color = BooksColors.secondary,
                     style = MaterialTheme.typography.bodySmall)
                 Text(session.place, color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
-                Text("${order.status.label} · ${order.condition.label}", style = MaterialTheme.typography.labelSmall)
+                BookTag(order.status.label, highlighted = true)
+                BookTag(bookConditionLabel(order.condition.name))
                 order.rejectReason?.takeIf(String::isNotBlank)?.let { Text("拒收原因 · $it", color = BooksColors.secondary) }
             }
         }
-        Column(Modifier.width(tearWidth).padding(horizontal = 6.dp, vertical = 12.dp),
+        Column(Modifier.width(priceWidth).padding(horizontal = BookSize.small, vertical = BookSize.gap),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("预估", color = BooksColors.moss, style = MaterialTheme.typography.labelSmall)
-            Text(formatBuybackPrice(order.quotedPrice), style = MaterialTheme.typography.headlineSmall)
+            Text("预估", color = BooksColors.accent, style = MaterialTheme.typography.labelSmall)
+            BookPrice(order.quotedPrice)
             order.finalPrice?.let { Text("实收 ${formatBuybackPrice(it)}", style = MaterialTheme.typography.labelSmall) }
         }
     }
@@ -238,12 +245,13 @@ private fun BuybackOrderRow(order: BuybackOrder, poster: BookPoster, busy: Boole
     val session = order.session
     val canCancel = order.status == BuybackOrderStatus.BOOKED &&
         bookTimestampMillis(session.startsAt)?.let { it > System.currentTimeMillis() } == true
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-        BookPosterCover(poster, Modifier.width(60.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(order.title, style = MaterialTheme.typography.titleMedium)
+    BookSlip {
+        BookPosterCover(poster, Modifier.padding(start = BookSize.gap).width(60.dp))
+        Column(Modifier.weight(1f).padding(BookSize.gap), verticalArrangement = Arrangement.spacedBy(BookSize.tight)) {
+            BookTitle(order.title)
             val received = order.finalPrice?.let { " · 实收 ${formatBuybackPrice(it)}" }.orEmpty()
-            Text("${order.status.label} · 预估 ${formatBuybackPrice(order.quotedPrice)}$received", color = BooksColors.secondary,
+            BookTag(bookConditionLabel(order.condition.name), highlighted = true)
+            Text("${order.status.label} · 预估 ${formatBuybackPrice(order.quotedPrice)}$received", color = BooksColors.price,
                 style = MaterialTheme.typography.bodySmall)
             Text("${bookSessionTime(session.startsAt, session.endsAt)} · ${session.place}",
                 color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
@@ -276,10 +284,10 @@ internal fun BookWantedForm(
     val normalized = normalizeBookIsbn(isbn)
     val enabled = keyword.isNotBlank() || normalized != null
     BooksPage("发布求购", { if (!operation.busy) onBack() }) {
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(BookSize.inset),
+            verticalArrangement = Arrangement.spacedBy(BookSize.gap)) {
             BookSection {
-                BookStatement("你在找哪本书？")
+                BookSectionLabel("你在找哪本书？")
                 course?.let { Text("课程 · $it", fontWeight = FontWeight.Medium) }
                 Text("填写 ISBN 或书名关键词，匹配到新上架的书时会收到站内消息。", color = BooksColors.secondary)
                 BookField("ISBN", isbn, {
@@ -299,7 +307,7 @@ internal fun BookWantedForm(
                 mutate({ repository.call { createBookWanted(it, CreateBookWanted(normalized, keyword.bookOptional())) } }, onSaved)
             },
             enabled = !operation.busy && enabled && (isbn.isBlank() || normalized != null),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = BookSize.inset, vertical = BookSize.small),
         )
     }
     if (scanning) {

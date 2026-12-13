@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.books.*
@@ -150,16 +149,16 @@ internal fun BookPublish(
     }
     BooksPage(if (edit) "编辑二手书" else "发布二手书", { if (!operation.busy) onBack() }, example = example) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(BookSize.inset),
+            verticalArrangement = Arrangement.spacedBy(BookSize.inset),
         ) {
-            if (edit) BookStatement("更新你的挂书。")
+            if (edit) BookSectionLabel("更新你的挂书。")
             if (!edit) BookSection {
                 BookSectionLabel("书目信息")
                 if (!ready) {
                     BookField("ISBN（必填）", isbn, { isbn = it; operation.error = null }, 40, enabled = enabled)
                     val scanOrigin = rememberLaunchSource("book-isbn-scan", 20.dp)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(BookSize.small), itemVerticalAlignment = Alignment.CenterVertically) {
                         BookSecondaryButton("扫 ISBN", { scanOrigin.launch { scanning = true } },
                             enabled = enabled, modifier = Modifier.launchOrigin(scanOrigin))
                         BookActionButton(if (operation.busy) "查找中…" else "查找书目", { lookup(isbn) },
@@ -185,7 +184,7 @@ internal fun BookPublish(
             }
             if (edit || ready) {
                 BookSection {
-                    if (edit) Text(initialBook?.title.orEmpty(), fontWeight = FontWeight.Medium)
+                    if (edit) BookTitle(initialBook?.title.orEmpty())
                     val book = metadata
                     val buybackPrice = book?.buyback?.takeIf { it.accepting }?.prices?.get(condition)
                     if (!edit && !example && book != null && buybackPrice != null && onBuyback != null) {
@@ -195,15 +194,16 @@ internal fun BookPublish(
                             enabled = enabled,
                         )
                     }
-                    BookField("交易价格（元，填 0 为赠送）", price, { price = it }, 12, enabled = enabled,
+                    BookField("交易价格（元，填 0 为免费）", price, { price = it }, 12, enabled = enabled,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    if (priceCents != null) BookPrice(priceCents, book?.listPrice ?: listPriceCents)
                     if (price.isNotBlank() && priceCents == null) BookErrorText("请输入 0–1000 元，最多两位小数")
                     if (!edit) {
                         Text("成色", color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
-                        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(BookSize.small)) {
                             BookCondition.entries.forEach { choice ->
                                 BookChip(
-                                    choice.label,
+                                    bookConditionLabel(choice.name),
                                     onClick = { condition = choice },
                                     enabled = enabled,
                                     selected = condition == choice,
@@ -224,7 +224,7 @@ internal fun BookPublish(
                     BookSection {
                         BookSectionLabel("照片（${photos.size}/$MAX_BOOK_PHOTOS）")
                         photos.forEachIndexed { index, photo ->
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BookSize.small)) {
                                 BookImage(photo.uri, "第 ${index + 1} 张照片", Modifier.size(56.dp)
                                     .clickable(enabled = enabled, role = Role.Button, onClickLabel = "预览照片") {
                                         previewImageId = photo.id
@@ -246,13 +246,13 @@ internal fun BookPublish(
                                 onClick = photoPicker,
                                 enabled = enabled,
                                 modifier = Modifier.size(80.dp),
-                                shape = RoundedCornerShape(12.dp),
-                                color = BooksColors.slip,
+                                shape = RoundedCornerShape(BookSize.corner),
+                                color = BooksColors.chip,
                                 contentColor = if (enabled) BooksColors.ink else BooksColors.secondary,
                             ) {
                                 Column(
                                     Modifier.fillMaxSize(),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                                    verticalArrangement = Arrangement.spacedBy(BookSize.tight, Alignment.CenterVertically),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
                                     Icon(Icons.Rounded.Add, contentDescription = null)
@@ -286,7 +286,7 @@ internal fun BookPublish(
             BookErrorText(operation.error)
         }
 
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = BookSize.inset, vertical = BookSize.small), verticalArrangement = Arrangement.spacedBy(BookSize.tight)) {
             val problem = if (schoolPicker != null) BOOK_SCHOOL_REQUIRED else readyProblem
             if (!operation.busy && problem != null) {
                 Text(problem, color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)

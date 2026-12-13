@@ -11,6 +11,15 @@ import retrofit2.http.Query
 import retrofit2.http.QueryMap
 
 interface BooksApi {
+    @GET("courier")
+    suspend fun courierOrders(@Header("Authorization") bearer: String, @Query("scope") scope: String): List<CourierOrder>
+
+    @POST("courier")
+    suspend fun createCourierOrder(@Header("Authorization") bearer: String, @Body input: CreateCourierOrder)
+
+    @POST("courier/{id}")
+    suspend fun changeCourierOrder(@Header("Authorization") bearer: String, @Path("id") id: String, @Body input: CourierChange)
+
     @GET("books/isbn/{isbn}")
     suspend fun bookIsbn(@Header("Authorization") bearer: String, @Path("isbn") isbn: String): BookMetadata
 

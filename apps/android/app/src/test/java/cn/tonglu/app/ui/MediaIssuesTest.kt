@@ -57,8 +57,8 @@ class MediaIssuesTest {
     @Test fun 我的二手书为空时显示去发布() {
         // 场景：我发布的加载成功且为空，应显示提示和发布入口（issue #016）
         val empty = requireNotNull(listingEmptyState(0))
-        assertEquals("还没有发布过二手书", empty.message)
-        assertEquals("去发布", empty.action)
+        assertEquals("还没有在卖的书", empty.message)
+        assertEquals("＋去发布二手书", empty.action)
     }
 
     @Test fun 已有发布时不显示空状态() {

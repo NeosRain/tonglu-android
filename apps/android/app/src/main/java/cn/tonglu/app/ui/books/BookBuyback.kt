@@ -56,7 +56,7 @@ internal fun BookBuyback(
     }
     val result = quote?.value
     val bookTitle = catalog?.value?.title ?: result?.title
-    val poster = queriedIsbn?.let { bookPoster(it, bookTitle.orEmpty(), condition = condition?.label) }
+    val poster = queriedIsbn?.let { bookPoster(it, bookTitle.orEmpty(), condition = condition?.let { bookConditionLabel(it.name) }) }
     val chosenCondition = condition
     val chosenPrice = chosenCondition?.let { result?.takeIf { quote -> quote.accepting }?.prices?.get(it) }
     val sessions = if (chosenPrice != null) {
@@ -77,23 +77,23 @@ internal fun BookBuyback(
 
     BooksPage("卖给平台", { if (enabled) onBack() }) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(BookSize.inset),
+            verticalArrangement = Arrangement.spacedBy(BookSize.inset),
         ) {
-            BookStatement("把用完的书，\n卖给平台。")
+            BookSectionLabel("把用完的书，卖给平台。")
             BookSection {
                 if (queriedIsbn == null) {
                     BookField("ISBN（必填）", isbn, { isbn = it }, 40)
                     if (isbn.isNotBlank() && normalized == null) BookErrorText("ISBN 格式或校验位不正确")
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(BookSize.small)) {
                         BookSecondaryButton("扫 ISBN", { scanning = true })
                         BookActionButton("查询收价", { queriedIsbn = normalized }, enabled = normalized != null)
                     }
                 } else {
-                    if (catalog?.value == null) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (catalog?.value == null) Row(horizontalArrangement = Arrangement.spacedBy(BookSize.gap), verticalAlignment = Alignment.CenterVertically) {
                         if (poster != null) BookPosterCover(poster, Modifier.width(60.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            result?.title?.takeIf(String::isNotBlank)?.let { Text(it, fontWeight = FontWeight.Medium) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(BookSize.tight)) {
+                            result?.title?.takeIf(String::isNotBlank)?.let { BookTitle(it) }
                             Text("ISBN · $queriedIsbn", color = BooksColors.secondary)
                         }
                     }
@@ -118,7 +118,7 @@ internal fun BookBuyback(
                         BookCondition.entries.forEach { grade ->
                             val price = result.prices?.get(grade)
                             BuybackChoice(
-                                "${grade.label} · ${price?.let(::formatBuybackPrice) ?: "暂无收价"}",
+                                "${bookConditionLabel(grade.name)} · ${price?.let(::formatBuybackPrice) ?: "暂无收价"}",
                                 buybackConditionDescription(grade),
                                 selected = condition == grade,
                                 enabled = enabled && price != null,
@@ -129,13 +129,14 @@ internal fun BookBuyback(
                         }
                     }
                 }
-                if (sessions != null) BookSection {
+                if (sessions?.value?.isEmpty() == true) {
+                    BookEmptyState("暂无开放场次", "稍后可再查询可预约的时间", "重新查询", { sessionsAttempt++ })
+                } else if (sessions != null) BookSection {
                     BookSectionLabel("选择收书场次")
                     val open = sessions.value
                     when {
                         sessions.error != null -> BookErrorText(sessions.error.message) { sessionsAttempt++ }
                         open == null -> BookLoading()
-                        open.isEmpty() -> Text("暂无开放场次", color = BooksColors.secondary)
                         else -> Column(Modifier.selectableGroup()) {
                             open.forEach { slot ->
                                 BuybackChoice(
@@ -174,7 +175,7 @@ internal fun BookBuyback(
                         }
                     }
                 },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = BookSize.inset, vertical = BookSize.small),
                 enabled = enabled && contactValue.isNotBlank(),
             )
         }
@@ -197,13 +198,13 @@ private fun BuybackChoice(
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
-            .padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(vertical = BookSize.small),
+        horizontalArrangement = Arrangement.spacedBy(BookSize.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(selected, onClick = null, enabled = enabled)
         Column(Modifier.weight(1f)) {
-            Text(title, color = BooksColors.ink)
+            BookTag(title, highlighted = selected, maxLines = 2)
             Text(description, color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
         }
     }
