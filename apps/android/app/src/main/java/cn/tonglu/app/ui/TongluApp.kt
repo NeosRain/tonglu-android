@@ -78,6 +78,7 @@ import androidx.compose.ui.geometry.Rect
 
 import android.os.Build
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -1307,7 +1308,7 @@ private fun TongluAppContent(
                     selectedTab = if (GlassTokens.DarkGlass) mainPager.targetPage else selectedTab,
                     onSelect = tabNavigator::select,
                     modifier = bottomBarModifier,
-                    appGlass = appGlass,
+                    material = bottomBarMaterial(currentTab, ThemeCanvas.wallpaperActive, AppColors.palette),
                 )
             }
             if (useRail && !navigationImeVisible && !homeWidgetShopOpen) TabletNavigationRail(
@@ -1871,8 +1872,9 @@ internal fun CoolapkNavigationBar(
     selectedTab: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    appGlass: Boolean = false,
+    material: BottomBarMaterial = BottomBarMaterial(false, AppColors.SurfaceOpaque, AppColors.Divider),
 ) {
+    val appGlass = material.appGlass
     val dark = GlassTokens.DarkGlass
     val shape = RoundedCornerShape(GlassBottomTokens.CornerDp.dp)
     val position = if (dark) {
@@ -1885,8 +1887,9 @@ internal fun CoolapkNavigationBar(
             .widthIn(max = (tabs.size * GlassBottomTokens.NavigationSlotWidthDp + 8f).dp)
             .fillMaxWidth()
             .then(if (appGlass) Modifier.appSurface(AppSurfaceCapsule, backdrop = null)
-                else if (dark && ThemeCanvas.wallpaperActive) Modifier.darkNavigationBorder(shape) else Modifier),
-        color = if (appGlass) Color.Transparent else GlassTokens.navigationSurface(AppColors.SurfaceOpaque, dark, glass = false),
+                else if (material.outline != null) Modifier.border(.5.dp, material.outline, shape)
+                else if (dark) Modifier.darkNavigationBorder(shape) else Modifier),
+        color = material.fill,
         shape = shape,
         shadowElevation = if (appGlass || !ThemeCanvas.wallpaperActive) 0.dp else 4.dp,
     ) {

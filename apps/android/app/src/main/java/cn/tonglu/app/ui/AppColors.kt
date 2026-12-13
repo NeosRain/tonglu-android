@@ -159,7 +159,7 @@ internal fun headerForeground(header: Color): Color =
 /** 全应用的语义色。强调色按钮使用对应的 [OnAccent]，顶栏用独立前景保证可读。 */
 object AppColors {
     private val dark: Boolean get() = AppTheme.darkState
-    private val palette: PaletteColors get() = ThemeAccent.palette.colors(dark)
+    internal val palette: PaletteColors get() = ThemeAccent.palette.colors(dark)
 
     val CanvasOpaque: Color get() = palette.canvas
     val Canvas: Color get() = ThemeCanvas.resolve(CanvasOpaque)
@@ -167,6 +167,7 @@ object AppColors {
     /** 卡片可透出用户自选壁纸；全屏容器和浮层使用 [SurfaceOpaque]。 */
     val Surface: Color get() = ThemeCanvas.resolveCard(SurfaceOpaque, dark)
     val SurfaceOpaque: Color get() = palette.surface
+    internal val iconTile: IconTileColors get() = iconTileColors(ThemeAccent.palette, palette, Accent)
     val ChipIdle: Color get() = palette.chipIdle
     val SurfaceGlass: Color get() = palette.surfaceGlass
     val CourseGlass: Color get() = SurfaceOpaque.copy(alpha = if (dark) .58f else .62f)

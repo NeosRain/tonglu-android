@@ -243,13 +243,12 @@ internal fun EditPublicProfileScreen(
                     }
                 }
                 ProfileGroup {
-                    EditProfileRow(ProfileEditField.Name, profile.displayName, Icons.Rounded.Person, ProfileBlue, !busy) { field = it }
-                    EditProfileRow(ProfileEditField.Bio, profile.bio.orEmpty(), Icons.Rounded.Badge, ProfileGreen, !busy) { field = it }
-                    EditProfileRow(ProfileEditField.Tags, profile.profileTags.joinToString(" · "), Icons.Rounded.Label, ProfileOrange, !busy) { field = it }
+                    EditProfileRow(ProfileEditField.Name, profile.displayName, Icons.Rounded.Person, !busy) { field = it }
+                    EditProfileRow(ProfileEditField.Bio, profile.bio.orEmpty(), Icons.Rounded.Badge, !busy) { field = it }
+                    EditProfileRow(ProfileEditField.Tags, profile.profileTags.joinToString(" · "), Icons.Rounded.Label, !busy) { field = it }
                 }
                 ProfileGroup {
-                    EditProfileRow(ProfileEditField.Privacy, visibilityLabel(privacy.profileVisibility), Icons.Rounded.Lock,
-                        ProfilePurple, !busy) { field = it }
+                    EditProfileRow(ProfileEditField.Privacy, visibilityLabel(privacy.profileVisibility), Icons.Rounded.Lock, !busy) { field = it }
                 }
             }
         }
@@ -304,13 +303,13 @@ internal fun EditPublicProfileScreen(
 
 @Composable
 private fun EditProfileRow(
-    field: ProfileEditField, value: String, icon: ImageVector, color: Color, enabled: Boolean,
+    field: ProfileEditField, value: String, icon: ImageVector, enabled: Boolean,
     onOpen: (ProfileEditField) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().clickable(enabled = enabled) { onOpen(field) }
         .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProfileIcon(icon, color)
+        ProfileIcon(icon)
         Text(field.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Text(value.ifBlank { "未填写" }, Modifier.weight(1f, fill = false),
             color = AppColors.TextSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis,

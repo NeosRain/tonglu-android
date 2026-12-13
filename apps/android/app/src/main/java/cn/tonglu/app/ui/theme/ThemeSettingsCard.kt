@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.ui.AppPalette
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.AppTheme
+import cn.tonglu.app.ui.paletteSwatch
 import kotlin.math.roundToInt
 
 /**
@@ -67,8 +69,8 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AppPalette.entries.forEach { preset ->
-                val colors = preset.colors(isDark = false)
                 val selected = !ThemeAccent.isCustom && ThemeAccent.palette == preset
+                val sample = paletteSwatch(preset, AppTheme.darkState, selected, AppColors.palette)
                 Column(
                     Modifier.widthIn(min = 64.dp).heightIn(min = 48.dp)
                         .selectable(selected, role = Role.RadioButton) {
@@ -81,16 +83,16 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
                         Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(colors.accent)
+                            .background(sample.fill)
                             .border(
-                                width = if (selected) 2.5.dp else 1.dp,
-                                color = if (selected) AppColors.TextPrimary else AppColors.Divider,
+                                width = sample.width,
+                                color = sample.outline,
                                 shape = CircleShape,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (selected) {
-                            Text("✓", color = colors.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("✓", color = sample.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Text(

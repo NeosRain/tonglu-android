@@ -3,7 +3,6 @@ package cn.tonglu.app.ui.tools
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import cn.tonglu.app.data.CampusService
 import cn.tonglu.app.data.CampusServices
@@ -47,40 +46,39 @@ internal data class ToolEntry(
     val title: String,
     val icon: ImageVector,
     val group: ToolGroup,
-    val tone: ToolTone,
 ) {
     val id: String get() = destination.id
 }
 
 internal object ToolCatalog {
-    val allTools = ToolEntry(ToolDestination.Page.AllTools, "全部工具", Icons.Outlined.Apps, ToolGroup.Campus, ToolTone.Slate)
-    val classroom = ToolEntry(ToolDestination.Page.EmptyClassroom, "空教室", Icons.Outlined.MeetingRoom, ToolGroup.Campus, ToolTone.Teal)
+    val allTools = ToolEntry(ToolDestination.Page.AllTools, "全部工具", Icons.Outlined.Apps, ToolGroup.Campus)
+    val classroom = ToolEntry(ToolDestination.Page.EmptyClassroom, "空教室", Icons.Outlined.MeetingRoom, ToolGroup.Campus)
     fun classroomMatch(query: String): Boolean {
         val keyword = query.trim()
         return keyword.isNotEmpty() && (classroom.title.contains(keyword) || "找自习室".contains(keyword))
     }
     val campusWebsites = ToolEntry(
-        ToolDestination.Page.CampusWebsites, "校园网站", Icons.Outlined.Language, ToolGroup.Campus, ToolTone.Teal,
+        ToolDestination.Page.CampusWebsites, "校园网站", Icons.Outlined.Language, ToolGroup.Campus,
     )
     val entries = listOf(
-        ToolEntry(ToolDestination.Page.Exams, "考试日历", Icons.Outlined.CalendarToday, ToolGroup.Study, ToolTone.Blue),
-        ToolEntry(ToolDestination.Page.Competitions, "竞赛", Icons.Outlined.EmojiEvents, ToolGroup.Study, ToolTone.Amber),
-        ToolEntry(ToolDestination.Page.CampusMap, "校园地图", Icons.Outlined.Place, ToolGroup.Campus, ToolTone.Green),
+        ToolEntry(ToolDestination.Page.Exams, "考试日历", Icons.Outlined.CalendarToday, ToolGroup.Study),
+        ToolEntry(ToolDestination.Page.Competitions, "竞赛", Icons.Outlined.EmojiEvents, ToolGroup.Study),
+        ToolEntry(ToolDestination.Page.CampusMap, "校园地图", Icons.Outlined.Place, ToolGroup.Campus),
     ) + listOf(
         CampusServices.all.first { it.id == CampusServices.BOOKS }.toTool(),
-        ToolEntry(ToolDestination.Page.Library, "书库", Icons.Outlined.LocalLibrary, ToolGroup.Study, ToolTone.Violet),
-        ToolEntry(ToolDestination.Page.English, "英语", Icons.Outlined.Translate, ToolGroup.Study, ToolTone.Blue),
-        ToolEntry(ToolDestination.Page.Questions, "题库", Icons.Outlined.Quiz, ToolGroup.Study, ToolTone.Teal),
-        ToolEntry(ToolDestination.Page.StudyPlan, "学习计划", Icons.Outlined.EventNote, ToolGroup.Study, ToolTone.Green),
-        ToolEntry(ToolDestination.Page.CourseNotes, "课堂笔记", Icons.Outlined.EditNote, ToolGroup.Study, ToolTone.Violet),
-        ToolEntry(ToolDestination.Page.Pomodoro, "番茄钟", Icons.Outlined.Timer, ToolGroup.Study, ToolTone.Rose),
+        ToolEntry(ToolDestination.Page.Library, "书库", Icons.Outlined.LocalLibrary, ToolGroup.Study),
+        ToolEntry(ToolDestination.Page.English, "英语", Icons.Outlined.Translate, ToolGroup.Study),
+        ToolEntry(ToolDestination.Page.Questions, "题库", Icons.Outlined.Quiz, ToolGroup.Study),
+        ToolEntry(ToolDestination.Page.StudyPlan, "学习计划", Icons.Outlined.EventNote, ToolGroup.Study),
+        ToolEntry(ToolDestination.Page.CourseNotes, "课堂笔记", Icons.Outlined.EditNote, ToolGroup.Study),
+        ToolEntry(ToolDestination.Page.Pomodoro, "番茄钟", Icons.Outlined.Timer, ToolGroup.Study),
         classroom,
     ) + CampusServices.all.filter { it.id != CampusServices.BOOKS && it.group != ServiceGroup.CAMPUS }
         .map { it.toTool() } + listOf(
         campusWebsites,
         // 默认快捷入口取目录中最靠前的四项，新工具接在原有入口之后。
-        ToolEntry(ToolDestination.Page.ScheduleImport, "教务导入", Icons.Outlined.School, ToolGroup.Campus, ToolTone.Blue),
-        ToolEntry(ToolDestination.Page.Scores, "成绩", Icons.Outlined.Assessment, ToolGroup.Campus, ToolTone.Violet),
+        ToolEntry(ToolDestination.Page.ScheduleImport, "教务导入", Icons.Outlined.School, ToolGroup.Campus),
+        ToolEntry(ToolDestination.Page.Scores, "成绩", Icons.Outlined.Assessment, ToolGroup.Campus),
     )
 
     val websiteEntries = (CampusServices.inGroup(ServiceGroup.CAMPUS) + CampusServices.portal).map { it.toTool() }
@@ -125,26 +123,5 @@ private fun CampusService.toTool(): ToolEntry {
         "psy" -> Icons.Outlined.FavoriteBorder
         else -> Icons.AutoMirrored.Outlined.Article
     }
-    val tone = when (id) {
-        CampusServices.BOOKS, "netdisk", "jw", "chaoxing", "teaching" -> ToolTone.Blue
-        CampusServices.DIARY_PLANS, "sc", "payment" -> ToolTone.Amber
-        CampusServices.DIARY_HABITS, "lab" -> ToolTone.Green
-        "localsend", "school", "portal" -> ToolTone.Teal
-        "lib", "xg" -> ToolTone.Violet
-        "admissions", "psy" -> ToolTone.Rose
-        else -> ToolTone.Slate
-    }
-    return ToolEntry(ToolDestination.Service(this), name, icon, group, tone)
-}
-
-internal enum class ToolTone(private val light: Color, private val dark: Color) {
-    Blue(Color(0xFF395FBA), Color(0xFF506795)),
-    Teal(Color(0xFF14736E), Color(0xFF476F70)),
-    Green(Color(0xFF367247), Color(0xFF52705B)),
-    Amber(Color(0xFF906017), Color(0xFF7C674A)),
-    Rose(Color(0xFFA1475A), Color(0xFF865968)),
-    Violet(Color(0xFF7450A1), Color(0xFF715F88)),
-    Slate(Color(0xFF566474), Color(0xFF606A77));
-
-    fun color(isDark: Boolean): Color = if (isDark) dark else light
+    return ToolEntry(ToolDestination.Service(this), name, icon, group)
 }

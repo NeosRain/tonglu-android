@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "ed241ffb1043c1d843f9fd0365de666901494b5e",
+  "sourceCommit": "c66c623389254139ce59a8f39f79c187e0b7984a",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26453,
-      "sha256": "5f59108ffbbafe15548110eb6e33fc2380b883db8b152ddb48662c5249cf4382"
+      "sha256": "5cbf438661b1865a6e114aec37a4215d02ae574b175653561224a273f5fb37cf"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -1341,8 +1341,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/AppColors.kt",
-      "bytes": 8987,
-      "sha256": "861c1a0188f81e1408bf81183db37523fe2e11406ef14e2a5f67588d7dc42636"
+      "bytes": 9092,
+      "sha256": "feba7aab4685584ee81309d011adbb5bdc50c5cb43fe6739ca5ffb7e535b9bd3"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/AppMaterialColors.kt",
@@ -2421,8 +2421,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/profile/EditPublicProfileScreen.kt",
-      "bytes": 22095,
-      "sha256": "17352df409b108367c85bee4b8c2c0dc2f99218f89a66820e54c81d3b32bb7ca"
+      "bytes": 21992,
+      "sha256": "cf7c9657c0b0238e4369dc3644c5839c562b9cb6014d4d6a031cd1e197fa784b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/profile/FeedbackDialog.kt",
@@ -2471,8 +2471,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/profile/ProfileScreen.kt",
-      "bytes": 65393,
-      "sha256": "3d251df2f1d0977a21995e311f84a034b18441e87a379197426c81b45ea37945"
+      "bytes": 64447,
+      "sha256": "ab6fe6bdf1b5f9d28c1d89d6ef5a37096168df5cdf4021cc118b18840353ef9d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/profile/ProfileTopicHistory.kt",
@@ -2716,8 +2716,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/theme/ThemeSettingsCard.kt",
-      "bytes": 13803,
-      "sha256": "c27bf638d1649ec6ee582dd0d9baf069c167854ae1ded287b2dae9591eba9efe"
+      "bytes": 13848,
+      "sha256": "f9ed40af69ed08f43a7a850a1e1551d835e93eee492bbfa4d82777ee74110d4b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/theme/ThemeWallpaper.kt",
@@ -2738,6 +2738,11 @@
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/theme/WallpaperRenderer.kt",
       "bytes": 6379,
       "sha256": "ca87289646b395ef0b1549cac2e8c4372b9fdc932a96df8ccffa722f77b9315e"
+    },
+    {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ThemeMaterials.kt",
+      "bytes": 1320,
+      "sha256": "32f5992a20be76fe407f2034aee0b8585f43ea33c9772752d32edb2d660092b2"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ThemeMode.kt",
@@ -2861,18 +2866,18 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 133383,
-      "sha256": "0c4d0c489a6c4231946a71f8812ada171260014b854974dbced8b6d8f996d60d"
+      "bytes": 133576,
+      "sha256": "b908af00b7a31c8bf597cb26b33138815e2a3372bfa477169ac5f1c51c4c2f6f"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
-      "bytes": 9098,
-      "sha256": "2f324cb7bb9b5844c652e8ebc31fc6da5f59e5580624cc93c4deaa9fdf179997"
+      "bytes": 8953,
+      "sha256": "1db2778f7417639c039d6c70e17b5f4e165bf5f5fe27203d998c9b1ceba3973d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/ToolCatalog.kt",
-      "bytes": 7750,
-      "sha256": "0fcf075d24a5a301def5cf85756a2c8e0e76398c8d3609c443309e90119f5978"
+      "bytes": 6517,
+      "sha256": "5f991d915129ab515c804ba52f232dea044da74bf8add74d77236c8d1f1153db"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/UnderlayBackTransform.kt",
@@ -4186,8 +4191,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ThemeColorTest.kt",
-      "bytes": 5617,
-      "sha256": "89fadda3413dd42d8e859f79a8791ed6901e53fe08ed2f7d7482e9850c86401e"
+      "bytes": 5305,
+      "sha256": "004b74090b0c94505d17146632adb8f0f151d12d3b5423e66201dc4a0ec5d185"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ThemeModeTest.kt",
@@ -4198,6 +4203,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ThemePaletteTest.kt",
       "bytes": 2751,
       "sha256": "33603ac9d5fb1081fc0d3f6d3a230d9dc93ed7614e9c4d4476b70002cd6b0e70"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ThemePolishTest.kt",
+      "bytes": 3178,
+      "sha256": "436024b4ccbcd49d4bc328e09613596ecbc42386e7187fa1426900eb943ea94d"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/timetable/TimetableGlassTest.kt",

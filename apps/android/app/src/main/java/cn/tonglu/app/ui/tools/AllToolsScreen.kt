@@ -21,7 +21,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.SearchField
 import cn.tonglu.app.ui.ToolEntryManagement
 import cn.tonglu.app.ui.ToolPreferences
@@ -115,8 +114,8 @@ internal fun ToolTile(entry: ToolEntry, onOpen: (ToolEntry) -> Unit, modifier: M
     val shape = RoundedCornerShape(12.dp)
     val schools = LocalSchoolNavigation.current
     val status = entry.destination.schoolFeature?.let { schools?.access(it)?.label }
-    val fill = if (status == null) entry.tone.color(AppTheme.darkState) else AppColors.ChipIdle
-    val source = rememberLaunchSource(entry.id, 12.dp, fill)
+    val tile = AppColors.iconTile
+    val source = rememberLaunchSource(entry.id, 12.dp, tile.fill)
     Column(
         modifier.heightIn(min = 48.dp).clip(shape)
             .clickable(enabled = !opening, role = Role.Button) { source.launch { onOpen(entry) } }
@@ -126,10 +125,10 @@ internal fun ToolTile(entry: ToolEntry, onOpen: (ToolEntry) -> Unit, modifier: M
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
-            Modifier.size(44.dp).launchOrigin(source).background(fill, shape),
+            Modifier.size(44.dp).launchOrigin(source).background(tile.fill, shape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(entry.icon, contentDescription = null, tint = if (status == null) AppColors.OnAccent else AppColors.TextSecondary,
+            Icon(entry.icon, contentDescription = null, tint = tile.ink,
                 modifier = Modifier.size(22.dp))
         }
         Text(entry.title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = AppColors.TextPrimary)

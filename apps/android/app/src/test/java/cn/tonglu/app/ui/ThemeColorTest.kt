@@ -108,12 +108,4 @@ class ThemeColorTest {
         assertEquals(AppPalette.WeChat, restoreAppPalette("WeChat"))
         assertEquals(AppPalette.Ink, restoreAppPalette("Ink"))
     }
-
-    @Test fun toolIconsHaveWhiteInkContrastInBothModes() {
-        cn.tonglu.app.ui.tools.ToolTone.entries.forEach { tone ->
-            listOf(false, true).forEach { dark ->
-                assertTrue("$tone dark=$dark", contrastOf(Color.White, tone.color(dark)) >= 4.5f)
-            }
-        }
-    }
 }
