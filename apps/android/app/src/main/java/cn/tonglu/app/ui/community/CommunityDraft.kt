@@ -17,14 +17,6 @@ import java.util.UUID
 internal enum class CommunityPostKind(val label: String) { Dynamic("动态"), Article("图文") }
 
 @Keep
-internal enum class CommunityPostLayout(val wireName: String, val hasCover: Boolean = false) {
-    Grid("grid"),
-    Cover("cover", hasCover = true),
-    Article("article"),
-    ArticleCover("article-cover", hasCover = true),
-}
-
-@Keep
 internal data class DraftImage(val id: String, val uri: String, val pickerUri: String? = null) {
     val token: String get() = "![图片](taimi-draft:$id)"
 
@@ -37,7 +29,7 @@ internal data class CommunityDraft(
     val id: String = UUID.randomUUID().toString(),
     val kind: CommunityPostKind = CommunityPostKind.Dynamic,
     val layout: CommunityPostLayout = CommunityPostLayout.Grid,
-    val category: String = "WALL",
+    val category: String = WALL_CATEGORY,
     val title: String = "",
     val body: String = "",
     val board: BoardDto? = null,
@@ -55,6 +47,10 @@ internal data class CommunityDraft(
 
     val publishPhotos: List<DraftImage> get() =
         if (kind == CommunityPostKind.Article) listOfNotNull(cover) + inlinePhotos else photos
+
+    fun composerState(legacy: Boolean) = ComposerState(
+        draftImageTokens.replace(body, ""), publishPhotos.size, board?.id, category, legacy,
+    )
 
     val hasContent: Boolean get() =
         title.isNotBlank() || body.isNotBlank() || publishPhotos.isNotEmpty() || linkedPack != null
@@ -76,7 +72,11 @@ internal data class CommunityDraft(
 
     fun publishBody(uploaded: Map<String, String>): String {
         val article = kind == CommunityPostKind.Article
-        val wireLayout = if (!article) layout else if (cover == null) CommunityPostLayout.Article else CommunityPostLayout.ArticleCover
+        val wireLayout = when {
+            !article -> dynamicPostLayout(photos.size)
+            cover == null -> CommunityPostLayout.Article
+            else -> CommunityPostLayout.ArticleCover
+        }
         val leadingPhotos = if (article) listOfNotNull(cover) else photos
         val content = draftImageTokens.replace(body) { match ->
             uploaded[match.groupValues[1]]?.let(::postPhotoMarkdown) ?: ""

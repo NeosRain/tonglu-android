@@ -230,7 +230,6 @@ import cn.tonglu.app.data.ScoreBoard
 import cn.tonglu.app.data.PeriodTable
 import cn.tonglu.app.data.WeekSpec
 import cn.tonglu.app.data.ScheduleText
-import cn.tonglu.app.ui.timetable.CourseRecognitionActions
 import cn.tonglu.app.ui.books.BooksAccess
 import cn.tonglu.app.ui.books.BooksAction
 import cn.tonglu.app.ui.books.BooksEntry
@@ -957,6 +956,7 @@ private fun TongluAppContent(
     val courseEditor: @Composable () -> Unit = {
         if (showCourseDialog) CourseDialog(
             initial = editingCourse, saving = courseSaving, saveError = courseSaveError,
+            periodEditorOpen = showPeriodEditor,
             onDismiss = { if (!courseSaving) closeLayer { showCourseDialog = false } },
             onSave = { course, onSaved ->
                 if (!courseSaving) {
@@ -2130,20 +2130,29 @@ private fun CourseDialog(
     onDismiss: () -> Unit,
     onSave: (CreateCourseRequest, onSaved: () -> Unit) -> Unit,
     onEditPeriods: () -> Unit,
-    initial: CourseDto? = null,
+    initial: CourseDto?,
+    periodEditorOpen: Boolean,
     saving: Boolean = false,
     saveError: String? = null,
 ) {
-    var name by remember(initial?.id) { mutableStateOf(initial?.name.orEmpty()) }
-    var teacher by remember(initial?.id) { mutableStateOf(initial?.teacher.orEmpty()) }
-    var location by remember(initial?.id) { mutableStateOf(initial?.location.orEmpty()) }
-    var weekday by remember(initial?.id) { mutableIntStateOf(initial?.weekday ?: todayWeekday()) }
-    var start by remember(initial?.id) { mutableStateOf((initial?.startPeriod ?: 1).toString()) }
-    var end by remember(initial?.id) { mutableStateOf((initial?.endPeriod ?: 2).toString()) }
-    var weekMode by remember(initial?.id) { mutableStateOf(if(initial?.weeks?.isNotEmpty()==true) WeekSpec.CUSTOM else WeekSpec.EVERY) }
-    var startWeek by remember(initial?.id) { mutableStateOf((initial?.startWeek ?: 1).toString()) }
-    var endWeek by remember(initial?.id) { mutableStateOf((initial?.endWeek ?: 20).toString()) }
-    var customWeeks by remember(initial?.id) { mutableStateOf(initial?.weeks?.joinToString(",").orEmpty()) }
+    if (initial == null) {
+        // 作息表不是 Compose 状态，编辑器关闭后重新读取。
+        val slots = remember(periodEditorOpen) { PeriodTable.slots() }
+        OverlayLayerHost(onClose = onDismiss, dialog = true, backEnabled = !saving) { requestClose ->
+            AddCourseScreen(slots, saving, saveError, requestClose, onEditPeriods, onSave)
+        }
+        return
+    }
+    var name by remember(initial.id) { mutableStateOf(initial.name) }
+    var teacher by remember(initial.id) { mutableStateOf(initial.teacher.orEmpty()) }
+    var location by remember(initial.id) { mutableStateOf(initial.location.orEmpty()) }
+    var weekday by remember(initial.id) { mutableIntStateOf(initial.weekday) }
+    var start by remember(initial.id) { mutableStateOf(initial.startPeriod.toString()) }
+    var end by remember(initial.id) { mutableStateOf(initial.endPeriod.toString()) }
+    var weekMode by remember(initial.id) { mutableStateOf(if (initial.weeks.isNotEmpty()) WeekSpec.CUSTOM else WeekSpec.EVERY) }
+    var startWeek by remember(initial.id) { mutableStateOf(initial.startWeek.toString()) }
+    var endWeek by remember(initial.id) { mutableStateOf(initial.endWeek.toString()) }
+    var customWeeks by remember(initial.id) { mutableStateOf(initial.weeks.joinToString(",")) }
     var error by remember { mutableStateOf<String?>(null) }
 
     val fromPeriod = start.toIntOrNull() ?: 1
@@ -2164,26 +2173,12 @@ private fun CourseDialog(
         titleContentColor = AppColors.TextPrimary,
         textContentColor = AppColors.TextPrimary,
         onDismissRequest = { onDismiss() }, dismissEnabled = !saving,
-        title = { Text(if(initial==null) "添加课程" else "编辑课程") },
+        title = { Text("编辑课程") },
         text = {
             Column(
                 Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
-                if (initial == null) {
-                    CourseRecognitionActions { draft ->
-                        draft.name?.let { name = it }
-                        draft.teacher?.let { teacher = it }
-                        draft.location?.let { location = it }
-                        draft.weekday?.let { weekday = it }
-                        draft.startPeriod?.let { start = it.toString() }
-                        draft.endPeriod?.let { end = it.toString() }
-                        draft.startWeek?.let { startWeek = it.toString() }
-                        draft.endWeek?.let { endWeek = it.toString() }
-                        draft.weekMode?.let { weekMode = it; customWeeks = "" }
-                        error = null
-                    }
-                }
                 MiuixTextField(name, { name = it.take(40) }, label = "课程名称", singleLine = true, modifier = Modifier.fillMaxWidth())
                 MiuixTextField(teacher, { teacher = it.take(20) }, label = "老师（可选）", singleLine = true, modifier = Modifier.fillMaxWidth())
                 MiuixTextField(location, { location = it.take(30) }, label = "教室（可选）", singleLine = true, modifier = Modifier.fillMaxWidth())

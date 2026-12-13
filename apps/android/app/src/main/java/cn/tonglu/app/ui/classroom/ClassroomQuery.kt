@@ -1,9 +1,11 @@
 package cn.tonglu.app.ui.classroom
 
 import cn.tonglu.app.data.ClassroomApi
+import cn.tonglu.app.data.ClassroomBuilding
 import cn.tonglu.app.data.ClassroomMeta
 import cn.tonglu.app.data.ClassroomResults
 import cn.tonglu.app.data.ClassroomRoom
+import com.google.gson.Gson
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -13,6 +15,9 @@ internal const val CLASSROOM_AFTER_CLASS = 6
 
 internal data class ClassroomPeriodSelection(val anchor: Int? = null, val end: Int? = null) {
     val range: IntRange? get() = anchor?.let { minOf(it, end ?: it)..maxOf(it, end ?: it) }
+
+    fun select(period: Int?) = ClassroomPeriodSelection(period)
+    fun isSelected(period: Int?) = anchor == period
 
     fun toggle(period: Int) = when {
         anchor == null || end != null -> ClassroomPeriodSelection(period)
@@ -62,7 +67,8 @@ internal data class ClassroomBuildingLayout(
 )
 
 internal fun classroomBuildingLayout(rooms: List<ClassroomRoom>): ClassroomBuildingLayout {
-    val (noSchedule, scheduled) = rooms.partition { it.status == "NO_SCHEDULE" }
+    val (noSchedule, scheduled) = rooms.sortedBy { it.room?.toIntOrNull() ?: Int.MAX_VALUE }
+        .partition { it.status == "NO_SCHEDULE" }
     return ClassroomBuildingLayout(
         floors = classroomFloorGroups(scheduled),
         noScheduleFloors = classroomFloorGroups(noSchedule),
@@ -102,3 +108,20 @@ internal data class ClassroomSnapshot(
     val results: ClassroomResults,
     val savedAt: Long,
 )
+
+internal data class ClassroomLocation(val campus: String? = null, val building: String? = null) {
+    fun encode(gson: Gson): String = gson.toJson(this)
+}
+
+internal fun restoreLocation(saved: String?, gson: Gson): ClassroomLocation =
+    gson.fromJson(saved, ClassroomLocation::class.java) ?: ClassroomLocation()
+
+// meta 只有楼名和编码，未带校区前缀的楼栋不推断归属。
+internal val ClassroomBuilding.campus: String
+    get() = name?.takeIf { "校区" in it }?.let { it.substringBefore("校区").trim() + "校区" } ?: "未标注校区"
+
+internal fun List<ClassroomBuilding>.inCampus(campus: String?) =
+    filter { it.code != null && (campus == null || it.campus == campus) }
+
+internal fun List<ClassroomBuilding>.searchBuildings(keyword: String) =
+    filter { it.name.orEmpty().contains(keyword.trim(), ignoreCase = true) }

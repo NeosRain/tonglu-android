@@ -109,6 +109,7 @@ internal fun CommunityHeadlines(
     actions: CommunityActions, authors: CommunityFeedAuthors, userId: String?, boardNames: Map<String, String>,
     empty: String, banner: (@Composable () -> Unit)? = null, bannerStatus: (@Composable () -> Unit)? = null,
     emptyAction: (@Composable () -> Unit)? = null,
+    quickChat: (@Composable () -> Unit)? = null,
 ) {
     val posts = visibleCommunityPosts(feed.items, actions, search)
     LazyColumn(
@@ -117,6 +118,7 @@ internal fun CommunityHeadlines(
         verticalArrangement = Arrangement.spacedBy(CommunityPostCardGap),
     ) {
         if (search.isBlank()) {
+            if (quickChat != null) item("quickChat") { quickChat() }
             if (banner != null) item("banner") {
                 AppSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { banner() }
             }

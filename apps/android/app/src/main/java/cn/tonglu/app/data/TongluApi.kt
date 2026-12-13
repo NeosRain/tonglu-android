@@ -37,6 +37,12 @@ data class FeedbackSubmission(val submissionId: String, val title: String, val d
 data class FeedbackReceipt(val receiptId: String, val acceptedAt: String)
 
 interface TongluApi : BooksApi {
+    @GET("community/quickchat")
+    suspend fun quickChat(@Header("Authorization") bearer: String): QuickChatFeed
+
+    @POST("community/quickchat")
+    suspend fun publishQuickChat(@Header("Authorization") bearer: String, @Body body: QuickChatRequest): QuickChatReceipt
+
     @GET("users/{key}/profile")
     suspend fun publicProfile(@Path("key") key: String, @Header("Authorization") bearer: String?): PublicProfileDto
 

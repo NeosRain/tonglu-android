@@ -20,23 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
-import androidx.compose.material.icons.outlined.AlternateEmail
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Tag
-import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -46,13 +36,10 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -85,6 +72,7 @@ internal fun newCommunityDraft(target: CommunityComposeTarget, kind: CommunityPo
 
 private enum class ComposerPanel { Emoji, Formatting, Formula }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CommunityComposer(
     viewModel: AppViewModel, sessionId: String, initial: CommunityDraft, legacy: Boolean,
@@ -96,13 +84,15 @@ internal fun CommunityComposer(
     val schoolId = schools?.assignment?.school?.id
     val postRestriction = schools?.postRestriction
     val range = fields.scope?.takeIf { schoolId != null || it == CommunityScope.PROVINCE } ?: defaultCommunityScope(schoolId)
-    val draft = fields.copy(body = value.text, scope = range)
+    val current = fields.copy(body = value.text, scope = range)
+    val state = current.composerState(legacy)
+    val draft = if (current.kind == CommunityPostKind.Dynamic) current.copy(layout = state.layout) else current
     var pickingBoard by remember { mutableStateOf(false) }
     var pickingTopic by remember { mutableStateOf(false) }
     var pickingPack by remember { mutableStateOf(false) }
     var showRules by remember { mutableStateOf(false) }
     var showBoardRules by remember(draft.board?.id) { mutableStateOf(false) }
-    var showVisibility by remember { mutableStateOf(false) }
+    var moreTools by remember { mutableStateOf(false) }
     var confirmExit by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<ComposerPanel?>(null) }
     var preview by remember { mutableStateOf(false) }
@@ -137,8 +127,8 @@ internal fun CommunityComposer(
         bodySize > POST_BODY_MAX -> "内容太长了（最多 $POST_BODY_MAX 字），删减一点再发吧"
         else -> null
     }
-    val canPublish = enabled && postRestriction == null && (legacy || draft.board != null) && (draft.title.isNotBlank() || !article) &&
-        (draftImageTokens.replace(value.text, "").isNotBlank() || images.isNotEmpty()) && inputLimitMessage == null
+    val canPublish = enabled && postRestriction == null && (draft.title.isNotBlank() || !article) &&
+        state.canPublish && inputLimitMessage == null
 
     fun publish() {
         submitting = true
@@ -181,8 +171,8 @@ internal fun CommunityComposer(
             }
             val pack = draft.linkedPack?.let { meta -> meta.packageId?.let { id -> meta.version?.let { id to it } } }
             viewModel.community.createPost(
-                draft.category, body, draft.title.trim().ifBlank { null }, pack,
-                boardId = if (legacy) null else checkNotNull(draft.board).id,
+                state.category, body, draft.title.trim().ifBlank { null }, pack,
+                boardId = state.boardId,
                 topics = topics, onCommunityError = { error = it },
                 scope = range.name.takeIf { schools?.assignmentReady == true },
                 schoolId = schools?.school?.id,
@@ -343,16 +333,28 @@ internal fun CommunityComposer(
                 Column(Modifier.widthIn(max = 720.dp).fillMaxSize().imePadding().navigationBarsPadding()) {
                     CommunityComposerHeader(draft, enabled, canPublish,
                         onClose = { if (enabled) { hideInput(); motion.requestClose() } },
-                        onLayout = { fields = fields.copy(layout = it) },
+                        school = schools?.assignment?.school?.name,
                         onPublish = { hideInput(); panel = null; publish() },
                     )
                     HorizontalDivider(color = AppColors.Divider)
                     Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val destination = if (legacy) PostCategories.firstOrNull { it.second == draft.category }?.first.orEmpty()
-                            else draft.board?.name ?: "选择圈子（必选）"
-                        ComposerOption("发布到", destination, enabled, onClick = { hideInput(); pickingBoard = true })
-                        CommunityScopeTabs(range, schoolId != null, { fields = fields.copy(scope = it) }, enabled = enabled)
+                            else draft.board?.name ?: "校园墙（默认）"
+                        FlowRow(Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(Modifier.heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button) {
+                                hideInput()
+                                pickingBoard = true
+                            }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("发至", style = MaterialTheme.typography.labelMedium, color = AppColors.TextSecondary)
+                                Text(destination, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(if (legacy) "换分类 ▾" else "换圈子 ▾", color = AppColors.AccentInk,
+                                    style = MaterialTheme.typography.labelMedium)
+                            }
+                            CommunityScopeTabs(range, schoolId != null, { fields = fields.copy(scope = it) }, enabled = enabled)
+                        }
                         postRestriction?.let { Text(it, color = AppColors.TextSecondary) }
                         if (!legacy && draft.topics.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
@@ -366,8 +368,6 @@ internal fun CommunityComposer(
                         if (article) {
                             ArticleCover(draft.cover, enabled && !preview, ::openCover, ::removeImage, ::previewImage,
                                 showPreview = draft.inlinePhotos.isEmpty())
-                        } else DynamicPostImages(draft, enabled && !preview, ::openPhotos, ::removeImage, ::previewImage) { from, to ->
-                            fields = fields.copy(photos = movePostPhoto(fields.photos, from, to))
                         }
                         if (boardRules != null) TextButton(
                             onClick = { hideInput(); showBoardRules = true }, enabled = enabled,
@@ -380,44 +380,100 @@ internal fun CommunityComposer(
                         if (boardDetails != null && boardDetails.error != null) {
                             CommunityStatus(error = boardDetails.error) { boardDetails.attempt++ }
                         }
-                        if (article || legacy) {
-                            ComposerField(draft.title, { if (it.length <= 100) fields = fields.copy(title = it) },
-                                if (article) "标题（必填）" else "标题（可选）", enabled && !preview)
-                        }
-                        if (preview) {
-                            if (article) ArticleBodyPreview(draft) else MarkdownBody(value.text)
-                        } else {
-                            val textStyle = MaterialTheme.typography.bodyLarge.copy(color = AppColors.TextPrimary)
-                            BasicTextField(
-                                value, { value = if (article) editAroundDraftImages(value, it) else it },
-                                Modifier.fillMaxWidth().heightIn(min = 132.dp).focusRequester(bodyFocus),
-                                enabled = enabled, textStyle = textStyle,
-                                cursorBrush = SolidColor(AppColors.Accent),
-                                visualTransformation = if (article) DraftImageTransformation else VisualTransformation.None,
-                                decorationBox = { inner ->
-                                    Box {
-                                        if (value.text.isEmpty()) Text(if (article) "正文" else "分享你此刻的想法…",
-                                            style = textStyle, color = AppColors.TextSecondary)
-                                        inner()
+                        ComposerGroup {
+                            if (article || legacy) {
+                                ComposerField(draft.title, { if (it.length <= 100) fields = fields.copy(title = it) },
+                                    if (article) "标题（必填）" else "标题（可选）", enabled && !preview)
+                            }
+                            if (preview) {
+                                if (article) ArticleBodyPreview(draft) else MarkdownBody(value.text)
+                            } else {
+                                val textStyle = MaterialTheme.typography.bodyLarge.copy(color = AppColors.TextPrimary)
+                                BasicTextField(
+                                    value, { value = if (article) editAroundDraftImages(value, it) else it },
+                                    Modifier.fillMaxWidth().heightIn(min = 180.dp).focusRequester(bodyFocus),
+                                    enabled = enabled, textStyle = textStyle,
+                                    cursorBrush = SolidColor(AppColors.Accent),
+                                    visualTransformation = if (article) DraftImageTransformation else VisualTransformation.None,
+                                    decorationBox = { inner ->
+                                        Box {
+                                            if (value.text.isEmpty()) Text(if (article) "正文" else "分享你此刻的想法…",
+                                                style = textStyle, color = AppColors.TextSecondary)
+                                            inner()
+                                        }
+                                    },
+                                )
+                                if (article) InlinePhotoThumbnails(draft.inlinePhotos, enabled, ::removeImage, ::previewImage)
+                            }
+                            HorizontalDivider(color = AppColors.Divider)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
+                                    if (!preview) {
+                                        ComposerAction("# 加话题", enabled, ::openTopic)
+                                        ComposerAction("@ 同学", enabled) {
+                                            panel = null
+                                            value = value.appendText("@")
+                                            bodyFocus.requestFocus()
+                                            keyboard?.show()
+                                        }
+                                        ComposerAction("附学习资料", enabled) { hideInput(); pickingPack = true }
+                                        if (article) ComposerAction("插入图片", enabled, ::openPhotos)
+                                    } else ComposerAction("继续编辑", enabled) { preview = false }
+                                }
+                                val count = value.text.length
+                                Text(when {
+                                    article -> "$bodySize/$POST_BODY_MAX"
+                                    count > 1000 -> "$count/$POST_BODY_MAX"
+                                    else -> "$count/1000"
+                                }, style = MaterialTheme.typography.labelSmall, color = AppColors.TextSecondary)
+                                if (!preview) Box {
+                                    IconButton(enabled = enabled, onClick = { moreTools = true }) {
+                                        Icon(Icons.Outlined.MoreHoriz, "更多编辑工具")
                                     }
-                                },
-                            )
-                            if (article) InlinePhotoThumbnails(draft.inlinePhotos, enabled, ::removeImage, ::previewImage)
-                        }
-                        HorizontalDivider(color = AppColors.Divider)
-                        ComposerOption("谁可以看", "公开", enabled, onClick = { hideInput(); showVisibility = true })
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(enabled = enabled, onClick = { hideInput(); pickingPack = true },
-                                contentPadding = alignedButtonPadding) {
-                                Icon(Icons.AutoMirrored.Outlined.LibraryBooks, null, Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(if (draft.linkedPack == null) "附一份资料" else "换一份资料")
+                                    DropdownMenu(expanded = moreTools, onDismissRequest = { moreTools = false }) {
+                                        DropdownMenuItem(text = { Text("表情") }, onClick = {
+                                            moreTools = false
+                                            attachPanel(ComposerPanel.Emoji)
+                                        })
+                                        DropdownMenuItem(text = { Text("正文格式") }, onClick = {
+                                            moreTools = false
+                                            attachPanel(ComposerPanel.Formatting)
+                                        })
+                                        DropdownMenuItem(text = { Text("预览") }, onClick = {
+                                            moreTools = false
+                                            hideInput()
+                                            panel = null
+                                            preview = true
+                                        })
+                                    }
+                                }
                             }
-                            if (draft.linkedPack != null) TextButton(enabled = enabled, onClick = { fields = fields.copy(linkedPack = null) }) {
-                                Text("移除")
+                        }
+                        if (!article) ComposerGroup {
+                            DynamicPostImages(draft, enabled && !preview, ::openPhotos, ::removeImage, ::previewImage) { from, to ->
+                                fields = fields.copy(photos = movePostPhoto(fields.photos, from, to))
                             }
                         }
-                        draft.linkedPack?.let { PostPackCard(pack = it) }
+                        ComposerGroup {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button) {
+                                hideInput()
+                                pickingPack = true
+                            }, verticalAlignment = Alignment.CenterVertically) {
+                                Text("关联课程或资料包（可选）", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Text(if (draft.linkedPack == null) "选资料包 ›" else "更换 ›",
+                                    style = MaterialTheme.typography.labelMedium, color = AppColors.AccentInk)
+                            }
+                            draft.linkedPack?.let {
+                                PostPackCard(pack = it)
+                                TextButton(enabled = enabled, onClick = { fields = fields.copy(linkedPack = null) }) { Text("移除") }
+                            }
+                            HorizontalDivider(color = AppColors.Divider)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("展示院系年级小标", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text("暂不支持", color = AppColors.TextSecondary, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        Text("公开 · 社区帖子对所有人可见", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                         CommunityRulesLink(contentPadding = alignedButtonPadding) { hideInput(); showRules = true }
                     }
                     if (submitting) {
@@ -428,7 +484,6 @@ internal fun CommunityComposer(
                     (error ?: inputLimitMessage)?.let {
                         Text(it, color = AppColors.Danger, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     }
-                    HorizontalDivider(color = AppColors.Divider)
                     if (enabled) {
                         when (panel) {
                             ComposerPanel.Emoji -> EmojiPanel({ rememberEmoji(it); value = value.appendText(it) }) { panel = null }
@@ -443,23 +498,6 @@ internal fun CommunityComposer(
                                 onImage = { value = value.appendWrap("![", "](https://)", "图片说明") },
                             )
                             null -> Unit
-                        }
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            if (!preview) {
-                                IconButton(onClick = { attachPanel(ComposerPanel.Emoji) }) { Icon(Icons.Outlined.EmojiEmotions, "表情") }
-                                IconButton(onClick = ::openPhotos) { Icon(Icons.Outlined.Image, if (article) "插入正文图片" else "图片") }
-                                IconButton(onClick = {
-                                    panel = null
-                                    value = value.appendText("@")
-                                    bodyFocus.requestFocus()
-                                    keyboard?.show()
-                                }) { Icon(Icons.Outlined.AlternateEmail, "插入 @") }
-                                IconButton(onClick = ::openTopic) { Icon(Icons.Outlined.Tag, "话题") }
-                                IconButton(onClick = { attachPanel(ComposerPanel.Formatting) }) { Icon(Icons.Outlined.TextFields, "正文格式") }
-                            }
-                            IconButton(onClick = { hideInput(); panel = null; preview = !preview }) {
-                                Icon(if (preview) Icons.Outlined.Edit else Icons.Outlined.Visibility, if (preview) "继续编辑" else "预览")
-                            }
                         }
                     }
                 }
@@ -498,13 +536,6 @@ internal fun CommunityComposer(
                 },
             )
         }
-        if (showVisibility) {
-            OriginAlertDialog(
-                onDismissRequest = { showVisibility = false }, title = { Text("谁可以看") },
-                text = { Text("公开 · 社区帖子对所有人可见") },
-                confirmButton = { TextButton(onClick = this::dismiss) { Text("确定") } },
-            )
-        }
         if (pickingBoard) {
             if (legacy) OriginAlertDialog(
                 onDismissRequest = { pickingBoard = false }, title = { Text("发布到") },
@@ -519,7 +550,7 @@ internal fun CommunityComposer(
                 },
                 confirmButton = { TextButton(onClick = this::dismiss) { Text("取消") } },
             ) else BoardPicker(viewModel, onDismiss = { pickingBoard = false }) {
-                fields = fields.copy(board = it, category = it.defaultCategory)
+                fields = fields.copy(board = it, category = it?.defaultCategory ?: WALL_CATEGORY)
                 error = null
                 pickingBoard = false
             }
@@ -555,36 +586,37 @@ private suspend fun resolveComposerTopics(viewModel: AppViewModel, sessionId: St
 @Composable
 private fun CommunityComposerHeader(
     draft: CommunityDraft, enabled: Boolean, publishEnabled: Boolean, onClose: () -> Unit,
-    onLayout: (CommunityPostLayout) -> Unit, onPublish: () -> Unit,
+    school: String?, onPublish: () -> Unit,
 ) {
-    GlassTopBar(Modifier.padding(end = 6.dp)) {
-        BackButton(onClick = onClose, enabled = enabled, contentDescription = "关闭")
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            if (draft.kind == CommunityPostKind.Article) Text("发布图文", style = MaterialTheme.typography.titleLarge)
-            else Row(Modifier.clip(RoundedCornerShape(24.dp)).background(AppColors.ChipIdle).padding(horizontal = 3.dp),
-                horizontalArrangement = Arrangement.Center) {
-                for (layout in listOf(CommunityPostLayout.Cover, CommunityPostLayout.Grid)) {
-                    val isSelected = draft.layout == layout
-                    TextButton(onClick = { onLayout(layout) }, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp),
-                        modifier = Modifier.weight(1f, fill = false).semantics { selected = isSelected },
-                        colors = ButtonDefaults.textButtonColors(
-                            containerColor = if (isSelected) AppColors.SurfaceOpaque else Color.Transparent,
-                            contentColor = if (isSelected) AppColors.AccentInk else AppColors.TextSecondary,
-                        )) { Text(if (layout == CommunityPostLayout.Cover) "大封面" else "九宫格") }
-                }
+    GlassTopBar(Modifier.padding(end = 12.dp)) {
+        BackButton(onClick = onClose, enabled = enabled, contentDescription = "返回")
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(if (draft.kind == CommunityPostKind.Article) "发布图文" else "发动态",
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            school?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = AppColors.TextSecondary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        TextButton(onClick = onPublish, enabled = publishEnabled) { Text("发布") }
+        Button(onClick = onPublish, enabled = publishEnabled,
+            colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) {
+            Text("发布", fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
 @Composable
-private fun ComposerOption(label: String, value: String, enabled: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, color = AppColors.TextPrimary, modifier = Modifier.weight(1f))
-        Text(value, color = AppColors.TextSecondary, textAlign = TextAlign.End, modifier = Modifier.weight(1.3f))
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = AppColors.TextSecondary)
+private fun ComposerGroup(content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque, RoundedCornerShape(16.dp)).padding(12.dp),
+        content = content)
+}
+
+@Composable
+private fun ComposerAction(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(Modifier.heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        .padding(end = 5.dp), contentAlignment = Alignment.Center) {
+        Text(label, Modifier.background(AppColors.ChipIdle, RoundedCornerShape(12.dp)).padding(horizontal = 6.dp, vertical = 5.dp),
+            style = MaterialTheme.typography.labelMedium, color = AppColors.AccentInk)
     }
 }
 
@@ -602,7 +634,7 @@ private fun ComposerField(value: String, onValueChange: (String) -> Unit, placeh
 }
 
 @Composable
-private fun BoardPicker(viewModel: AppViewModel, onDismiss: () -> Unit, onPick: (BoardDto) -> Unit) {
+private fun BoardPicker(viewModel: AppViewModel, onDismiss: () -> Unit, onPick: (BoardDto?) -> Unit) {
     val boards = rememberCommunityList(DIRECTORY_PAGE_SIZE, BoardDto::id, "圈子列表加载失败") { cursor, _ ->
         viewModel.apiOrNull().communityBoards(cursor)
     }
@@ -612,6 +644,7 @@ private fun BoardPicker(viewModel: AppViewModel, onDismiss: () -> Unit, onPick: 
         title = { Text("选择圈子") },
         text = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp)) {
+                item { TextButton(onClick = { closeWith { onPick(null) } }) { Text("校园墙（默认）") } }
                 items(boards.items.filter { it.status == "ACTIVE" && it.clubId == null && it.type != "CLUB" }, key = BoardDto::id) {
                     TextButton(onClick = { closeWith { onPick(it) } }) { Text(it.name) }
                 }

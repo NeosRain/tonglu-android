@@ -51,11 +51,16 @@ internal fun ClassroomBuildingRooms(group: ClassroomBuildingResults, onOpen: (Cl
         Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque, RoundedCornerShape(12.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(group.name.orEmpty(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
-                color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
-            Text(stringResource(R.string.classroom_free_count, layout.freeCount),
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = AppColors.TextSecondary)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(group.name.orEmpty(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
+                    color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.classroom_free_count, layout.freeCount),
+                    Modifier.background(AppColors.ChipIdle, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = AppColors.AccentInk)
+            }
+            ClassroomRoomLegend(Modifier.weight(1f, fill = false))
         }
         ClassroomFloorRows(layout.floors, onOpen)
         if (layout.noScheduleCount > 0) {
@@ -83,7 +88,7 @@ internal fun ClassroomBuildingRooms(group: ClassroomBuildingResults, onOpen: (Cl
 private fun ClassroomFloorRows(floors: Map<Int?, List<ClassroomRoom>>, onOpen: (ClassroomRoom) -> Unit) {
     floors.forEach { (floor, rooms) ->
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.width(36.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.width(24.dp).heightIn(min = 48.dp), contentAlignment = Alignment.CenterStart) {
                 Text(
                     if (floor == null) stringResource(R.string.classroom_unknown_floor) else stringResource(R.string.classroom_floor, floor),
                     modifier = Modifier.semantics { heading() },
@@ -91,8 +96,13 @@ private fun ClassroomFloorRows(floors: Map<Int?, List<ClassroomRoom>>, onOpen: (
                     color = AppColors.TextSecondary,
                 )
             }
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                rooms.forEach { room -> ClassroomRoomChip(room) { onOpen(room) } }
+            Column(Modifier.weight(1f)) {
+                rooms.chunked(4).forEach { line ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        line.forEach { room -> ClassroomRoomChip(room, Modifier.weight(1f)) { onOpen(room) } }
+                        repeat(4 - line.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
     }
@@ -107,48 +117,52 @@ private val ClassroomRoomState.label: Int get() = when (this) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun ClassroomRoomLegend() {
-    val color = AppColors.TextSecondary
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.size(6.dp).background(color, CircleShape))
-            Text(stringResource(R.string.classroom_likely_legend), color = color, style = MaterialTheme.typography.labelSmall)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = color)
-            Text(stringResource(R.string.classroom_closed), color = color, style = MaterialTheme.typography.labelSmall)
+private fun ClassroomRoomLegend(modifier: Modifier) {
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        listOf(ClassroomRoomState.Free, ClassroomRoomState.LikelyFree, ClassroomRoomState.Locked).forEach { state ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                RoomMark(state)
+                Text(if (state == ClassroomRoomState.LikelyFree) "待核实" else stringResource(state.label),
+                    color = AppColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ClassroomRoomChip(room: ClassroomRoom, onOpen: () -> Unit) {
+private fun RoomMark(state: ClassroomRoomState) {
+    when (state) {
+        ClassroomRoomState.Locked -> Icon(Icons.Filled.Lock, contentDescription = null,
+            modifier = Modifier.size(12.dp), tint = AppColors.TextMuted)
+        ClassroomRoomState.Free -> Box(Modifier.size(6.dp).background(noticeForeground(Color(0xFF12834F)), CircleShape))
+        ClassroomRoomState.LikelyFree -> Box(Modifier.size(6.dp).background(noticeForeground(Color(0xFFBD6200)), CircleShape))
+        ClassroomRoomState.NoSchedule -> Unit
+    }
+}
+
+@Composable
+private fun ClassroomRoomChip(room: ClassroomRoom, modifier: Modifier, onOpen: () -> Unit) {
     val state = room.state()
     val color = when (state) {
-        ClassroomRoomState.Locked, ClassroomRoomState.NoSchedule -> AppColors.TextSecondary
+        ClassroomRoomState.Locked -> AppColors.TextMuted
+        ClassroomRoomState.NoSchedule -> AppColors.TextSecondary
         ClassroomRoomState.Free, ClassroomRoomState.LikelyFree -> AppColors.TextPrimary
     }
     val label = stringResource(state.label)
     Box(
-        Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onOpen)
-            .semantics { stateDescription = label }.minimumInteractiveComponentSize(),
+        modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onOpen)
+            .semantics { stateDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            Modifier.heightIn(min = 36.dp).background(AppColors.ChipIdle, RoundedCornerShape(8.dp))
-                .padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 38.dp).background(AppColors.ChipIdle, RoundedCornerShape(8.dp))
+                .padding(horizontal = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            if (state == ClassroomRoomState.Locked) {
-                Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(12.dp), tint = color)
-            }
-            Text(room.room.orEmpty(), Modifier.weight(1f, fill = false), color = color,
+            Text(room.room.orEmpty(), Modifier.weight(1f), color = color, fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
-            if (state == ClassroomRoomState.LikelyFree) {
-                Box(Modifier.size(6.dp).background(noticeForeground(Color(0xFF8A5A00)), CircleShape))
-            }
+            RoomMark(state)
         }
     }
 }
@@ -242,7 +256,7 @@ private fun ClassroomWeekGrid(slots: List<ClassroomWeekSlot>) {
     val hatch = AppColors.TextSecondary.copy(alpha = .22f)
     Column(Modifier.horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Spacer(Modifier.width(36.dp))
+            Spacer(Modifier.width(24.dp))
             (1..7).forEach { day ->
                 Box(Modifier.width(cellWidth), contentAlignment = Alignment.Center) {
                     Text(weekdays[day - 1], color = AppColors.TextSecondary)
@@ -251,7 +265,7 @@ private fun ClassroomWeekGrid(slots: List<ClassroomWeekSlot>) {
         }
         (1..5).forEach { period ->
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Box(Modifier.width(36.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(24.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
                     Text(ordinals[period - 1], color = AppColors.TextSecondary)
                 }
                 (1..7).forEach { day ->

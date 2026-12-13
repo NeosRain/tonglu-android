@@ -36,28 +36,27 @@ import androidx.compose.ui.unit.sp
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.MarkdownBody
 import coil3.compose.AsyncImage
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DynamicPostImages(
     draft: CommunityDraft, enabled: Boolean, onPick: () -> Unit, onRemove: (DraftImage) -> Unit,
     onPreview: (DraftImage) -> Unit,
     onMove: (Int, Int) -> Unit,
 ) {
-    val hasCover = draft.layout == CommunityPostLayout.Cover && draft.photos.isNotEmpty()
-    val grid = if (hasCover) draft.photos.drop(1) else draft.photos
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (hasCover) DraftPhoto(draft.photos.first(), "首图封面", Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-            if (enabled) onRemove else null, if (enabled) onPreview else null)
-        if (draft.layout == CommunityPostLayout.Cover && !hasCover) {
-            AddPhoto("添加图片", Modifier.fillMaxWidth().heightIn(min = 92.dp), enabled, onPick)
-        } else PhotoGrid(grid, showAdd = draft.photos.size < COMPOSER_PHOTO_LIMIT, enabled, onPick, onRemove, onPreview) { from, to ->
-            val start = if (hasCover) 1 else 0
-            onMove(from + start, to + start)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("图片附件（${draft.photos.size} / $COMPOSER_PHOTO_LIMIT）", color = AppColors.TextPrimary, fontSize = 13.sp)
+            Text("正文在上 · 图片在下 · 长按可拖序", color = AppColors.TextSecondary, fontSize = 12.sp)
         }
-        if (!hasCover && draft.photos.size > 1) Text("长按图片可拖动排序", color = AppColors.TextSecondary, fontSize = 12.sp)
-        if (enabled && draft.photos.isNotEmpty()) TextButton(onClick = { onPreview(draft.photos.first()) }) { Text("预览") }
+        if (draft.layout == CommunityPostLayout.Cover) {
+            DraftPhoto(draft.photos.single(), "图片 1", Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+                if (enabled) onRemove else null, if (enabled) onPreview else null)
+            AddPhoto("添加图片", Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled, onPick)
+        } else {
+            PhotoGrid(draft.photos, draft.photos.size < COMPOSER_PHOTO_LIMIT, enabled, onPick, onRemove, onPreview, onMove)
+        }
     }
 }
 
@@ -128,11 +127,7 @@ private fun PhotoGrid(
         Column(Modifier.fillMaxWidth().pointerInput(cell, enabled) {
             if (!enabled) return@pointerInput
             val pitch = (cell + gap).toPx()
-            fun indexAt(point: Offset): Int {
-                val column = floor(point.x / pitch).toInt()
-                val row = floor(point.y / pitch).toInt()
-                return if (column in 0..2 && row >= 0) row * 3 + column else -1
-            }
+            fun indexAt(point: Offset) = composerPhotoIndex(point.x, point.y, pitch, currentPhotos.size)
             var from = -1
             fun finish() { dragId = null; dragOffset = Offset.Zero }
             detectDragGesturesAfterLongPress(
@@ -142,7 +137,8 @@ private fun PhotoGrid(
                     dragStart = point
                 },
                 onDragEnd = {
-                    if (dragId != null) move(from, indexAt(dragStart + dragOffset))
+                    val to = indexAt(dragStart + dragOffset)
+                    if (dragId != null && to >= 0) move(from, to)
                     finish()
                 },
                 onDragCancel = ::finish,
@@ -186,8 +182,10 @@ private fun AddPhoto(label: String, modifier: Modifier, enabled: Boolean, onPick
     Surface(modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = enabled, role = Role.Button, onClick = onPick),
         color = AppColors.ChipIdle) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
-            Icon(Icons.Outlined.AddPhotoAlternate, if (compact) label else null, tint = AppColors.Accent)
-            if (!compact) Text(label, color = AppColors.TextPrimary)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Outlined.AddPhotoAlternate, null, tint = AppColors.Accent)
+                Text(label, color = AppColors.TextPrimary, fontSize = if (compact) 12.sp else 14.sp)
+            }
         }
     }
 }

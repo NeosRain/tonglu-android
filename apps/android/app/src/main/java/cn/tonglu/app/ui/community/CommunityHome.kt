@@ -225,6 +225,15 @@ internal fun CommunityHome(
                                     empty = "这里还没有帖子，点右下角发第一条吧",
                                     banner = banner?.let { content -> { content { selectTab(CommunityHomeTab.Hot) } } },
                                     bannerStatus = bannerStatus,
+                                    quickChat = if (sessionId != null && schoolId != null && postRestriction == null &&
+                                        scopeQuery == CommunityScope.SCHOOL.query) {
+                                        {
+                                            key(sessionId, schoolId) {
+                                                QuickChatCard(viewModel, sessionId, schoolId, headlinesList,
+                                                    visible && tab == CommunityHomeTab.Recommended)
+                                            }
+                                        }
+                                    } else null,
                                 )
                             }
                         }
