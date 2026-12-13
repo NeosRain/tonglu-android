@@ -120,6 +120,10 @@ internal fun TodayClassesCard(
     // 分钟刷新留在今日卡，课表网格继续使用自己的时间线。
     val now = rememberTodayMinute()
     val schedule = rememberTodaySchedule(courses, termStart, now)
+    val periods = PeriodTable.slots()
+    val emptyState = remember(schedule, courses, periods, termStart, now, semesterFinished) {
+        todayEmptyState(schedule, courses, periods, termStart, now, semesterFinished)
+    }
     var finishedExpanded by rememberSaveable(ScheduleText.todayEpochDay()) { mutableStateOf(false) }
     var detail by remember { mutableStateOf<CourseSelection?>(null) }
     var notes by remember { mutableStateOf<CourseDto?>(null) }
@@ -154,7 +158,7 @@ internal fun TodayClassesCard(
                 val primary = AppColors.TextPrimary
                 val secondary = AppColors.TextSecondary
                 val holiday = schedule.holiday
-                if (holiday != null) {
+                if (holiday != null && courses.isEmpty()) {
                     Text("今天放假 · ${holiday.name}，调课安排以学校通知为准", style = MaterialTheme.typography.bodySmall,
                         color = secondary)
                     Spacer(Modifier.height(6.dp))
@@ -176,10 +180,7 @@ internal fun TodayClassesCard(
                             todayCourseCountdown(focus.timing.remainingMinutes, ongoing), focus.overlapping.size, progress,
                         )
                     }
-                    is TodayScheduleFocus.Tomorrow -> focus.firstCourse?.let {
-                        HighlightedCourse(it, HighlightStatus.Tomorrow, todayCourseCountdown(focus.remainingMinutes, ongoing = false))
-                    }
-                    TodayScheduleFocus.NoCourseToday -> null
+                    else -> null
                 }
                 val hasHighlight = highlight != null
                 if (courses.isEmpty()) {
@@ -190,19 +191,12 @@ internal fun TodayClassesCard(
                     }
                 } else if (highlight != null) {
                     TodayCourseHighlight(highlight, onTap = { origin ->
-                        if (focus is TodayScheduleFocus.Today) {
-                            if (focus.overlapping.size > 1) overlapping = CourseOverlapSelection(focus.overlapping, origin)
-                            else openToday(highlight.course, origin)
-                        } else openDetails(highlight.course, origin)
+                        if (focus is TodayScheduleFocus.Today && focus.overlapping.size > 1) {
+                            overlapping = CourseOverlapSelection(focus.overlapping, origin)
+                        } else openToday(highlight.course, origin)
                     }, onLongPress = { onLongPressCourse(highlight.course) })
-                } else if (focus is TodayScheduleFocus.Tomorrow) {
-                    Text("明天没有课", color = primary, style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    when {
-                        semesterFinished -> Text("本学期已上完", color = primary, style = MaterialTheme.typography.bodyMedium)
-                        holiday == null && schedule.untimed.isEmpty() -> Text("今天没有课", color = primary, style = MaterialTheme.typography.bodyMedium)
-                        else -> Unit
-                    }
+                } else if (emptyState?.status != null && emptyState.finishedLabel == null) {
+                    Text(emptyState.status, color = primary, style = MaterialTheme.typography.bodyMedium)
                 }
                 if (hasHighlight && (schedule.laterToday.isNotEmpty() || schedule.finished.isNotEmpty() ||
                         schedule.untimed.isNotEmpty() || schedule.holidayCourses.isNotEmpty())) {
@@ -210,7 +204,8 @@ internal fun TodayClassesCard(
                 }
                 TodayCourseRows(schedule.laterToday, openDetails, onLongPressCourse)
                 if (schedule.finished.isNotEmpty()) {
-                    val topPadding = if (hasHighlight && schedule.laterToday.isEmpty()) 0.dp else 4.dp
+                    val finishedLabel = emptyState?.finishedLabel
+                    val topPadding = if (finishedLabel != null || (hasHighlight && schedule.laterToday.isEmpty())) 0.dp else 4.dp
                     Row(
                         Modifier.fillMaxWidth().padding(top = topPadding).heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(8.dp))
@@ -220,9 +215,15 @@ internal fun TodayClassesCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("已上完 ${schedule.finished.size} 节", color = secondary, style = MaterialTheme.typography.bodySmall)
                         val arrow = if (finishedExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown
-                        Icon(arrow, null, tint = secondary, modifier = Modifier.size(20.dp))
+                        if (finishedLabel != null && emptyState.status != null) {
+                            Text(emptyState.status, Modifier.weight(1f), color = primary, style = MaterialTheme.typography.bodyMedium)
+                            Text(finishedLabel, color = secondary, style = MaterialTheme.typography.bodySmall)
+                            Icon(arrow, null, tint = secondary, modifier = Modifier.size(16.dp))
+                        } else {
+                            Text("已上完 ${schedule.finished.size} 节", color = secondary, style = MaterialTheme.typography.bodySmall)
+                            Icon(arrow, null, tint = secondary, modifier = Modifier.size(20.dp))
+                        }
                     }
                     if (finishedExpanded) TodayCourseRows(schedule.finished, openDetails, onLongPressCourse, alpha = .55f)
                 }
@@ -231,6 +232,21 @@ internal fun TodayClassesCard(
                     TodayCourseRows(schedule.untimed, openDetails, onLongPressCourse, untimed = true)
                 }
                 TodayCourseRows(schedule.holidayCourses, openDetails, onLongPressCourse)
+                if (emptyState != null) {
+                    Spacer(Modifier.height(8.dp))
+                    val next = emptyState.nextCourse
+                    if (next == null) {
+                        Text(emptyState.description, color = secondary, style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text("下次课", color = secondary, style = MaterialTheme.typography.labelSmall)
+                        Spacer(Modifier.height(4.dp))
+                        TodayCourseHighlight(
+                            HighlightedCourse(next, HighlightStatus.Next(emptyState.description), null),
+                            onTap = { openDetails(next, it) },
+                            onLongPress = { onLongPressCourse(next) },
+                        )
+                    }
+                }
                 if (busy) {
                     Spacer(Modifier.height(6.dp))
                     Text("正在同步课表…", color = secondary, style = MaterialTheme.typography.labelSmall)
@@ -248,8 +264,10 @@ internal fun TodayClassesCard(
     notes?.let { ClassNotesDialog(it, courses) { notes = null } }
 }
 
-private enum class HighlightStatus(val label: String) {
-    Upcoming("下一节"), Ongoing("正在上课"), Tomorrow("明天"),
+private sealed class HighlightStatus(val label: String) {
+    data object Upcoming : HighlightStatus("下一节")
+    data object Ongoing : HighlightStatus("正在上课")
+    data class Next(val description: String) : HighlightStatus(description)
 }
 
 private data class HighlightedCourse(
@@ -341,7 +359,7 @@ private fun TodayCourseContent(
     val capsuleInk = highlightInk(capsuleTint.compositeOver(fill))
     val periods = if (course.startPeriod == course.endPeriod) "${course.startPeriod}"
         else "${course.startPeriod}–${course.endPeriod}"
-    val label = if (status == HighlightStatus.Ongoing) status.label else "${status.label} · 第 $periods 节"
+    val label = if (status == HighlightStatus.Upcoming) "${status.label} · 第 $periods 节" else status.label
     val time = course.timeText().replace('-', '–')
     val location = shortPlace(course.location) ?: "教室待定"
     val teacher = course.teacher?.trim()?.takeIf { it.isNotEmpty() }

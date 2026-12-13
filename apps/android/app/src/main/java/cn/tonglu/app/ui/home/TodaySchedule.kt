@@ -26,6 +26,49 @@ internal data class TodaySchedule(
     val holiday: Holidays.HolidaySpan?,
 )
 
+internal data class TodayEmptyState(
+    val status: String?,
+    val finishedLabel: String?,
+    val nextCourse: CourseDto?,
+    val description: String,
+)
+
+internal fun todayEmptyState(
+    schedule: TodaySchedule,
+    courses: List<CourseDto>,
+    periods: List<PeriodSlot>,
+    termStart: String?,
+    now: Long,
+    semesterFinished: Boolean,
+): TodayEmptyState? {
+    if (schedule.focus is TodayScheduleFocus.Today || courses.isEmpty()) return null
+    val status = when {
+        semesterFinished -> "本学期已上完"
+        schedule.holiday != null -> "${schedule.holiday.name}放假中"
+        schedule.untimed.isNotEmpty() -> null
+        schedule.finished.isNotEmpty() -> "今天的课都上完了"
+        else -> "今天没有课"
+    }
+    val finishedLabel = if (schedule.finished.isEmpty() || status == null) null else "已上 ${schedule.finished.size} 节"
+    for (offset in 1..14) {
+        val day = ScheduleText.plusDays(now, offset)
+        if (Holidays.isHoliday(day)) continue
+        val course = ScheduleBoard.ofDay(courses, ScheduleText.weekdayOf(day), ScheduleText.weekOf(termStart, day))
+            .firstOrNull() ?: continue
+        val description = if (offset == 1) {
+            val slot = periods.firstOrNull { it.period == course.startPeriod }
+            if (slot == null) "明天" else {
+                val start = ScheduleText.atMinuteOfDay(day, PeriodTable.parseMinutes(slot.start))
+                val minutes = ((start - now + 59_999L) / 60_000L).toInt()
+                val gap = if (minutes < 60) ScheduleBoard.gapText(minutes) else "${minutes / 60} 小时后"
+                "明天 ${slot.start} · $gap"
+            }
+        } else "${ScheduleText.shortWeekday(course.weekday)} · $offset 天后"
+        return TodayEmptyState(status, finishedLabel, course, description)
+    }
+    return TodayEmptyState(status, finishedLabel, null, "近两周没有课")
+}
+
 internal fun todayCourseProgress(start: Int?, end: Int?, now: Int): Float? {
     if (start == null || end == null || end <= start) return null
     return (now.coerceIn(start, end) - start).toFloat() / (end - start)

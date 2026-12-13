@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "1c8d7025d41fc7451e42f9cc81dfe751b3df4f3e",
+  "sourceCommit": "68e567f3729352a9ba40655da67ff9c0d8ed547b",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26453,
-      "sha256": "aa152c2070577e60eb872b91a9958333305b46a744d733b304132d9d98a9ee58"
+      "sha256": "1142c46ae10054c8f170252d17d9ea93378a6d4f31427afe3ffa9e8ba18e929a"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -2061,13 +2061,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/TodayGlassCourses.kt",
-      "bytes": 27189,
-      "sha256": "505e420163b32fcc40a6e20b604ae1ad4ac4f4ebdb4c5f26eefc49a3c5b9c337"
+      "bytes": 28285,
+      "sha256": "5daee7db62bbf0b1c8703dcdaa68954ccda7bd53d477418b072ae6b42815c278"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/TodaySchedule.kt",
-      "bytes": 4983,
-      "sha256": "51e27bdfbf03df89f9a0f6faafd164a6809ab2e9a5708db619610bbde3ba6b6b"
+      "bytes": 6940,
+      "sha256": "8014c8ae8cfffa76df5a7a71221cb3202ab6092ca08fdb2f5910dd5a07637eb2"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/JwWebSupport.kt",
@@ -3993,6 +3993,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/home/TodayCardInkTest.kt",
       "bytes": 2258,
       "sha256": "6a9a1076caaa34c5b1dd745c7191b1d86e8d7f10d9ea2f9239ba1bd0db1215f7"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/home/TodayEmptyStateTest.kt",
+      "bytes": 4503,
+      "sha256": "1b606ea70446f4ac1f6290d5f87a166cbc07a7911b9ac0ba32708a1dc3939008"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/home/TodayScheduleTest.kt",
