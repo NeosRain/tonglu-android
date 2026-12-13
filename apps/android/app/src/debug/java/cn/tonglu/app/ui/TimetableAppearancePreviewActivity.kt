@@ -81,7 +81,7 @@ class TimetableAppearancePreviewActivity : ComponentActivity() {
         }
         val dark = intent.getStringExtra("theme") == "dark"
         val wantsGlass = intent.getBooleanExtra("glass", false)
-        val glass = canUseNavigationGlass(wantsGlass, Build.VERSION.SDK_INT) { isRuntimeShaderSupported() }
+        val glass = canUseNavigationGlass(wantsGlass, Build.VERSION.SDK_INT, wallpaperActive = true) { isRuntimeShaderSupported() }
         val source = when (intent.getStringExtra("source")) {
             "solid" -> TimetableBackground.Solid
             "photo" -> TimetableBackground.Photo

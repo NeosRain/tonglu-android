@@ -6,6 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import cn.tonglu.app.ui.theme.ThemeAccent
 import cn.tonglu.app.ui.theme.ThemeCanvas
 
@@ -73,7 +75,7 @@ internal fun noticeBackground(light: Color, isDark: Boolean = AppTheme.darkState
     if (isDark) lerp(light, Color(0xFF15171C), 0.84f) else light
 
 internal fun noticeForeground(light: Color, isDark: Boolean = AppTheme.darkState): Color =
-    if (isDark) lerp(light, AppColors.OnAccent, 0.62f) else light
+    if (isDark) lerp(light, Color.White, 0.62f) else light
 
 internal data class PaletteColors(
     val canvas: Color,
@@ -82,64 +84,79 @@ internal data class PaletteColors(
     val divider: Color,
     val accent: Color,
     val accentInk: Color,
-    val header: Color,
-    val surfaceGlass: Color,
+    val onAccent: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color,
     val danger: Color,
-    val courseGlass: Color,
 ) {
+    val header: Color get() = surface
+    val surfaceGlass: Color get() = surface
     val headerInk: Color get() = headerForeground(header)
 }
 
-private val obsidian = PaletteColors(
-    canvas = Color(0xFF090B10), surface = Color(0xFF121621), chipIdle = Color(0xFF171D2D),
-    divider = Color(0xFF262E44), accent = Color(0xFF6941FF),
-    accentInk = Color(0xFFA996FF), header = Color(0xFF1F1947),
-    surfaceGlass = Color(0xCC171C2B), textPrimary = Color(0xFFF2F5FA),
-    textSecondary = Color(0xFFA8B3C7), textMuted = Color(0xFF8592AA), danger = Color(0xFFF26B7A),
-    courseGlass = Color(0xFF121621).copy(alpha = .58f),
-)
-
-internal enum class AppPalette(val label: String, private val light: PaletteColors) {
-    Porcelain("晴空瓷蓝",
-        PaletteColors(
-            canvas = Color(0xFFF2F6FC), surface = Color.White, chipIdle = Color(0xFFE7EEF8),
-            divider = Color(0xFFD8E3F2), accent = Color(0xFF1B64F2),
-            accentInk = Color(0xFF1452CC), header = Color(0xFF1B64F2),
-            surfaceGlass = Color(0xCCFFFFFF), textPrimary = Color(0xFF0F172A),
-            textSecondary = Color(0xFF334155), textMuted = Color(0xFF58677E), danger = Color(0xFFD9383A),
-            courseGlass = Color.White.copy(alpha = .62f),
+internal enum class AppPalette(
+    val label: String,
+    val cardCorner: Dp,
+    private val light: PaletteColors,
+    private val dark: PaletteColors,
+) {
+    Alipay("克制蓝", 12.dp,
+        light = PaletteColors(
+            canvas = Color(0xFFF5F6F8), surface = Color(0xFFFFFFFF), chipIdle = Color(0xFFF2F3F5),
+            divider = Color(0xFFEEF0F2), accent = Color(0xFF316DF7), accentInk = Color(0xFF245BDB),
+            onAccent = Color(0xFFFFFFFF), textPrimary = Color(0xFF1F2329), textSecondary = Color(0xFF4E5969),
+            textMuted = Color(0xFF888D96), danger = Color(0xFFF54A45),
+        ),
+        dark = PaletteColors(
+            canvas = Color(0xFF111214), surface = Color(0xFF1C1D20), chipIdle = Color(0xFF26282C),
+            divider = Color(0xFF2B2D31), accent = Color(0xFF3F74D3), accentInk = Color(0xFF7AA9FF),
+            onAccent = Color(0xFFFFFFFF), textPrimary = Color(0xFFEBEDF0), textSecondary = Color(0xFFB4B9C2),
+            textMuted = Color(0xFF7E848E), danger = Color(0xFFF26B7A),
         ),
     ),
-    Persimmon("暖纸丹柿",
-        PaletteColors(
-            canvas = Color(0xFFF6F1E8), surface = Color(0xFFFFFDF9), chipIdle = Color(0xFFEDE6DA),
-            divider = Color(0xFFE2D8C8), accent = Color(0xFFC4451C),
-            accentInk = Color(0xFFA83712), header = Color(0xFFC4451C),
-            surfaceGlass = Color(0xCCFFFDF8), textPrimary = Color(0xFF1E1915),
-            textSecondary = Color(0xFF4A4038), textMuted = Color(0xFF695D52), danger = Color(0xFFC73232),
-            courseGlass = Color(0xFFFFFDF9).copy(alpha = .70f),
+    WeChat("微信绿", 8.dp,
+        light = PaletteColors(
+            canvas = Color(0xFFEDEDED), surface = Color(0xFFFFFFFF), chipIdle = Color(0xFFF2F2F2),
+            divider = Color(0xFFE5E5E5), accent = Color(0xFF058844), accentInk = Color(0xFF047C3E),
+            onAccent = Color(0xFFFFFFFF), textPrimary = Color(0xFF191919), textSecondary = Color(0xFF4C4C4C),
+            textMuted = Color(0xFF888888), danger = Color(0xFFF24E4E),
+        ),
+        dark = PaletteColors(
+            canvas = Color(0xFF111111), surface = Color(0xFF191919), chipIdle = Color(0xFF252525),
+            divider = Color(0xFF2A2A2A), accent = Color(0xFF058844), accentInk = Color(0xFF3FD685),
+            onAccent = Color(0xFFFFFFFF), textPrimary = Color(0xFFE6E6E6), textSecondary = Color(0xFFB2B2B2),
+            textMuted = Color(0xFF7A7A7A), danger = Color(0xFFF26B7A),
+        ),
+    ),
+    Ink("墨黑", 10.dp,
+        light = PaletteColors(
+            canvas = Color(0xFFF7F6F3), surface = Color(0xFFFFFFFF), chipIdle = Color(0xFFEFEEEA),
+            divider = Color(0xFFECEBE6), accent = Color(0xFF1A1A1A), accentInk = Color(0xFF1A1A1A),
+            onAccent = Color(0xFFFFFFFF), textPrimary = Color(0xFF1A1A1A), textSecondary = Color(0xFF555555),
+            textMuted = Color(0xFF898989), danger = Color(0xFFE0453A),
+        ),
+        dark = PaletteColors(
+            canvas = Color(0xFF121212), surface = Color(0xFF1C1C1C), chipIdle = Color(0xFF262626),
+            divider = Color(0xFF2C2C2C), accent = Color(0xFFEDEDED), accentInk = Color(0xFFEDEDED),
+            onAccent = Color(0xFF121212), textPrimary = Color(0xFFEDEDED), textSecondary = Color(0xFFB0B0B0),
+            textMuted = Color(0xFF7C7C7C), danger = Color(0xFFF26B7A),
         ),
     );
 
-    fun colors(isDark: Boolean): PaletteColors = if (isDark) obsidian else light
+    fun colors(isDark: Boolean): PaletteColors = if (isDark) dark else light
 }
 
-internal fun restoreAppPalette(stored: String?): AppPalette =
-    AppPalette.entries.firstOrNull { it.name == stored } ?: AppPalette.Porcelain
-
-internal object DarkPalette {
-    val TextPrimary = obsidian.textPrimary
-    val TextSecondary = obsidian.textSecondary
-    val NavInactive = obsidian.textMuted
+internal fun restoreAppPalette(stored: String?): AppPalette = when (stored) {
+    "Porcelain" -> AppPalette.Alipay
+    "Persimmon" -> AppPalette.Ink
+    else -> AppPalette.entries.firstOrNull { it.name == stored } ?: AppPalette.WeChat
 }
 
 internal fun headerForeground(header: Color): Color =
     if (header.luminance() > 0.179f) Color.Black else Color.White
 
-/** 全应用的语义色。强调色按钮上的 [OnAccent] 恒白，顶栏用独立前景保证可读。 */
+/** 全应用的语义色。强调色按钮使用对应的 [OnAccent]，顶栏用独立前景保证可读。 */
 object AppColors {
     private val dark: Boolean get() = AppTheme.darkState
     private val palette: PaletteColors get() = ThemeAccent.palette.colors(dark)
@@ -152,12 +169,12 @@ object AppColors {
     val SurfaceOpaque: Color get() = palette.surface
     val ChipIdle: Color get() = palette.chipIdle
     val SurfaceGlass: Color get() = palette.surfaceGlass
-    val CourseGlass: Color get() = palette.courseGlass
+    val CourseGlass: Color get() = SurfaceOpaque.copy(alpha = if (dark) .58f else .62f)
     val Accent: Color get() = if (dark) palette.accent else ThemeAccent.resolve(palette.accent, false)
     val AccentInk: Color get() = if (!dark && ThemeAccent.isCustom) Accent else palette.accentInk
-    val Header: Color get() = if (!dark && ThemeAccent.isCustom) Accent else palette.header
-    val OnHeader: Color get() = headerForeground(Header)
-    val OnAccent: Color get() = Color.White
+    val Header: Color get() = palette.header
+    val OnHeader: Color get() = palette.headerInk
+    val OnAccent: Color get() = palette.onAccent
     val Danger: Color get() = palette.danger
     val TextPrimary: Color get() = palette.textPrimary
     val TextSecondary: Color get() = palette.textSecondary

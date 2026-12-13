@@ -257,6 +257,7 @@ import cn.tonglu.app.ui.glass.LocalMainTopBarScroll
 import cn.tonglu.app.ui.glass.MainTopBarScroll
 import cn.tonglu.app.ui.glass.NAVIGATION_GLASS_PREF_KEY
 import cn.tonglu.app.ui.glass.canUseNavigationGlass
+import cn.tonglu.app.ui.theme.ThemeCanvas
 import cn.tonglu.app.ui.glass.darkNavigationBorder
 import cn.tonglu.app.ui.glass.navigationTabSpring
 import cn.tonglu.app.ui.glass.readNavigationGlassPreference
@@ -311,8 +312,9 @@ internal fun TongluApp(
     val timetableAppearance = remember(context) { cn.tonglu.app.ui.timetable.TimetableAppearanceState(context) }
     timetableAppearance.LoadPhoto()
     var glassNavSetting by remember { mutableStateOf(readNavigationGlassPreference(settingsPrefs::getBoolean)) }
-    val useGlassNav = remember(glassNavSetting) {
-        canUseNavigationGlass(glassNavSetting, Build.VERSION.SDK_INT) { isRuntimeShaderSupported() }
+    val wallpaperActive = ThemeCanvas.wallpaperActive
+    val useGlassNav = remember(glassNavSetting, wallpaperActive) {
+        canUseNavigationGlass(glassNavSetting, Build.VERSION.SDK_INT, wallpaperActive) { isRuntimeShaderSupported() }
     }
     val startupState by viewModel.state.collectAsStateWithLifecycle()
     val launchOwner by viewModel.launchOwner.collectAsStateWithLifecycle()
@@ -355,7 +357,7 @@ internal fun TongluApp(
     cn.tonglu.app.ui.startup.LaunchAnimationHost(ready = startupState.ready, owner = launchOwner) {
         CompositionLocalProvider(
             LocalGlassNavigationEnabled provides useGlassNav,
-            LocalGlassScrimEnabled provides glassNavSetting,
+            LocalGlassScrimEnabled provides (glassNavSetting && wallpaperActive),
             LocalScrimUnderlay provides scrimUnderlay,
             LocalBooksAccess provides booksAccess,
             LocalSchoolNavigation provides schools,
@@ -379,7 +381,7 @@ internal fun TongluApp(
             }
         }
     }
-    CompositionLocalProvider(LocalGlassScrimEnabled provides glassNavSetting) {
+    CompositionLocalProvider(LocalGlassScrimEnabled provides (glassNavSetting && wallpaperActive)) {
         cn.tonglu.app.ui.focus.PomodoroHost(startupOwner)
     }
 }
@@ -1032,7 +1034,7 @@ private fun TongluAppContent(
             ),
         // 有壁纸时这一层必须让出透明：壁纸画在 MainActivity 的根层宿主里，
         // 这里再铺一层不透明 Canvas 会把壁纸整块盖住。
-        containerColor = if (cn.tonglu.app.ui.theme.ThemeCanvas.wallpaperActive) Color.Transparent else Canvas,
+        containerColor = if (ThemeCanvas.wallpaperActive) Color.Transparent else Canvas,
         snackbarHost = { SnackbarHost(snackbar) },
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
     ) { padding ->
@@ -1883,10 +1885,10 @@ internal fun CoolapkNavigationBar(
             .widthIn(max = (tabs.size * GlassBottomTokens.NavigationSlotWidthDp + 8f).dp)
             .fillMaxWidth()
             .then(if (appGlass) Modifier.appSurface(AppSurfaceCapsule, backdrop = null)
-                else if (dark) Modifier.darkNavigationBorder(shape) else Modifier),
+                else if (dark && ThemeCanvas.wallpaperActive) Modifier.darkNavigationBorder(shape) else Modifier),
         color = if (appGlass) Color.Transparent else GlassTokens.navigationSurface(AppColors.SurfaceOpaque, dark, glass = false),
         shape = shape,
-        shadowElevation = if (appGlass) 0.dp else 4.dp,
+        shadowElevation = if (appGlass || !ThemeCanvas.wallpaperActive) 0.dp else 4.dp,
     ) {
         Row(
             Modifier
@@ -1921,7 +1923,9 @@ internal fun CoolapkNavigationBar(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     val selected = (position?.value?.roundToInt() ?: selectedTab) == index
-                    val tint = if (appGlass) {
+                    val tint = if (!ThemeCanvas.wallpaperActive) {
+                        if (selected) NavAccent else NavInactive
+                    } else if (appGlass) {
                         if (selected) AppColors.TextPrimary else AppColors.TextSecondary
                     } else if (position != null) {
                         GlassTokens.darkNavigationTabTint(GlassTokens.AccentOnGlass, position.value, index)

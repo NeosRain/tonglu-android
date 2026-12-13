@@ -6,6 +6,23 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TimetablePaintTest {
+    @Test fun `主题课表使用浅色整格`() {
+        // 场景：默认课表使用白色面板，课程色呈低饱和浅色（四大板块配色）
+        val paint = TimetablePaint(TimetableAppearance(), Color.White, legacy = true)
+        val fill = paint.fill(Color(0xFF295824))
+        assertEquals(Color(0xFFECF0EB), fill)
+        assertEquals(Color.Black, paint.ink(Color.White, fill).color)
+    }
+
+    @Test fun `深色课程叠在面板上`() {
+        // 场景：深色课表使用主题面板，课程以三成透明度整格着色（四大板块配色）
+        val paint = TimetablePaint(TimetableAppearance(), Color.Black, legacy = true,
+            headerSurface = Color(0xFF191919), dark = true)
+        val fill = paint.fill(Color(0xFF295824))
+        assertEquals(Color(0xFF1E2C1C), fill)
+        assertEquals(Color.White, paint.ink(Color.Black, fill).color)
+    }
+
     @Test
     fun `玻璃主题保留课程色`() {
         // 场景：浅色玻璃下展示两门课，整格填充分别保留各自课程色（#034）

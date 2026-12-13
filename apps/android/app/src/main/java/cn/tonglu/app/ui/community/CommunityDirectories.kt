@@ -27,8 +27,6 @@ import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.community.CommunityPublicStatsDto
 import cn.tonglu.app.data.community.TopicDto
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.AppPalette
-import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.glass.AppSurfaceCorner
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.markdownExcerpt
@@ -75,7 +73,7 @@ private fun CommunityHotRow(post: PostDto, rank: Int, onOpen: (PostDto) -> Unit)
     }
     val color = when (rank) {
         1 -> AppColors.Danger
-        2 -> AppPalette.Persimmon.colors(AppTheme.darkState).accentInk
+        2 -> AppColors.AccentInk
         3 -> themeColor(Color(0xFF815A00), Color(0xFFEBC56C))
         else -> AppColors.TextSecondary
     }

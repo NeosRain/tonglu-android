@@ -11,10 +11,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CommunityHomeTest {
-    @Test fun `正负哈希的社区文字卡稳定选择两种预设`() {
-        // 场景：按名称生成社区文字卡，正负哈希都稳定映射到新主题。
+    @Test fun `正负哈希的社区文字卡稳定选择三种预设`() {
+        // 场景：按名称生成社区文字卡，正负哈希都稳定映射到新主题（四大板块配色）
         val names = listOf("食堂", "吐槽", "校园学习资料互助")
-        val expected = listOf(AppPalette.Persimmon, AppPalette.Persimmon, AppPalette.Porcelain)
+        val expected = listOf(AppPalette.Alipay, AppPalette.Ink, AppPalette.WeChat)
         assertEquals(expected, names.map(::communityTextCardPalette))
     }
 

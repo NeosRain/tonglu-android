@@ -34,8 +34,8 @@ internal const val NAVIGATION_GLASS_PREF_KEY = "glass_nav_v2"
 internal fun readNavigationGlassPreference(getBoolean: (String, Boolean) -> Boolean): Boolean =
     getBoolean(NAVIGATION_GLASS_PREF_KEY, true)
 
-internal fun canUseNavigationGlass(enabled: Boolean, sdk: Int, shaderSupported: () -> Boolean): Boolean =
-    enabled && sdk >= 33 && shaderSupported()
+internal fun canUseNavigationGlass(enabled: Boolean, sdk: Int, wallpaperActive: Boolean, shaderSupported: () -> Boolean): Boolean =
+    wallpaperActive && enabled && sdk >= 33 && shaderSupported()
 
 internal fun Modifier.darkNavigationBorder(shape: Shape): Modifier =
     border(.5.dp, GlassTokens.DarkNavigationOutline, shape)

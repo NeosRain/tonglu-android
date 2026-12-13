@@ -51,7 +51,7 @@ internal class TimetablePaint(
     private val darkest: Color = background,
     private val lightest: Color = background,
     private val legacy: Boolean = false,
-    headerSurface: Color = background,
+    private val headerSurface: Color = background,
     private val themePhoto: Boolean = false,
     private val courseGlass: Color? = null,
     private val dark: Boolean = false,
@@ -62,9 +62,13 @@ internal class TimetablePaint(
     val legacyBackdrop: Boolean get() = legacy
     val headerTint: Color = headerSurface.copy(alpha = timetableHeaderScrimAlpha)
     fun fill(original: Color): Color {
-        val tile = courseGlass?.let { glass ->
-            original.copy(alpha = if (dark) .55f else .38f).compositeOver(glass)
-        } ?: original
+        val tile = when {
+            legacy && !themePhoto ->
+                original.copy(alpha = if (dark) .30f else .09f).compositeOver(headerSurface)
+            courseGlass != null ->
+                original.copy(alpha = if (dark) .55f else .38f).compositeOver(courseGlass)
+            else -> original
+        }
         return tile.copy(alpha = tile.alpha * appearance.opacity / 100f)
     }
 
@@ -110,7 +114,7 @@ internal class TimetablePaint(
     fun ink(original: Color, fill: Color = Color.Transparent): TimetableInk = when (appearance.textColor) {
         TimetableTextColor.Light -> TimetableInk(Color.White)
         TimetableTextColor.Dark -> TimetableInk(Color.Black)
-        TimetableTextColor.Auto -> if (legacy && (fill.alpha == 0f || (courseGlass == null && appearance.opacity == 100))) {
+        TimetableTextColor.Auto -> if (legacy && fill.alpha == 0f) {
             TimetableInk(original)
         } else {
             val color = timetableAutoInk(fill.compositeOver(background))

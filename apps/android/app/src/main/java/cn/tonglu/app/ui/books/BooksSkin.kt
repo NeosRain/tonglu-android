@@ -25,7 +25,7 @@ import cn.tonglu.app.ui.glass.appSurface
 
 internal object BookSize {
     val bar = 50.dp
-    val corner = AppSurfaceCorner
+    val corner get() = AppSurfaceCorner
     val coverCorner = 5.dp
     val publishClearance = 88.dp
     val wideInset = 24.dp
@@ -66,7 +66,7 @@ internal val BooksColors: BooksPalette
         accentSurface = AppColors.Accent.copy(alpha = .12f).compositeOver(AppColors.SurfaceOpaque),
         pill = AppColors.Accent,
         pillInk = AppColors.OnAccent,
-        price = if (AppTheme.darkState) Color(0xFF22D3EE) else AppColors.AccentInk,
+        price = AppColors.Danger,
     )
 
 private fun bookType(size: Int, lineHeight: Int, weight: FontWeight = FontWeight.Normal) =

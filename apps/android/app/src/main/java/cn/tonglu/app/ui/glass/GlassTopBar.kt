@@ -45,6 +45,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.theme.ThemeCanvas
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
@@ -110,9 +111,11 @@ fun GlassTopBar(
     content: @Composable RowScope.() -> Unit,
 ) {
     val safeInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-    if (floating) {
+    val wallpaper = ThemeCanvas.wallpaperActive
+    if (!wallpaper || floating) {
         Row(
-            modifier.fillMaxWidth().windowInsetsPadding(safeInsets)
+            modifier.then(if (wallpaper) Modifier else Modifier.background(AppColors.SurfaceOpaque))
+                .fillMaxWidth().windowInsetsPadding(safeInsets)
                 .padding(top = GlassTokens.TopBarVerticalMarginDp.dp)
                 .height(barHeight).padding(horizontal = contentPadding),
             verticalAlignment = Alignment.CenterVertically,
@@ -189,5 +192,3 @@ fun GlassTopBar(
         )
     }
 }
-
-

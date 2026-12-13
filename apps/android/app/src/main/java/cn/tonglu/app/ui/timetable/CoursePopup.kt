@@ -120,19 +120,20 @@ internal fun CourseDetailDialog(
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val accent = courseColor(course.name)
+    val courseInk = headerForeground(accent)
     val foreground: (@Composable () -> Unit)? = if (showClassNotes) {
         { ClassNotesDialog(course, relatedCourses) { showClassNotes = false } }
     } else null
     CoursePopup(selection.origin, onDismiss = { onDismiss(); afterClose?.invoke() },
         dismissEnabled = !showClassNotes, foreground = foreground) { close ->
         Column(Modifier.fillMaxWidth().background(accent).padding(22.dp)) {
-            Text(course.name, color = AppColors.OnAccent, fontSize = 22.sp, lineHeight = 29.sp,
+            Text(course.name, color = courseInk, fontSize = 22.sp, lineHeight = 29.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 4,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text("${ScheduleText.weekdayLabel(course.weekday)} · 第 ${course.startPeriod}–${course.endPeriod} 节",
-                color = AppColors.OnAccent, fontSize = 14.sp, lineHeight = 22.sp,
+                color = courseInk, fontSize = 14.sp, lineHeight = 22.sp,
                 modifier = Modifier.padding(top = 10.dp))
-            Text(course.timeText(), color = AppColors.OnAccent, fontSize = 16.sp, lineHeight = 24.sp)
+            Text(course.timeText(), color = courseInk, fontSize = 16.sp, lineHeight = 24.sp)
         }
         Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -235,10 +236,11 @@ internal fun CourseOverlapDialog(selection: CourseOverlapSelection,
             .padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             selection.courses.forEach { course ->
                 val origin = rememberLaunchSource(course.id, 18.dp)
+                val fill = courseColor(course.name)
                 Surface(Modifier.fillMaxWidth().launchOrigin(origin)
                     .clickable { onSelect(course, origin.capture()) },
-                    shape = RoundedCornerShape(18.dp), color = courseColor(course.name),
-                    contentColor = AppColors.OnAccent) {
+                    shape = RoundedCornerShape(18.dp), color = fill,
+                    contentColor = headerForeground(fill)) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(course.name, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold)
                         Text("${course.startPeriod}–${course.endPeriod} 节 · ${course.weekLabel()}", fontSize = 13.sp, lineHeight = 20.sp)

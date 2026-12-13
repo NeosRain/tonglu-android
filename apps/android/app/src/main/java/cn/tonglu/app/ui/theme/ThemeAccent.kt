@@ -16,11 +16,11 @@ import kotlin.math.min
 /** 主题配色和既有自定义强调色共用原来的本机外观偏好。 */
 internal object ThemeAccent {
     private const val PREF_FILE = "tonglu_settings"
-    private const val PRESET_KEY = "theme_palette"
+    private const val PRESET_KEY = AppearanceMigration.PALETTE_KEY
     private const val PREF_KEY = "theme_accent_argb"
     private const val CUSTOM_KEY = "theme_custom_accent"
 
-    var palette by mutableStateOf(AppPalette.Porcelain)
+    var palette by mutableStateOf(restoreAppPalette(null))
         private set
 
     /** 浅色下白字压上去仍 ≥4.5 的最高亮度（给色值量化留余量）。 */

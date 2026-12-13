@@ -11,7 +11,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.data.ScheduleText
@@ -120,8 +119,8 @@ internal fun WeeklyTimetablePager(
             Button(onClick = { latestOnWeekChange(currentWeek) },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
                 shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = Color.White)) {
-                MiuixText("今", color = Color.White)
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) {
+                MiuixText("今", color = AppColors.OnAccent)
             }
         }
     }

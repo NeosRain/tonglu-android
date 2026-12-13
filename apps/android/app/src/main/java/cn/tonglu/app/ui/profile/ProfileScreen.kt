@@ -554,7 +554,7 @@ internal fun ProfileSettingsScreen(
                         Icons.Rounded.EventNote, ProfileGreen, onOpen = ::openSettings)
                     ProfileCategoryRow("通知", "管理实时活动", Icons.Rounded.Notifications, ProfileGreen, onOpen = ::openSettings)
                     ProfileCategoryRow("外观与动画",
-                        if (glassNav) "液态玻璃已开启" else "液态玻璃已关闭",
+                        if (glassNav) "设置壁纸后使用液态玻璃" else "液态玻璃已关闭",
                         Icons.Rounded.Palette, ProfilePurple, onOpen = ::openSettings)
                     ProfileCategoryRow("存储空间", "管理离线模型、词书与图片编辑缓存",
                         Icons.Rounded.Storage, ProfileGray, onOpen = ::openSettings)
@@ -786,7 +786,7 @@ internal fun ProfileSettingsScreen(
                         ProfileCard(insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)) {
                             ProfileSwitchRow(
                                 title = "液态玻璃界面",
-                                summary = "顶栏与底栏统一玻璃效果 · 上滑自动收起底栏。开启后弹出界面背景虚化",
+                                summary = "设置壁纸后，支持的设备可在顶栏和底栏显示玻璃效果，弹出界面时虚化背景",
                                 checked = glassNav,
                                 onCheckedChange = onGlassNavChange,
                                 modifier = Modifier.padding(top = 10.dp),

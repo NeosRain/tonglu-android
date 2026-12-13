@@ -9,18 +9,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 一次性外观迁移重置调色板和自定义色，明暗模式和新液态玻璃偏好独立保存。
+ * 一次性外观迁移保留调色板和自定义色，明暗模式和新液态玻璃偏好独立保存。
  */
 class AppearanceMigrationTest {
 
     @Test
-    fun `首次迁移把老用户切到晴空瓷蓝并清除自定义色`() {
-        // 场景：首次迁移旧偏好，重置预设，写入晴空瓷蓝并关闭旧自定义色。
+    fun `首次迁移保留已有配色并清除旧自定义色`() {
+        // 场景：首次迁移旧偏好，不覆盖配色，关闭旧自定义色（四大板块配色）
         val writes = AppearanceMigration.pendingWrites(storedVersion = 0)
         requireNotNull(writes) { "未迁移过时必须产出写入计划" }
 
         assertEquals(AppearanceMigration.VERSION, writes[AppearanceMigration.VERSION_KEY])
-        assertEquals("Porcelain", writes[AppearanceMigration.PALETTE_KEY])
+        assertFalse(writes.containsKey(AppearanceMigration.PALETTE_KEY))
         assertEquals(false, writes[AppearanceMigration.CUSTOM_KEY])
         assertEquals(0, writes[AppearanceMigration.ACCENT_KEY])
     }

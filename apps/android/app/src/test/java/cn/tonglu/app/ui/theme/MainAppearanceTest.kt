@@ -14,10 +14,10 @@ import org.junit.Test
 class MainAppearanceTest {
     @Test fun wallpaperTransparencyAndClearWorkWithEitherNavigationStyle() {
         val previous = ThemeCanvas.wallpaperActive
-        val base = AppPalette.Porcelain.colors(isDark = true).canvas
+        val base = AppPalette.Alipay.colors(isDark = true).canvas
         try {
             for (glass in listOf(false, true)) {
-                assertEquals(glass, canUseNavigationGlass(glass, 35) { true })
+                assertEquals(glass, canUseNavigationGlass(glass, 35, wallpaperActive = true) { true })
                 ThemeCanvas.setActive(true)
                 assertTrue(ThemeCanvas.resolve(base).alpha < 1f)
                 ThemeCanvas.setActive(false)
@@ -30,11 +30,11 @@ class MainAppearanceTest {
 
     @Test fun courseTintFollowsPaletteModeAndCustomAccent() {
         val base = coursePalette.first()
-        val porcelain = themedCourseColor(base, AppPalette.Porcelain.colors(isDark = false).accent)
-        assertNotEquals(porcelain, themedCourseColor(base, AppPalette.Persimmon.colors(isDark = false).accent))
-        assertNotEquals(porcelain, themedCourseColor(base, AppPalette.Porcelain.colors(isDark = true).accent))
+        val blue = themedCourseColor(base, AppPalette.Alipay.colors(isDark = false).accent)
+        assertNotEquals(blue, themedCourseColor(base, AppPalette.Ink.colors(isDark = false).accent))
+        assertNotEquals(blue, themedCourseColor(base, AppPalette.Alipay.colors(isDark = true).accent))
         val custom = ThemeAccent.safeAccent(Color.Magenta, dark = false)
-        assertNotEquals(porcelain, themedCourseColor(base, custom))
+        assertNotEquals(blue, themedCourseColor(base, custom))
     }
 
     @Test fun themedCourseTilesStayOpaqueWithReadableWhiteText() {

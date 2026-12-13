@@ -40,11 +40,12 @@ class ThemeColorTest {
         (maxOf(fg.luminance(), bg.luminance()) + .05f) /
             (minOf(fg.luminance(), bg.luminance()) + .05f)
 
-    @Test fun accentFillMaintainsWhiteInkAndControlContrastInEveryPalette() {
+    @Test fun `各套按钮文字与控件对比度达标`() {
+        // 场景：切换明暗配色，按钮前景和填充对比度均达标（四大板块配色）
         AppPalette.entries.forEach { palette ->
             listOf(false, true).forEach { dark ->
                 val colors = palette.colors(dark)
-                assertTrue("$palette dark=$dark 白字", contrastOf(AppColors.OnAccent, colors.accent) >= 4.5f)
+                assertTrue("$palette dark=$dark 按钮文字", contrastOf(colors.onAccent, colors.accent) >= 4.5f)
                 listOf(colors.canvas, colors.surface, colors.chipIdle).forEach { background ->
                     assertTrue("$palette dark=$dark 强调色", contrastOf(colors.accent, background) >= 3f)
                 }
@@ -91,16 +92,21 @@ class ThemeColorTest {
         }
     }
 
-    @Test fun `浅色顶栏使用所选主题的品牌色`() {
-        // 场景：选择浅色预设，读取顶栏色，分别显示瓷蓝与丹柿。
-        assertEquals(Color(0xFF1B64F2), AppPalette.Porcelain.colors(false).header)
-        assertEquals(Color(0xFFC4451C), AppPalette.Persimmon.colors(false).header)
+    @Test fun `顶栏和面板共用不透明底色`() {
+        // 场景：任一预设切换明暗，顶栏和面板使用相同实底（四大板块配色）
+        for (palette in AppPalette.entries) for (dark in listOf(false, true)) {
+            val colors = palette.colors(dark)
+            assertEquals(colors.surface, colors.header)
+            assertEquals(colors.surface, colors.surfaceGlass)
+            assertEquals(1f, colors.surface.alpha, 0f)
+        }
     }
 
-    @Test fun `恢复已选主题且未知值回到瓷蓝`() {
-        // 场景：启动时恢复主题，保留有效选择，未知值使用瓷蓝。
-        assertEquals(AppPalette.Persimmon, restoreAppPalette("Persimmon"))
-        assertEquals(AppPalette.Porcelain, restoreAppPalette("unknown"))
+    @Test fun `恢复已选配色`() {
+        // 场景：重新启动，保留用户上次选择的预设（四大板块配色）
+        assertEquals(AppPalette.Alipay, restoreAppPalette("Alipay"))
+        assertEquals(AppPalette.WeChat, restoreAppPalette("WeChat"))
+        assertEquals(AppPalette.Ink, restoreAppPalette("Ink"))
     }
 
     @Test fun toolIconsHaveWhiteInkContrastInBothModes() {

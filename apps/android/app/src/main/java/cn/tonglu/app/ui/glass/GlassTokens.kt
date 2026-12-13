@@ -24,7 +24,6 @@ import cn.tonglu.app.ui.AppPalette
 import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.theme.ThemeAccent
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.DarkPalette
 import kotlin.math.abs
 
 /**
@@ -114,7 +113,7 @@ internal object GlassTokens {
     val TopControlDp: Float get() = if (DarkGlass) 36f else 38f
     val TopBarBlurDp: Float get() = when {
         DarkGlass -> 18f
-        ThemeAccent.palette == AppPalette.Persimmon -> 16f
+        ThemeAccent.palette == AppPalette.Ink -> 16f
         else -> 20f
     }
 
@@ -209,7 +208,7 @@ internal object GlassTokens {
 
     fun navigationSurface(surface: Color, dark: Boolean, glass: Boolean): Color =
         surface.copy(alpha = when {
-            !glass -> .92f
+            !glass -> 1f
             dark -> .36f
             else -> .30f
         })
@@ -220,7 +219,7 @@ internal object GlassTokens {
         if (dark) Color.White.copy(alpha = .07f) else Color.Black.copy(alpha = IndicatorRestAlpha)
 
     val DarkNavigationIndicator = Color.White.copy(alpha = .11f)
-    val DarkNavigationInactive = lerp(DarkPalette.TextSecondary, DarkPalette.TextPrimary, .65f)
+    val DarkNavigationInactive: Color get() = ThemeAccent.palette.colors(true).run { lerp(textSecondary, textPrimary, .65f) }
     const val DarkNavigationPressWashAlpha = .015f
     const val DarkNavigationPressGlowAlpha = .06f
     const val DarkNavigationLensShadowAlpha = .28f
@@ -275,7 +274,3 @@ internal object GlassBottomTokens {
     const val CornerDp = 28f
     const val NavigationSlotWidthDp = 76f
 }
-
-
-
-

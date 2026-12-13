@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.glass
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -28,6 +29,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.theme.ThemeCanvas
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawPlainBackdrop
 import com.kyant.backdrop.effects.blur
@@ -80,6 +83,10 @@ internal fun DarkTopBarBackground(
     scrollOffsetPx: () -> Float,
     modifier: Modifier,
 ) {
+    if (!ThemeCanvas.wallpaperActive) {
+        Box(modifier.background(AppColors.SurfaceOpaque))
+        return
+    }
     val motionScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]
     val density = LocalDensity.current
     val statusHeight = WindowInsets.statusBars.getTop(density)

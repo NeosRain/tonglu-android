@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AppTheme
+import cn.tonglu.app.ui.theme.ThemeAccent
 import cn.tonglu.app.ui.theme.ThemeCanvas
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
@@ -27,8 +28,8 @@ import com.kyant.backdrop.effects.blur
 import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixContentColor
 
-internal val AppSurfaceCorner = 16.dp
-internal val AppSurfaceShape = RoundedCornerShape(AppSurfaceCorner)
+internal val AppSurfaceCorner: Dp get() = ThemeAccent.palette.cardCorner
+internal val AppSurfaceShape get() = RoundedCornerShape(AppSurfaceCorner)
 internal val AppSurfaceCapsule = RoundedCornerShape(50)
 
 /**
@@ -45,12 +46,13 @@ internal fun Modifier.appSurface(
     shape: Shape = AppSurfaceShape,
     backdrop: Backdrop? = LocalGlassBaseBackdrop.current,
 ): Modifier {
+    if (!ThemeCanvas.wallpaperActive) return background(AppColors.SurfaceOpaque, shape).clip(shape)
     val dark = AppTheme.darkState
     val tint = ThemeCanvas.resolveCard(AppColors.SurfaceOpaque, dark)
     val outline = Color.White.copy(alpha = if (dark) 0.24f else 0.70f)
     val blurSupported = remember { Build.VERSION.SDK_INT >= 33 && isRuntimeShaderSupported() }
     val glassEnabled = LocalGlassNavigationEnabled.current
-    val material = if (glassEnabled && ThemeCanvas.wallpaperActive && blurSupported && backdrop != null) {
+    val material = if (glassEnabled && blurSupported && backdrop != null) {
         Modifier.drawBackdrop(
             backdrop = backdrop,
             shape = { shape },

@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.toArgb
 import cn.tonglu.app.MainActivity
 import cn.tonglu.app.R
 import cn.tonglu.app.data.SessionStore
-import cn.tonglu.app.ui.AppPalette
+import cn.tonglu.app.ui.AppColors
 
 object IslandAdapter {
     const val ACTION_OPEN = "cn.tonglu.app.action.OPEN_LIVE_ACTIVITY"
@@ -60,7 +60,7 @@ object IslandAdapter {
     ): Notification {
         val icon = if (scene == IslandScene.Recording && channel == RECORDING_CHANNEL_ID)
             android.R.drawable.ic_btn_speak_now else R.drawable.ic_stat_pinggai
-        val accent = AppPalette.Porcelain.colors(isDark = false).accent.toArgb()
+        val accent = AppColors.Accent.toArgb()
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icon)
             .setColor(accent)

@@ -47,7 +47,7 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Text("主题设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
-            "浅色可选主题色，暗夜模式统一使用曜石棱镜 · 只保存在本机",
+            "每套配色都支持浅色和深色，仅保存在本机",
             color = AppColors.TextMuted,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 4.dp),
@@ -57,7 +57,7 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
 
         // ---------------------------------------------------------------- 主题色
         Text(
-            "主题色",
+            "配色",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 14.dp),
@@ -81,7 +81,7 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
                         Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(colors.header)
+                            .background(colors.accent)
                             .border(
                                 width = if (selected) 2.5.dp else 1.dp,
                                 color = if (selected) AppColors.TextPrimary else AppColors.Divider,
@@ -90,7 +90,7 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
                         contentAlignment = Alignment.Center,
                     ) {
                         if (selected) {
-                            Text("✓", color = colors.headerInk, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("✓", color = colors.onAccent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Text(
