@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.school
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -113,7 +114,7 @@ internal fun SchoolOverlays(viewModel: AppViewModel, sessionId: String?, dialog:
     OverlayLayerHost(onClose = ::close, backEnabled = !busy, dialog = dialog) { requestClose ->
         BackHandler(enabled = campusSchool != null) { if (!busy) campusSchool = null }
         Column(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                 BackButton(onClick = { if (!busy) { if (campusSchool != null) campusSchool = null else requestClose() } })
                 Text(if (campusSchool != null) "选择校区" else if (initial) "选择学校" else "更换学校",
                     fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)

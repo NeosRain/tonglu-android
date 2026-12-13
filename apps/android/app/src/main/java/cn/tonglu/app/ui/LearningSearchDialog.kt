@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -98,7 +99,7 @@ internal fun LearningSearchDialog(catalog: LearningCatalog, initialQuery: String
         decorFitsSystemWindows = false, dismissOnClickOutside = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar {
                     BackButton(onClick = { motion.requestClose() }, contentDescription = "关闭 AI 搜索")
                     Text("AI 搜索", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Text(if (articleId == null) "学习资料" else if (articleId == "how-to-live-better") "整本指南" else "当前文章", color = MaterialTheme.colorScheme.onSurfaceVariant,

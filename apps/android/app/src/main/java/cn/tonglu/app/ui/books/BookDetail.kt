@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui.books
 
+import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.components.BackButton
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -479,19 +481,18 @@ internal fun BookDetailContent(
                 }
             }
             val barFill = if (scrolled) floor else Color.Transparent
-            Row(
-                Modifier.fillMaxWidth().background(barFill).statusBarsPadding()
-                    .padding(start = 12.dp, end = 20.dp, top = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            GlassTopBar(
+                Modifier.background(barFill).statusBarsPadding().padding(start = 12.dp, end = 20.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                containerColor = Color.Transparent,
             ) {
-                BookBackButton(onBack, fill = palette.slip)
+                BackButton(onClick = onBack)
                 Spacer(Modifier.weight(1f))
                 if (onRefresh != null) IconButton(
                     onClick = onRefresh, enabled = !busy,
-                    modifier = Modifier.size(48.dp).background(palette.slip, CircleShape),
+                    modifier = Modifier.size(48.dp),
                 ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "刷新书籍详情")
+                    Icon(Icons.Outlined.Refresh, contentDescription = "刷新书籍详情", modifier = Modifier.size(18.dp))
                 }
                 if (BookAction.EDIT in actions) BookChip("编辑", { editOrigin.launch { onAction(BookAction.EDIT, null) } },
                     Modifier.launchOrigin(editOrigin), enabled = !busy)

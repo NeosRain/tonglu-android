@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -68,10 +69,7 @@ internal fun NoticesScreen(
     // 而且返回按钮正好落在系统状态栏窗口的区域里 —— **点不到**（用户 2026-10-15 报「和上面重合了，
     // 返回按钮用不了」，两件事同一个根因：没吃 safeDrawing 内边距）。
     Column(Modifier.fillMaxSize().background(AppColors.Canvas).safeDrawingPadding()) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        GlassTopBar(Modifier.padding(start = 4.dp, end = 16.dp)) {
             BackButton(onClick = { onClose() })
             Text("我的消息", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }

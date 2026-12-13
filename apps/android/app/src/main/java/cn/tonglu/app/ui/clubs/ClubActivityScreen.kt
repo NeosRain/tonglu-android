@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.clubs
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -135,7 +136,7 @@ internal fun ClubActivityScreen(
 
     Column(Modifier.fillMaxSize().background(AppColors.Canvas).safeDrawingPadding()) {
         // 顶栏：返回 + 标题（宿主负责跟手返回，这里只是一个按钮）
-        Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        GlassTopBar(Modifier.padding(horizontal = 4.dp)) {
             BackButton(onClick = onBack)
             Text("活动", fontWeight = FontWeight.SemiBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
             Surface(color = AppColors.ChipIdle, shape = RoundedCornerShape(8.dp)) {

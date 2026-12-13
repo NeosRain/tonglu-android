@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui.home
 
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.data.school.TimetableFallback
 import cn.tonglu.app.ui.glass.AppSurface
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,18 @@ import top.yukonga.miuix.kmp.basic.Text
 /** 与 HomeScreen 共用的主页配色（提取组件时一并搬出，保持原值）。 */
 internal val HomeAccent get() = AppColors.Accent
 internal val HomeMuted get() = AppColors.TextMuted
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TimetableFallbackActions(fallback: TimetableFallback, onAdd: () -> Unit, onWakeUp: () -> Unit, onRequest: () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilledTonalButton(onClick = onAdd) { Text(fallback.manualLabel) }
+        FilledTonalButton(onClick = onWakeUp) { Text(fallback.wakeUpLabel) }
+    }
+    TextButton(onClick = onRequest) {
+        Text(fallback.requestLabel, color = AppColors.AccentInk, style = MaterialTheme.typography.bodySmall)
+    }
+}
 
 /**
  * 主页的条件卡。从 HomeScreen.kt 原样搬出（执行文档 33 · 阶段 1 · 步骤 3），

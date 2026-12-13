@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -388,10 +389,7 @@ fun ScoreImportScreen(
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        Row(
-            Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        GlassTopBar(Modifier.padding(horizontal = 12.dp)) {
             BackButton(onClick = onClose)
             Column(Modifier.weight(1f)) {
                 Text("从教务导入成绩", fontWeight = FontWeight.SemiBold)

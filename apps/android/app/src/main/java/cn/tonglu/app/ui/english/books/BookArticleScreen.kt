@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.english.books
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
@@ -141,7 +142,7 @@ fun BookArticleScreen(owner: String, book: PersonalWordBook, onClose: () -> Unit
     ) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, onBack = { back() }), color = AppColors.Canvas) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { back() }, contentDescription = "返回上一级")
                     Text(if (draft == null) "《${book.name}》生成文章" else "文章预览",
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2)

@@ -1,6 +1,8 @@
 package cn.tonglu.app.ui.square
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,14 +73,11 @@ internal fun MyPostsScreen(
     var appealTarget by remember { mutableStateOf<MyPostDto?>(null) }
     Surface(Modifier.fillMaxSize(), color = Canvas) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                 BackButton(onClick = onBack)
                 Text("我的内容", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f))
-                IconButton(onClick = onRefresh, enabled = !loading) { Icon(Icons.Outlined.Refresh, "刷新") }
+                IconButton(onClick = onRefresh, enabled = !loading) { Icon(Icons.Outlined.Refresh, "刷新", modifier = Modifier.size(18.dp)) }
             }
             Text("自己发布的都在这里，包括正在审核与未通过的；点「申诉」可请人工复核。",
                 color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))

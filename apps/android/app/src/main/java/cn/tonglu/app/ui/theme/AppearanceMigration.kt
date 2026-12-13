@@ -7,7 +7,7 @@ import cn.tonglu.app.ui.AppPalette
  * 老用户外观一次性迁移（2026-12-03 真机走查，截图 `work/ui-review-20261203/30–41`）。
  *
  * 手机上还留着旧的自定义主题色（蓝）时，在 [ThemeAccent.load] 读偏好之前跑一次：
- * - 主题色切成苔林绿，清掉旧自定义色；
+ * - 主题色切成晴空瓷蓝，清掉旧自定义色；
  * - 保留用户的主题模式。液态玻璃由主界面读写 `glass_nav_v2`，旧 `glass_nav` 不迁入新键。
  *
  * 🔴 只跑一次：用 [VERSION_KEY] 做版本标记。迁移后用户再改任何设置都按用户的来，
@@ -33,7 +33,7 @@ internal object AppearanceMigration {
     internal fun pendingWrites(storedVersion: Int): Map<String, Any>? =
         if (storedVersion >= VERSION) null else linkedMapOf(
             VERSION_KEY to VERSION,
-            PALETTE_KEY to AppPalette.Moss.name,
+            PALETTE_KEY to AppPalette.Porcelain.name,
             CUSTOM_KEY to false,
             // 旧自定义色只做缓存保留没有意义：迁移后 isCustom=false，色值不再生效；
             // 清零避免「自定义编辑器」一打开又拿旧蓝色当初始值。

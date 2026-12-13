@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -123,8 +124,7 @@ internal fun AiScopeDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { motion.requestClose() })
                     Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = {
@@ -135,7 +135,7 @@ internal fun AiScopeDialog(
                         AiScopeThreads.reset(owner, scopeKey); history = emptyList(); asked = 0
                         error = null; retryable = null
                     }) { Text("重新开始") }
-                    IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "AI 设置") }
+                    IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "AI 设置", modifier = Modifier.size(18.dp)) }
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(listState)
                     .padding(horizontal = 20.dp, vertical = 8.dp),

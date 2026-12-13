@@ -56,9 +56,11 @@ import cn.tonglu.app.data.HitokotoQuote
 import cn.tonglu.app.data.HitokotoStore
 import cn.tonglu.app.ui.pullrefresh.PullRefreshMachine
 import cn.tonglu.app.ui.pullrefresh.PullSource
+import cn.tonglu.app.ui.pullrefresh.quoteReadingMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -168,12 +170,23 @@ internal fun PullRefreshQuote(
         publish()
     }
 
+    var sentence by remember(machine) { mutableStateOf<Job?>(null) }
+    LaunchedEffect(machine, pull.reading, quote) {
+        if (pull.reading) {
+            sentence?.join()
+            delay(quoteReadingMillis(quote?.text.orEmpty()))
+            machine.readingFinished()
+            publish()
+        }
+    }
+
     fun release() {
         val start = machine.release(SystemClock.elapsedRealtime())
         publish()
         if (!start) return
         val deadline = checkNotNull(pull.deadlineMillis)
-        scope.launch { quoteState.refresh() }
+        sentence?.cancel()
+        sentence = scope.launch { quoteState.refresh() }
         scope.launch {
             val page = launch {
                 try {

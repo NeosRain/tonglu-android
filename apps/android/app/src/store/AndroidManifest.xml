@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove" />
+
+    <application>
+        <provider android:name="androidx.core.content.FileProvider" tools:node="remove" />
+        <receiver android:name="cn.tonglu.app.data.update.UpdateReceiver" tools:node="remove" />
+        <provider android:name="cn.tonglu.app.data.update.SharedFilesProvider"
+            android:authorities="${applicationId}.sharedfiles" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_file_paths" />
+        </provider>
+    </application>
+</manifest>

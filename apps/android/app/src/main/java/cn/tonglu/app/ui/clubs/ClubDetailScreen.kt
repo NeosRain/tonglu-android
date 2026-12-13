@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.clubs
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -85,7 +86,7 @@ internal fun ClubWorkspaceHeader(workspace: ClubWorkspaceState, signedIn: Boolea
     /** 我在这个社团的身份。未知是最诚实的默认值（顶栏不能替用户下结论）。 */
     membership: ClubMembership = ClubMembership.UNKNOWN) {
     val target = workspace.target ?: return
-    Row(modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    GlassTopBar(modifier.fillMaxWidth()) {
         BackButton(onClick = workspace::close, enabled = !workspace.closing, contentDescription = "返回社团列表")
         Surface(color = Accent.copy(alpha = .12f), shape = CircleShape, modifier = Modifier.size(34.dp)) {
             Box(contentAlignment = Alignment.Center) { Text(target.avatarLabel(), color = Accent, fontWeight = FontWeight.Bold) }
@@ -338,7 +339,7 @@ internal fun ClubTopics(target: ClubDetailTarget, showInfo: Boolean, bottomInset
         if (channel != null || preview != null) {
             OverlayLayerHost(onClose = { expandedChannelId = null }) { requestClose ->
                 Column(Modifier.fillMaxSize().background(Canvas).imePadding()) {
-                    Row(Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque), verticalAlignment = Alignment.CenterVertically) {
+                    GlassTopBar {
                         BackButton(onClick = requestClose, contentDescription = "返回频道列表")
                         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                             Text(channel?.name ?: preview!!.name, fontWeight = FontWeight.SemiBold)

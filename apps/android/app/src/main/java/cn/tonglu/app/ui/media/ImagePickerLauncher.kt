@@ -28,6 +28,7 @@ internal fun rememberImagePickerLauncher(
     excludedImages: Set<Uri> = emptySet(),
     onOverflow: () -> Unit = {},
     systemOnly: Boolean = false,
+    returnToEditor: Boolean = false,
     onPicked: suspend (List<PickedImage>) -> Unit,
 ): () -> Unit {
     val context = LocalContext.current
@@ -38,15 +39,15 @@ internal fun rememberImagePickerLauncher(
         PickVisualMediaRequest.Builder().setMediaType(PickVisualMedia.ImageOnly).setOrderedSelection(true).build()
     }
 
-    fun previewSystemImages(result: List<Uri>) {
+    fun acceptSystemImages(result: List<Uri>) {
         val picked = limitImageSelection(result, maxImages, excludedImages)
         if (picked.overflow) onOverflow()
         systemImages = picked.images
     }
 
-    val single = rememberLauncherForActivityResult(PickVisualMedia()) { previewSystemImages(listOfNotNull(it)) }
+    val single = rememberLauncherForActivityResult(PickVisualMedia()) { acceptSystemImages(listOfNotNull(it)) }
     val contract = remember(maxImages) { PickMultipleVisualMedia(maxOf(2, maxImages)) }
-    val multiple = rememberLauncherForActivityResult(contract, ::previewSystemImages)
+    val multiple = rememberLauncherForActivityResult(contract, ::acceptSystemImages)
     val galleryPermissionLauncher = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
         if (hasGalleryPermission(context)) galleryOpen = true else denied = true
     }
@@ -61,26 +62,34 @@ internal fun rememberImagePickerLauncher(
     if (denied) {
         OriginAlertDialog(
             onDismissRequest = { denied = false },
-            title = { Text("??????") },
-            text = { Text("???????????????????????????????????") },
+            title = { Text(ImageText.PermissionTitle.label) },
+            text = { Text(ImageText.PermissionBody.label) },
             confirmButton = {
                 TextButton(onClick = {
                     closeWith {
                         denied = false
                         launchSystemPicker()
                     }
-                }) { Text("???????") }
+                }) { Text(ImageText.SystemPicker.label) }
             },
-            dismissButton = { TextButton(onClick = ::dismiss) { Text("??") } },
+            dismissButton = { TextButton(onClick = ::dismiss) { Text(ImageText.Cancel.label) } },
         )
     }
     if (galleryOpen) GalleryImagePicker(
         maxImages = maxImages, excludedImages = excludedImages,
         onClose = { galleryOpen = false },
         onSystemPicker = { galleryOpen = false; launchSystemPicker() },
-        onPicked = onPicked,
+        onPicked = onPicked, returnToEditor = returnToEditor,
     )
-    if (systemImages.isNotEmpty()) {
+    if (returnToEditor && systemImages.isNotEmpty()) {
+        LaunchedEffect(systemImages) {
+            try {
+                onPicked(systemImages.map { PickedImage(it) })
+            } finally {
+                systemImages = emptyList()
+            }
+        }
+    } else if (systemImages.isNotEmpty()) {
         val images = remember(systemImages) { systemImages.map { SelectedImage(it.toString(), it) } }
         var selected by remember(images) { mutableStateOf(images.map(SelectedImage::id)) }
         ImagePreviewEditor(images, images.first().id, selected,
@@ -120,15 +129,9 @@ internal suspend fun deliverPreviewSelection(
     if (result.isEmpty()) return failed
     onPicked(result)
     if (failed.isNotEmpty()) {
-        Toast.makeText(context, "? ${failed.size} ???????????????", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, ImageText.Skipped.label.format(failed.size), Toast.LENGTH_LONG).show()
     }
     return emptySet()
-}
-
-internal fun <T> toggleImageSelection(selected: List<T>, image: T, maxImages: Int): List<T> = when {
-    image in selected -> selected - image
-    selected.size < maxImages -> selected + image
-    else -> selected
 }
 
 internal fun galleryPermissions(sdk: Int): Array<String> = when {
@@ -145,10 +148,3 @@ internal fun hasGalleryPermission(context: Context): Boolean =
 
 internal fun hasGalleryPermission(sdk: Int, granted: (String) -> Boolean): Boolean =
     galleryPermissions(sdk).any(granted)
-
-internal data class ImageSelection<T>(val images: List<T>, val overflow: Boolean)
-
-internal fun <T> limitImageSelection(images: List<T>, maxImages: Int, excludedImages: Set<T> = emptySet()): ImageSelection<T> {
-    val unique = images.distinct().filterNot(excludedImages::contains)
-    return ImageSelection(unique.take(maxImages), unique.size > maxImages)
-}

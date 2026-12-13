@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -10,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -364,10 +366,7 @@ internal fun LearningGraphScreen(
                 },
         ) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { dismiss() }, contentDescription = "返回学习页")
                     Column(Modifier.weight(1f)) {
                         Text("知识网络", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
@@ -377,7 +376,7 @@ internal fun LearningGraphScreen(
                         )
                     }
                     IconButton(onClick = { scale = 1f; offset = Offset.Zero; selected = -1; layoutSeed++ }) {
-                        Icon(Icons.Outlined.Refresh, "重新布局")
+                        Icon(Icons.Outlined.Refresh, "重新布局", modifier = Modifier.size(18.dp))
                     }
                 }
 

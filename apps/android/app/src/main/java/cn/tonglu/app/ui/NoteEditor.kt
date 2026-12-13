@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -251,11 +252,10 @@ private fun EditorTopBar(
     onDelete: () -> Unit,
     onSave: () -> Unit,
 ) {
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    GlassTopBar(
+        Modifier.padding(end = 6.dp),
+        navigation = { BackButton(onClick = onBack, contentDescription = "放弃并返回") },
     ) {
-        BackButton(onClick = onBack, contentDescription = "放弃并返回")
         Column(Modifier.weight(1f)) {
             Text("笔记 · Markdown", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             Text(
@@ -269,7 +269,7 @@ private fun EditorTopBar(
         if (canDelete) {
             IconButton(onClick = onDelete) {
                 Icon(
-                    Icons.Outlined.DeleteOutline, "删除这条笔记",
+                    Icons.Outlined.DeleteOutline, "删除这条笔记", Modifier.size(18.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -277,13 +277,13 @@ private fun EditorTopBar(
         IconButton(onClick = onTogglePreview) {
             Icon(
                 if (preview) Icons.Outlined.Edit else Icons.Outlined.Visibility,
-                if (preview) "继续编辑" else "预览渲染效果",
+                if (preview) "继续编辑" else "预览渲染效果", Modifier.size(18.dp),
             )
         }
         if (canPublish) {
-            IconButton(onClick = onPublish) { Icon(Icons.Outlined.Publish, "发布到讨论区") }
+            IconButton(onClick = onPublish) { Icon(Icons.Outlined.Publish, "发布到讨论区", Modifier.size(18.dp)) }
         }
-        TextButton(onClick = onSave) { Icon(Icons.Outlined.Check, null, Modifier.size(17.dp)); Spacer(Modifier.width(3.dp)); Text("保存") }
+        TextButton(onClick = onSave) { Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)); Spacer(Modifier.width(3.dp)); Text("保存") }
     }
 }
 

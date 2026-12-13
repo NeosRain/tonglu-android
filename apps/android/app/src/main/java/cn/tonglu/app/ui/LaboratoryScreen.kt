@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.data.school.defaultCommunityScope
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 
@@ -65,8 +66,7 @@ private fun FeatureTile(icon: ImageVector, tint: Color, size: Dp = 40.dp) {
 @Composable
 private fun CommunityHeader(title: String, subtitle: String, action: String?, actionIcon: ImageVector?,
     onBack: (() -> Unit)?, onAction: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else 20.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically) {
+    GlassTopBar(Modifier.padding(start = if (onBack != null) 4.dp else 20.dp, end = 16.dp)) {
         if (onBack != null) BackButton(onClick = onBack)
         Column(Modifier.weight(1f)) {
             Text(title, color = AppColors.TextPrimary, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold)

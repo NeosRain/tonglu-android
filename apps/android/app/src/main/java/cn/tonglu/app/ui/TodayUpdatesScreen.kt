@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -64,7 +65,7 @@ internal fun TodayUpdatesScreen(catalog: LearningCatalog, recent: LearningArticl
                 applyEdgeBack(backProgress.value, edgeBack.fromLeft)
             }) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar {
                     BackButton(onClick = { dismiss() }, contentDescription = "返回学习页")
                     Text("最近收录", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 }

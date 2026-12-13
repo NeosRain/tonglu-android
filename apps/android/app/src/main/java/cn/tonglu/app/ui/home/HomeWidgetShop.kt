@@ -31,13 +31,14 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.glass.AppSurface
 import cn.tonglu.app.ui.glass.AppSurfaceCorner
 import cn.tonglu.app.ui.glass.AppSurfaceShape
+import cn.tonglu.app.ui.LaunchSource
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 
 internal class HomeWidget(
     val id: HomeWidgetId,
     val preview: @Composable () -> Unit,
-    val content: @Composable () -> Unit,
+    val content: @Composable (LaunchSource) -> Unit,
 )
 
 internal const val HomeWidgetDragMime = "application/vnd.cn.tonglu.home-widget"
@@ -213,8 +214,8 @@ internal fun WidgetPreview(text: String, detail: String? = null) {
 }
 
 @Composable
-internal fun HomeWidgetPanel(content: @Composable ColumnScope.() -> Unit) {
-    AppSurface(Modifier.fillMaxWidth()) {
+internal fun HomeWidgetPanel(onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    AppSurface(Modifier.fillMaxWidth(), onClick = onClick) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
     }
 }

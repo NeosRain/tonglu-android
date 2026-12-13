@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.english.examentry
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchClickable
 import androidx.compose.foundation.background
@@ -530,10 +531,7 @@ private fun EntryHeader(
     /** 标题栏右侧的紧凑动作（如「导入」）；空 = 不显示，用来替代原先压在列表前的大卡。 */
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    GlassTopBar(Modifier.padding(start = 6.dp, end = 12.dp)) {
         if (onBack != null) {
             BackButton(onClick = onBack)
         }

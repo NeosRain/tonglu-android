@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -173,10 +174,7 @@ internal fun ReadingShelfScreen(
                 },
         ) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                GlassTopBar(Modifier.padding(end = 8.dp)) {
                     BackButton(onClick = { dismiss() }, contentDescription = "返回学习页")
                     Column(Modifier.weight(1f)) {
                         Text("我的阅读", fontWeight = FontWeight.SemiBold, fontSize = 18.sp)

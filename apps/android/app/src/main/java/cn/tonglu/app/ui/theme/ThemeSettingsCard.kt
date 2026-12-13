@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.ui.AppPalette
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.AppTheme
 import kotlin.math.roundToInt
 
 /**
@@ -41,7 +40,6 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppearance: () -> Unit) {
     val context = LocalContext.current
-    val dark = AppTheme.darkState
     var customOpen by remember { mutableStateOf(false) }
     var previewOpen by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -49,7 +47,7 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Text("主题设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
-            "主题色、模糊壁纸与暗化程度，改完立即生效 · 只保存在本机",
+            "浅色可选主题色，暗夜模式统一使用曜石棱镜 · 只保存在本机",
             color = AppColors.TextMuted,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 4.dp),
@@ -69,7 +67,7 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             AppPalette.entries.forEach { preset ->
-                val colors = preset.colors(dark)
+                val colors = preset.colors(isDark = false)
                 val selected = !ThemeAccent.isCustom && ThemeAccent.palette == preset
                 Column(
                     Modifier.widthIn(min = 64.dp).heightIn(min = 48.dp)
@@ -113,7 +111,7 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
             }
         }
 
-        if (customOpen) CustomAccentEditor(dark = dark, notice = { notice = it })
+        if (customOpen) CustomAccentEditor(notice = { notice = it })
 
         // ---------------------------------------------------------------- 壁纸
         Spacer(Modifier.height(8.dp))
@@ -196,17 +194,17 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
 }
 
 @Composable
-private fun CustomAccentEditor(dark: Boolean, notice: (String) -> Unit) {
+private fun CustomAccentEditor(notice: (String) -> Unit) {
     val context = LocalContext.current
-    val base = ThemeAccent.rawArgb?.let { Color(it) } ?: AppColors.Accent
+    val base = ThemeAccent.rawArgb?.let { Color(it) } ?: ThemeAccent.palette.colors(false).accent
     val initial = ThemeAccent.hsvOf(base)
     var hue by remember { mutableFloatStateOf(initial.hue) }
     var saturation by remember { mutableFloatStateOf(initial.saturation) }
     var value by remember { mutableFloatStateOf(initial.value.coerceIn(0.04f, 1f)) }
 
     // 点预设 / 恢复默认后滑杆要跟上；拖动滑杆自己写的值与这里一致，不会来回跳。
-    LaunchedEffect(ThemeAccent.rawArgb, ThemeAccent.palette, dark) {
-        val color = ThemeAccent.rawArgb?.let { Color(it) } ?: AppColors.Accent
+    LaunchedEffect(ThemeAccent.rawArgb, ThemeAccent.palette) {
+        val color = ThemeAccent.rawArgb?.let { Color(it) } ?: ThemeAccent.palette.colors(false).accent
         val hsv = ThemeAccent.hsvOf(color)
         hue = hsv.hue
         saturation = hsv.saturation
@@ -220,7 +218,7 @@ private fun CustomAccentEditor(dark: Boolean, notice: (String) -> Unit) {
         ThemeAccent.select(context, color)
     }
 
-    val applied = ThemeAccent.safeAccent(Color.hsv(hue, saturation, value), dark)
+    val applied = ThemeAccent.safeAccent(Color.hsv(hue, saturation, value), dark = false)
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Swatch(color = Color.hsv(hue, saturation, value), label = "所选")
@@ -234,7 +232,7 @@ private fun CustomAccentEditor(dark: Boolean, notice: (String) -> Unit) {
             )
         }
         Text(
-            "亮度会自动校正：白字按钮 ≥4.5:1，深色主题下强调色当文字也 ≥3.0:1",
+            "自定义颜色在浅色下生效，亮度会自动校正以保证按钮白字可读",
             color = AppColors.TextMuted,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 4.dp),

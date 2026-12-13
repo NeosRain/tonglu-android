@@ -23,7 +23,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -149,31 +154,47 @@ internal fun CommunityBanner(
         while (true) {
             snapshotFlow { pager.isScrollInProgress }.first { !it }
             delay(BannerIntervalMs)
+            if (!bannerCanAdvance(held, pager.isScrollInProgress)) continue
             pager.animateScrollToPage(nextBannerIndex(pager.settledPage, pages.size, animationsDisabled))
+        }
+    }
+    // 先让内层 Pager 处理横滑，边界剩余位移和惯性不交给外层频道。
+    val boundary = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) =
+                Offset(available.x, 0f)
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity) =
+                Velocity(available.x, 0f)
+        }
+    }
+    val bannerInput = Modifier.nestedScroll(boundary).pointerInput(pager) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val gesture = BannerGesture()
+            held = true
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    if (event.changes.none { it.pressed }) break
+                    val pointer = event.changes.firstOrNull { it.id == down.id && it.pressed } ?: continue
+                    val delta = pointer.position - down.position
+                    if (gesture.move(delta.x, delta.y, viewConfiguration.touchSlop)) pointer.consume()
+                }
+            } finally {
+                held = false
+            }
         }
     }
     if (appGlass) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val bannerHeight = (maxWidth / BANNER_ASPECT).coerceIn(132.dp, 200.dp)
-            Box(Modifier.fillMaxWidth().height(bannerHeight)) {
+            Box(Modifier.fillMaxWidth().height(bannerHeight).then(bannerInput)) {
                 HorizontalPager(
                     state = pager,
                     key = { pages[it].key },
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                        // 按住横幅时暂停轮播。
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                            held = true
-                            try {
-                                do {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                } while (event.changes.any { it.pressed })
-                            } finally {
-                                held = false
-                            }
-                        }
-                    },
+                    modifier = Modifier.fillMaxSize(),
                 ) { index ->
                     val page = pages[index]
                     val origin = rememberLaunchSource(page.key, AppSurfaceCorner, AppColors.SurfaceOpaque)
@@ -214,20 +235,7 @@ internal fun CommunityBanner(
             state = pager,
             key = { pages[it].key },
             verticalAlignment = Alignment.Top,
-            modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
-                // 观察按住和抬起，点击、横滑及纵向滚动仍交给各自的 Compose 手势。
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    held = true
-                    try {
-                        do {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                        } while (event.changes.any { it.pressed })
-                    } finally {
-                        held = false
-                    }
-                }
-            }.clipToBounds().layout { measurable, constraints ->
+            modifier = Modifier.fillMaxWidth().then(bannerInput).clipToBounds().layout { measurable, constraints ->
                 // 横滑时 Pager 会同时测量相邻页，外层只用当前页的高度。
                 val placeable = measurable.measure(constraints)
                 val height = pages.getOrNull(pager.currentPage)?.let { pageHeights[it.key] } ?: placeable.height

@@ -20,7 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import cn.tonglu.app.ui.AppPalette
 import cn.tonglu.app.ui.AppTheme
+import cn.tonglu.app.ui.theme.ThemeAccent
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.DarkPalette
 import kotlin.math.abs
@@ -108,17 +110,23 @@ internal object GlassTokens {
      * 顶栏玻璃条**本体**高度（dp）。
      * 搜索和快捷按钮所在行的高度；状态栏安全区另算在玻璃内部。
      */
-    const val TopBarHeightDp = 52f
+    val TopBarHeightDp: Float get() = if (DarkGlass) 50f else 52f
+    val TopControlDp: Float get() = if (DarkGlass) 36f else 38f
+    val TopBarBlurDp: Float get() = when {
+        DarkGlass -> 18f
+        ThemeAccent.palette == AppPalette.Persimmon -> 16f
+        else -> 20f
+    }
 
     /** 安全区下方到控件行的内部间距（dp），同样绘制玻璃 */
     const val TopBarVerticalMarginDp = 8f
 
     /**
-     * 顶栏控件区占位总高（52 + 8 = 60dp），不含状态栏安全区。
+     * 顶栏控件区占位总高，不含状态栏安全区。
      * 页面加上安全区后用作 `contentPadding.top`，内容才能从玻璃下方滚过。
      * 改尺寸时这一组常量一起变，不要再往别处写死数字。
      */
-    const val TopBarInsetDp = TopBarHeightDp + TopBarVerticalMarginDp
+    val TopBarInsetDp: Float get() = TopBarHeightDp + TopBarVerticalMarginDp
 
     // ---------------- 顶栏搜索框（局部玻璃）----------------
 
@@ -142,9 +150,9 @@ internal object GlassTokens {
     val SearchShadowAlpha: Float get() = if (DarkGlass) .24f else .12f
     const val SearchInnerShadowRadiusDp = 4f
     const val SearchInnerShadowAlpha = 0.04f
-    /** 36dp高搜索框采用完整圆角。 */
-    const val SearchCornerDp = 14f
-    val SearchFieldFill: Color get() = if (DarkGlass) Color(0xFF2A2C31) else Color(0xFFECEEEA)
+    /** 暗夜用切角，浅色为胶囊。 */
+    val SearchCornerDp: Float get() = if (DarkGlass) 12f else 19f
+    val SearchFieldFill: Color get() = AppColors.SurfaceGlass
     /** 清除按钮直径与叉号尺寸：原来 16dp/11dp 太浅，几乎看不见 */
     const val SearchClearSizeDp = 18f
     const val SearchClearIconDp = 12f

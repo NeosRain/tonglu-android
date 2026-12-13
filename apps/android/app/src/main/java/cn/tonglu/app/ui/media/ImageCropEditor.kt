@@ -9,7 +9,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.canhub.cropper.CropImageView
 
 internal enum class CropRatio(val label: String, val aspect: Pair<Int, Int>?) {
-    Free("??", null), Square("1:1", 1 to 1), Standard("4:3", 4 to 3), Wide("16:9", 16 to 9),
+    Free(ImageText.Free.label, null), Square("1:1", 1 to 1), Standard("4:3", 4 to 3), Wide("16:9", 16 to 9),
 }
 
 internal data class CropEditOptions(val ratio: CropRatio = CropRatio.Free, val rotation: Int = 0) {
@@ -52,18 +52,18 @@ internal fun ColumnScope.ImageCropEditor(
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        EditorAction("?? 90?", enabled = ready) {
+        EditorAction(ImageText.Rotate.label, enabled = ready) {
             options = options.rotateClockwise()
             checkNotNull(cropView).rotatedDegrees = options.rotation
         }
-        EditorAction("????", enabled = ready) { checkNotNull(cropView).flipImageHorizontally() }
-        EditorAction("??", enabled = true, onClick = onClose)
-        EditorAction("??", enabled = ready, selected = true) {
+        EditorAction(ImageText.Flip.label, enabled = ready) { checkNotNull(cropView).flipImageHorizontally() }
+        EditorAction(ImageText.Cancel.label, enabled = true, onClick = onClose)
+        EditorAction(ImageText.Done.label, enabled = ready, selected = true) {
             val cropped = try {
                 checkNotNull(checkNotNull(cropView).getCroppedImage())
             } catch (failure: RuntimeException) {
-                Log.w("ImageEditor", "?????${failure.javaClass.simpleName}?")
-                onError("?????????????")
+                Log.w("ImageEditor", "裁剪失败（${failure.javaClass.simpleName}）")
+                onError(ImageText.CropError.label)
                 return@EditorAction
             }
             onCropped(cropped)

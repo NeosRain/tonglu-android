@@ -90,6 +90,7 @@ internal fun BookPublish(
 
     val available = MAX_BOOK_PHOTOS - photos.size
     val photoPicker = rememberImagePickerLauncher(
+        returnToEditor = true,
         maxImages = available,
         excludedImages = photos.map(BookDraftPhoto::pickerUri).toSet(),
         onOverflow = { operation.error = "最多添加 6 张照片，已保留前 6 张" },

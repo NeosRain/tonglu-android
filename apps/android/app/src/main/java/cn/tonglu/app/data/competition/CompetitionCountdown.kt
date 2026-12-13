@@ -248,12 +248,17 @@ data class Subscription(
     /** 提醒策略（`off` | `1d` | `3d` | `7d`），原样带回给提醒排期用；未知值在排期层按不提醒处理。 */
     val reminderPolicy: String?,
     val deadline: CompetitionDeadline?,
+    val schoolId: String? = null,
 )
+
+internal fun List<Subscription>.forSchool(schoolId: String?): List<Subscription> =
+    if (schoolId == null) emptyList() else filter { it.schoolId == schoolId }
 
 internal fun RemoteSubscription.toSubscription(): Subscription? {
     val deadlineId = deadlineId?.takeIf { it.isNotBlank() } ?: return null
     val eventId = eventId?.takeIf { it.isNotBlank() } ?: return null
     return Subscription(
+        schoolId = schoolId,
         id = id ?: "$eventId:$deadlineId",
         eventId = eventId,
         deadlineId = deadlineId,

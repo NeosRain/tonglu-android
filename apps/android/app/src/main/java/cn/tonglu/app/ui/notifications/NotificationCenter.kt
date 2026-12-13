@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.notifications
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -87,7 +88,7 @@ internal fun NotificationCenter(
     OverlayLayerHost(onClose = onClose) { requestClose ->
         Box(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar {
                     BackButton(onClick = requestClose, contentDescription = stringResource(R.string.community_notifications_back))
                     Text(stringResource(R.string.community_notifications_title), color = AppColors.TextPrimary,
                         style = MaterialTheme.typography.titleLarge)

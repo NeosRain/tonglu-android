@@ -53,7 +53,7 @@ internal object AppUpdates {
         return selected
     }
     @Synchronized fun setChannel(c: Context, selected: UpdateChannel) {
-        if (mutable.value.downloading || selected == channel(c)) return
+        if (!allowsInAppUpdates() || mutable.value.downloading || selected == channel(c)) return
         generation++
         checkJob?.cancel()
         restoreJob?.cancel()
@@ -67,11 +67,16 @@ internal object AppUpdates {
     private fun isNewerThanInstalled(r: UpdateRelease) =
         isNewerRelease(r, BuildConfig.VERSION_CODE.toLong(), BuildConfig.VERSION_NAME)
     fun automatic(c: Context) = prefs(c).getBoolean("automatic", true)
-    fun setAutomatic(c: Context, enabled: Boolean) { prefs(c).edit().putBoolean("automatic", enabled).apply(); schedule(c) }
+    fun setAutomatic(c: Context, enabled: Boolean) {
+        if (!allowsInAppUpdates()) return
+        prefs(c).edit().putBoolean("automatic", enabled).apply()
+        schedule(c)
+    }
     fun dismissed(c: Context, code: Long) = prefs(c).getLong("dismissed.${channel(c).key}", -1) == code
     fun dismiss(c: Context, code: Long) { prefs(c).edit().putLong("dismissed.${channel(c).key}", code).apply() }
 
     @Synchronized fun check(context: Context, manual: Boolean = false, notify: Boolean = false): Job? {
+        if (!allowsInAppUpdates()) return null
         val c = context.applicationContext
         if (mutable.value.checking || mutable.value.downloading) return null
         if (!manual && !automatic(c)) return null
@@ -118,7 +123,7 @@ internal object AppUpdates {
     }
 
     @Synchronized fun download(context: Context, release: UpdateRelease) {
-        if (mutable.value.downloading) return
+        if (!allowsInAppUpdates() || mutable.value.downloading) return
         val c = context.applicationContext
         checkJob?.cancel()
         val pendingRestore = restoreJob
@@ -140,7 +145,8 @@ internal object AppUpdates {
                 // 全量回退后再次点下载，应直接接上全量断点，避免重新尝试已失败的补丁。
                 val resumeFull = previous != null && previous.versionCode == release.versionCode && previous.sha256 == release.sha256 &&
                     !prefs(c).getBoolean("downloadIsPatch", false) &&
-                    File(updateFile(c, release.versionCode).path + ".part").exists()
+                    (File(updateFile(c, release.versionCode).path + ".part").exists() ||
+                        previous.patch?.format == 2 && previous.patch.sha256 == patch?.sha256)
                 val notice = when {
                     resumeFull -> "继续下载完整更新。"
                     patch != null -> null
@@ -159,31 +165,30 @@ internal object AppUpdates {
 
     private suspend fun startDownload(c: Context, release: UpdateRelease, isPatch: Boolean, notice: String? = null) {
         val patch = if (isPatch) requireNotNull(release.patch) else null
-        val file = if (isPatch) patchFile(c, release.versionCode) else updateFile(c, release.versionCode)
+        val file = if (isPatch) patchFile(c, release) else updateFile(c, release.versionCode)
         prefs(c).edit().remove("downloadId").putString("downloadRelease", release.toJson())
             .putString("downloadChannel", channel(c).key).putBoolean("downloadIsPatch", isPatch).apply()
         mutable.value = UpdateUiState(release = release, downloading = true, channel = channel(c),
             transfer = if (isPatch) UpdateTransfer.Delta else UpdateTransfer.Full,
             transferBytes = patch?.size ?: release.size, transferNotice = notice)
-        try {
+        suspend fun transfer() {
             downloadResumable(downloadClient, patch?.downloadUrls ?: release.downloadUrls, file,
                 patch?.size ?: release.size, userAgent) { bytes ->
                 mutable.value = mutable.value.copy(downloadedBytes = bytes,
                     progress = (bytes * 100 / (patch?.size ?: release.size)).toInt().coerceIn(0, 100))
             }
             completeDownload(c, release, isPatch)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            if (!isPatch) throw e
+        }
+        if (!isPatch) return transfer()
+        withPatchFallback(file, { transfer() }) { e ->
             Log.w("AppUpdates", "增量更新失败，改为完整更新", e)
-            if (file.exists() && !file.delete()) Log.w("AppUpdates", "增量失败后缓存清理失败")
             val reason = (e as? UpdateDownloadException)?.userMessage ?: e.message ?: "补丁无法使用"
             startDownload(c, release, false, "增量更新未完成，已自动改为完整更新：$reason")
         }
     }
 
     @Synchronized fun restore(context: Context) {
-        if (restored) return
+        if (!allowsInAppUpdates() || restored) return
         restored = true
         val c = context.applicationContext
         val selected = channel(c)
@@ -202,7 +207,7 @@ internal object AppUpdates {
                 if (download != null && prefs(c).getString("downloadChannel", "stable") == selected.key && isNewerThanInstalled(download)) {
                     val isPatch = prefs(c).getBoolean("downloadIsPatch", false)
                     val size = if (isPatch) download.patch?.size ?: download.size else download.size
-                    val file = if (isPatch) patchFile(c, download.versionCode) else updateFile(c, download.versionCode)
+                    val file = if (isPatch) patchFile(c, download) else updateFile(c, download.versionCode)
                     val part = File(file.path + ".part")
                     val partial = part.length().coerceAtMost(size)
                     mutable.value = UpdateUiState(release = download, channel = selected,
@@ -220,6 +225,11 @@ internal object AppUpdates {
                         }
                         catch (e: Exception) {
                             if (e is CancellationException) throw e
+                            if (isPatch && download.patch?.format == 2) {
+                                // 恢复时不主动联网，下一次点下载直接走整包。
+                                if (file.exists() && !file.delete()) Log.w("AppUpdates", "增量缓存清理失败")
+                                prefs(c).edit().putBoolean("downloadIsPatch", false).apply()
+                            }
                             Log.w("AppUpdates", "恢复的更新文件未通过校验", e)
                             mutable.value = mutable.value.copy(ready = false, error = e.message ?: "更新校验失败，请重新下载")
                         }
@@ -237,7 +247,7 @@ internal object AppUpdates {
 
     private fun completeDownload(c: Context, release: UpdateRelease, isPatch: Boolean, canPublish: () -> Boolean = { true }) {
         if (isPatch && !updateFile(c, release.versionCode).exists())
-            ApkDelta.apply(File(c.applicationInfo.sourceDir), patchFile(c, release.versionCode),
+            ApkDelta.apply(File(c.applicationInfo.sourceDir), patchFile(c, release),
                 updateFile(c, release.versionCode), release)
         try {
             verify(c, updateFile(c, release.versionCode), release)
@@ -247,7 +257,7 @@ internal object AppUpdates {
             throw e
         }
         if (!canPublish()) return
-        if (isPatch && patchFile(c, release.versionCode).exists() && !patchFile(c, release.versionCode).delete())
+        if (isPatch && patchFile(c, release).exists() && !patchFile(c, release).delete())
             Log.w("AppUpdates", "已校验安装包，但增量缓存清理失败")
         mutable.value = mutable.value.copy(downloading = false, ready = true, progress = 100,
             downloadedBytes = mutable.value.transferBytes ?: release.size, error = null)
@@ -273,7 +283,11 @@ internal object AppUpdates {
     }
 
     private fun updateFile(c: Context, code: Long): File = File(c.getExternalFilesDir(null) ?: error("更新存储不可用"), "app-updates/$code.apk").also { check(it.parentFile!!.exists() || it.parentFile!!.mkdirs()) { "无法创建更新目录" } }
-    private fun patchFile(c: Context, code: Long): File = File(c.getExternalFilesDir(null) ?: error("更新存储不可用"), "app-updates/$code.tmld").also { check(it.parentFile!!.exists() || it.parentFile!!.mkdirs()) { "无法创建更新目录" } }
+    private fun patchFile(c: Context, release: UpdateRelease): File {
+        val delta = requireNotNull(release.patch)
+        val suffix = if (delta.format == 2) "-${delta.sha256}" else ""
+        return File(updateFile(c, release.versionCode).parentFile, "${release.versionCode}$suffix.tmld")
+    }
 
     @Suppress("DEPRECATION")
     private fun verify(c: Context, file: File, r: UpdateRelease) {
@@ -293,6 +307,7 @@ internal object AppUpdates {
     }
 
     fun install(c: Context) {
+        if (!allowsInAppUpdates()) return
         try {
             val r = mutable.value.release ?: error("没有可安装更新")
             check(mutable.value.ready) { "更新尚未校验完成" }
@@ -306,6 +321,7 @@ internal object AppUpdates {
     }
 
     fun schedule(c: Context) {
+        if (!allowsInAppUpdates()) return
         val alarm = c.getSystemService(AlarmManager::class.java)
         val pending = PendingIntent.getBroadcast(c, 701, Intent(c, UpdateReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         alarm.cancel(pending)

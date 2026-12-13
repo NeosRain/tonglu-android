@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.map
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.data.CampusServices
 
 import android.graphics.Bitmap
@@ -69,11 +70,8 @@ internal fun CampusMapScreen(
     val context = LocalContext.current
 
     Column(Modifier.fillMaxSize().background(AppColors.Canvas).safeDrawingPadding()) {
-        Row(
-            Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BackButton(onClick = onClose, tint = themeColor(Color(0xFF1F2937), AppColors.TextPrimary))
+        GlassTopBar(Modifier.padding(horizontal = 4.dp)) {
+            BackButton(onClick = onClose)
             Text(
                 "校园地图",
                 color = themeColor(Color(0xFF1F2937), AppColors.TextPrimary),

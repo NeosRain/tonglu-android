@@ -53,12 +53,16 @@ internal class TimetablePaint(
     private val legacy: Boolean = false,
     headerSurface: Color = background,
     private val themePhoto: Boolean = false,
+    private val courseGlass: Color? = null,
 ) {
     val grid: Boolean get() = appearance.grid
     val legacyTiles: Boolean get() = legacy && appearance.opacity == 100
     val legacyBackdrop: Boolean get() = legacy
     val headerTint: Color = headerSurface.copy(alpha = timetableHeaderScrimAlpha)
-    fun fill(original: Color): Color = original.copy(alpha = original.alpha * appearance.opacity / 100f)
+    fun fill(original: Color): Color {
+        val tile = courseGlass ?: original
+        return tile.copy(alpha = tile.alpha * appearance.opacity / 100f)
+    }
 
     fun headingInk(original: Color): TimetableLabelInk =
         labelInk(original, Color.Transparent, scrimAlpha = headerTint.alpha)
@@ -102,7 +106,7 @@ internal class TimetablePaint(
     fun ink(original: Color, fill: Color = Color.Transparent): TimetableInk = when (appearance.textColor) {
         TimetableTextColor.Light -> TimetableInk(Color.White)
         TimetableTextColor.Dark -> TimetableInk(Color.Black)
-        TimetableTextColor.Auto -> if (legacy && (fill.alpha == 0f || appearance.opacity == 100)) {
+        TimetableTextColor.Auto -> if (legacy && (fill.alpha == 0f || (courseGlass == null && appearance.opacity == 100))) {
             TimetableInk(original)
         } else {
             val color = timetableAutoInk(fill.compositeOver(background))
@@ -156,6 +160,7 @@ internal fun TimetableBackdrop(
     photo: TimetablePhoto?,
     themeSurface: Color,
     modifier: Modifier = Modifier,
+    courseGlass: Color? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val canvas = AppColors.CanvasOpaque
@@ -165,7 +170,7 @@ internal fun TimetableBackdrop(
         settings.customArgb?.let { Color(it) } ?: timetableShades()[settings.shade]
     } else null
     val localPhoto = photo?.takeIf { settings.background == TimetableBackground.Photo }
-    val paint = timetablePaint(settings, themeSurface, solid, localPhoto, mask)
+    val paint = timetablePaint(settings, themeSurface, solid, localPhoto, mask, courseGlass)
     val header = rememberTimetableHeader()
     Box(modifier.timetableHeaderRoot(header)) {
         if (solid != null || localPhoto != null || dim > 0f) {
@@ -189,6 +194,7 @@ internal fun timetablePaint(
     solid: Color? = null,
     localPhoto: TimetablePhoto? = null,
     mask: Color = Color.Transparent,
+    courseGlass: Color? = null,
 ): TimetablePaint {
     val dark = AppTheme.darkState
     val canvas = AppColors.CanvasOpaque
@@ -214,6 +220,7 @@ internal fun timetablePaint(
         legacy = settings.background == TimetableBackground.Theme && settings.dimPercent(dark) == 0,
         headerSurface = AppColors.SurfaceOpaque,
         themePhoto = themePhoto,
+        courseGlass = courseGlass,
     )
 
 }

@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -154,12 +155,11 @@ internal fun ScoreScreen(
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar {
                 if (onBack != null) {
                     BackButton(
                         onClick = onBack,
                         modifier = Modifier.padding(end = 2.dp),
-                        tint = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary),
                     )
                 }
                 Column(Modifier.weight(1f)) {

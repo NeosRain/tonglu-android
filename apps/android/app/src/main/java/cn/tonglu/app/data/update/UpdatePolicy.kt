@@ -1,5 +1,9 @@
 package cn.tonglu.app.data.update
 
+import cn.tonglu.app.BuildConfig
+
+internal fun allowsInAppUpdates(storeBuild: Boolean = BuildConfig.STORE_BUILD): Boolean = !storeBuild
+
 /**
  * 判断清单里的版本是不是「比本机新」。
  *

@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.components.BackButton
 import android.annotation.SuppressLint
 import android.content.ClipData
@@ -217,10 +218,7 @@ fun CampusBrowserScreen(
         // ---------------- 顶栏 ----------------
         Surface(color = AppColors.SurfaceOpaque, shadowElevation = 0.dp) {
             Column {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                GlassTopBar(Modifier.padding(horizontal = 4.dp)) {
                     BackButton(onClick = {
                         val view = webView
                         if (view != null && view.canGoBack()) view.goBack() else motion.requestClose()

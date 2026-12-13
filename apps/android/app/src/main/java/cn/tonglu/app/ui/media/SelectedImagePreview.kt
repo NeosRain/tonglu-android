@@ -83,7 +83,7 @@ internal fun SelectedImagePreview(
                     try {
                         onEdited(id, files.keepEdit(file))
                     } catch (failure: IOException) {
-                        Log.w("ImageEditor", "?????????${failure.javaClass.simpleName}?")
+                        Log.w("ImageEditor", "已编辑图片保存失败（${failure.javaClass.simpleName}）")
                         add(id)
                     }
                 }
@@ -110,7 +110,8 @@ internal fun ImagePreviewEditor(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val edits = remember { ImagePreviewEdits<ImageEditDocument>() }
-    val pager = rememberPagerState(initialPage = images.indexOfFirst { it.id == initialId }.coerceAtLeast(0)) { images.size }
+    val initialPage = remember(initialId) { previewPage(images.map(SelectedImage::id), initialId) }
+    val pager = rememberPagerState(initialPage = initialPage) { images.size }
     val page = pager.currentPage.coerceAtMost(images.lastIndex)
     val current = images[page]
     val history = edits[current.id]
@@ -163,9 +164,9 @@ internal fun ImagePreviewEditor(
         } catch (failure: CancellationException) {
             throw failure
         } catch (failure: Exception) {
-            Log.w("ImageEditor", "???????????${failure.javaClass.simpleName}?")
+            Log.w("ImageEditor", "图片读取失败（${failure.javaClass.simpleName}）")
             mode = ImageEditMode()
-            error = if (failure is SecurityException) "????????????" else failure.message ?: "??????"
+            error = if (failure is SecurityException) ImageText.AccessError.label else failure.message ?: ImageText.ReadError.label
         } finally {
             loading = false
         }
@@ -187,7 +188,7 @@ internal fun ImagePreviewEditor(
                                     change.writeJpeg(file)
                                     put(id, file)
                                 } catch (failure: IOException) {
-                                    Log.w("ImageEditor", "?????????${failure.javaClass.simpleName}?")
+                                    Log.w("ImageEditor", "图片渲染失败（${failure.javaClass.simpleName}）")
                                     renderFailed.add(id)
                                 }
                             }
@@ -196,10 +197,10 @@ internal fun ImagePreviewEditor(
                     }
                 (changes.keys - failed).forEach(edits::discard)
                 if (failed.isEmpty()) close()
-                else error = "? ${failed.size} ???????????"
+                else error = ImageText.SaveCount.label.format(failed.size)
             } catch (failure: IOException) {
-                Log.w("ImageEditor", "???????${failure.javaClass.simpleName}?")
-                error = "??????????"
+                Log.w("ImageEditor", "图片保存失败（${failure.javaClass.simpleName}）")
+                error = ImageText.SaveError.label
             } finally {
                 committing = false
             }
@@ -261,7 +262,7 @@ internal fun ImagePreviewEditor(
                     scope.launch { pager.scrollToPage(index) }
                 }
                 error?.let { Text(it, Modifier.padding(horizontal = 12.dp), color = Color.White) }
-                if (animated && mode.tool != ImageEditTool.Preview) Text("?????????????",
+                if (animated && mode.tool != ImageEditTool.Preview) Text(ImageText.Animated.label,
                     Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
 
                 if (mode.enteringText && activeDocument != null && !loading) {
@@ -276,32 +277,32 @@ internal fun ImagePreviewEditor(
                         })
                 } else {
                     if (mode.tool == ImageEditTool.Draw) EditorInkOptions(drawInk, toolsEnabled) { drawInk = it }
-                    if (mode.tool == ImageEditTool.Text && !mode.enteringText) Text("????????????",
+                    if (mode.tool == ImageEditTool.Text && !mode.enteringText) Text(ImageText.TextHint.label,
                         Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
                     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        EditorAction("??", toolsEnabled, selected = mode.tool == ImageEditTool.Draw) {
+                        EditorAction(ImageText.Draw.label, toolsEnabled, selected = mode.tool == ImageEditTool.Draw) {
                             error = null
                             mode = mode.select(ImageEditTool.Draw)
                         }
-                        EditorAction("??", toolsEnabled, selected = mode.tool == ImageEditTool.Text) {
+                        EditorAction(ImageText.Text.label, toolsEnabled, selected = mode.tool == ImageEditTool.Text) {
                             error = null
                             textInput = ""
                             mode = mode.select(ImageEditTool.Text)
                         }
-                        EditorAction("???", toolsEnabled, selected = mode.tool == ImageEditTool.Mosaic) {
+                        EditorAction(ImageText.Mosaic.label, toolsEnabled, selected = mode.tool == ImageEditTool.Mosaic) {
                             error = null
                             mode = mode.select(ImageEditTool.Mosaic)
                         }
-                        EditorAction("????", toolsEnabled) {
+                        EditorAction(ImageText.Crop.label, toolsEnabled) {
                             error = null
                             mode = mode.select(ImageEditTool.Crop)
                         }
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
-                        EditorAction("??", toolsEnabled && history?.changed == true) { history?.undo() }
-                        EditorAction("??", toolsEnabled && history?.canRedo == true) { history?.redo() }
+                        EditorAction(ImageText.Undo.label, toolsEnabled && history?.changed == true) { history?.undo() }
+                        EditorAction(ImageText.Redo.label, toolsEnabled && history?.canRedo == true) { history?.redo() }
                         Spacer(Modifier.weight(1f))
-                        EditorAction(if (committing) "????" else "??", toolsEnabled && selectedIds.isNotEmpty(),
+                        EditorAction(if (committing) ImageText.Processing.label else ImageText.Done.label, toolsEnabled && selectedIds.isNotEmpty(),
                             selected = true, onClick = ::finish)
                     }
                 }
@@ -314,7 +315,7 @@ private suspend fun ImageEditDocument.writeJpeg(file: File) = withContext(Dispat
     val bitmap = render()
     try {
         file.outputStream().use {
-            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)) throw IOException("??????")
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it)) throw IOException(ImageText.EncodeError.label)
         }
     } finally {
         bitmap.recycle()

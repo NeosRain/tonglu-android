@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.readingimport
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
@@ -101,7 +102,7 @@ fun PdfOcrProofreadDialog(
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, onBack = { close() }),
             color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar {
                     BackButton(onClick = { close() }, contentDescription = "返回 PDF 原版")
                     Column(Modifier.weight(1f)) {
                         Text("OCR 校对 · 第 $page 页", fontWeight = FontWeight.SemiBold, maxLines = 1)

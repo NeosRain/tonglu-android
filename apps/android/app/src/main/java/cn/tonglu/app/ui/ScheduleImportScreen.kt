@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -391,10 +392,7 @@ internal fun LiaodongScheduleImportScreen(
             )
         }
         // ---------------- 顶栏 ----------------
-        Row(
-            Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        GlassTopBar(Modifier.padding(horizontal = 12.dp)) {
             BackButton(onClick = onClose)
             Column(Modifier.weight(1f)) {
                 Text("企业微信扫码导入课表", fontWeight = FontWeight.SemiBold)

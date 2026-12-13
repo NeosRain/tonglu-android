@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
@@ -217,10 +218,9 @@ internal fun ProfileListPage(
             } else {
                 Spacer(Modifier.matchParentSize().background(AppColors.CanvasOpaque))
             }
-            Row(Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).fillMaxWidth()
+            GlassTopBar(Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).fillMaxWidth()
                 .onSizeChanged { headerHeight = it.height }.windowInsetsPadding(safeTop)
-                .heightIn(min = 56.dp).padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
+                .padding(horizontal = 8.dp)) {
                 BackButton(onClick = onClose, contentDescription = "返回我的")
                 Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)

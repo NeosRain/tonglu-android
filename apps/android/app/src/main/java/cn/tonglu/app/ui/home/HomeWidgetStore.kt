@@ -26,7 +26,8 @@ internal enum class HomeWidgetId(
 ) {
     Today("today", "今日", HomeWidgetCategory.Courses, "今日课程和下一节课"),
     Exams("exam_countdown", "考试倒计时", HomeWidgetCategory.Learning, "查看最近的置顶考试"),
-    QuickCards("home_quick_cards", "空教室与明日首节", HomeWidgetCategory.Campus, "当前空闲教室和明天的第一节课"),
+    Classroom("empty_classroom", "空教室", HomeWidgetCategory.Campus, "查看当前空闲教室"),
+    Tomorrow("tomorrow_first", "明日首节", HomeWidgetCategory.Courses, "明天的第一节课"),
     Community("community_highlights", "社区精选", HomeWidgetCategory.Community, "浏览社区推荐帖子"),
     Tools("tools", "快捷工具", HomeWidgetCategory.Campus, "打开常用校园工具"),
     Quote("hitokoto", "一言", HomeWidgetCategory.Community, "读一句话，下拉首页换一条", false),
@@ -79,14 +80,20 @@ internal data class HomeWidgetLayout private constructor(
         val Default = HomeWidgetLayout(defaultOrder, hiddenByDefault)
 
         fun restore(savedOrder: List<String>, savedHidden: Set<String>, separateExam: Boolean = false): HomeWidgetLayout {
-            val known = savedOrder.filter { it in defaultOrder }.distinct()
+            // 旧组合在原位拆开，隐藏状态一并继承。下次编辑时落盘为新键。
+            val legacy = "home_quick_cards"
+            fun split(key: String) = if (key == legacy) {
+                listOf(HomeWidgetId.Classroom.key, HomeWidgetId.Tomorrow.key)
+            } else listOf(key)
+            // 先按旧槽位补课表，否则第三个槽位可能正落在拆开的两张卡之间。
+            val known = savedOrder.filter { it == legacy || it in defaultOrder }.distinct()
             val normalized = (known + defaultOrder).distinct().toMutableList()
             if (HomeTimetableKey !in known) {
                 normalized.remove(HomeTimetableKey)
                 normalized.add(2, HomeTimetableKey)
             }
-            val hidden = savedHidden.filterTo(mutableSetOf()) { HomeWidgetId.fromKey(it) != null }
-            return HomeWidgetLayout(normalized, hidden + (hiddenByDefault - known.toSet()), separateExam)
+            val hidden = savedHidden.flatMap(::split).filterTo(mutableSetOf()) { HomeWidgetId.fromKey(it) != null }
+            return HomeWidgetLayout(normalized.flatMap(::split).distinct(), hidden + (hiddenByDefault - known.toSet()), separateExam)
         }
     }
 }

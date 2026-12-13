@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.books
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -33,12 +34,8 @@ internal fun BooksPage(
 ) {
     BooksSkin {
         Column(Modifier.fillMaxSize().background(BooksColors.ground).safeDrawingPadding().imePadding()) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .padding(start = if (onBack == null) 20.dp else 12.dp, end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (onBack != null) BookBackButton(onBack)
+            GlassTopBar(Modifier.padding(start = if (onBack == null) 20.dp else 12.dp, end = 12.dp)) {
+                if (onBack != null) BackButton(onClick = onBack)
                 Text(title, Modifier.weight(1f).padding(start = if (onBack == null) 0.dp else 4.dp),
                     style = MaterialTheme.typography.titleMedium)
                 actions()
@@ -53,11 +50,6 @@ internal fun BooksPage(
 internal fun BookExampleMark() {
     Text("示例数据 · 界面预览", Modifier.padding(20.dp, 4.dp), color = BooksColors.secondary,
         style = MaterialTheme.typography.bodySmall)
-}
-
-@Composable
-internal fun BookBackButton(onBack: () -> Unit, fill: Color = BooksColors.slip) {
-    BackButton(onClick = onBack, tint = BooksColors.ink, fill = fill)
 }
 
 @Composable

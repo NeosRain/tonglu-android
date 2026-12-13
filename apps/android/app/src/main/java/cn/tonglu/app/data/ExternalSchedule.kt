@@ -1,5 +1,6 @@
 package cn.tonglu.app.data
 
+import cn.tonglu.app.data.jw.UrpParser
 import org.json.JSONObject
 import java.net.URI
 import java.time.LocalDate
@@ -43,15 +44,27 @@ object ExternalScheduleParser {
     fun parse(payload: String): ExternalSchedule = parse(payload, wakeUpOnly = false)
 
     private fun parse(payload: String, wakeUpOnly: Boolean): ExternalSchedule {
-        require(payload.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "文件最多支持 2 MB" }
-        val text = payload.removePrefix("\uFEFF").trim()
-        require(text.isNotEmpty()) { "文件内容为空" }
+        val text = checkedText(payload)
         val wakeUp = WakeUpImport.parseAuto(text)
         require(!wakeUpOnly || wakeUp != null) { "不是 WakeUp 格式的文件，请选择 .wakeup_schedule 或 .csv" }
         val root = if (wakeUp == null && text.startsWith("{")) JSONObject(text) else null
-        if (root?.has("courses") == true) return shiguang(root)
+        if (root?.has("courses") == true && !UrpParser.isExport(root)) return shiguang(root)
         val result = wakeUp ?: ScheduleParsers.parseAuto(text)
-        require(result.courses.isNotEmpty()) { wakeUp?.message ?: "未识别到课程。可导入拾光单课表 JSON、正方/金智 JSON 或教务 HTML 课表。" }
+        return externalCourses(result, wakeUp?.message ?: "未识别到课程。可导入拾光单课表 JSON、正方／金智／URP 课表 JSON 或教务 HTML 课表。")
+    }
+
+    internal fun parsePage(payload: String, parse: (String) -> ScheduleParsers.ParseResult): ExternalSchedule {
+        val result = parse(checkedText(payload))
+        return externalCourses(result, result.message)
+    }
+
+    private fun checkedText(payload: String): String {
+        require(payload.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "文件最多支持 2 MB" }
+        return payload.removePrefix("\uFEFF").trim().also { require(it.isNotEmpty()) { "文件内容为空" } }
+    }
+
+    private fun externalCourses(result: ScheduleParsers.ParseResult, emptyMessage: String): ExternalSchedule {
+        require(result.courses.isNotEmpty()) { emptyMessage }
         require(result.courses.size <= 2000) { "一次最多导入 2000 条课程" }
         result.courses.forEachIndexed { index, course -> validate(course, index) }
         return ExternalSchedule(result.courses.map { it.copy(source = "school_import") }, result.format, result.periods, warning = result.warning)

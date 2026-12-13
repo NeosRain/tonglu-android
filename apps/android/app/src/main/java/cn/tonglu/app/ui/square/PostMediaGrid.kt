@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.square
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -88,7 +89,7 @@ internal fun PostMediaGrid(
             val pager = rememberPagerState(initialPage = index, pageCount = { urls.size })
             Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = AppColors.Canvas) {
                 Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    GlassTopBar {
                         BackButton(onClick = { motion.requestClose() }, contentDescription = "返回帖子")
                         Text("${pager.currentPage + 1} / ${urls.size}", color = AppColors.TextPrimary)
                     }

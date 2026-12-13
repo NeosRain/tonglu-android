@@ -62,6 +62,42 @@ class UpdateReleaseTest {
         assertFalse(org.json.JSONObject(release.toJson()).has("mirrors"))
     }
 
+    @Test fun 有OSS时完整包与增量先尝试OSS再尝试国内镜像和CDN() {
+        // 场景：清单为完整包和增量分别提供 OSS 地址，新客户端应优先走 OSS，序列化保存后顺序一致（规格 update-speed）
+        val json = org.json.JSONObject(release.toJson()).apply {
+            put("ossUrl", "https://fixture.oss-cn-hangzhou.aliyuncs.com/app-updates/76/tonglu.apk")
+            put("mirrors", org.json.JSONArray().put("https://www.newrain.top/app-updates/76/tonglu.apk"))
+            put("delta", org.json.JSONObject().apply {
+                put("baseCode", 75)
+                put("baseSha256", "b".repeat(64))
+                put("url", "https://dl.useall.top/app-updates/76/from-75.tmld")
+                put("sha256", "c".repeat(64))
+                put("size", 8_000_000)
+                put("mirrors", org.json.JSONArray().put("https://www.newrain.top/app-updates/76/from-75.tmld"))
+                put("ossUrl", "https://fixture.oss-cn-hangzhou.aliyuncs.com/app-updates/76/from-75.tmld")
+            })
+        }
+        val parsed = parseUpdateRelease(json.toString())
+        val restored = parseUpdateRelease(parsed.toJson())
+        assertEquals(listOf(
+            "https://fixture.oss-cn-hangzhou.aliyuncs.com/app-updates/76/tonglu.apk",
+            "https://www.newrain.top/app-updates/76/tonglu.apk",
+            "https://dl.useall.top/app-updates/76.apk",
+        ), restored.downloadUrls)
+        assertEquals(listOf(
+            "https://fixture.oss-cn-hangzhou.aliyuncs.com/app-updates/76/from-75.tmld",
+            "https://www.newrain.top/app-updates/76/from-75.tmld",
+            "https://dl.useall.top/app-updates/76/from-75.tmld",
+        ), restored.patch?.downloadUrls)
+    }
+
+    @Test(expected = IllegalArgumentException::class) fun 拒绝伪装OSS域名的地址() {
+        // 场景：OSS 地址使用相似的第三方域名，清单不能把它注册为下载源（规格 update-speed）
+        val json = org.json.JSONObject(release.toJson())
+            .put("ossUrl", "https://fixture.oss-cn-hangzhou.aliyuncs.com.example.org/app-updates/76/tonglu.apk")
+        parseUpdateRelease(json.toString())
+    }
+
     @Test fun 任意不可信镜像拒绝整个清单() {
         val invalid = listOf("http://www.newrain.top/a.apk", "https://evil.com/a.apk",
             "https://user@www.newrain.top/a.apk", "https://www.newrain.top:8443/a.apk",

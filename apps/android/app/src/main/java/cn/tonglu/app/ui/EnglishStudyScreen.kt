@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -379,10 +380,10 @@ internal fun EnglishStudyScreen(
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, onBack = { back() }, backEnabled = !saving), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { back() }, enabled = !saving)
                     Text(if (directSessionExit) "单词卡" else if (route == "practice") "单词练习" else "英语学习", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    IconButton(onClick = { aboutOpen = true }) { Icon(Icons.Outlined.Info, "来源与许可") }
+                    IconButton(onClick = { aboutOpen = true }) { Icon(Icons.Outlined.Info, "来源与许可", modifier = Modifier.size(18.dp)) }
                 }
                 if ((route != "practice" || mode != "cards") && route != "preparing") Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     listOf(Accent.British to "英音", Accent.American to "美音").forEach { (accent, label) ->

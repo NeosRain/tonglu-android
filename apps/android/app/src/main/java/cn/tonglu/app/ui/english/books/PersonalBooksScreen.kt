@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.english.books
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -106,7 +107,7 @@ fun PersonalBooksScreen(owner: String, onClose: () -> Unit,
     ) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, onBack = { back() }), color = AppColors.CanvasOpaque) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { back() }, contentDescription = "返回上一级")
                     Text(
                         when {

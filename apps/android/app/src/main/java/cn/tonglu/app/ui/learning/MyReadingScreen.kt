@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import cn.tonglu.app.ui.ContainerOrigin
@@ -161,7 +162,7 @@ fun MyReadingScreen(owner: String, onClose: () -> Unit, onOpen: (LearningArticle
             if (importing) { importJob?.cancel(); notice = "导入已停止，已完成的文件保留。" }
             pendingUris = emptyList()
         }) { requestClose ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                 BackButton(onClick = { requestClose() }, contentDescription = "返回上一级")
                 Text(if (importing) "正在导入" else "导入阅读文件", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             }
@@ -235,7 +236,7 @@ fun MyReadingScreen(owner: String, onClose: () -> Unit, onOpen: (LearningArticle
     // ---------- 层 2：添加文章表单 ----------
     if (formOpen) {
         MyReadingLevelWindow(imeAwareBack = true, onClose = { formOpen = false }) { requestClose ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                 BackButton(onClick = { requestClose() }, contentDescription = "返回上一级")
                 Text("添加文章", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             }
@@ -246,7 +247,7 @@ fun MyReadingScreen(owner: String, onClose: () -> Unit, onOpen: (LearningArticle
     // ---------- 层 3：书内章节 ----------
     if (documentId != null && previewFile == null) {
         MyReadingLevelWindow(onResume = { readingRevision++ }, onClose = { documentId = null }) { requestClose ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                 BackButton(onClick = { requestClose() }, contentDescription = "返回上一级")
                 Text(book?.documentTitle ?: "章节目录", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 2)
             }
@@ -329,7 +330,7 @@ fun MyReadingScreen(owner: String, onClose: () -> Unit, onOpen: (LearningArticle
     // ---------- 层 4：PDF 原版（左右滑动翻页） ----------
     if (previewFile != null && book != null) {
         MyReadingLevelWindow(onClose = { previewFile = null }) { requestClose ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                 BackButton(onClick = { requestClose() }, contentDescription = "返回上一级")
                 Text("PDF 原版", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text("左右滑动翻页", style = MaterialTheme.typography.labelSmall,

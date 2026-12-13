@@ -1,4 +1,5 @@
 package cn.tonglu.app.ui
+import cn.tonglu.app.ui.glass.GlassTopBar
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import cn.tonglu.app.ui.components.BackButton
@@ -146,10 +147,7 @@ internal fun PostComposerDialog(
             motion, fade = false, dimBehind = false,
         )) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                GlassTopBar(Modifier.padding(end = 6.dp)) {
                     BackButton(onClick = { if (!submitting) closeComposer() })
                     Text(
                         if (submitting) "审核中…" else heading,

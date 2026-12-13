@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.english.books
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -120,7 +121,7 @@ fun PhotoWordScreen(owner: String, onClose: () -> Unit) {
     ) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, onBack = { back() }), color = AppColors.Canvas) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { back() }, contentDescription = "返回上一级")
                     Text(when (phase) {
                         "camera" -> "拍摄含单词的页面"

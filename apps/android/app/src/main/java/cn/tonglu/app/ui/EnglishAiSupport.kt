@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -119,7 +120,7 @@ internal fun EnglishAiDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { motion.requestClose() })
                     Text(word.english, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = {
@@ -131,7 +132,7 @@ internal fun EnglishAiDialog(
                         EnglishAiThreads.reset(owner, word.id); history = emptyList(); asked = 0
                         error = null; retryable = null
                     }) { Text("重新开始") }
-                    IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "AI 设置") }
+                    IconButton(onClick = onOpenSettings) { Icon(Icons.Outlined.Settings, "AI 设置", modifier = Modifier.size(18.dp)) }
                 }
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(listState).padding(horizontal = 20.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -241,7 +242,7 @@ internal fun EnglishAiSettingsDialog(
     Dialog(onDismissRequest={motion.requestClose()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion,fade=false),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal=8.dp)) {
                     BackButton(onClick = {motion.requestClose()}, contentDescription = "关闭 AI 设置")
                     Text("AI 设置",style=MaterialTheme.typography.titleLarge)
                 }
@@ -331,7 +332,7 @@ private fun AiModelPicker(models:List<EnglishAi.Model>,onSelect:(EnglishAi.Model
     Dialog(onDismissRequest={motion.requestClose()},properties=DialogProperties(usePlatformDefaultWidth=false,decorFitsSystemWindows=false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion,fade=false),color=MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
+                GlassTopBar {
                     BackButton(onClick = {motion.requestClose()}, contentDescription = "关闭模型列表")
                     Text("选择模型",style=MaterialTheme.typography.titleLarge)
                 }

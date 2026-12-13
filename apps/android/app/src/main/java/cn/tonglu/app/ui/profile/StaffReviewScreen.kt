@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -213,7 +214,7 @@ private val StaffQueueEntry.byline: String
 
 @Composable
 internal fun StaffHeader(title: String, onClose: () -> Unit, onRefresh: (() -> Unit)? = null, backEnabled: Boolean = true) {
-    Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    GlassTopBar(Modifier.padding(end = 12.dp)) {
         BackButton(onClick = onClose, enabled = backEnabled)
         Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
         onRefresh?.let { TextButton(onClick = it) { Text("刷新", color = AppColors.AccentInk) } }

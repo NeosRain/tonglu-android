@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -131,8 +132,7 @@ internal fun DailySentencePane(owner: String, onClose: () -> Unit, onLookupWord:
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, enter = OverlayEnter.Right), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { motion.requestClose() }, contentDescription = "返回英语")
                     Text("每日例句", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = { clozeOn = !clozeOn }) { Text(if (clozeOn) "看原文" else "挖空练习") }

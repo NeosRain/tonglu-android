@@ -6,6 +6,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScheduleParsersTest {
+    @Test fun `自动识别强智`() {
+        // 场景：自动导入有强智课表特征的网页时，使用强智解析器（规格 jw-parsers）
+        val result = ScheduleParsers.parseAuto(jwFixture("qiangzhi.html"))
+        assertEquals("强智教务 HTML", result.format)
+        assertEquals(listOf("离散数学", "程序设计(实验)"), result.courses.map { it.name })
+    }
+
+    @Test fun `自动识别正方旧版`() {
+        // 场景：自动导入有 Table1 和旧版排课描述的网页时，使用旧版正方解析器（规格 jw-parsers）
+        val result = ScheduleParsers.parseAuto(jwFixture("zhengfang-legacy.html"))
+        assertEquals("正方旧版 HTML", result.format)
+        assertEquals("大学物理(实验)", result.courses.single().name)
+    }
+
+    @Test fun `识别不了回落通用表格`() {
+        // 场景：网页缺少教务系统特征时，继续识别通用 HTML 课表（规格 jw-parsers）
+        val result = ScheduleParsers.parseAuto(jwFixture("generic.html"))
+        assertEquals("HTML 课表表格", result.format)
+        assertEquals("通用课表课程", result.courses.single().name)
+    }
+
     @Test fun `自动识别 WakeUp 备份文件`() {
         // 场景：从文件入口打开多行 WakeUp 备份时，识别课程并保留预览作息（规格 wakeup-import）
         val result = ScheduleParsers.parseAuto(WakeUpFixtures.backup)

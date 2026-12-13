@@ -1,0 +1,15 @@
+{
+  "courses": [
+    {
+      "name": "软件工程",
+      "teacher": "教师甲",
+      "position": "C302",
+      "day": 4,
+      "sections": "3,4,6",
+      "weeks": "2,3,4"
+    }
+  ],
+  "schedule": {
+    "sections": "[{\"i\":3,\"s\":\"10:10\",\"e\":\"10:55\"}]"
+  }
+}

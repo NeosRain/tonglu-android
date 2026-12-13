@@ -20,7 +20,7 @@ class StartupPreviewActivity : ComponentActivity() {
         val time = intent.getIntExtra("t", StartupDurationMs).coerceIn(0, StartupDurationMs)
         val dark = intent.getStringExtra("theme") == "dark"
         val handoff = intent.getBooleanExtra("handoff", false)
-        val background = AppPalette.Moss.colors(dark).accent
+        val background = AppPalette.Porcelain.colors(dark).accent
         setContent {
             MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
                 StartupScreen(elapsedMs = { time }, systemHandoff = handoff, background = background)

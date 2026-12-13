@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.media
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -37,6 +38,7 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 
 private val recentPhotos = GalleryAlbum(null, "最近项目")
+
 private data class GalleryPreview(val initialId: String, val selectionOnly: List<SelectedImage>? = null)
 
 private class GalleryPages {
@@ -52,6 +54,7 @@ internal fun GalleryImagePicker(
     excludedImages: Set<Uri>,
     onClose: () -> Unit,
     onSystemPicker: () -> Unit,
+    returnToEditor: Boolean,
     onPicked: suspend (List<PickedImage>) -> Unit,
 ) {
     val context = LocalContext.current
@@ -123,18 +126,30 @@ internal fun GalleryImagePicker(
         return null
     }
 
+    fun commit(images: List<Uri>) {
+        committing = true
+        scope.launch {
+            try {
+                onPicked(images.map { PickedImage(it) })
+                OverlayDismissGuard.arm()
+                onClose()
+            } finally {
+                committing = false
+            }
+        }
+    }
+
     ImageMediaDialog(onClose = ::close) {
         ThemeSystemBars()
         Surface(Modifier.fillMaxSize(), color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = ::close, enabled = !committing)
                     Box(Modifier.weight(1f)) {
                         TextButton(onClick = { albumMenu = true }, enabled = !committing && albums.size > 1) {
                             Text(album.label, Modifier.weight(1f, fill = false), color = AppColors.TextPrimary,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-                            if (albums.size > 1) Icon(Icons.Outlined.KeyboardArrowDown, "切换相册", tint = AppColors.TextPrimary)
+                            if (albums.size > 1) Icon(Icons.Outlined.KeyboardArrowDown, "切换相册", modifier = Modifier.size(18.dp), tint = AppColors.TextPrimary)
                         }
                         DropdownMenu(expanded = albumMenu, onDismissRequest = { albumMenu = false },
                             containerColor = AppColors.SurfaceOpaque, modifier = Modifier.heightIn(max = 420.dp)) {
@@ -158,7 +173,14 @@ internal fun GalleryImagePicker(
                         val image = photo.image
                         val index = selected.indexOf(image.uri)
                         GalleryImageTile(image, index, image.uri in excludedImages, !committing,
-                            onPreview = { preview = GalleryPreview(image.id) },
+                            returnToEditor = returnToEditor,
+                            onTap = {
+                                if (returnToEditor) {
+                                    val images = gallerySelection(selected, image.uri, maxImages)
+                                    if (images == null) notice = "最多可选 ${maxImages} 张图片"
+                                    else commit(images)
+                                } else preview = GalleryPreview(image.id)
+                            },
                             onToggle = { notice = toggle(image.uri) })
                     }
                 }
@@ -181,16 +203,7 @@ internal fun GalleryImagePicker(
                         preview = GalleryPreview(images.first().id, images)
                     }, modifier = Modifier.heightIn(min = 48.dp)) { Text("预览") }
                     Button(enabled = selected.isNotEmpty() && !committing, onClick = {
-                        committing = true
-                        scope.launch {
-                            try {
-                                onPicked(selected.map { PickedImage(it) })
-                                OverlayDismissGuard.arm()
-                                onClose()
-                            } finally {
-                                committing = false
-                            }
-                        }
+                        commit(selected)
                     }, modifier = Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(
                         containerColor = AppColors.Accent, contentColor = AppColors.OnAccent,
                     )) { Text(if (committing) "处理中…" else "完成(${selected.size})") }
@@ -224,12 +237,14 @@ private fun GalleryImageTile(
     index: Int,
     attached: Boolean,
     enabled: Boolean,
-    onPreview: () -> Unit,
+    returnToEditor: Boolean,
+    onTap: () -> Unit,
     onToggle: () -> Unit,
 ) {
     var failed by remember(image.uri) { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().aspectRatio(1f).background(AppColors.ChipIdle)
-        .clickable(enabled = enabled, onClickLabel = "预览图片", role = Role.Button, onClick = onPreview)) {
+        .clickable(enabled = enabled && !(returnToEditor && attached),
+            onClickLabel = if (returnToEditor) "添加图片" else "预览图片", role = Role.Button, onClick = onTap)) {
         if (failed) Text("无法读取", Modifier.align(Alignment.Center), color = AppColors.TextSecondary)
         else AsyncImage(model = image.uri, contentDescription = "相册图片", contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(), onError = {

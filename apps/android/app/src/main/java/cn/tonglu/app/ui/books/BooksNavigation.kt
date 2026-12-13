@@ -200,6 +200,7 @@ internal fun BooksHost(
             is BooksRoute.Mine -> BooksMine(
                 repository, access.revision, back, onDetail = { layers.add(BooksRoute.Detail(it)) },
                 onWanted = { verifiedAction { layers.add(BooksRoute.Wanted("", entry.course)) } }, onChanged = onChanged,
+                onPublish = { openPublish(BooksRoute.Publish()) },
                 showBuyback = route.showBuyback,
             )
             is BooksRoute.Detail -> {

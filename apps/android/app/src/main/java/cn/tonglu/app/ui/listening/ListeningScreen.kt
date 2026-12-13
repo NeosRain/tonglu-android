@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.listening
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -166,8 +167,7 @@ fun ListeningScreen(
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, onBack = { back() }, backEnabled = !importing), color = MaterialTheme.colorScheme.background) {
             val material = materials.firstOrNull { it.id == studioId }
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { back() }, contentDescription = if (studioId != null || importing || libraryOpen) "返回" else "关闭")
                     Text(
                         when {
@@ -177,7 +177,7 @@ fun ListeningScreen(
                         },
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     if (material == null && !importing && !libraryOpen) IconButton(onClick = { importing = true }) {
-                        Icon(Icons.Outlined.Add, "导入材料")
+                        Icon(Icons.Outlined.Add, "导入材料", modifier = Modifier.size(18.dp))
                     }
                 }
                 notice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant,

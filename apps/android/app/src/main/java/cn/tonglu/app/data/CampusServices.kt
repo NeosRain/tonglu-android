@@ -58,9 +58,9 @@ object CampusServices {
         CampusService("logistics", "后勤服务", "后勤通知与服务信息", "https://www.liaodongu.edu.cn/houqin", "服务"),
         CampusService("school", "学校官网", "学校通知与院系导航", "https://www.liaodongu.edu.cn/", "官网"),
         CampusService("admissions", "招生网", "招生信息与专业介绍", "https://www.liaodongu.edu.cn/zhaosheng", "招生", defaultVisible = false),
-        CampusService("xg", "学工事务", "在办事大厅查找相关服务", null, "服务", true, false),
-        CampusService("lab", "实验室服务", "在办事大厅查找相关服务", null, "服务", true, false),
-        CampusService("psy", "心理咨询", "在办事大厅查找相关服务", null, "服务", true, false),
+        CampusService("xg", "学工事务", "在办事大厅查找相关服务", PORTAL_URL, "服务", true, false),
+        CampusService("lab", "实验室服务", "在办事大厅查找相关服务", PORTAL_URL, "服务", true, false),
+        CampusService("psy", "心理咨询", "在办事大厅查找相关服务", PORTAL_URL, "服务", true, false),
     )
     val portal = CampusService("portal", "数字服务平台", "学校办事大厅", PORTAL_URL, "总入口", true)
     fun byId(id: String) = (all + portal).firstOrNull { it.id == id }

@@ -1,6 +1,9 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
+import cn.tonglu.app.data.school.SchoolFeature
+import cn.tonglu.app.data.school.usesLiaodongData
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -19,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.*
+import cn.tonglu.app.data.jw.JwImportPlan
 import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -32,13 +36,24 @@ fun ScheduleImportScreen(
     onSave: (List<ParsedCourse>, Boolean, (Boolean, String) -> Unit) -> Unit,
     onSaveExternal: (ExternalSchedule, Boolean, (Boolean, String) -> Unit) -> Unit,
     onChildVisibilityChanged: (Boolean) -> Unit = {},
+    startWithWakeUp: Boolean = false,
 ) {
     val context = LocalContext.current
     val owner = SessionStore.currentOwner(context)
-    val accountSchoolName = LocalSchoolNavigation.current?.assignment?.school?.name
+    val schools = LocalSchoolNavigation.current
+    val schoolContext = schools?.school
+    val accountSchoolName = schoolContext?.name
+    val showJw = schools?.access(SchoolFeature.JW)?.canOpen != false
+    val showLegacy = showJw && schoolContext.usesLiaodongData()
     val prefs = remember { context.getSharedPreferences("schedule_school", android.content.Context.MODE_PRIVATE) }
     var route by rememberSaveable { mutableStateOf("home") }
-    LaunchedEffect(route) { onChildVisibilityChanged(route != "home") }
+    var browserUrl by rememberSaveable { mutableStateOf("") }
+    var browserTitle by rememberSaveable { mutableStateOf("") }
+    var browserSystem by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(route, showJw, showLegacy) {
+        if (route == "liaodong" && !showLegacy || route == "browser" && !showJw) route = "home"
+        onChildVisibilityChanged(route != "home")
+    }
     DisposableEffect(Unit) { onDispose { onChildVisibilityChanged(false) } }
     var showSchools by rememberSaveable { mutableStateOf(false) }
     var schoolQuery by rememberSaveable { mutableStateOf("") }
@@ -56,14 +71,30 @@ fun ScheduleImportScreen(
     var replace by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    LaunchedEffect(parsed) { if (parsed != null) listState.animateScrollToItem(5) }
-    fun parse(text: String) {
+    LaunchedEffect(parsed) {
+        if (parsed != null) listState.animateScrollToItem(3 + listOf(showJw, showLegacy).count { it })
+    }
+    fun parse(text: String, read: (String) -> ExternalSchedule = ExternalScheduleParser::parse) {
         scope.launch {
             busy = true; parsed = null; message = null
-            try { parsed = withContext(Dispatchers.Default) { ExternalScheduleParser.parse(text) } }
+            try { parsed = withContext(Dispatchers.Default) { read(text) } }
             catch (error: CancellationException) { throw error }
             catch (error: Exception) { message = error.message ?: "无法识别课表，请检查文件" }
             finally { busy = false }
+        }
+    }
+    fun openSchool(rawUrl: String, title: String, system: String? = null) {
+        try {
+            browserUrl = JwImportPlan(rawUrl, system).url
+            if (system == null) address = browserUrl
+            browserTitle = title
+            browserSystem = system
+            message = null
+            route = "browser"
+        } catch (error: IllegalArgumentException) {
+            message = error.message
+        } catch (error: IllegalStateException) {
+            message = error.message
         }
     }
     LaunchedEffect(uri, readAttempt) {
@@ -93,7 +124,14 @@ fun ScheduleImportScreen(
             readAttempt++
         }
     }
-    if (showSchools) OriginAlertDialog(onDismissRequest = { showSchools = false }, title = { Text("辽宁高校") },
+    var initialPickerOpened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startWithWakeUp) {
+        if (startWithWakeUp && !initialPickerOpened) {
+            initialPickerOpened = true
+            wakeUpPicker.launch(arrayOf("*/*"))
+        }
+    }
+    if (showSchools && showJw) OriginAlertDialog(onDismissRequest = { showSchools = false }, title = { Text("辽宁高校") },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TextField(schoolQuery, { schoolQuery = it.take(80) }, label = { Text("搜索学校") }, singleLine = true,
                 shape = OutlinedTextFieldDefaults.shape, colors = filledSearchFieldColors())
@@ -108,7 +146,7 @@ fun ScheduleImportScreen(
     Box(Modifier.fillMaxSize()) {
         Surface(Modifier.fillMaxSize(), color = AppColors.CanvasOpaque) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = onClose)
                     Text("导入课表", fontWeight = FontWeight.SemiBold)
                 }
@@ -116,9 +154,10 @@ fun ScheduleImportScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     item {
                         Text("选择适合你的导入方式", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        Text("课程、周次与作息先预览，再保存。学校登录只在本机网页完成。", color = AppColors.TextSecondary)
+                        Text(if (showJw) "课程、周次与作息先预览，再保存。学校登录只在本机网页完成。"
+                            else "课程、周次与作息先预览，再保存。", color = AppColors.TextSecondary)
                     }
-                    item {
+                    if (showLegacy) item {
                         OutlinedCard(onClick = { route = "liaodong" }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(18.dp)) {
                                 Text(CampusServices.LEGACY_SCHOOL_NAME, fontWeight = FontWeight.SemiBold)
@@ -126,28 +165,36 @@ fun ScheduleImportScreen(
                             }
                         }
                     }
-                    item {
+                    if (showJw) item {
                         Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = AppColors.SurfaceOpaque)) {
                             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(accountSchoolName?.takeUnless { it == CampusServices.LEGACY_SCHOOL_NAME }
                                     ?.let { "$it · 官方教务" } ?: "其他学校 · 官方教务", fontWeight = FontWeight.SemiBold)
+                                val configuredSchool = LocalSchoolNavigation.current?.school
+                                val configuredUrl = configuredSchool?.jwUrl
+                                if (configuredSchool != null && !configuredUrl.isNullOrBlank()) {
+                                    Button(enabled = !busy, onClick = {
+                                        openSchool(configuredUrl, configuredSchool.name, configuredSchool.jwSystem ?: "UNKNOWN")
+                                    }) {
+                                        Text("打开${configuredSchool.name}教务")
+                                    }
+                                }
                                 FilledTonalButton(onClick = { showSchools = true }) { Text("选择辽宁高校") }
                                 OutlinedTextField(school, { school = it.take(80) }, label = { Text("学校名称") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 OutlinedTextField(address, { address = it.take(2048) }, label = { Text("学校官方教务 HTTPS 地址") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 SchoolDirectory.liaoning.firstOrNull { it.name == school && it.url == address }?.let { entry ->
                                     Text(entry.guide + "\n官方入口已核对 · 课表读取待实测", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                                 }
-                                Text("在官方页面自行登录，打开课表后点「读取课表」。支持通用 HTML 表格；无法识别时可使用导出文件。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                                Text("在官方页面自行登录，打开课表后点「读取课表」。无法识别时可使用导出文件。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                                 Button(enabled = !busy, onClick = {
-                                    try { address = ExternalScheduleParser.officialUrl(address); route = "browser" }
-                                    catch (error: Exception) { message = error.message }
+                                    openSchool(address, school.ifBlank { "学校教务" })
                                 }) { Text("打开学校教务") }
                             }
                         }
                     }
                     item {
                         Text("从文件导入", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text("拾光单课表 JSON、金智/正方 JSON、HTML 课表。文件只在本机解析，最多 2 MB。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                        Text("拾光单课表 JSON、金智／正方／URP 课表 JSON、教务 HTML。文件只在本机解析，最多 2 MB。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                         Text("迁移课程、周次、固定作息和开学日期；颜色、备注与学分暂不迁移。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                         FilledTonalButton(enabled = !busy, onClick = { picker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }) { Text("选择课表文件") }
                         OutlinedTextField(payload, { payload = it.take(64_000) }, label = { Text("或粘贴课表 JSON / HTML") }, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp), minLines = 2, maxLines = 5)
@@ -206,11 +253,18 @@ fun ScheduleImportScreen(
             }
         }
         when (route) {
-            "liaodong" -> ScheduleImportChild(onClose = { route = "home" }) { requestClose ->
+            "liaodong" -> if (showLegacy) ScheduleImportChild(onClose = { route = "home" }) { requestClose ->
                 LiaodongScheduleImportScreen(onClose = requestClose, onSave = onSave)
             }
-            "browser" -> CampusBrowserScreen(address, school.ifBlank { "学校教务" }, { route = "home" },
-                initialDesktopMode = true, onReadPage = { html -> route = "home"; uri = null; parse(html) })
+            "browser" -> if (showJw) {
+                val plan = remember(browserUrl, browserSystem) { JwImportPlan(browserUrl, browserSystem) }
+                CampusBrowserScreen(plan.url, browserTitle, { route = "home" },
+                    initialDesktopMode = true, onReadPage = { html ->
+                        route = "home"
+                        uri = null
+                        if (plan.jwSystem == null) parse(html) else parse(html, plan::parse)
+                    })
+            }
         }
     }
 }

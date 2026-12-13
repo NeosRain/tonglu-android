@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
@@ -22,7 +23,7 @@ internal enum class LibraryPage(val title: String) {
 
 @Composable
 internal fun LibraryPageHeader(selected: LibraryPage, onSelect: (LibraryPage) -> Unit, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
         BackButton(onClick = onBack, contentDescription = "返回上一级")
         Text("书库", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     }

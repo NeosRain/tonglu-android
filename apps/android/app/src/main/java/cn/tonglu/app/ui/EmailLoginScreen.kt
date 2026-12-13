@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
@@ -208,11 +209,7 @@ internal fun EmailLoginScreen(
                 .verticalScroll(scroll).heightIn(min = viewportHeight).padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            GlassTopBar(horizontalArrangement = Arrangement.SpaceBetween) {
                 BackButton(onClick = { back() }, enabled = !state.busy && !sending, contentDescription = if (register) "返回登录" else "返回")
                 TextButton(onClick = onPreview, enabled = !state.busy && !sending) { Text("暂不登录") }
             }

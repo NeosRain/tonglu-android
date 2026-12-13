@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import androidx.compose.ui.unit.sp
 
@@ -164,7 +165,7 @@ internal fun ProfileCategoryPage(
             val topInset = if (dark) safeTop.asPaddingValues().calculateTopPadding() + 56.dp else 0.dp
             val listState = rememberLazyListState()
             val header: @Composable () -> Unit = {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { motion.requestClose() }, contentDescription = "返回我的")
                 }
             }

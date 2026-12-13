@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -115,7 +116,7 @@ internal fun CommunityDraftList(
     var pendingDelete by remember { mutableStateOf<CommunityDraft?>(null) }
     OverlayLayerHost(dialog = true, onClose = { pendingEdit?.let(onEdit) ?: onClose() }) { close ->
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar {
                 BackButton(onClick = close)
                 Text("草稿", style = MaterialTheme.typography.titleLarge)
             }

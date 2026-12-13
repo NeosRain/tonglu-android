@@ -60,7 +60,7 @@ object IslandAdapter {
     ): Notification {
         val icon = if (scene == IslandScene.Recording && channel == RECORDING_CHANNEL_ID)
             android.R.drawable.ic_btn_speak_now else R.drawable.ic_stat_pinggai
-        val accent = AppPalette.Moss.colors(isDark = false).accent.toArgb()
+        val accent = AppPalette.Porcelain.colors(isDark = false).accent.toArgb()
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icon)
             .setColor(accent)

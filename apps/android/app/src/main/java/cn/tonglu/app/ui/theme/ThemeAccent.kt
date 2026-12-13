@@ -20,7 +20,7 @@ internal object ThemeAccent {
     private const val PREF_KEY = "theme_accent_argb"
     private const val CUSTOM_KEY = "theme_custom_accent"
 
-    var palette by mutableStateOf(AppPalette.Moss)
+    var palette by mutableStateOf(AppPalette.Porcelain)
         private set
 
     /** 浅色下白字压上去仍 ≥4.5 的最高亮度（给色值量化留余量）。 */

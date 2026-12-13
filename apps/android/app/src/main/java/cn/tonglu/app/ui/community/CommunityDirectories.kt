@@ -75,7 +75,7 @@ private fun CommunityHotRow(post: PostDto, rank: Int, onOpen: (PostDto) -> Unit)
     }
     val color = when (rank) {
         1 -> AppColors.Danger
-        2 -> AppPalette.Ember.colors(AppTheme.darkState).accentInk
+        2 -> AppPalette.Persimmon.colors(AppTheme.darkState).accentInk
         3 -> themeColor(Color(0xFF815A00), Color(0xFFEBC56C))
         else -> AppColors.TextSecondary
     }

@@ -14,7 +14,7 @@ import org.junit.Test
 class MainAppearanceTest {
     @Test fun wallpaperTransparencyAndClearWorkWithEitherNavigationStyle() {
         val previous = ThemeCanvas.wallpaperActive
-        val base = AppPalette.Moss.colors(isDark = true).canvas
+        val base = AppPalette.Porcelain.colors(isDark = true).canvas
         try {
             for (glass in listOf(false, true)) {
                 assertEquals(glass, canUseNavigationGlass(glass, 35) { true })
@@ -30,11 +30,11 @@ class MainAppearanceTest {
 
     @Test fun courseTintFollowsPaletteModeAndCustomAccent() {
         val base = coursePalette.first()
-        val moss = themedCourseColor(base, AppPalette.Moss.colors(isDark = false).accent)
-        assertNotEquals(moss, themedCourseColor(base, AppPalette.Mist.colors(isDark = false).accent))
-        assertNotEquals(moss, themedCourseColor(base, AppPalette.Moss.colors(isDark = true).accent))
+        val porcelain = themedCourseColor(base, AppPalette.Porcelain.colors(isDark = false).accent)
+        assertNotEquals(porcelain, themedCourseColor(base, AppPalette.Persimmon.colors(isDark = false).accent))
+        assertNotEquals(porcelain, themedCourseColor(base, AppPalette.Porcelain.colors(isDark = true).accent))
         val custom = ThemeAccent.safeAccent(Color.Magenta, dark = false)
-        assertNotEquals(moss, themedCourseColor(base, custom))
+        assertNotEquals(porcelain, themedCourseColor(base, custom))
     }
 
     @Test fun themedCourseTilesStayOpaqueWithReadableWhiteText() {

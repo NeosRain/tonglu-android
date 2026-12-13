@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 
+internal suspend fun TongluApi.fetchCompetitions(schoolId: String): RemoteCompetitionCatalog =
+    competitions(schoolId).also { require(it.schoolId == schoolId) { "竞赛目录学校不匹配" } }
+
 /**
  * 竞赛目录的本地通道（`docs/plan/56` §2.3）。
  *
@@ -24,9 +27,9 @@ import java.io.File
  * 这样即使服务端后来换了字段名，本地这份也是上次读得懂的形态，
  * 不会出现「断网时界面空白」。
  */
-object CompetitionCatalog {
+internal class CompetitionCatalog(private val schoolId: String?) {
 
-    private const val TAG = "CompetitionCatalog"
+    private val TAG = "CompetitionCatalog"
 
     private val _catalog = MutableStateFlow<CompetitionDirectory?>(null)
     val catalog: StateFlow<CompetitionDirectory?> = _catalog
@@ -41,7 +44,7 @@ object CompetitionCatalog {
     suspend fun sync(context: Context, api: TongluApi): Boolean = withContext(Dispatchers.IO) {
         _error.value = null
         try {
-            val remote = api.competitions()
+            val remote = api.fetchCompetitions(schoolId ?: return@withContext false)
             require(remote.items != null || (remote.active != null && remote.expiredByYear != null)) { "竞赛目录缺少列表字段" }
             val directory = remote.toDirectory()
             val revision = remote.revision.orEmpty()
@@ -75,9 +78,10 @@ object CompetitionCatalog {
 
     private fun dir(context: Context) = File(context.filesDir, "competition").also { it.mkdirs() }
 
-    private fun file(context: Context) = File(dir(context), "catalog.json")
+    private fun file(context: Context) = File(dir(context), "catalog-${android.net.Uri.encode(schoolId)}.json")
 
     private data class Cached(
+        val schoolId: String?,
         val revision: String? = null,
         val items: List<Competition>? = null,
         val directory: CompetitionDirectory? = null,
@@ -87,7 +91,7 @@ object CompetitionCatalog {
         val source = file(context)
         if (!source.exists()) return null
         return try {
-            Gson().fromJson(source.readText(), Cached::class.java)
+            Gson().fromJson(source.readText(), Cached::class.java)?.takeIf { schoolId != null && it.schoolId == schoolId }
         } catch (cause: Exception) {
             Log.w(TAG, "读取竞赛缓存失败", cause)
             null
@@ -103,8 +107,8 @@ object CompetitionCatalog {
     private fun writeLocal(context: Context, revision: String, directory: CompetitionDirectory) {
         runCatching {
             dir(context)
-            val tmp = File(dir(context), "catalog.json.tmp")
-            tmp.writeText(Gson().toJson(Cached(revision = revision, directory = directory)))
+            val tmp = File(dir(context), file(context).name + ".tmp")
+            tmp.writeText(Gson().toJson(Cached(schoolId = schoolId, revision = revision, directory = directory)))
             val dest = file(context)
             if (tmp.renameTo(dest)) Unit else dest.writeText(tmp.readText())
             tmp.delete()
@@ -127,6 +131,20 @@ class CompetitionSubscriptionStore private constructor(private val context: Cont
     private val _subs = MutableStateFlow<List<Subscription>?>(null)
     val subscriptions: StateFlow<List<Subscription>?> = _subs
 
+    /** 订阅由账号持有，桌面与提醒只展示当前学校。 */
+    internal fun selectSchool(schoolId: String?) {
+        val owner = SessionStore.currentOwner(context)
+        if (owner == SessionStore.LOCAL_OWNER) return
+        val prefs = context.getSharedPreferences("tonglu_school", Context.MODE_PRIVATE)
+        prefs.edit().putString("$owner:competitionSchool", schoolId).apply()
+        cn.tonglu.app.notify.DeadlineReminder.scheduleAllAsync(context, CompetitionMirror.read(context, owner))
+    }
+
+    private fun publish(owner: String, subscriptions: List<Subscription>) {
+        CompetitionMirror.write(context, owner, subscriptions)
+        cn.tonglu.app.notify.DeadlineReminder.scheduleAllAsync(context, CompetitionMirror.read(context, owner))
+    }
+
     /** 最近一次操作的结果文案（成功/失败），界面读它来 toast。 */
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message
@@ -143,8 +161,7 @@ class CompetitionSubscriptionStore private constructor(private val context: Cont
                 // 兑现「截止前会提醒你」：订阅列表一变就重排截止提醒（订阅 / 取消都会走到这里）。
                 // 落一份本机镜像：桌面小组件读订阅只能走盘上（打不了网络，也不该打）。
                 // 按身份分桶存 —— 换账号后小部件不能显示上一个人的竞赛。
-                CompetitionMirror.write(context, owner, _subs.value.orEmpty())
-                cn.tonglu.app.notify.DeadlineReminder.scheduleAllAsync(context, _subs.value)
+                publish(owner, _subs.value.orEmpty())
                 true
             },
             onFailure = {
@@ -168,11 +185,10 @@ class CompetitionSubscriptionStore private constructor(private val context: Cont
                 onSuccess = {
                     if (owner != SessionStore.currentOwner(context)) return@fold false
                     if (!enabled) {
-                        val remaining = (_subs.value ?: CompetitionMirror.read(context, owner))
+                        val remaining = (_subs.value ?: CompetitionMirror.readAll(context, owner))
                             .filterNot { it.eventId == eventId && it.deadlineId == deadlineId }
                         _subs.value = remaining
-                        CompetitionMirror.write(context, owner, remaining)
-                        cn.tonglu.app.notify.DeadlineReminder.scheduleAllAsync(context, remaining)
+                        publish(owner, remaining)
                     }
                     _message.value = if (enabled) "已订阅，截止前会提醒你" else "已取消订阅"
                     refresh(api, bearer)

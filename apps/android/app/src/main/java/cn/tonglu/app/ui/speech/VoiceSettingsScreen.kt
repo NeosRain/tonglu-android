@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.speech
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -257,10 +258,7 @@ internal fun VoiceSettingsScreen(
     ) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     // 走 motion：与返回键同一条退场动画
                     BackButton(onClick = { motion.requestClose() }, contentDescription = "返回英语")
                     Text("声音设置", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))

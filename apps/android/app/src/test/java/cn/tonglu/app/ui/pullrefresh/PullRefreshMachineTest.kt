@@ -40,12 +40,12 @@ class PullRefreshMachineTest {
     }
 
     @Test
-    fun `页面刷新完成就收起转圈不等一言`() {
-        // 场景：一言仍在请求时，页面先完成刷新，下拉区立即收回并保留旧一言（issue #001）
+    fun `页面刷新完成就停转并保留一言供阅读`() {
+        // 场景：刷新完成时，停止转圈并保留旧一言供阅读（issue #024）
         startRefresh()
         assertTrue(machine.state.spinning)
         machine.pageFinished()
-        assertEquals(0f, machine.state.offsetPx, 0f)
+        assertEquals(84f, machine.state.offsetPx, 0f)
         assertFalse(machine.state.spinning)
         assertNull(machine.state.deadlineMillis)
         assertEquals("上一条一言", machine.state.quote)
@@ -54,9 +54,10 @@ class PullRefreshMachineTest {
 
     @Test
     fun `一言到达就替换成新的一条没取到就保留上一条且不影响收起`() {
-        // 场景：页面先刷新结束时，一言请求若失败就保留旧句，之后有新句到达就替换且仍保持收起（issue #001）
+        // 场景：阅读结束后，空结果保留旧句，之后有新句到达就替换且仍保持收起（issue #024）
         startRefresh()
         machine.pageFinished()
+        machine.readingFinished()
         machine.quoteArrived(null)
         assertEquals("上一条一言", machine.state.quote)
         assertEquals(0f, machine.state.offsetPx, 0f)

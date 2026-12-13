@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
@@ -18,6 +19,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.CampusServices
+import cn.tonglu.app.data.school.SchoolInfo
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.tools.ToolCatalog
 import cn.tonglu.app.ui.tools.ToolDestination
@@ -27,12 +30,15 @@ import cn.tonglu.app.ui.tools.ToolGroup
 @Composable
 internal fun rememberToolPreferences(): ToolPreferences {
     val context = LocalContext.current
-    return remember(context) {
-        ToolPreferences(context.getSharedPreferences("campus_entries", Context.MODE_PRIVATE))
+    val school = LocalSchoolNavigation.current?.school
+    return remember(context, school) {
+        ToolPreferences(context.getSharedPreferences("campus_entries", Context.MODE_PRIVATE), school)
     }
 }
 
-internal class ToolPreferences(private val prefs: SharedPreferences) {
+internal class ToolPreferences(private val prefs: SharedPreferences, school: SchoolInfo? = null) {
+    val entries = ToolCatalog.entriesFor(school)
+    val websites = ToolCatalog.websitesFor(school)
     private var visibility by mutableStateOf(
         CampusServices.all.associate { it.id to prefs.getBoolean(it.id, it.defaultVisible) },
     )
@@ -41,7 +47,7 @@ internal class ToolPreferences(private val prefs: SharedPreferences) {
     fun isVisible(entry: ToolEntry): Boolean = visibility[entry.id] != false
     fun canHide(entry: ToolEntry): Boolean = entry.id in visibility
 
-    val visibleEntries: List<ToolEntry> get() = ToolCatalog.entries.filter(::isVisible)
+    val visibleEntries: List<ToolEntry> get() = entries.filter(::isVisible)
     private val shortcutIds: Set<String> get() {
         val saved = savedShortcuts ?: return visibleEntries.take(ToolCatalog.maxShortcuts).mapTo(linkedSetOf()) { it.id }
         val websites = ToolCatalog.websiteEntries.mapTo(hashSetOf()) { it.id }
@@ -113,7 +119,7 @@ internal fun ToolEntryManagement(preferences: ToolPreferences, onDismiss: () -> 
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar {
                     BackButton(onClick = close)
                     Text("入口管理", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold)
@@ -131,8 +137,8 @@ internal fun ToolEntryManagement(preferences: ToolPreferences, onDismiss: () -> 
                             Text(group.title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.padding(top = 8.dp))
                         }
-                        val entries = ToolCatalog.entries.filter { it.group == group }
-                        val websiteControls = if (group == ToolGroup.Campus) ToolCatalog.websiteEntries.filter(preferences::canHide) else emptyList()
+                        val entries = preferences.entries.filter { it.group == group }
+                        val websiteControls = if (group == ToolGroup.Campus) preferences.websites.filter(preferences::canHide) else emptyList()
                         items(entries + websiteControls, key = { it.id }) { entry ->
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(entry.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)

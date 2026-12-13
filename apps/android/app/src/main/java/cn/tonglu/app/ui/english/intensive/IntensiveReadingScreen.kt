@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.english.intensive
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -152,7 +153,7 @@ private fun IntensiveWindow(title: String, close: () -> Unit, content: @Composab
     Dialog(onDismissRequest = { motion.requestClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row {
+                GlassTopBar {
                     BackButton(onClick = { motion.requestClose() })
                     Text(title, modifier = Modifier.padding(top = 12.dp), fontWeight = FontWeight.SemiBold)
                 }

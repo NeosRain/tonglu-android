@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.readingimport
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -124,8 +125,7 @@ fun PaperReaderScreen(owner: String, documentId: String, onClose: () -> Unit) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, onBack = motion::requestClose),
             color = AppColors.Canvas) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = { motion.requestClose() }, contentDescription = "返回上一级")
                     Column(Modifier.weight(1f)) {
                         Text("试卷原版 · 待校对", fontWeight = FontWeight.SemiBold, maxLines = 1)

@@ -4,8 +4,14 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.themeColor
 import cn.tonglu.app.ui.noticeForeground
 import cn.tonglu.app.ui.OverlayMotion
-import cn.tonglu.app.ui.overlayMotion
-import cn.tonglu.app.ui.rememberOverlayMotion
+import cn.tonglu.app.ui.edgeSwipeBack
+import cn.tonglu.app.ui.dialogWindow
+import cn.tonglu.app.ui.rememberOverlayMotionImpl
+import cn.tonglu.app.ui.home.examSheetOffset
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -123,27 +129,36 @@ internal fun ExamDetailSheet(
     onOpenLibrary: () -> Unit,
     onTogglePin: (String, Boolean) -> Unit,
 ) {
-    // 2026-10-09：这一层原来 `onDismissRequest = onDismiss`，关层没有动画。
-    // 它是**底部面板**形态（外框全屏 + 内容贴底），所以把 overlayMotion 挂在外框 Box 上：
-    // 退场时整层淡出 + 轻微下沉，点空白处关闭也走同一条动画。
-    val motion = rememberOverlayMotion(
-        onClose = { onDismiss() },
-        predictive = OverlayMotion.enabledState,
-        selfDrag = true,
+    // 使用同一条可反向的进度控制面板自身，不让全屏遮罩消费上次触点。
+    val motion = rememberOverlayMotionImpl(
+        onClose = onDismiss, predictive = OverlayMotion.enabledState, selfDrag = true,
+        container = false, takePending = false,
     )
     Dialog(
         onDismissRequest = { motion.requestClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Box(Modifier.fillMaxSize().overlayMotion(motion, fade = false).clickable { motion.requestClose() },
-            contentAlignment = Alignment.BottomCenter) {
+        val view = LocalView.current
+        SideEffect { view.dialogWindow()?.setWindowAnimations(0) }
+        Box(Modifier.fillMaxSize().edgeSwipeBack(motion.edge, enabled = motion.predictive,
+            onBack = motion::requestClose, preview = false), contentAlignment = Alignment.BottomCenter) {
+            Box(Modifier.matchParentSize().clickable { motion.requestClose() })
             Surface(
-                modifier = Modifier.fillMaxWidth().clickable(enabled = false) { },
+                modifier = Modifier.fillMaxWidth().graphicsLayer {
+                    val progress = motion.enterState.value
+                    if (motion.reducedMotion) alpha = progress
+                    else translationY = examSheetOffset(size.height, progress)
+                },
                 color = AppColors.Surface,
                 contentColor = AppColors.TextPrimary,
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
             ) {
-                ExamDetailContent(event, { motion.requestClose() }, onOpenStudy, onOpenLibrary, onTogglePin)
+                Box(Modifier.navigationBarsPadding()) {
+                    ExamDetailContent(event, motion::requestClose,
+                        onOpenStudy = { target -> motion.requestCloseWith { onOpenStudy(target) } },
+                        onOpenLibrary = { motion.requestCloseWith(onOpenLibrary) },
+                        onTogglePin = { id, pinned -> motion.requestCloseWith { onTogglePin(id, pinned) } })
+                }
             }
         }
     }

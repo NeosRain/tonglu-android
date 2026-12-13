@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.focus
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -106,7 +107,7 @@ internal fun PomodoroPanel(controller: PomodoroController,onClose:()->Unit,onHid
             .nestedScroll(wheelOverscrollGuard)
             .padding(horizontal=20.dp).padding(bottom=28.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+            GlassTopBar {
                 BackButton(onClick = onClose)
                 Text("番茄钟",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
                 TextButton(onClick=onHide) { Text("收起") }

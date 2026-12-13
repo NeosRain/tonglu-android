@@ -14,6 +14,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.tonglu.app.data.*
 import cn.tonglu.app.data.schedule.ScheduleController
+import cn.tonglu.app.data.school.SchoolFeature
+import cn.tonglu.app.data.school.timetableFallback
+import cn.tonglu.app.data.school.usesLiaodongData
 import cn.tonglu.app.data.diary.DiaryData
 import cn.tonglu.app.data.diary.DiaryDates
 import cn.tonglu.app.data.exam.ExamCategory
@@ -73,6 +78,8 @@ internal fun HomeScreen(
     onDeleteCourse: (CourseDeletion, (Result<() -> Unit>) -> Unit) -> Unit,
     onRescheduleCourse: (CourseDto, CourseDto, (Boolean, String) -> Unit) -> Unit,
     onImport: () -> Unit,
+    onWakeUpImport: () -> Unit,
+    onRequestJw: () -> Unit,
     showImportPrompt: Boolean,
     onDismissImportPrompt: () -> Unit,
     onImportBoth: () -> Unit,
@@ -82,11 +89,11 @@ internal fun HomeScreen(
     onOpenTool: (ToolEntry) -> Unit,
     openingServiceId: String? = null,
     topInset: Dp = 0.dp,
+    safeTop: Dp = 0.dp,
+    headerHidden: () -> Float = { 0f },
     backdrop: LayerBackdrop? = null,
     active: Boolean = true,
     examStore: cn.tonglu.app.data.exam.ExamStore,
-    onOpenExamCalendar: () -> Unit,
-    onOpenExam: (cn.tonglu.app.data.exam.ExamEvent) -> Unit,
     // 成绩入口从学习页搬到首页（用户要求：成绩属于首页）；plan/56 §2.4 再降为周课表标题旁的「成绩 ›」。
     onOpenScores: () -> Unit = {},
     onTimetableAppearance: (() -> Unit)? = null,
@@ -102,6 +109,14 @@ internal fun HomeScreen(
     onWidgetShopChange: (Boolean) -> Unit,
     timetableRequest: Int = 0,
 ) {
+    val schools = LocalSchoolNavigation.current
+    val school = schools?.school
+    val jwAccess = schools?.access(SchoolFeature.JW)
+    val scoreAccess = schools?.access(SchoolFeature.SCORE)
+    val showJointImport = showImportPrompt && school.usesLiaodongData() && jwAccess?.canOpen != false && scoreAccess?.canOpen != false
+    val importActions: (@Composable () -> Unit)? = school.timetableFallback()?.let { fallback ->
+        { TimetableFallbackActions(fallback, onAdd, onWakeUpImport, onRequestJw) }
+    }
     val scheduleState = scheduleController.state.collectAsStateWithLifecycle().value
     // 今天周几、放假横幅都得跟着跨天刷新 —— 写死成 remember{} 的话，
     // 进程活到第二天，「今天」这一列和假期横幅都还停在昨天（与周次不自动切换同源）。
@@ -251,12 +266,13 @@ internal fun HomeScreen(
     val motion = scope.coroutineContext[MotionDurationScale]?.scaleFactor != 0f &&
         (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())
     val listState = rememberLazyListState()
-    val quickCardVisible by remember(listState) {
-        derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == HomeWidgetId.QuickCards.key } }
+    val classroomVisible by remember(listState) {
+        derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == HomeWidgetId.Classroom.key } }
     }
-    val quickCardsActive = active && (quickCardVisible || widgetShopOpen)
-    val freeRoomsState = rememberHomeFreeRooms(quickCardsActive)
-    val freeRooms = freeRoomsState.count
+    val classroomStatus = schools?.access(SchoolFeature.CLASSROOM)?.label ?: "暂无可用数据".takeUnless { school.usesLiaodongData() }
+    val classroomActive = active && classroomStatus == null && (classroomVisible || widgetShopOpen)
+    val freeRoomsState = rememberHomeFreeRooms(classroomActive)
+    val freeRooms = freeRoomsState.count.takeIf { classroomStatus == null }
     val quote = rememberPullRefreshQuote()
     val exam = rememberHomeExam(examStore)
     val inlineExam = layout.inlineExam && !editingWidgets
@@ -279,6 +295,11 @@ internal fun HomeScreen(
         }
     }
 
+    fun openWidgetTool(id: HomeWidgetId) {
+        val destination = id.tool
+        onOpenTool(ToolCatalog.entries.first { it.destination == destination })
+    }
+
     val widgets = listOf(
         HomeWidget(HomeWidgetId.Today, preview = {
             val schedule = rememberTodaySchedule(scheduleState.courses, scheduleState.termStart)
@@ -289,21 +310,24 @@ internal fun HomeScreen(
             }
             WidgetPreview(course?.name ?: schedule.holiday?.name ?: if (scheduleState.courses.isEmpty()) "还没导入课表" else "暂无待上课程",
                 course?.timeText()?.takeIf { it.isNotBlank() } ?: ScheduleText.todayLabel())
-        }) {
+        }) { source ->
             TodayClassesCard(
                 courses = scheduleState.courses,
                 semesterFinished = scheduleState.currentWeek != null && lastCourseWeek != null && scheduleState.currentWeek > lastCourseWeek,
                 termStart = scheduleState.termStart,
                 busy = busy,
-                onImport = onImport,
-                onAdd = onAdd,
-                onEditCourse = onEditCourse,
+                onImport = { source.launch(onImport) },
+                onAdd = { source.launch(onAdd) },
+                onEditCourse = { course -> source.launch { onEditCourse(course) } },
                 deletionWeek = scheduleState.currentWeek,
                 onDeleteCourse = deleteCourse,
+                importActions = importActions,
             ) {
                 if (inlineExam && exam != null) {
                     HorizontalDivider(Modifier.padding(top = 6.dp), color = AppColors.Divider)
-                    ExamCountdownSection(exam, onOpenExamCalendar, onOpenExam)
+                    ExamCountdownSection(exam, Modifier.launchClickable(exam.id, 12.dp) {
+                        openWidgetTool(HomeWidgetId.Exams)
+                    })
                 }
             }
         },
@@ -311,37 +335,43 @@ internal fun HomeScreen(
             val countdown = exam?.let { ExamCountdown.of(it, fixedUtcPlus8 = it.category == ExamCategory.NATIONAL) }
             WidgetPreview(exam?.title?.ifBlank { ExamSubjects.labelOf(exam.subjectKey) }
                 ?: if (ExamSettings.enabledState) "暂无置顶考试" else "考试倒计时已关闭", countdown?.label)
-        }) {
-            HomeWidgetPanel {
+        }) { source ->
+            HomeWidgetPanel(onClick = { source.launch { openWidgetTool(HomeWidgetId.Exams) } }) {
                 MaterialText("考试倒计时", style = MaterialTheme.typography.titleMedium)
-                if (exam != null) ExamCountdownSection(exam, onOpenExamCalendar, onOpenExam)
+                if (exam != null) ExamCountdownSection(exam)
                 else {
                     MaterialText(if (ExamSettings.enabledState) "暂无置顶考试" else "考试倒计时已关闭",
                         color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = onOpenExamCalendar) { MaterialText("打开考试日历") }
+                    MaterialText("打开考试日历", color = AppColors.AccentInk)
                 }
             }
         },
-        HomeWidget(HomeWidgetId.QuickCards, preview = {
+        HomeWidget(HomeWidgetId.Classroom, preview = {
+            WidgetPreview(freeRooms?.let { "当前空闲 $it 间" } ?: "空教室 · ${classroomStatus ?: "现在"}")
+        }) { source ->
+            EmptyClassroomCard(Modifier.fillMaxWidth().heightIn(min = 92.dp), freeRooms, classroomStatus) {
+                source.launch { openWidgetTool(HomeWidgetId.Classroom) }
+            }
+        },
+        HomeWidget(HomeWidgetId.Tomorrow, preview = {
             val first = remember(scheduleState.courses, scheduleState.termStart, epochDay) {
                 tomorrowFirstLesson(scheduleState.courses, scheduleState.termStart, System.currentTimeMillis())
             }
-            WidgetPreview(freeRooms?.let { "当前空闲 $it 间" } ?: "空教室 · 现在", first.course?.let { "明天首节 · ${it.name}" }
+            WidgetPreview(first.course?.let { "明天首节 · ${it.name}" }
                 ?: if (first.holiday) "明天放假" else "明天暂无课程")
         }) {
-            HomeQuickCards(scheduleState.courses, scheduleState.termStart, todayEpochDay = epochDay, freeRooms = freeRooms) {
-                onOpenTool(ToolCatalog.classroom)
-            }
+            TomorrowFirstCard(Modifier.fillMaxWidth().heightIn(min = 92.dp),
+                scheduleState.courses, scheduleState.termStart, epochDay)
         },
         HomeWidget(HomeWidgetId.Community, preview = {
             WidgetPreview(highlightsPreview(highlights))
-        }) {
-            HomeCommunityHighlights(highlights, onOpenPost, onOpenCommunity)
+        }) { source ->
+            HomeCommunityHighlights(highlights, { post -> source.launch { onOpenPost(post) } }, onOpenCommunity)
         },
         HomeWidget(HomeWidgetId.Tools, preview = {
             WidgetPreview((shortcuts + ToolCatalog.classroom + ToolCatalog.allTools).joinToString(" · ") { it.title })
-        }) {
-            HomeToolShortcuts(shortcuts, onOpenTool, openingServiceId)
+        }) { source ->
+            HomeToolShortcuts(shortcuts, { tool -> source.launch { onOpenTool(tool) } }, openingServiceId)
         },
         HomeWidget(HomeWidgetId.Quote, preview = {
             WidgetPreview(quote.current?.text ?: "暂无一言", quote.current?.credit())
@@ -360,8 +390,8 @@ internal fun HomeScreen(
                 plans.isEmpty() -> "今天暂无计划"
                 else -> "已完成 ${plans.count { it.done }} / ${plans.size}"
             })
-        }) {
-            if (diaryData != null) DiaryHomeCard(diaryData, diaryNow, onOpenDiary)
+        }) { source ->
+            if (diaryData != null) DiaryHomeCard(diaryData, diaryNow) { route -> source.launch { onOpenDiary(route) } }
             else HomeWidgetPanel { WidgetPreview("灵感与计划", "计划读取中") }
         },
     ).associateBy { it.id.key }
@@ -387,12 +417,15 @@ internal fun HomeScreen(
     HomeWidgetShopHost(widgetShopOpen, shopDragging, widgets.values.toList(), layout, dragSession,
         onAdd = { id -> updateLayout { it.add(id) } }, onClose = closeShop,
     ) {
-        PullRefreshQuote(onRefresh = { if (quickCardsActive) freeRoomsState.refresh() }, quoteState = quote,
+        PullRefreshQuote(onRefresh = { if (classroomActive) freeRoomsState.refresh() }, quoteState = quote,
             topInset = topInset, modifier = Modifier.fillMaxSize()
                 .topEdgeFade(topInset).then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
-            val schoolVisitor = LocalSchoolNavigation.current?.postRestriction != null
+            val schoolVisitor = schools?.postRestriction != null
             LazyColumn(
-                modifier = Modifier.fillMaxSize().then(dropTarget),
+                modifier = Modifier.fillMaxSize().drawWithContent {
+                    val top = homeClipTop(safeTop.toPx(), topInset.toPx(), headerHidden())
+                    clipRect(top = top) { this@drawWithContent.drawContent() }
+                }.then(dropTarget),
                 state = listState,
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset, bottom = LocalMainNavigationBottomPadding.current),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -402,7 +435,7 @@ internal fun HomeScreen(
                     ToolTile(ToolCatalog.classroom, onOpenTool, Modifier.widthIn(min = 72.dp))
                 }
                 holidayToday?.let { span -> item { HolidayBanner(span) } }
-                if (showImportPrompt) item(key = "academic_import_prompt") {
+                if (showJointImport) item(key = "academic_import_prompt") {
                     ImportPromptCard(onImportBoth, onDismissImportPrompt)
                 }
                 items(renderedKeys, key = { it }, contentType = { it }) { key ->
@@ -431,6 +464,8 @@ internal fun HomeScreen(
                             onOpenScores = onOpenScores,
                             scoreDemo = scheduleState.scoreSource == "demo",
                             onAppearance = onTimetableAppearance,
+                            scoreStatus = scoreAccess?.label,
+                            importActions = importActions,
                         )
                     } else {
                         val widget = widgets.getValue(key)

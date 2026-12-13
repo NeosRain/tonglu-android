@@ -28,8 +28,12 @@ internal class SchoolNavigation(private val preferences: SharedPreferences, priv
     var sheetOpen by mutableStateOf(false)
     var changeOpen by mutableStateOf(false)
     var refresh by mutableIntStateOf(0)
-    val school: SchoolInfo? get() = viewed ?: assignment.school
+    val school: SchoolInfo? get() = activeSchool(assignment.school, viewed)
     val postRestriction: String? get() = schoolPostRestriction(assignment.school?.id, viewed?.id)
+
+    fun access(feature: SchoolFeature): SchoolFeatureAvailability =
+        if (school == null && !assignmentReady) SchoolFeatureAvailability.WAITING
+        else school.featureAvailability(feature)
 
     fun applyAssignment(value: SchoolAssignment) {
         val changedSchool = assignment.school?.id != value.school?.id

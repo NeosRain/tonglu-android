@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.exam
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.CampusBrowserScreen
 import cn.tonglu.app.ui.OverlayDismissGuard
@@ -158,11 +159,8 @@ internal fun ExamCalendarScreen(
     }
 
     Column(Modifier.fillMaxSize().background(AppColors.Canvas).safeDrawingPadding()) {
-        Row(
-            Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BackButton(onClick = onClose, tint = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary))
+        GlassTopBar(Modifier.padding(horizontal = 4.dp)) {
+            BackButton(onClick = onClose)
             Text("考试日历", color = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             TextButton(onClick = { adding = true }) { Text("自定义") }
         }

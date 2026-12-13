@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.data.school.CommunityScope
 import cn.tonglu.app.data.school.defaultCommunityScope
 import cn.tonglu.app.ui.school.CommunityScopeTabs
@@ -262,6 +263,7 @@ internal fun CommunityComposer(
             }
         }
         val photoPicker = rememberImagePickerLauncher(
+            returnToEditor = true,
             maxImages = (COMPOSER_PHOTO_LIMIT - images.size).coerceAtLeast(0),
             excludedImages = images.map { Uri.parse(it.pickerUri ?: it.uri) }.toSet(),
             onOverflow = { error = "一篇帖子最多添加 9 张图片" },
@@ -276,7 +278,7 @@ internal fun CommunityComposer(
                 }
             }
         }
-        val coverPicker = rememberImagePickerLauncher(maxImages = 1) { uris ->
+        val coverPicker = rememberImagePickerLauncher(maxImages = 1, returnToEditor = true) { uris ->
             preparePhotos { pickedImage(uris.single())?.let { fields = fields.copy(cover = it) } }
         }
         fun openPhotos() {
@@ -555,7 +557,7 @@ private fun CommunityComposerHeader(
     draft: CommunityDraft, enabled: Boolean, publishEnabled: Boolean, onClose: () -> Unit,
     onLayout: (CommunityPostLayout) -> Unit, onPublish: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    GlassTopBar(Modifier.padding(end = 6.dp)) {
         BackButton(onClick = onClose, enabled = enabled, contentDescription = "关闭")
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             if (draft.kind == CommunityPostKind.Article) Text("发布图文", style = MaterialTheme.typography.titleLarge)

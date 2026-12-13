@@ -34,7 +34,6 @@ internal class TimetableAppearanceState(context: Context) {
     var photoRecordLoaded by mutableStateOf(false)
         private set
     var compactViewport by mutableStateOf(IntSize.Zero)
-    var expandedViewport by mutableStateOf(IntSize.Zero)
 
     fun update(value: TimetableAppearance) {
         if (value == settings) return

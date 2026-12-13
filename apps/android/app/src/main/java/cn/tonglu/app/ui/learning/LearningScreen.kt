@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 
 import cn.tonglu.app.ui.*
@@ -229,7 +230,6 @@ internal fun LearningScreen(
         onOpenTimetable = { courseNotesOpen = false; onOpenTimetable() },
         onClose = { courseNotesOpen = false })
     val homeListState = rememberLazyListState()
-    val libraryListState = rememberLazyListState()
     var dialog by rememberSaveable(stateSaver = LearningDialogSaver) {
         mutableStateOf<LearningDialog>(when {
             onCloseEnglish != null -> LearningDialog.EnglishHub()
@@ -246,6 +246,9 @@ internal fun LearningScreen(
     var tab by rememberSaveable { mutableIntStateOf(0) }
     /** 进入分类的路径（分类 id 栈）。空 = 目录根视图，显示根分类网格卡片。 */
     var focusPath by rememberSaveable { mutableStateOf(listOf<String>()) }
+    // 换分类或标签时替换列表状态，避免旧目录的行参与新目录的布局。
+    val destination = LibraryDestination(focusPath, tab)
+    val libraryListState = key(destination) { rememberLazyListState() }
     /** 进度 / 书签 / 笔记变动后 +1，用来让卡片重算（这些数据不走 Compose 状态）。 */
     var libraryRevision by remember { mutableIntStateOf(0) }
     var favorites by remember(owner) { mutableStateOf(store.favorites) }
@@ -296,7 +299,7 @@ internal fun LearningScreen(
                 .any { it.contains(catalogQuery.trim(), true) }) }
             .sortedByDescending { it.updatedAt }.map { DirectoryItem.Article(it) }
     }
-    LaunchedEffect(focusPath, tab, catalogQuery) { libraryListState.scrollToItem(0) }
+    LaunchedEffect(catalogQuery) { libraryListState.scrollToItem(0) }
     val open: (LearningArticle) -> Unit = { article ->
         store.recordOpen(article); libraryRevision++
         dialog = LearningDialog.Reader(article.id, origin = LaunchOrigin.takeContainer())
@@ -334,7 +337,7 @@ internal fun LearningScreen(
         if (libraryPage != LibraryPage.Catalog) onCloseLibrary?.invoke()
         else if (libraryQuery.isNotBlank()) libraryQuery = ""
         else if (catalogQuery.isNotBlank()) onClearSearch()
-        else if (tab == 0 && focusPath.isNotEmpty()) focusPath = focusPath.dropLast(1)
+        else if (tab == 0 && focusPath.isNotEmpty()) focusPath = destination.jump(focusPath.lastIndex).path
         else if (onCloseLibrary != null) onCloseLibrary()
         else libraryOpen = false
     }
@@ -440,7 +443,7 @@ internal fun LearningScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (onCloseLibrary == null) item(key = "library-heading") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar {
                     BackButton(onClick = { closeLibrary() }, contentDescription = "返回上一级")
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("书库", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -484,10 +487,10 @@ internal fun LearningScreen(
                 when (item) {
                     is DirectoryItem.Crumb -> CrumbBar(
                         trail = item.path,
-                        onJump = { depth -> focusPath = focusPath.take(depth) },
+                        onJump = { depth -> focusPath = destination.jump(depth).path },
                     )
                     is DirectoryItem.CardRow -> Row(
-                        Modifier.fillMaxWidth().animateItem().height(IntrinsicSize.Min),
+                        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         item.cards.forEach { section ->
@@ -497,7 +500,7 @@ internal fun LearningScreen(
                                 childCount = data.sections.count { it.parentId == section.id },
                                 progress = sectionProgress(data, store.library, section.id),
                                 modifier = Modifier.weight(1f),
-                                onClick = { focusPath = focusPath + section.id },
+                                onClick = { focusPath = destination.enter(section.id).path },
                             )
                         }
 
@@ -512,7 +515,7 @@ internal fun LearningScreen(
                     is DirectoryItem.Article -> ArticleRow(
                         article = item.article,
                         library = store.library,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier,
                         onOpen = { open(item.article) },
                         markAsRecentlyRead = item.article.id == lastArticleObj?.id,
                     )

@@ -3,9 +3,6 @@ package cn.tonglu.app.ui.home
 import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -58,20 +55,6 @@ internal fun classroomFreeCount(results: ClassroomResults): Int? {
     return results.buildings.orEmpty().sumOf { classroomBuildingLayout(it.rooms.orEmpty()).freeCount }
 }
 
-@Composable
-internal fun HomeQuickCards(
-    courses: List<CourseDto>,
-    termStart: String?,
-    todayEpochDay: Long,
-    freeRooms: Int?,
-    onOpenClassroom: () -> Unit,
-) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        EmptyClassroomCard(Modifier.weight(1f).heightIn(min = 92.dp), freeRooms, onOpenClassroom)
-        TomorrowFirstCard(Modifier.weight(1f).heightIn(min = 92.dp), courses, termStart, todayEpochDay)
-    }
-}
-
 internal class HomeFreeRooms(private val api: ClassroomApi) {
     private val requests = Mutex()
     var count by mutableStateOf<Int?>(null)
@@ -99,19 +82,19 @@ internal fun rememberHomeFreeRooms(active: Boolean): HomeFreeRooms {
 }
 
 @Composable
-private fun EmptyClassroomCard(modifier: Modifier, freeRooms: Int?, onOpen: () -> Unit) {
+internal fun EmptyClassroomCard(modifier: Modifier, freeRooms: Int?, status: String?, onOpen: () -> Unit) {
     AppSurface(modifier, onClick = onOpen) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("空教室 · 现在", color = AppColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
-            Text(freeRooms?.let { "$it 间" } ?: "点此查看", color = AppColors.TextPrimary,
+            Text(if (status == null) "空教室 · 现在" else "空教室", color = AppColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
+            Text(status ?: freeRooms?.let { "$it 间" } ?: "点此查看", color = if (status == null) AppColors.TextPrimary else AppColors.TextSecondary,
                 fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            Text("当前时段空闲", color = AppColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
+            if (status == null) Text("当前时段空闲", color = AppColors.TextSecondary, fontSize = 12.sp, maxLines = 1)
         }
     }
 }
 
 @Composable
-private fun TomorrowFirstCard(
+internal fun TomorrowFirstCard(
     modifier: Modifier, courses: List<CourseDto>, termStart: String?, todayEpochDay: Long,
 ) {
     // todayEpochDay 跨天时让 remember 失效，卡片跟着换到新的一天。

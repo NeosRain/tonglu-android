@@ -1,8 +1,9 @@
 package cn.tonglu.app.ui.books
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -34,15 +35,14 @@ internal fun BooksMine(
     onBack: () -> Unit,
     onDetail: (String) -> Unit,
     onWanted: () -> Unit,
+    onPublish: () -> Unit,
     onChanged: () -> Unit,
     examples: List<BookListing>? = null,
     showBuyback: Boolean = false,
 ) {
     var tab by rememberSaveable { mutableStateOf(if (showBuyback) MineTab.BUYBACK else MineTab.LISTINGS) }
-    val tabScroll = rememberScrollState()
-    LaunchedEffect(showBuyback, tabScroll.maxValue) {
-        if (showBuyback && tabScroll.maxValue != Int.MAX_VALUE) tabScroll.scrollTo(tabScroll.maxValue)
-    }
+    val tabScroll = rememberLazyListState()
+    LaunchedEffect(tab) { tabScroll.scrollToItem(tab.ordinal) }
     var attempt by remember(tab) { mutableIntStateOf(0) }
     var remove by remember { mutableStateOf<BookWanted?>(null) }
     var cancelOrder by remember { mutableStateOf<BuybackOrder?>(null) }
@@ -71,9 +71,10 @@ internal fun BooksMine(
         if (tab == MineTab.WANTED) TextButton(onClick = { wantedOrigin.launch(onWanted) },
             modifier = Modifier.launchOrigin(wantedOrigin)) { Text("发求购") }
     }) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(tabScroll).padding(horizontal = 20.dp).selectableGroup(),
+        LazyRow(Modifier.fillMaxWidth().selectableGroup(), state = tabScroll,
+            contentPadding = PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MineTab.entries.filter { it != MineTab.BUYBACK || repository != null }.forEach { item ->
+            items(MineTab.entries.filter { it != MineTab.BUYBACK || repository != null }) { item ->
                 BookChip(item.label, { tab = item; operation.error = null }, selected = tab == item, enabled = !operation.busy)
             }
         }
@@ -88,7 +89,15 @@ internal fun BooksMine(
                 item { BookLoading() }
             } else when (tab) {
                 MineTab.LISTINGS -> {
-                    if (listings.value.isEmpty()) item { BookStatement("还没有发布过二手书") }
+                    listingEmptyState(listings.value.size)?.let { empty ->
+                        item {
+                            Column(Modifier.fillParentMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)) {
+                                Text(empty.message, style = MaterialTheme.typography.bodyMedium, color = BooksColors.secondary)
+                                BookActionButton(empty.action, onPublish)
+                            }
+                        }
+                    }
                     itemsIndexed(listings.value, key = { _, listing -> listing.id }) { index, listing ->
                         BookListingRow(listing, listingPosters[index], onClick = { onDetail(listing.id) })
                     }

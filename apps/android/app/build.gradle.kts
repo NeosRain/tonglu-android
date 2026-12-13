@@ -1,3 +1,7 @@
+import com.android.build.api.artifact.SingleArtifact
+import org.gradle.api.tasks.testing.Test
+import org.gradle.process.CommandLineArgumentProvider
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -36,6 +40,21 @@ if (updateQa || performanceQa) tasks.configureEach {
 android {
     namespace = "cn.tonglu.app"
     compileSdk = 37
+
+    flavorDimensions += "channel"
+    productFlavors {
+        create("direct") {
+            dimension = "channel"
+            isDefault = true
+            buildConfigField("boolean", "STORE_BUILD", "false")
+            buildConfigField("String", "SHARED_FILE_PROVIDER_SUFFIX", "\".updates\"")
+        }
+        create("store") {
+            dimension = "channel"
+            buildConfigField("boolean", "STORE_BUILD", "true")
+            buildConfigField("String", "SHARED_FILE_PROVIDER_SUFFIX", "\".sharedfiles\"")
+        }
+    }
 
     defaultConfig {
         applicationId = "cn.tonglu.app.opensource"
@@ -78,8 +97,8 @@ android {
         //              今日/整周小组件裁切与清晰度；网盘容量口径与分享链。
         // M0 内测候选：Android 收口首页/学习/我的，社区入口隐藏，数据与后端保留。
         // 每日预览进preview、每周正式进stable；0.16起预览序号1–98、正式槽99。
-        versionCode = 1020030
-        versionName = "1.2.0-beta.30"
+        versionCode = 1020031
+        versionName = "1.2.0-beta.31"
         if (updateQa) {
             applicationId = "cn.tonglu.app.updateqa"
             versionCode = providers.gradleProperty("updateQaCode").get().toInt().also { require(it in 1..2_100_000_000) }
@@ -175,7 +194,9 @@ android {
             }
         }
     }
-    tasks.matching { it.name == "packageRelease" || it.name == "packageReleaseBundle" }
+    val releasePackagingTasks = setOf("packageDirectRelease", "packageStoreRelease",
+        "packageDirectReleaseBundle", "packageStoreReleaseBundle")
+    tasks.matching { it.name in releasePackagingTasks }
         .configureEach { dependsOn(checkReleaseSigning) }
 
     /**
@@ -270,8 +291,63 @@ androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(generateLegalAssets, GenerateLegalAssets::outputDirectory)
 }
 
+androidComponents.onVariants(androidComponents.selector().withFlavor("channel" to "direct")) { variant ->
+    val buildType = requireNotNull(variant.buildType)
+    val variantSuffix = variant.name.replaceFirstChar { it.uppercaseChar() }
+    // 发版和 CI 按旧目录读取 APK，构建回执也按旧路径绑定产物。
+    val legacyApk = tasks.register<Copy>("copy${variantSuffix}ApkToLegacyPath") {
+        from(variant.artifacts.get(SingleArtifact.APK)) {
+            include("*.apk")
+            rename { it.replace("app-direct-", "app-") }
+        }
+        into(layout.buildDirectory.dir("outputs/apk/$buildType"))
+    }
+    tasks.matching { it.name == "assemble$variantSuffix" }.configureEach { dependsOn(legacyApk) }
+}
+
+abstract class MergedManifestArgument : CommandLineArgumentProvider {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val manifest: RegularFileProperty
+
+    override fun asArguments() = listOf("-Dtonglu.mergedManifest=${manifest.get().asFile.absolutePath}")
+}
+
+androidComponents.onVariants(androidComponents.selector().withFlavor("channel" to "store").withBuildType("debug")) { variant ->
+    val mergedManifest = objects.newInstance<MergedManifestArgument>().apply {
+        manifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+    }
+    gradle.projectsEvaluated {
+        tasks.named<Test>("testStoreDebugUnitTest") {
+            jvmArgumentProviders.add(mergedManifest)
+        }
+    }
+}
+
+// AGP 的 assemble<BuildType> 默认聚合所有 flavor。保留旧命令的直装版语义。
+gradle.projectsEvaluated {
+    tasks.named<Test>("testDirectDebugUnitTest") {
+        reports.junitXml.outputLocation.set(layout.buildDirectory.dir("test-results/testDebugUnitTest"))
+    }
+    val aliases = mapOf(
+        "assemble" to listOf("assembleDirectDebug", "assembleDirectRelease"),
+        "assembleDebug" to listOf("assembleDirectDebug"),
+        "assembleRelease" to listOf("assembleDirectRelease"),
+        "compileDebugKotlin" to listOf("compileDirectDebugKotlin"),
+        "compileReleaseKotlin" to listOf("compileDirectReleaseKotlin"),
+        "test" to listOf("testDirectDebugUnitTest"),
+        "testDebugUnitTest" to listOf("testDirectDebugUnitTest"),
+        "bundleRelease" to listOf("bundleDirectRelease"),
+        "installDebug" to listOf("installDirectDebug"),
+    )
+    aliases.forEach { (legacy, direct) ->
+        if (legacy in tasks.names) tasks.named(legacy) { setDependsOn(direct) }
+        else tasks.register(legacy) { dependsOn(direct) }
+    }
+}
+
 // Robolectric 的 SDK 35/36 需要在现代 JDK 上访问 Android 沙箱所用的 JDK 内部 API。
-tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+tasks.withType<Test>().configureEach {
     jvmArgs(
         "--add-opens=java.base/java.lang=ALL-UNNAMED",
         "--add-opens=java.base/java.util=ALL-UNNAMED",
@@ -368,6 +444,8 @@ dependencies {
     // 离线语音合成：sherpa-onnx（Apache-2.0）官方 Android AAR，含 onnxruntime 与各 ABI 的 so。
     // 不用 maven：官方只发布在 GitHub release（`work/tts/prepare_assets.py` 负责取回）。
     implementation(files("libs/sherpa-onnx.aar"))
+    // HDiffPatch 5.1.3 官方 JNI（MIT），来源与校验见 openspec update-speed 的 report.md。
+    implementation(files("libs/hpatch-5.1.3.aar"))
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -24,7 +24,7 @@ class DarkGlassBarsTest {
     @Test
     fun glassNavigationTintStaysTranslucentInBothThemes() {
         listOf(false, true).forEach { dark ->
-            val surface = AppPalette.Moss.colors(dark).surface
+            val surface = AppPalette.Porcelain.colors(dark).surface
             assertTrue(GlassTokens.navigationSurface(surface, dark, glass = true).alpha <= .40f)
         }
     }
@@ -38,7 +38,7 @@ class DarkGlassBarsTest {
     @Test
     fun navigationFallbackUsesThePaletteSurfaceInBothThemes() {
         listOf(false, true).forEach { dark ->
-            val surface = AppPalette.Moss.colors(dark).surface
+            val surface = AppPalette.Porcelain.colors(dark).surface
             val fallback = GlassTokens.navigationSurface(surface, dark, glass = false)
             assertEquals(surface, fallback.copy(alpha = 1f))
             assertEquals(.92f, fallback.alpha, .004f)

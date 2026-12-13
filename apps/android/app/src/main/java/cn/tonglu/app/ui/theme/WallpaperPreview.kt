@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.theme
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -91,7 +92,7 @@ internal fun WallpaperPreviewDialog(onClose: () -> Unit) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Surface(color = AppColors.SurfaceOpaque) {
                     Column {
-                    Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GlassTopBar(Modifier.padding(end = 12.dp)) {
                         BackButton(onClick = { motion.requestClose() }, contentDescription = "返回外观设置")
                         Column(Modifier.weight(1f)) {
                             Text("壁纸效果预览", color = AppColors.TextPrimary,
@@ -104,11 +105,7 @@ internal fun WallpaperPreviewDialog(onClose: () -> Unit) {
                         ThemeMode.entries.forEach { mode ->
                             ElevatedFilterChip(selected = AppTheme.modeState == mode,
                                 onClick = { AppTheme.setMode(context, mode) },
-                                label = { Text(when (mode) {
-                                    ThemeMode.System -> "跟随系统"
-                                    ThemeMode.Light -> "浅色"
-                                    ThemeMode.Dark -> "深色"
-                                }) }, modifier = Modifier.weight(1f))
+                                label = { Text(mode.label) }, modifier = Modifier.weight(1f))
                         }
                     }
                     }

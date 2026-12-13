@@ -61,6 +61,11 @@ object CompetitionMirror {
      * 返回空而不是抛：调用方是小部件，抛出去就是桌面上一个「加载小部件时出错」。
      */
     fun read(context: Context, owner: String): List<Subscription> {
+        val school = context.getSharedPreferences("tonglu_school", Context.MODE_PRIVATE)
+        return readAll(context, owner).forSchool(school.getString("$owner:competitionSchool", null))
+    }
+
+    internal fun readAll(context: Context, owner: String): List<Subscription> {
         val source = file(context)
         if (!source.exists()) return emptyList()
         val payload = runCatching {

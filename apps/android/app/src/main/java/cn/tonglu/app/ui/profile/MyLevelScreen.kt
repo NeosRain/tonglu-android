@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,10 +74,15 @@ internal fun MyLevelScreen(
             .onFailure { error = "等级数据加载失败：${it.message ?: "网络异常"}。稍后下拉可重试。" }
     }
 
-    // ⚠️ 这里**不要**再加 safeDrawingPadding()：顶部内边距已经由 LevelTopBar 的
+    // ⚠️ 这里**不要**再加 safeDrawingPadding()：顶部内边距已经由 GlassTopBar 的
     // statusBarsPadding() 吃了，两处都加会把状态栏高度算两遍（顶栏下面多留一条空白）。
     Column(Modifier.fillMaxSize().background(AppColors.Canvas)) {
-        LevelTopBar(onClose)
+        GlassTopBar(
+            Modifier.statusBarsPadding().padding(horizontal = 4.dp),
+            navigation = { BackButton(onClick = onClose) },
+        ) {
+            Text("我的等级", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 40.dp + topInset),
@@ -152,17 +158,6 @@ internal fun MyLevelScreen(
 
             item { RulesCard() }
         }
-    }
-}
-
-@Composable
-private fun LevelTopBar(onClose: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BackButton(onClick = { onClose() })
-        Text("我的等级", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     }
 }
 

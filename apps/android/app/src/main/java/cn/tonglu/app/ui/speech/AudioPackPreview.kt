@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.speech
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -76,7 +77,7 @@ internal fun AudioPackPreview(onClose: () -> Unit) {
     Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, enter = OverlayEnter.Right), color = AppColors.CanvasOpaque) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                GlassTopBar(horizontalArrangement = Arrangement.SpaceBetween) {
                     BackButton(onClick = { close() })
                     TextButton(onClick = { stop() }) { Text("停止") }
                 }

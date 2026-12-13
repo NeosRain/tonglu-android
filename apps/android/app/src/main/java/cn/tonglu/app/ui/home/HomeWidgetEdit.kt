@@ -38,6 +38,9 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.launchOrigin
+import cn.tonglu.app.ui.rememberLaunchSource
+import cn.tonglu.app.ui.glass.AppSurfaceCorner
 import cn.tonglu.app.ui.glass.AppSurfaceShape
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -81,6 +84,7 @@ internal fun ReorderableCollectionItemScope.HomeWidgetFrame(
     var frameCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var handleCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val ripple = remember { WidgetRipple() }
+    val frame = WidgetFrameInsets(editing)
     val scale = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
     var rippleJob by remember { mutableStateOf<Job?>(null) }
@@ -197,15 +201,24 @@ internal fun ReorderableCollectionItemScope.HomeWidgetFrame(
                 if (motion) ripple.draw(this, accent)
             },
     ) {
-        Box(Modifier.fillMaxWidth().then(if (editing) Modifier.padding(top = 30.dp).clearAndSetSemantics {} else Modifier)) {
-            widget.content()
+        val source = rememberLaunchSource(widget.id, AppSurfaceCorner, AppColors.Surface)
+        Box(Modifier.fillMaxWidth()
+            .padding(start = frame.side.dp, end = frame.side.dp, top = frame.contentTop.dp, bottom = frame.bottom.dp)
+            .then(if (editing) Modifier.clearAndSetSemantics {} else Modifier.launchOrigin(source))) {
+            widget.content(source)
         }
         if (editing) {
             // The edit layer owns gestures while the live card remains visible underneath.
             Box(Modifier.matchParentSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent() }
             })
-            IconButton(onClick = onHide, enabled = ready && !dragging, modifier = Modifier.align(Alignment.TopStart)) {
+            Box(Modifier.fillMaxWidth().height(frame.control.dp).padding(horizontal = frame.control.dp),
+                contentAlignment = Alignment.Center) {
+                Text(widget.id.title, color = AppColors.TextSecondary, style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+            }
+            IconButton(onClick = onHide, enabled = ready && !dragging,
+                modifier = Modifier.align(Alignment.TopStart).size(frame.control.dp)) {
                 Box(Modifier.size(24.dp).background(AppColors.Danger, CircleShape),
                     contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Remove, "隐藏${widget.id.title}", tint = AppColors.SurfaceOpaque, modifier = Modifier.size(18.dp))
@@ -219,7 +232,7 @@ internal fun ReorderableCollectionItemScope.HomeWidgetFrame(
             }
             CompositionLocalProvider(LocalViewConfiguration provides handleConfiguration) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).size(48.dp)
+                    Modifier.align(Alignment.TopEnd).size(frame.control.dp)
                         .onGloballyPositioned { handleCoordinates = it }
                         .pointerInput(Unit) {
                             awaitEachGesture {

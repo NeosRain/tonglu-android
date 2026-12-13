@@ -25,7 +25,7 @@ class HomeWidgetStoreTest {
         }
         try {
             val layout = HomeWidgetStore(store).layouts.first()
-            assertEquals(listOf("today", "exam_countdown", HomeTimetableKey, "home_quick_cards",
+            assertEquals(listOf("today", "exam_countdown", HomeTimetableKey, "empty_classroom", "tomorrow_first",
                 "community_highlights", "tools"), layout.visibleKeys)
             assertTrue(layout.inlineExam)
         } finally {
@@ -52,7 +52,7 @@ class HomeWidgetStoreTest {
         try {
             val restored = reader.layouts.first()
             assertEquals(expected, restored)
-            assertEquals(listOf("tools", "today", "exam_countdown", "diary", HomeTimetableKey, "home_quick_cards"),
+            assertEquals(listOf("tools", "today", "exam_countdown", "diary", HomeTimetableKey, "empty_classroom", "tomorrow_first"),
                 restored.visibleKeys)
         } finally {
             readJob.cancelAndJoin()
@@ -64,7 +64,7 @@ class HomeWidgetStoreTest {
         val old = listOf("community_highlights", "today", "exam_countdown", HomeTimetableKey, "home_quick_cards")
         val migrated = HomeWidgetLayout.restore(old, setOf("community_highlights"))
 
-        assertEquals(old + listOf("tools", "hitokoto", "diary"), migrated.order)
+        assertEquals(old.dropLast(1) + listOf("empty_classroom", "tomorrow_first", "tools", "hitokoto", "diary"), migrated.order)
         assertEquals(setOf("community_highlights", "hitokoto", "diary"), migrated.hidden)
         assertEquals("tools", migrated.visibleKeys.last())
     }

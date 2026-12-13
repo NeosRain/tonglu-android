@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -694,10 +695,7 @@ internal fun NetdiskScreen(onClose: () -> Unit, viewModel: AppViewModel) {
     ) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false)) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = close, contentDescription = "返回首页")
                     Column(Modifier.weight(1f)) {
                         Text("网盘", style = MaterialTheme.typography.titleLarge)

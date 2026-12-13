@@ -10,6 +10,16 @@ class UpdatePolicyTest {
         UpdateRelease(code, name, "https://dl.useall.top/app-updates/$code/tonglu-$name.apk",
             "a".repeat(64), 76_827_799, 24, "说明")
 
+    @Test fun 商店版不检查更新() {
+        // 场景：商店版尝试检查更新时，不启动应用内更新（store-flavor）
+        assertFalse(allowsInAppUpdates(storeBuild = true))
+    }
+
+    @Test fun 直装版照常检查更新() {
+        // 场景：直装版尝试检查更新时，仍允许应用内更新（store-flavor）
+        assertTrue(allowsInAppUpdates(storeBuild = false))
+    }
+
     @Test fun 线上号更大就是更新() {
         assertTrue(isNewerRelease(release(905, "0.9.5"), 904, "0.9.4"))
     }

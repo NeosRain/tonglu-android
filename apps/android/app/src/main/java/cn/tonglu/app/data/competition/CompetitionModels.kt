@@ -63,6 +63,7 @@ data class CompetitionDirectory(
 
 /** 我的订阅项：带赛事当前状态与「是否改期/失效」。 */
 data class RemoteSubscription(
+    val schoolId: String? = null,
     val id: String? = null,
     val eventId: String? = null,
     val deadlineId: String? = null,

@@ -1,9 +1,13 @@
 package cn.tonglu.app.ui.update
 
 import android.Manifest
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -25,13 +29,26 @@ import cn.tonglu.app.data.update.UpdateChannel
 import cn.tonglu.app.data.update.UpdateRelease
 import cn.tonglu.app.data.update.UpdateTransfer
 import cn.tonglu.app.data.update.UpdateUiState
+import cn.tonglu.app.data.update.allowsInAppUpdates
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
 
+internal sealed class UpdateSettingsEntry(val label: String) {
+    data object Check : UpdateSettingsEntry("检查更新")
+    data object Store : UpdateSettingsEntry("到应用商店更新") {
+        const val marketUri = "market://details?id=cn.tonglu.app"
+        const val fallbackUrl = "https://www.newrain.top/app"
+    }
+}
+
+internal fun updateSettingsEntry(storeBuild: Boolean = BuildConfig.STORE_BUILD): UpdateSettingsEntry =
+    if (allowsInAppUpdates(storeBuild)) UpdateSettingsEntry.Check else UpdateSettingsEntry.Store
+
 /** 自动提示按版本去重；下载和安装均由用户点选。 */
 @Composable
 internal fun AppUpdateHost() {
+    if (!allowsInAppUpdates()) return
     val c = LocalContext.current
     val state by AppUpdates.state.collectAsState()
     var hidden by remember(state.channel) { mutableStateOf<Long?>(null) }
@@ -59,12 +76,17 @@ internal fun AppUpdateHost() {
 @Composable
 internal fun UpdateSettingsCard() {
     val c = LocalContext.current
-    val state by AppUpdates.state.collectAsState()
-    var automatic by remember { mutableStateOf(AppUpdates.automatic(c)) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val entry = updateSettingsEntry()
     Surface(color = AppColors.SurfaceOpaque, shape = MaterialTheme.shapes.large) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("应用更新 · ${BuildConfig.VERSION_NAME}", color = AppColors.TextPrimary)
+            if (entry is UpdateSettingsEntry.Store) {
+                TextButton(onClick = { openStoreUpdate(c, entry) }) { Text(entry.label) }
+                return@Column
+            }
+            val state by AppUpdates.state.collectAsState()
+            var automatic by remember { mutableStateOf(AppUpdates.automatic(c)) }
+            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
             Text("更新通道", color = AppColors.TextPrimary)
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 UpdateChannel.entries.forEach { option ->
@@ -106,11 +128,25 @@ internal fun UpdateSettingsCard() {
             if (state.release != null) UpdateTransferStatus(state)
             else if (!state.checking && state.release == null && state.error == null) Text("当前未发现新版本", color = AppColors.TextMuted)
             FlowRow {
-                TextButton(onClick = { AppUpdates.check(c, manual = true) }, enabled = !state.checking && !state.downloading) { Text(if (state.checking) "检查中…" else "检查更新") }
+                TextButton(onClick = { AppUpdates.check(c, manual = true) }, enabled = !state.checking && !state.downloading) { Text(if (state.checking) "检查中…" else entry.label) }
                 state.release?.let { release -> TextButton(onClick = { if (state.ready) AppUpdates.install(c) else AppUpdates.download(c, release) }, enabled = !state.downloading) { Text(if (state.ready) "安装更新" else "下载 ${release.versionName}") } }
                 if (Build.VERSION.SDK_INT >= 33) TextButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("开启通知") }
             }
             if (state.error != null) state.release?.let { BrowserDownload(it) }
+        }
+    }
+}
+
+private fun openStoreUpdate(context: Context, entry: UpdateSettingsEntry.Store) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.marketUri)))
+    } catch (e: ActivityNotFoundException) {
+        Log.i("UpdateUi", "没有可用的应用商店，打开官网下载页", e)
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.fallbackUrl)))
+        } catch (browserError: ActivityNotFoundException) {
+            Log.w("UpdateUi", "无法打开官网下载页", browserError)
+            Toast.makeText(context, "没有可用的浏览器", Toast.LENGTH_SHORT).show()
         }
     }
 }

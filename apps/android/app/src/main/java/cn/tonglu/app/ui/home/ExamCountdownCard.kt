@@ -1,6 +1,5 @@
 package cn.tonglu.app.ui.home
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -9,7 +8,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.exam.ExamCategory
@@ -45,35 +43,29 @@ internal fun rememberHomeExam(store: ExamStore): ExamEvent? {
 }
 
 @Composable
-internal fun ExamCountdownSection(event: ExamEvent, onOpenCalendar: () -> Unit, onOpenExam: (ExamEvent) -> Unit) {
+internal fun ExamCountdownSection(event: ExamEvent, modifier: Modifier = Modifier) {
     val result = ExamCountdown.of(event, fixedUtcPlus8 = event.category == ExamCategory.NATIONAL) ?: return
 
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(
-            Modifier.weight(1f).heightIn(min = 48.dp).clickable(
-                role = Role.Button, onClickLabel = "查看考试详情", onClick = { onOpenExam(event) },
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(Icons.Outlined.Event, null, tint = AppColors.AccentInk, modifier = Modifier.size(18.dp))
-            Text(
-                event.title.ifBlank { ExamSubjects.labelOf(event.subjectKey) },
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val countdown = result.label + if (result.needsVerify) "（待核实）" else ""
-            Text(
-                if (result.urgent) "临近 · $countdown" else countdown,
-                color = if (result.urgent) AppColors.Danger else AppColors.AccentInk,
-                style = MaterialTheme.typography.labelMedium,
-                maxLines = 1,
-            )
-        }
-        IconButton(onClick = onOpenCalendar) {
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "打开考试日历", tint = AppColors.TextSecondary)
-        }
+    Row(
+        modifier.fillMaxWidth().heightIn(min = 48.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Outlined.Event, null, tint = AppColors.AccentInk, modifier = Modifier.size(18.dp))
+        Text(
+            event.title.ifBlank { ExamSubjects.labelOf(event.subjectKey) },
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val countdown = result.label + if (result.needsVerify) "（待核实）" else ""
+        Text(
+            if (result.urgent) "临近 · $countdown" else countdown,
+            color = if (result.urgent) AppColors.Danger else AppColors.AccentInk,
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+        )
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "打开考试日历", tint = AppColors.TextSecondary)
     }
 }

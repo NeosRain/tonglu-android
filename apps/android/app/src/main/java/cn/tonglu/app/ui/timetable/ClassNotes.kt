@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -40,6 +41,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import cn.tonglu.app.BuildConfig
 import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.data.notes.ClassNoteExport
 import cn.tonglu.app.data.notes.ClassNoteExportData
@@ -296,7 +298,7 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
             cameraTarget = mediaTarget(); cameraAfter = insertionAnchor()
             val file = store.media("jpg")
             pendingPhoto = file.name
-            camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.updates", file))
+            camera.launch(FileProvider.getUriForFile(context, context.packageName + BuildConfig.SHARED_FILE_PROVIDER_SUFFIX, file))
         }.onFailure {
             pendingPhoto?.let { deleteTemp(store.mediaFile(it)) }; pendingPhoto = null; cameraTarget = null
             error = "无法打开相机：${it.localizedMessage}"
@@ -566,7 +568,7 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
                     shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
                     style = GlassPanelStyle.Default.copy(highlightAlpha = 0f, innerShadowAlpha = 0f)) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        GlassTopBar {
                             BackButton(onClick = { if (imeShowing) hideKeyboard() else requestBack() })
                             Column(Modifier.weight(1f)) {
                                 Text(when {

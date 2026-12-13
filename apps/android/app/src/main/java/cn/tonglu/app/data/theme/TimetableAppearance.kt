@@ -13,10 +13,14 @@ internal data class TimetableAppearance(
     val textColor: TimetableTextColor = TimetableTextColor.Auto,
     val grid: Boolean = false,
 ) {
+    // 展开页保留文字、网格和透明度偏好，背景只在首页卡片（含预览）渲染。
+    fun forSurface(homeCard: Boolean): TimetableAppearance =
+        if (homeCard) this else copy(background = TimetableBackground.Theme, dim = null)
+
     fun dimPercent(dark: Boolean): Int = dim ?: when (background) {
         TimetableBackground.Theme -> 0
         TimetableBackground.Solid -> if (dark) 28 else 0
-        TimetableBackground.Photo -> if (dark) 40 else 16
+        TimetableBackground.Photo -> if (dark) 35 else 16
     }
 
     fun encode(): String =

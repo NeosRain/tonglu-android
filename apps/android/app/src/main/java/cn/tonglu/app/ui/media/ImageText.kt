@@ -1,0 +1,28 @@
+package cn.tonglu.app.ui.media
+
+internal enum class ImageText(val label: String) {
+    Free("自由"),
+    Rotate("旋转 90°"),
+    Flip("水平翻转"),
+    Cancel("取消"),
+    Done("完成"),
+    CropError("裁剪失败，请调整选区后重试"),
+    PermissionTitle("无法访问相册"),
+    PermissionBody("应用内相册需要照片访问权限。也可以通过系统选择器只授权本次选中的照片。"),
+    SystemPicker("使用系统选择器"),
+    Skipped("有 %d 张图片处理失败，已跳过"),
+    AccessError("无法访问图片，请重新选择"),
+    ReadError("无法读取图片"),
+    SaveCount("有 %d 张图片保存失败，请重试"),
+    SaveError("图片保存失败，请重试"),
+    Animated("动图编辑后将保存为静态图片"),
+    TextHint("拖动文字，双指缩放或旋转"),
+    Draw("涂鸦"),
+    Text("文字"),
+    Mosaic("马赛克"),
+    Crop("裁剪旋转"),
+    Undo("撤销"),
+    Redo("重做"),
+    Processing("处理中…"),
+    EncodeError("图片编码失败"),
+}

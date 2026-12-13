@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import cn.tonglu.app.BuildConfig
 import cn.tonglu.app.data.diary.DiaryData
 import cn.tonglu.app.data.diary.DiaryDates
 import cn.tonglu.app.data.diary.IdeaReview
@@ -40,7 +41,7 @@ internal fun rememberDiaryShare(): (() -> DiaryShareFile) -> Unit {
         scope.launch {
             try {
                 val share = withContext(Dispatchers.IO) { build() }
-                val uri = FileProvider.getUriForFile(context, "${context.packageName}.updates", share.file)
+                val uri = FileProvider.getUriForFile(context, context.packageName + BuildConfig.SHARED_FILE_PROVIDER_SUFFIX, share.file)
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = share.mimeType
                     putExtra(Intent.EXTRA_STREAM, uri)

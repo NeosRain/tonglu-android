@@ -2,7 +2,9 @@ package cn.tonglu.app.data
 
 import cn.tonglu.app.data.school.SchoolAssignment
 import cn.tonglu.app.data.school.SchoolCity
+import cn.tonglu.app.data.school.SchoolRequestReceipt
 import cn.tonglu.app.data.school.SetSchoolRequest
+import cn.tonglu.app.data.school.SubmitSchoolRequest
 
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -93,6 +95,10 @@ interface TongluApi : BooksApi {
 
     @GET("schools")
     suspend fun schools(): List<SchoolCity>
+
+    @POST("schools/{id}/requests")
+    suspend fun submitSchoolRequest(@Path("id") id: String, @Header("Authorization") bearer: String,
+        @Body request: SubmitSchoolRequest): SchoolRequestReceipt
 
     @GET("me/school")
     suspend fun mySchool(@Header("Authorization") bearer: String): SchoolAssignment
@@ -465,7 +471,7 @@ interface TongluApi : BooksApi {
      */
     @GET("competitions")
     suspend fun competitions(
-        @Query("schoolId") schoolId: String? = null,
+        @Query("schoolId") schoolId: String,
         @Query("group") group: String = "year",
     ): RemoteCompetitionCatalog
 

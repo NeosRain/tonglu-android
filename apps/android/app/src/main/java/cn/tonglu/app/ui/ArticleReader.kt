@@ -7,6 +7,7 @@
  */
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -933,13 +934,13 @@ private fun ReaderHeader(title: String, onClose: () -> Unit, fg: Color, paperBac
     onAiSearch: () -> Unit, onOriginal: () -> Unit, onTranslate: (() -> Unit)? = null,
     onAskSection: (() -> Unit)? = null) {
     var menu by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = 4.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        BackButton(onClick = onClose, contentDescription = "返回学习页", tint = fg, fill = paperBackground)
+    GlassTopBar(Modifier.padding(start = 4.dp, end = 8.dp), containerColor = paperBackground.copy(alpha = .8f)) {
+        BackButton(onClick = onClose, contentDescription = "返回学习页")
         Text(title, fontSize = 13.sp, color = fg.copy(alpha = 0.65f), maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "文章内搜索", tint = fg.copy(alpha = 0.75f)) }
+        IconButton(onClick = onSearch) { Icon(Icons.Outlined.Search, "文章内搜索", modifier = Modifier.size(18.dp), tint = fg.copy(alpha = 0.75f)) }
         Box {
-            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "阅读选项", tint = fg.copy(alpha = 0.75f)) }
+            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "阅读选项", modifier = Modifier.size(18.dp), tint = fg.copy(alpha = 0.75f)) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 // 先给「问这一节」：范围最明确，也是 §6.3 A2 要求的那条路。
                 onAskSection?.let { callback -> DropdownMenuItem(text = { Text("问 AI（这一节）") }, onClick = { menu = false; callback() }) }

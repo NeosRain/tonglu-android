@@ -55,7 +55,6 @@ import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.LocalSession
 import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.community.BoardDto
-import cn.tonglu.app.data.community.TopicDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 import cn.tonglu.app.ui.OverlayDismissGuard
@@ -169,14 +168,6 @@ internal fun CommunityHome(
         }
     } else null
     val online = if (hot != null) rememberCommunityResource("在线人数加载失败") { api.communityPublicStats() } else null
-    val topics = if (requested(CommunityHomeTab.Topics)) key(revision) {
-        rememberCommunityList(DIRECTORY_PAGE_SIZE, TopicDto::id, "话题列表加载失败") { cursor, _ ->
-            api.communityTopics(cursor)
-        }
-    } else null
-    val topicCounts = if (topics != null) rememberCommunityResource("近期话题数据加载失败") {
-        api.communityHotTopics().associate { it.id to it.postCount }
-    } else null
     val joinedError = stringResource(R.string.community_joined_boards_failed)
     val joined = if (requested(CommunityHomeTab.Circles) && sessionId != null) key(sessionId, revision) {
         rememberCommunityResource(joinedError) { viewModel.communityAuthorized(sessionId) { communityJoinedBoards(it) } }
@@ -185,19 +176,18 @@ internal fun CommunityHome(
     val headlinesList = rememberLazyListState()
     val hotList = rememberLazyListState()
     val followingList = rememberLazyListState()
-    val topicList = rememberLazyListState()
     val circleGrid = rememberLazyGridState()
     BindMainTopBarScroll {
         when (communityFeedTabs[pager.currentPage]) {
             CommunityHomeTab.Recommended -> headlinesList.topBarScrollPx()
             CommunityHomeTab.Hot -> hotList.topBarScrollPx()
             CommunityHomeTab.Following -> followingList.topBarScrollPx()
-            CommunityHomeTab.Topics -> topicList.topBarScrollPx()
             CommunityHomeTab.Circles -> circleGrid.topBarScrollPx()
         }
     }
 
-    val bottom = maxOf(LocalMainNavigationBottomPadding.current, bottomBarInset + CommunityPostFabClearance)
+    val navigation = LocalMainNavigationBottomPadding.current
+    val bottom = communityBottomPadding(navigation, bottomBarInset)
     val openProfile = LocalOpenPublicProfile.current
     val header: @Composable () -> Unit = {
         CommunityChannelHeader(
@@ -270,16 +260,6 @@ internal fun CommunityHome(
                                 CommunityHotList(hot, online, hotList, top, bottom, search, actions)
                             }
                         }
-                        CommunityHomeTab.Topics -> if (topics != null && topicCounts != null) {
-                            PullRefreshQuote(onRefresh = {
-                                coroutineScope {
-                                    launch { topicCounts.load() }
-                                    topics.load(reset = true)
-                                }
-                            }, topInset = top) {
-                                CommunityTopicList(topics, topicCounts, topicList, top, bottom, search, actions)
-                            }
-                        }
                         CommunityHomeTab.Circles -> {
                             PullRefreshQuote(onRefresh = {
                                 coroutineScope {
@@ -297,13 +277,13 @@ internal fun CommunityHome(
             val origin = rememberLaunchSource("community-post", 28.dp, AppColors.Accent)
             if (postRestriction != null) Button(
                 onClick = {}, enabled = false,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomBarInset + 16.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = maxOf(navigation, bottomBarInset) + 16.dp),
                 colors = ButtonDefaults.buttonColors(disabledContainerColor = AppColors.ChipIdle,
                     disabledContentColor = AppColors.TextSecondary),
             ) { Text(postRestriction) }
             else FloatingActionButton(
                 onClick = { origin.launch { actions.compose(CommunityComposeTarget()) } },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomBarInset + 16.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = maxOf(navigation, bottomBarInset) + 16.dp)
                     .size(56.dp).launchOrigin(origin),
                 shape = CircleShape, containerColor = AppColors.Accent, contentColor = AppColors.OnAccent,
             ) {

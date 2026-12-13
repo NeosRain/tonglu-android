@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui.books
 
+import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.components.BackButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -189,12 +191,8 @@ internal fun BooksHome(
             TopEdgeContentLayout(underlap, header = {
                 Column(Modifier.fillMaxWidth().padding(top = topInset)
                     .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = gutter),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (onBack != null) BookBackButton(onBack)
+                    GlassTopBar(Modifier.padding(horizontal = gutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (onBack != null) BackButton(onClick = onBack)
                         Text(stringResource(R.string.book_market_title),
                             modifier = if (wide && hasBooksAccess) Modifier else Modifier.weight(1f),
                             style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)

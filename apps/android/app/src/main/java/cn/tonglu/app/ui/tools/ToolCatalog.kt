@@ -8,6 +8,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import cn.tonglu.app.data.CampusService
 import cn.tonglu.app.data.CampusServices
 import cn.tonglu.app.data.ServiceGroup
+import cn.tonglu.app.data.school.SchoolFeature
+import cn.tonglu.app.data.school.SchoolInfo
+import cn.tonglu.app.data.school.hasCampusSites
 
 internal enum class ToolGroup(val title: String) {
     Study("学习"), Life("生活"), Campus("校园"),
@@ -15,13 +18,23 @@ internal enum class ToolGroup(val title: String) {
 
 internal sealed interface ToolDestination {
     val id: String
+    val schoolFeature: SchoolFeature?
+        get() = when (this) {
+            Page.ScheduleImport -> SchoolFeature.JW
+            Page.Scores -> SchoolFeature.SCORE
+            Page.EmptyClassroom -> SchoolFeature.CLASSROOM
+            Page.CampusMap -> SchoolFeature.MAP
+            Page.CampusWebsites -> SchoolFeature.SITE
+            is Service -> if (service.group == ServiceGroup.TOOL) null else SchoolFeature.SITE
+            else -> null
+        }
 
     enum class Page(override val id: String) : ToolDestination {
         Exams("exam-calendar"), Competitions("competitions"), CampusMap("campus-map"),
         Library("library"), English("english"), Pomodoro("pomodoro"), AllTools("all-tools"),
         PersonalLibrary("personal-library"), ResumeReading("resume-reading"), CourseNotes("course-notes"),
         Questions("questions"), StudyPlan("study-plan"), Timetable("timetable"), CampusWebsites("campus-websites"),
-        EmptyClassroom("empty-classroom"),
+        EmptyClassroom("empty-classroom"), ScheduleImport("schedule-import"), Scores("scores"),
     }
 
     data class Service(val service: CampusService) : ToolDestination {
@@ -63,9 +76,23 @@ internal object ToolCatalog {
         ToolEntry(ToolDestination.Page.Pomodoro, "番茄钟", Icons.Outlined.Timer, ToolGroup.Study, ToolTone.Rose),
         classroom,
     ) + CampusServices.all.filter { it.id != CampusServices.BOOKS && it.group != ServiceGroup.CAMPUS }
-        .map { it.toTool() } + campusWebsites
+        .map { it.toTool() } + listOf(
+        campusWebsites,
+        // 默认快捷入口取目录中最靠前的四项，新工具接在原有入口之后。
+        ToolEntry(ToolDestination.Page.ScheduleImport, "教务导入", Icons.Outlined.School, ToolGroup.Campus, ToolTone.Blue),
+        ToolEntry(ToolDestination.Page.Scores, "成绩", Icons.Outlined.Assessment, ToolGroup.Campus, ToolTone.Violet),
+    )
 
     val websiteEntries = (CampusServices.inGroup(ServiceGroup.CAMPUS) + CampusServices.portal).map { it.toTool() }
+    fun entriesFor(school: SchoolInfo?) = if (school.hasCampusSites()) entries else entries.filterNot {
+        it.destination is ToolDestination.Service && it.destination.schoolFeature == SchoolFeature.SITE
+    }
+
+    fun homeSiteRequest(school: SchoolInfo?, shortcuts: List<ToolEntry>): ToolEntry? =
+        campusWebsites.takeIf { !school.hasCampusSites() && it !in shortcuts }
+
+    fun websitesFor(school: SchoolInfo?) = if (school.hasCampusSites()) websiteEntries else emptyList()
+
     const val maxShortcuts = 4
 }
 

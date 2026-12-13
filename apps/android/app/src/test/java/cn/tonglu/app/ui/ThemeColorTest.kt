@@ -91,17 +91,16 @@ class ThemeColorTest {
         }
     }
 
-    @Test fun lightHeaderValuesRemainUnchanged() {
-        // 浅色模式保持现状（proposal「不改色值本身（浅色）」）。
-        assertEquals(Color(0xFF2F7D5B), AppPalette.Moss.colors(isDark = false).header)
-        assertEquals(Color(0xFF3A63C9), AppPalette.Mist.colors(isDark = false).header)
-        assertEquals(Color(0xFFD35F2A), AppPalette.Ember.colors(isDark = false).header)
+    @Test fun `浅色顶栏使用所选主题的品牌色`() {
+        // 场景：选择浅色预设，读取顶栏色，分别显示瓷蓝与丹柿。
+        assertEquals(Color(0xFF1B64F2), AppPalette.Porcelain.colors(false).header)
+        assertEquals(Color(0xFFC4451C), AppPalette.Persimmon.colors(false).header)
     }
 
-    @Test fun installedPalettePreferenceRestoresAndFallsBackToMoss() {
-        assertEquals(AppPalette.Mist, restoreAppPalette(AppPalette.Mist.name))
-        assertEquals(AppPalette.Moss, restoreAppPalette(null))
-        assertEquals(AppPalette.Moss, restoreAppPalette("unknown"))
+    @Test fun `恢复已选主题且未知值回到瓷蓝`() {
+        // 场景：启动时恢复主题，保留有效选择，未知值使用瓷蓝。
+        assertEquals(AppPalette.Persimmon, restoreAppPalette("Persimmon"))
+        assertEquals(AppPalette.Porcelain, restoreAppPalette("unknown"))
     }
 
     @Test fun toolIconsHaveWhiteInkContrastInBothModes() {

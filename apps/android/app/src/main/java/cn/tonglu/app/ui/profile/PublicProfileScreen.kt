@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -453,8 +454,8 @@ internal fun PublicProfilePage(
             if (AppTheme.darkState) DarkTopBarBackground(null, { list.topBarScrollPx() }, Modifier.matchParentSize())
             else Box(Modifier.matchParentSize().graphicsLayer { alpha = fraction() }
                 .background(Brush.verticalGradient(listOf(canvas, canvas.copy(alpha = .94f), canvas.copy(alpha = 0f)))))
-            Row(Modifier.fillMaxWidth().statusBarsPadding().height(52.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                BackButton(onClick = back, fill = canvas.copy(alpha = .94f))
+            GlassTopBar(Modifier.statusBarsPadding().padding(start = 8.dp), containerColor = Color.Transparent) {
+                BackButton(onClick = back)
                 Text(profile.displayName, modifier = Modifier.padding(start = 8.dp).graphicsLayer { alpha = fraction() },
                     color = AppColors.TextPrimary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

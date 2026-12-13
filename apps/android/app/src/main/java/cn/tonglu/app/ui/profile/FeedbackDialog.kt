@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import kotlinx.coroutines.launch
 import cn.tonglu.app.data.ApiFactory
 import cn.tonglu.app.data.FeedbackSubmission
@@ -52,7 +53,7 @@ internal fun FeedbackDialog(onClose: () -> Unit) {
     Dialog(onDismissRequest = { motion.requestClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal = 12.dp)) {
                     Text("反馈与建议", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     BackButton(onClick = { motion.requestClose() }, contentDescription = "关闭反馈")
                 }

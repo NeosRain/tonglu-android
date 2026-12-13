@@ -1,6 +1,13 @@
 package cn.tonglu.app.data
 
+import cn.tonglu.app.data.jw.QiangzhiParser
+import cn.tonglu.app.data.jw.QingguoParser
+import cn.tonglu.app.data.jw.UrpParser
+import cn.tonglu.app.data.jw.WiseduLegacyParser
+import cn.tonglu.app.data.jw.ZhengfangLegacyParser
+import cn.tonglu.app.data.jw.mergeJwCourses
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
@@ -9,10 +16,7 @@ import org.jsoup.nodes.Element
  * 教务课表解析器。参考 WakeUp 课程表的做法：
  * App 内 WebView 登录教务 → 拿到课表接口的 JSON 或课表页 HTML → 分类型解析成统一结构。
  *
- * 目前覆盖：
- *  1. 正方/智慧教务（jwapp、jwglxt 系）课表查询接口返回的 JSON（kbList[]）
- *  2. 通用 HTML 课表表格（含 rowspan/colspan 合并单元格、周次段、单双周）
- *  3. 强智教务导出的 HTML 课表（走通用表格解析，特征：单元格内带 {第N-M周} 字样）
+ * 优先识别教务系统的课表格式，再尝试通用 HTML 表格。
  */
 object ScheduleParsers {
 
@@ -36,13 +40,28 @@ object ScheduleParsers {
             if (wisedu.isNotEmpty()) {
                 return ParseResult(wisedu, "金智教务 JSON", "已从课表接口解析 ${wisedu.size} 门课")
             }
-            val courses = runCatching { parseZhengfangJson(text) }.getOrDefault(emptyList())
+            val courses = zhengfangJsonOrEmpty(text)
             if (courses.isNotEmpty()) {
                 return ParseResult(courses, "正方教务 JSON", "已从课表接口 JSON 解析 ${courses.size} 门课")
             }
+            val urp = UrpParser.parseJson(text)
+            if (urp.isNotEmpty()) return jwResult(urp, "URP 教务 JSON")
         }
 
-        val courses = runCatching { parseHtmlTable(text) }.getOrDefault(emptyList())
+        val tables = Jsoup.parse(text).select("table")
+        val identified = listOf(
+            Triple("强智教务 HTML", QiangzhiParser::matches, QiangzhiParser::parseTable),
+            Triple("正方旧版 HTML", ZhengfangLegacyParser::matches, ZhengfangLegacyParser::parseTable),
+            Triple("金智旧版 HTML", WiseduLegacyParser::matches, WiseduLegacyParser::parseTable),
+            Triple("URP 教务 HTML", UrpParser::matches, UrpParser::parseTable),
+            Triple("青果教务 HTML", QingguoParser::matches, QingguoParser::parseTable),
+        )
+        for ((format, matches, parse) in identified) {
+            val courses = tables.filter(matches).map(parse).maxByOrNull(List<ParsedCourse>::size).orEmpty()
+            if (courses.isNotEmpty()) return jwResult(mergeJwCourses(courses), format)
+        }
+
+        val courses = parseHtmlTables(tables)
         if (courses.isNotEmpty()) {
             return ParseResult(courses, "HTML 课表表格", "已从课表页 HTML 解析 ${courses.size} 门课")
         }
@@ -52,6 +71,30 @@ object ScheduleParsers {
             "unknown",
             "没识别出课表数据。请在教务系统里打开「课表查询」页面（能看到课表格子），再点抓取。",
         )
+    }
+
+    internal fun parseJw(payload: String, jwSystem: String?): ParseResult = when (jwSystem) {
+        "QIANGZHI" -> jwResult(QiangzhiParser.parse(payload), "强智教务 HTML")
+        "KINGOSOFT", "QINGGUO" -> jwResult(QingguoParser.parse(payload), "青果教务 HTML")
+        "URP" -> jwResult(UrpParser.parse(payload), if (payload.first() in "{[") "URP 教务 JSON" else "URP 教务 HTML")
+        "WISEDU" -> if (payload.first() in "{[") jwResult(parseWiseduJson(payload), "金智教务 JSON")
+            else jwResult(WiseduLegacyParser.parse(payload), "金智旧版 HTML")
+        "ZHENGFANG_NEW" -> jwResult(zhengfangJsonOrEmpty(payload), "正方教务 JSON")
+        "ZHENGFANG_OLD" -> jwResult(ZhengfangLegacyParser.parse(payload), "正方旧版 HTML")
+        "OTHER" -> jwResult(parseHtmlTable(payload), "HTML 课表表格")
+        else -> parseAuto(payload)
+    }
+
+    private fun jwResult(courses: List<ParsedCourse>, format: String): ParseResult = ParseResult(
+        courses, format,
+        if (courses.isEmpty()) "未识别到${format} 课程，请打开学校教务的课表查询页面。"
+        else "已从${format} 解析 ${courses.size} 门课",
+    )
+
+    private fun zhengfangJsonOrEmpty(payload: String): List<ParsedCourse> = try {
+        parseZhengfangJson(payload)
+    } catch (_: JSONException) {
+        emptyList()
     }
 
     // ---------------------------------------------------------------- 金智 JSON
@@ -167,9 +210,9 @@ object ScheduleParsers {
     // ---------------------------------------------------------------- HTML 表格
 
     /** 通用课表表格解析：支持 rowspan/colspan 合并单元格 */
-    fun parseHtmlTable(html: String): List<ParsedCourse> {
-        val document = Jsoup.parse(html)
-        val tables = document.select("table")
+    fun parseHtmlTable(html: String): List<ParsedCourse> = parseHtmlTables(Jsoup.parse(html).select("table"))
+
+    private fun parseHtmlTables(tables: List<Element>): List<ParsedCourse> {
         var best: List<ParsedCourse> = emptyList()
         for (table in tables) {
             val parsed = runCatching { parseTable(table) }.getOrDefault(emptyList())
@@ -182,38 +225,8 @@ object ScheduleParsers {
         val trs = table.select("tr")
         if (trs.size < 3) return emptyList()
 
-        // 1) 展开合并单元格成矩阵（同一 Element 会出现在它 rowspan 覆盖的每一行）
-        val grid = ArrayList<ArrayList<Element?>>()
-        val cursor = HashMap<Int, Int>() // 列 -> 还需要向下占用的行数
-        for (tr in trs) {
-            val row = ArrayList<Element?>()
-            var column = 0
-            for (cell in tr.select("th,td")) {
-                while (true) {
-                    val remain = cursor[column] ?: 0
-                    if (remain > 0) {
-                        cursor[column] = remain - 1
-                        row.add(null)
-                        column++
-                    } else break
-                }
-                val rowspan = cell.attr("rowspan").toIntOrNull()?.coerceAtLeast(1) ?: 1
-                val colspan = cell.attr("colspan").toIntOrNull()?.coerceAtLeast(1) ?: 1
-                repeat(colspan) {
-                    row.add(cell)
-                    if (rowspan > 1) cursor[column] = rowspan - 1
-                    column++
-                }
-            }
-            while (true) {
-                val remain = cursor[column] ?: 0
-                if (remain <= 0) break
-                cursor[column] = remain - 1
-                row.add(null)
-                column++
-            }
-            grid.add(row)
-        }
+        // 1) 展开合并单元格成矩阵
+        val grid = tableGrid(trs.map { it.select("th,td") })
 
         // 2) 找到含星期信息的表头行，建立 列 -> 星期 映射
         var headerRow = -1
@@ -270,6 +283,32 @@ object ScheduleParsers {
             }
         }
         return mergeAdjacent(courses)
+    }
+
+    /** 默认以 null 标记 rowspan 延伸占用的列，明细表可读取被延续的字段。 */
+    internal fun tableGrid(rows: List<List<Element>>, repeatRowspan: Boolean = false): List<List<Element?>> {
+        val occupied = HashMap<Int, Pair<Element, Int>>()
+        return rows.mapIndexed { index, cells ->
+            val row = ArrayList<Element?>()
+            fun skipOccupied() {
+                while (true) {
+                    val (cell, untilRow) = occupied[row.size] ?: break
+                    if (index >= untilRow) break
+                    row.add(cell.takeIf { repeatRowspan })
+                }
+            }
+            for (cell in cells) {
+                skipOccupied()
+                val rowspan = cell.attr("rowspan").toIntOrNull()?.coerceIn(1, rows.size - index) ?: 1
+                val colspan = cell.attr("colspan").toIntOrNull()?.coerceIn(1, 1000) ?: 1
+                repeat(colspan) {
+                    if (rowspan > 1) occupied[row.size] = cell to (index + rowspan)
+                    row.add(cell)
+                }
+            }
+            skipOccupied()
+            row
+        }
     }
 
     /** 单元格文本 → 课程。形如："高等数学{第1-16周}张老师A101" / 多行："高等数学\n1-16周\n张老师\nA101" */
@@ -343,13 +382,17 @@ object ScheduleParsers {
     /** "1-2" / "第1-2节" / "3" / "三" → 节次范围 */
     fun parsePeriodRange(text: String): Pair<Int, Int> {
         val cleaned = text.trim().replace("第", "").replace("节", "")
+        if (Regex("""\d{1,2}(?:\s*[,，、]\s*\d{1,2})+""").matches(cleaned)) {
+            val periods = Regex("""\d+""").findAll(cleaned).map { it.value.toInt() }.toList()
+            if (periods.zipWithNext().all { (a, b) -> a + 1 == b }) return periods.first() to periods.last()
+        }
         Regex("(\\d+)\\s*[-~至]\\s*(\\d+)").find(cleaned)?.let {
-            val start = it.groupValues[1].toInt()
-            val end = it.groupValues[2].toInt()
+            val start = it.groupValues[1].toIntOrNull() ?: return 0 to 0
+            val end = it.groupValues[2].toIntOrNull() ?: return 0 to 0
             if (start > 0 && end >= start) return start to end
         }
         Regex("\\d+").find(cleaned)?.let {
-            val period = it.value.toInt()
+            val period = it.value.toIntOrNull() ?: return 0 to 0
             if (period > 0) return period to period
         }
         if (cleaned.isNotEmpty()) {
@@ -375,12 +418,14 @@ object ScheduleParsers {
     /** "1-16周" / "1-16周(单)" / "第3,5,7周" / "1-8,10-16周" → 具体周次列表 */
     fun parseWeeks(text: String): List<Int> {
         if (text.isBlank()) return emptyList()
+        parseWeekGroups(text)?.let { return it }
+        // 金智新版等来源会把教学方式和教师放在周次字段中。
         val odd = text.contains("单")
         val even = text.contains("双")
         val weeks = sortedSetOf<Int>()
         Regex("(\\d+)\\s*[-~至]\\s*(\\d+)").findAll(text).forEach { match ->
-            val start = match.groupValues[1].toInt()
-            val end = match.groupValues[2].toInt()
+            val start = match.groupValues[1].toIntOrNull() ?: return@forEach
+            val end = match.groupValues[2].toIntOrNull() ?: return@forEach
             if (start in 1..30 && end in start..30) {
                 for (week in start..end) {
                     if (odd && week % 2 == 0) continue
@@ -391,7 +436,7 @@ object ScheduleParsers {
         }
         if (weeks.isEmpty()) {
             Regex("\\d+").findAll(text).forEach { match ->
-                val week = match.value.toInt()
+                val week = match.value.toIntOrNull() ?: return@forEach
                 if (week in 1..30) {
                     if (odd && week % 2 == 0) return@forEach
                     if (even && week % 2 == 1) return@forEach
@@ -402,11 +447,45 @@ object ScheduleParsers {
         return weeks.toList()
     }
 
+    private val weekSegment = Regex(
+        """(?:第\s*)?(\d{1,2})(?:\s*[-~至]\s*(\d{1,2}))?\s*(\(?周\)?\s*)?(?:[(|]?\s*([单双])周?\s*\)?)?""",
+    )
+
+    private fun parseWeekGroups(text: String): List<Int>? {
+        val normalized = text.replace('（', '(').replace('）', ')').trim()
+        val weeks = sortedSetOf<Int>()
+        val pending = mutableListOf<Int>()
+        fun collect(parity: String) {
+            weeks += pending.filter { week ->
+                when (parity) {
+                    "单" -> week % 2 == 1
+                    "双" -> week % 2 == 0
+                    else -> true
+                }
+            }
+            pending.clear()
+        }
+        var offset = 0
+        for (segment in weekSegment.findAll(normalized)) {
+            val gap = normalized.substring(offset, segment.range.first)
+            if (offset == 0 && gap.isNotEmpty() || offset > 0 && (gap.isEmpty() || gap.any { !it.isWhitespace() && it !in ",，、.;；" })) return null
+            offset = segment.range.last + 1
+            val (startText, endText, suffix, parity) = segment.destructured
+            val start = startText.toInt()
+            val end = endText.toIntOrNull() ?: start
+            if (start in 1..30 && end in start..30) pending += start..end
+            if (suffix.isNotEmpty() || parity.isNotEmpty()) collect(parity)
+        }
+        if (offset != normalized.length) return null
+        collect("")
+        return weeks.toList()
+    }
+
     /**
      * 同一门课连续节次/相邻周次在教务系统里常拆成多条（如"高数 1-2节"和"高数 3-4节"是同一门连堂课），
-     * 这里把星期相同、周次相同、课程名+教室相同、节次相邻的合并成一条，课表格子才不会被切碎。
+     * 这里把星期、周次、课程名相同且节次相邻的记录合并成一条。
      */
-    private fun mergeAdjacent(courses: List<ParsedCourse>): List<ParsedCourse> {
+    internal fun mergeAdjacent(courses: List<ParsedCourse>): List<ParsedCourse> {
         val result = ArrayList<ParsedCourse>()
         courses.sortedWith(compareBy({ it.weekday }, { it.startPeriod })).forEach { course ->
             val previous = result.lastOrNull()

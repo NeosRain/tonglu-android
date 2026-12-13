@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.components.BackButton
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedContent
@@ -321,7 +322,7 @@ internal fun ClassNotePhotoPreview(name: String?, mediaFile: (String) -> File, c
     AnimatedContent(name, modifier = Modifier.fillMaxSize(), transitionSpec = { classNoteEnter togetherWith classNoteExit },
         label = "课堂照片预览") { photo ->
         if (photo != null) Column(Modifier.fillMaxSize().background(AppColors.CanvasOpaque)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar(Modifier.padding(horizontal = 16.dp)) {
                 BackButton(onClick = close, contentDescription = "返回笔记")
                 Text("照片", style = MaterialTheme.typography.titleMedium)
             }

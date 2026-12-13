@@ -1,7 +1,7 @@
 package cn.tonglu.app.ui
 
 enum class ThemeMode(val label: String) {
-    System("跟随系统"), Light("浅色"), Dark("深色")
+    System("跟随系统"), Light("浅色"), Dark("暗夜模式")
 }
 
 internal fun resolveDark(mode: ThemeMode, systemDark: Boolean): Boolean = when (mode) {

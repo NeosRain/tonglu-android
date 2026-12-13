@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -135,7 +136,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
     val scroll = key(selectedMethod, showVerified) { rememberScrollState() }
     Surface(Modifier.fillMaxSize(), color = AppColors.Canvas, contentColor = AppColors.TextPrimary) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                 BackButton(onClick = onBack)
                 Text("校园身份", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 if (sessionId != null && !showVerified) {

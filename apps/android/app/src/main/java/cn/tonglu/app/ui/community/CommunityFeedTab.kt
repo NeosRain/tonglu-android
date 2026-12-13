@@ -8,7 +8,6 @@ internal enum class CommunityHomeTab(val savedValue: String, val label: Int) {
     Following("following", R.string.community_following),
     Recommended("recommended", R.string.community_headlines),
     Hot("hot", R.string.community_hot),
-    Topics("topics", R.string.community_topics),
     Circles("circles", R.string.community_circles),
 }
 

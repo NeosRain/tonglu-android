@@ -13,6 +13,7 @@ internal class PullRefreshMachine<Quote>(
         val spinning: Boolean,
         val deadlineMillis: Long?,
         val quote: Quote?,
+        val reading: Boolean,
     )
 
     private enum class Gesture { Idle, Pulling, Pushing, Cancelled }
@@ -21,11 +22,12 @@ internal class PullRefreshMachine<Quote>(
     private var offsetPx = 0f
     private var deadlineMillis: Long? = null
     private var quote = initialQuote
+    private var reading = false
 
     val state: State<Quote>
         get() = State(
             offsetPx, gesture == Gesture.Pulling || gesture == Gesture.Pushing,
-            deadlineMillis != null && offsetPx > 0f, deadlineMillis, quote,
+            deadlineMillis != null && offsetPx > 0f, deadlineMillis, quote, reading,
         )
 
     // 正位移是列表滚到顶部后剩下的拖动。负位移先交给下拉区消耗。
@@ -34,7 +36,10 @@ internal class PullRefreshMachine<Quote>(
         val previous = offsetPx
         val movement = if (deltaPx > 0f) deltaPx * 0.5f else deltaPx
         offsetPx = (previous + movement).coerceIn(0f, heightPx)
-        if (offsetPx != previous) gesture = if (deltaPx > 0f) Gesture.Pulling else Gesture.Pushing
+        if (offsetPx != previous) {
+            reading = false
+            gesture = if (deltaPx > 0f) Gesture.Pulling else Gesture.Pushing
+        }
         return offsetPx - previous
     }
 
@@ -50,7 +55,7 @@ internal class PullRefreshMachine<Quote>(
             offsetPx = if (pulling) heightPx else 0f
             return false
         }
-        if (offsetPx < triggerPx) {
+        if (!pulling || offsetPx < triggerPx) {
             offsetPx = 0f
             return false
         }
@@ -66,14 +71,20 @@ internal class PullRefreshMachine<Quote>(
 
     fun pageFinished() {
         deadlineMillis = null
+        reading = offsetPx > 0f && gesture == Gesture.Idle
+    }
+
+    fun readingFinished() {
+        if (!reading) return
+        reading = false
         offsetPx = 0f
-        if (gesture != Gesture.Idle) gesture = Gesture.Cancelled
     }
 
     fun timeout(nowMillis: Long): String? {
         val deadline = deadlineMillis ?: return null
         if (nowMillis < deadline) return null
-        pageFinished()
+        deadlineMillis = null
+        if (!state.dragging) offsetPx = 0f
         return "网络不太好，稍后再下拉试试"
     }
 
@@ -81,3 +92,5 @@ internal class PullRefreshMachine<Quote>(
         if (quote != null) this.quote = quote
     }
 }
+
+internal fun quoteReadingMillis(text: String): Long = maxOf(1_500L, text.trim().length * 100L)

@@ -91,7 +91,7 @@ class BooksPreviewActivity : ComponentActivity() {
                                 true, stats, example = true, onBack = ::finish)
                             "publish", "发布" -> BookPublish(null, listOf(course, "大学英语"), course,
                                 onBack = ::finish, onCampus = {}, onSaved = {}, exampleBook = metadata)
-                            "mine", "我的" -> BooksMine(null, 0, ::finish, {}, {}, {}, examples = titles)
+                            "mine", "我的" -> BooksMine(null, 0, ::finish, {}, {}, {}, {}, examples = titles)
                             else -> BooksHome(null, null, 0, ::finish, {}, {}, {}, {}, { _, _ -> }, examples = titles)
                         }
                     }

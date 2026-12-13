@@ -41,7 +41,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.lens
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.heightIn
+import cn.tonglu.app.ui.AppColors
 import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
@@ -49,6 +52,28 @@ import com.kyant.backdrop.shadow.Shadow
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
+
+/** 流式页面由父容器处理安全区。共用行插槽保留左侧返回、标题或搜索和右侧操作的顺序。 */
+@Composable
+internal fun GlassTopBar(
+    modifier: Modifier = Modifier,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    containerColor: Color = AppColors.SurfaceGlass,
+    navigation: (@Composable () -> Unit)? = null,
+    actions: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Row(
+        modifier.fillMaxWidth().background(containerColor)
+            .heightIn(min = GlassTokens.TopBarHeightDp.dp),
+        horizontalArrangement = horizontalArrangement,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        navigation?.invoke()
+        content()
+        actions?.invoke(this)
+    }
+}
 
 /**
  * 液态玻璃顶栏容器。
@@ -129,7 +154,7 @@ fun GlassTopBar(
     // 同底栏：口径统一在 GlassTokens.DarkGlass，不单独读系统夜间
     val statusHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val isLight = !GlassTokens.DarkGlass
-    val containerColor = if (isLight) GlassTokens.ContainerLight else GlassTokens.ContainerDark
+    val containerColor = AppColors.SurfaceGlass
     val hairline = (if (isLight) Color.Black else Color.White).copy(alpha = if (isLight) .07f else .10f)
 
     Box(
@@ -141,7 +166,7 @@ fun GlassTopBar(
                 shape = { RectangleShape },
                 effects = {
                     vibrancy()
-                    blur(28.dp.toPx())
+                    blur(GlassTokens.TopBarBlurDp.dp.toPx())
                 },
                 highlight = { Highlight.Default.copy(alpha = 0f) },
                 shadow = { Shadow(alpha = 0f) },

@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.tools
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,16 +28,23 @@ import cn.tonglu.app.ui.ToolPreferences
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
 
 @Composable
 internal fun HomeToolShortcuts(shortcuts: List<ToolEntry>, onOpen: (ToolEntry) -> Unit, openingServiceId: String?) {
-    Row(Modifier.fillMaxWidth()) {
-        shortcuts.forEach { entry -> key(entry.id) {
-            ToolTile(entry, onOpen, Modifier.weight(1f), openingServiceId == entry.id)
-        } }
-        repeat(ToolCatalog.maxShortcuts - shortcuts.size) { Spacer(Modifier.weight(1f)) }
-        ToolTile(ToolCatalog.classroom, onOpen, Modifier.weight(1f))
-        ToolTile(ToolCatalog.allTools, onOpen, Modifier.weight(1f))
+    val request = ToolCatalog.homeSiteRequest(LocalSchoolNavigation.current?.school, shortcuts)
+    Column {
+        Row(Modifier.fillMaxWidth()) {
+            shortcuts.forEach { entry -> key(entry.id) {
+                ToolTile(entry, onOpen, Modifier.weight(1f), openingServiceId == entry.id)
+            } }
+            repeat(ToolCatalog.maxShortcuts - shortcuts.size) { Spacer(Modifier.weight(1f)) }
+            ToolTile(ToolCatalog.classroom, onOpen, Modifier.weight(1f))
+            ToolTile(ToolCatalog.allTools, onOpen, Modifier.weight(1f))
+        }
+        if (request != null) TextButton(onClick = { onOpen(request) }, modifier = Modifier.fillMaxWidth()) {
+            Text("校园网站 · 即将支持", color = AppColors.TextSecondary)
+        }
     }
 }
 
@@ -55,7 +63,7 @@ internal fun AllToolsScreen(
     val classroomMatch = ToolCatalog.classroomMatch(search)
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                 BackButton(onClick = onClose)
                 Text("全部工具", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 TextButton(
@@ -105,7 +113,9 @@ internal fun AllToolsScreen(
 @Composable
 internal fun ToolTile(entry: ToolEntry, onOpen: (ToolEntry) -> Unit, modifier: Modifier, opening: Boolean = false) {
     val shape = RoundedCornerShape(12.dp)
-    val fill = entry.tone.color(AppTheme.darkState)
+    val schools = LocalSchoolNavigation.current
+    val status = entry.destination.schoolFeature?.let { schools?.access(it)?.label }
+    val fill = if (status == null) entry.tone.color(AppTheme.darkState) else AppColors.ChipIdle
     val source = rememberLaunchSource(entry.id, 12.dp, fill)
     Column(
         modifier.heightIn(min = 48.dp).clip(shape)
@@ -119,22 +129,26 @@ internal fun ToolTile(entry: ToolEntry, onOpen: (ToolEntry) -> Unit, modifier: M
             Modifier.size(44.dp).launchOrigin(source).background(fill, shape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(entry.icon, contentDescription = null, tint = AppColors.OnAccent, modifier = Modifier.size(22.dp))
+            Icon(entry.icon, contentDescription = null, tint = if (status == null) AppColors.OnAccent else AppColors.TextSecondary,
+                modifier = Modifier.size(22.dp))
         }
         Text(entry.title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = AppColors.TextPrimary)
+        status?.let { Text(it, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, color = AppColors.TextSecondary) }
     }
 }
 
 @Composable
 internal fun CampusWebsitesScreen(preferences: ToolPreferences, onOpen: (ToolEntry) -> Unit, onClose: () -> Unit) {
+    val schools = LocalSchoolNavigation.current
     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        GlassTopBar {
             BackButton(onClick = onClose)
             Text("校园网站", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-            items(ToolCatalog.websiteEntries.filter(preferences::isVisible), key = { it.id }) { entry ->
+            items(preferences.websites.filter(preferences::isVisible), key = { it.id }) { entry ->
                 val service = (entry.destination as ToolDestination.Service).service
+                val status = entry.destination.schoolFeature?.let { schools?.access(it)?.label }
                 val source = rememberLaunchSource(entry.id, 12.dp)
                 Surface(
                     onClick = { source.launch { onOpen(entry) } },
@@ -147,10 +161,10 @@ internal fun CampusWebsitesScreen(preferences: ToolPreferences, onOpen: (ToolEnt
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(entry.icon, null, tint = AppColors.AccentInk)
+                        Icon(entry.icon, null, tint = if (status == null) AppColors.AccentInk else AppColors.TextSecondary)
                         Column {
                             Text(entry.title, color = AppColors.TextPrimary, style = MaterialTheme.typography.bodyLarge)
-                            Text(service.desc, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                            Text(status ?: service.desc, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

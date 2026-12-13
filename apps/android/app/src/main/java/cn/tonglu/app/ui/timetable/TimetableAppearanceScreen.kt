@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.timetable
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -59,8 +60,6 @@ import cn.tonglu.app.ui.components.FilledPillSegments
 import cn.tonglu.app.ui.theme.ThemeAccent
 import cn.tonglu.app.ui.theme.ThemeWallpaperHost
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.squircle.squircleClip
 import java.io.IOException
 import kotlin.math.roundToInt
 
@@ -71,7 +70,6 @@ internal fun TimetableAppearanceScreen(
     termStart: String?,
     currentWeek: Int?,
     onClose: () -> Unit,
-    expanded: Boolean = false,
 ) {
     val settings = appearance.settings
     val scope = rememberCoroutineScope()
@@ -83,7 +81,7 @@ internal fun TimetableAppearanceScreen(
     val pickPhoto = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
         if (uri != null) cropUri = uri
     }
-    val viewport = (if (expanded) appearance.expandedViewport else appearance.compactViewport)
+    val viewport = appearance.compactViewport
         .takeIf { it.width > 0 && it.height > 0 }
     val weekCourses = remember(allCourses, currentWeek) {
         allCourses.filter { currentWeek == null || it.activeInWeek(currentWeek) }
@@ -106,7 +104,7 @@ internal fun TimetableAppearanceScreen(
                 ?: (maxWidth / (maxHeight - 144.dp).coerceAtLeast(160.dp))
             val previewMaxHeight = (maxHeight - 144.dp).coerceAtLeast(80.dp)
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(end = 16.dp)) {
                     BackButton(onClick = close, enabled = !resetting)
                     Text("课表外观", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 }
@@ -116,7 +114,7 @@ internal fun TimetableAppearanceScreen(
                         .heightIn(max = previewMaxHeight),
                 )
                 AppearanceSettingsList(Modifier.weight(1f)) {
-                    Text("背景来源", style = MaterialTheme.typography.titleSmall)
+                    Text("首页课表卡片背景", style = MaterialTheme.typography.titleSmall)
                     FilledPillSegments(listOf("跟随主题", "纯色", "图片"), settings.background.ordinal, !resetting) { index ->
                         notice = null
                         customOpen = false
@@ -241,7 +239,7 @@ private fun TimetableAppearancePreview(
     termStart: String?,
     modifier: Modifier = Modifier,
 ) {
-    ThemeWallpaperHost(modifier.squircleClip(CardDefaults.CornerRadius).layout { measurable, constraints ->
+    ThemeWallpaperHost(modifier.clip(RoundedCornerShape(22.dp)).layout { measurable, constraints ->
         val card = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
         val bottom = card[TimetablePreviewBottom]
         val height = if (bottom == AlignmentLine.Unspecified) card.height else bottom

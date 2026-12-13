@@ -11,9 +11,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CommunityHomeTest {
-    @Test fun textCardPaletteIsStableForPositiveAndNegativeHashes() {
+    @Test fun `正负哈希的社区文字卡稳定选择两种预设`() {
+        // 场景：按名称生成社区文字卡，正负哈希都稳定映射到新主题。
         val names = listOf("食堂", "吐槽", "校园学习资料互助")
-        val expected = listOf(AppPalette.Moss, AppPalette.Ember, AppPalette.Mist)
+        val expected = listOf(AppPalette.Persimmon, AppPalette.Persimmon, AppPalette.Porcelain)
         assertEquals(expected, names.map(::communityTextCardPalette))
     }
 
@@ -21,14 +22,14 @@ class CommunityHomeTest {
         assertEquals(CommunityHomeTab.Following, restoreCommunityHomeTab("following"))
         assertEquals(CommunityHomeTab.Recommended, restoreCommunityHomeTab("recommended"))
         assertEquals(CommunityHomeTab.Hot, restoreCommunityHomeTab("hot"))
-        assertEquals(CommunityHomeTab.Topics, restoreCommunityHomeTab("topics"))
+        assertEquals(CommunityHomeTab.Recommended, restoreCommunityHomeTab("topics"))
         assertEquals(CommunityHomeTab.Circles, restoreCommunityHomeTab("circles"))
     }
 
     @Test fun channelsUseTheRequestedSwipeOrder() {
         assertEquals(
             listOf(CommunityHomeTab.Following, CommunityHomeTab.Recommended, CommunityHomeTab.Hot,
-                CommunityHomeTab.Topics, CommunityHomeTab.Circles),
+                CommunityHomeTab.Circles),
             communityFeedTabs,
         )
     }

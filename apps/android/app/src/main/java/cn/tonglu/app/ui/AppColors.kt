@@ -75,7 +75,6 @@ internal fun noticeBackground(light: Color, isDark: Boolean = AppTheme.darkState
 internal fun noticeForeground(light: Color, isDark: Boolean = AppTheme.darkState): Color =
     if (isDark) lerp(light, AppColors.OnAccent, 0.62f) else light
 
-// 色带、强调文字、页面及卡片取自 apps/web/public/brand/theme.css。
 internal data class PaletteColors(
     val canvas: Color,
     val surface: Color,
@@ -84,61 +83,57 @@ internal data class PaletteColors(
     val accent: Color,
     val accentInk: Color,
     val header: Color,
+    val surfaceGlass: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textMuted: Color,
+    val danger: Color,
+    val courseGlass: Color,
 ) {
     val headerInk: Color get() = headerForeground(header)
 }
 
-internal enum class AppPalette(val label: String, private val light: PaletteColors, private val dark: PaletteColors) {
-    Moss("苔林绿",
+private val obsidian = PaletteColors(
+    canvas = Color(0xFF090B10), surface = Color(0xFF121621), chipIdle = Color(0xFF171D2D),
+    divider = Color(0xFF262E44), accent = Color(0xFF6941FF),
+    accentInk = Color(0xFFA996FF), header = Color(0xFF1F1947),
+    surfaceGlass = Color(0xCC171C2B), textPrimary = Color(0xFFF2F5FA),
+    textSecondary = Color(0xFFA8B3C7), textMuted = Color(0xFF8592AA), danger = Color(0xFFF26B7A),
+    courseGlass = Color(0xFF121621).copy(alpha = .58f),
+)
+
+internal enum class AppPalette(val label: String, private val light: PaletteColors) {
+    Porcelain("晴空瓷蓝",
         PaletteColors(
-            canvas = Color(0xFFEEF2EC), surface = Color.White, chipIdle = Color(0xFFF4F6F2),
-            divider = Color(0xFFDFE5DC), accent = Color(0xFF2F7D5B),
-            accentInk = Color(0xFF27694D), header = Color(0xFF2F7D5B),
-        ),
-        PaletteColors(
-            canvas = Color(0xFF111713), surface = Color(0xFF18211B), chipIdle = Color(0xFF202A23),
-            divider = Color(0xFF2B372F), accent = Color(0xFF40805C),
-            // 深色色带用主色的暗调，和深色页面自然过渡；白字压上去仍 ≥12:1。
-            accentInk = Color(0xFF6CC39A), header = Color(0xFF1F3A2B),
-        ),
-    ),
-    Mist("雾蓝",
-        PaletteColors(
-            canvas = Color(0xFFEDF1F7), surface = Color.White, chipIdle = Color(0xFFF4F6FA),
-            divider = Color(0xFFE1E6EE), accent = Color(0xFF3A63C9),
-            accentInk = Color(0xFF345DBF), header = Color(0xFF3A63C9),
-        ),
-        PaletteColors(
-            canvas = Color(0xFF121722), surface = Color(0xFF1A2130), chipIdle = Color(0xFF222A3A),
-            divider = Color(0xFF2C3547), accent = Color(0xFF5472BB),
-            accentInk = Color(0xFF8AABFB), header = Color(0xFF22395A),
+            canvas = Color(0xFFF2F6FC), surface = Color.White, chipIdle = Color(0xFFE7EEF8),
+            divider = Color(0xFFD8E3F2), accent = Color(0xFF1B64F2),
+            accentInk = Color(0xFF1452CC), header = Color(0xFF1B64F2),
+            surfaceGlass = Color(0xCCFFFFFF), textPrimary = Color(0xFF0F172A),
+            textSecondary = Color(0xFF334155), textMuted = Color(0xFF58677E), danger = Color(0xFFD9383A),
+            courseGlass = Color.White.copy(alpha = .62f),
         ),
     ),
-    Ember("暖灰橙",
+    Persimmon("暖纸丹柿",
         PaletteColors(
-            canvas = Color(0xFFF2F1EF), surface = Color.White, chipIdle = Color(0xFFF6F5F3),
-            divider = Color(0xFFE5E2DD), accent = Color(0xFFBD5122),
-            accentInk = Color(0xFFA84118), header = Color(0xFFD35F2A),
-        ),
-        PaletteColors(
-            canvas = Color(0xFF171512), surface = Color(0xFF211E1A), chipIdle = Color(0xFF2A2621),
-            divider = Color(0xFF38332C), accent = Color(0xFFB05E36),
-            accentInk = Color(0xFFF08A58), header = Color(0xFF3B2418),
+            canvas = Color(0xFFF6F1E8), surface = Color(0xFFFFFDF9), chipIdle = Color(0xFFEDE6DA),
+            divider = Color(0xFFE2D8C8), accent = Color(0xFFC4451C),
+            accentInk = Color(0xFFA83712), header = Color(0xFFC4451C),
+            surfaceGlass = Color(0xCCFFFDF8), textPrimary = Color(0xFF1E1915),
+            textSecondary = Color(0xFF4A4038), textMuted = Color(0xFF695D52), danger = Color(0xFFC73232),
+            courseGlass = Color(0xFFFFFDF9).copy(alpha = .70f),
         ),
     );
 
-    fun colors(isDark: Boolean): PaletteColors = if (isDark) dark else light
+    fun colors(isDark: Boolean): PaletteColors = if (isDark) obsidian else light
 }
 
 internal fun restoreAppPalette(stored: String?): AppPalette =
-    AppPalette.entries.firstOrNull { it.name == stored } ?: AppPalette.Moss
+    AppPalette.entries.firstOrNull { it.name == stored } ?: AppPalette.Porcelain
 
 internal object DarkPalette {
-    val Danger: Color = Color(0xFFE06C6C)
-    val TextPrimary: Color = Color(0xFFEDEFF3)
-    val TextSecondary: Color = Color(0xFFA8AEBA)
-    val TextMuted: Color = Color(0xFF8A919D)
-    val NavInactive: Color = Color(0xFF9AA1AC)
+    val TextPrimary = obsidian.textPrimary
+    val TextSecondary = obsidian.textSecondary
+    val NavInactive = obsidian.textMuted
 }
 
 internal fun headerForeground(header: Color): Color =
@@ -156,17 +151,17 @@ object AppColors {
     val Surface: Color get() = ThemeCanvas.resolveCard(SurfaceOpaque, dark)
     val SurfaceOpaque: Color get() = palette.surface
     val ChipIdle: Color get() = palette.chipIdle
-    val Accent: Color get() = ThemeAccent.resolve(palette.accent, dark)
-    val AccentInk: Color get() = if (ThemeAccent.isCustom) {
-        if (dark) lerp(Accent, Color.White, .65f) else Accent
-    } else palette.accentInk
-    val Header: Color get() = if (ThemeAccent.isCustom) Accent else palette.header
+    val SurfaceGlass: Color get() = palette.surfaceGlass
+    val CourseGlass: Color get() = palette.courseGlass
+    val Accent: Color get() = if (dark) palette.accent else ThemeAccent.resolve(palette.accent, false)
+    val AccentInk: Color get() = if (!dark && ThemeAccent.isCustom) Accent else palette.accentInk
+    val Header: Color get() = if (!dark && ThemeAccent.isCustom) Accent else palette.header
     val OnHeader: Color get() = headerForeground(Header)
     val OnAccent: Color get() = Color.White
-    val Danger: Color get() = if (dark) DarkPalette.Danger else Color(0xFFD14343)
-    val TextPrimary: Color get() = if (dark) DarkPalette.TextPrimary else Color(0xFF17181C)
-    val TextSecondary: Color get() = if (dark) DarkPalette.TextSecondary else Color(0xFF3E4247)
-    val TextMuted: Color get() = if (dark) DarkPalette.TextMuted else Color(0xFF858B96)
-    val NavInactive: Color get() = if (dark) DarkPalette.NavInactive else Color(0xFF535B66)
+    val Danger: Color get() = palette.danger
+    val TextPrimary: Color get() = palette.textPrimary
+    val TextSecondary: Color get() = palette.textSecondary
+    val TextMuted: Color get() = palette.textMuted
+    val NavInactive: Color get() = palette.textMuted
     val Divider: Color get() = palette.divider
 }

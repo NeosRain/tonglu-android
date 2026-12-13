@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.competition
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.data.CampusServices
 
 import cn.tonglu.app.ui.AppColors
@@ -52,6 +53,9 @@ import cn.tonglu.app.data.TongluApi
 import cn.tonglu.app.data.competition.Competition
 import cn.tonglu.app.data.competition.competitionOpenForRegistration
 import cn.tonglu.app.data.competition.CompetitionCatalog
+import cn.tonglu.app.data.competition.forSchool
+import cn.tonglu.app.data.school.hasCampusSites
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.data.competition.CompetitionCountdown
 import cn.tonglu.app.data.competition.CompetitionDeadline
 import cn.tonglu.app.data.competition.CompetitionKind
@@ -94,8 +98,10 @@ internal fun CompetitionScreen(
     val scope = rememberCoroutineScope()
     val store = remember { CompetitionSubscriptionStore.get(context) }
 
-    val catalog by CompetitionCatalog.catalog.collectAsState()
-    val catalogError by CompetitionCatalog.error.collectAsState()
+    val school = LocalSchoolNavigation.current?.school
+    val directory = remember(school?.id) { CompetitionCatalog(school?.id) }
+    val catalog by directory.catalog.collectAsState()
+    val catalogError by directory.error.collectAsState()
     val subs by store.subscriptions.collectAsState()
     val message by store.message.collectAsState()
     var loading by remember { mutableStateOf(false) }
@@ -105,27 +111,24 @@ internal fun CompetitionScreen(
     suspend fun refresh() {
         loading = true
         try {
-            CompetitionCatalog.sync(context, api)
+            directory.sync(context, api)
             if (bearer != null) store.refresh(api, bearer)
         } finally { loading = false }
     }
-    LaunchedEffect(bearer) {
-        CompetitionCatalog.prime(context)
+    LaunchedEffect(bearer, directory) {
+        directory.prime(context)
         refresh()
     }
 
     val items = remember(catalog) { catalog?.items.orEmpty() }
-    val mySubs = subs ?: emptyList()
+    val mySubs = subs.orEmpty().forSchool(school?.id)
     val todayMillis = remember { System.currentTimeMillis() }
     // 推测是纯函数（见文件末尾 CompetitionForecastRules），目录一变就重算一次。
     val forecasts = remember(items, todayMillis) { CompetitionForecastRules.forecast(items, todayMillis) }
 
     Column(Modifier.fillMaxSize().background(PageBg).safeDrawingPadding()) {
-        Row(
-            Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 4.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BackButton(onClick = onClose, tint = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary))
+        GlassTopBar(Modifier.padding(horizontal = 4.dp)) {
+            BackButton(onClick = onClose)
             Text("竞赛与日程", color = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary), fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             TextButton(enabled = !loading, onClick = { scope.launch { refresh() } }) { Text(if (loading) "同步中…" else "刷新") }
         }
@@ -143,7 +146,7 @@ internal fun CompetitionScreen(
                 ) else HintCard(if (loading) "正在同步…" else "赛事详情暂不可用")
                 return@Column
             }
-            Surface(color = CardBg, shape = RoundedCornerShape(16.dp)) {
+            if (school.hasCampusSites()) Surface(color = CardBg, shape = RoundedCornerShape(16.dp)) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Icon(Icons.Outlined.Wifi, null, tint = Accent, modifier = Modifier.size(24.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -190,9 +193,10 @@ internal fun CompetitionScreen(
                 HintCard(
                     if (loading) "正在同步…"
                     else if (catalogError != null) "暂时无法取得赛事目录。"
-                    else "平台尚未发布赛事目录，不代表学校没有比赛。可先查看学校双创平台的原公告。"
+                    else if (school.hasCampusSites()) "平台尚未发布赛事目录，不代表学校没有比赛。可先查看学校双创平台的原公告。"
+                    else "暂无本校赛事目录。"
                 )
-                TextButton(onClick = { onOpenUrl(CampusServices.SC_URL) }) {
+                if (school.hasCampusSites()) TextButton(onClick = { onOpenUrl(CampusServices.SC_URL) }) {
                     Text("查看学校双创平台（需校园网）")
                 }
             } else {
@@ -263,7 +267,7 @@ internal fun CompetitionScreen(
             Spacer(Modifier.height(16.dp))
             SectionTitle("赛事原公告")
             HintCard("报名资格、校内选拔与截止时间以原公告为准。这些入口不表示当前正在报名。")
-            TextButton(onClick = { onOpenUrl(CampusServices.SC_URL) }) {
+            if (school.hasCampusSites()) TextButton(onClick = { onOpenUrl(CampusServices.SC_URL) }) {
                 Text("${CampusServices.LEGACY_SCHOOL_NAME}双创平台（需校园网）")
             }
             TextButton(onClick = { onOpenUrl("https://www.cms.org.cn/index.php/Home/comp/comp/cid/16.html") }) {

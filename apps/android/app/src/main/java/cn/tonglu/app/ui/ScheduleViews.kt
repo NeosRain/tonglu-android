@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -118,6 +119,7 @@ import cn.tonglu.app.data.PeriodTable
 import cn.tonglu.app.data.ScheduleBoard
 import cn.tonglu.app.data.ScheduleText
 import cn.tonglu.app.data.WeekSpec
+import cn.tonglu.app.ui.home.backToWeek
 import cn.tonglu.app.data.theme.TimetableAppearance
 import kotlin.math.abs
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
@@ -400,13 +402,25 @@ internal fun CompactTimetableFrame(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     MiuixCard(
-        modifier = modifier,
+        modifier = modifier.clip(RoundedCornerShape(22.dp)),
+        cornerRadius = 22.dp,
         insideMargin = PaddingValues(0.dp),
         colors = MiuixCardDefaults.defaultColors(color = AppColors.Surface, contentColor = AppColors.TextPrimary),
     ) {
-        TimetableBackdrop(settings, photo, AppColors.Surface, Modifier.fillMaxWidth().onSizeChanged(onSizeChanged)) {
+        TimetableBackdrop(
+            settings.forSurface(homeCard = true), photo, AppColors.Surface,
+            Modifier.fillMaxWidth().onSizeChanged(onSizeChanged), courseGlass = AppColors.CourseGlass,
+        ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
-                TimetableCardHeading(weekLabel, actions)
+                TimetableCardHeading(weekLabel) {
+                    backToWeek(selectedWeek, currentWeek, onWeekChange)?.let { select ->
+                        TextButton(onClick = select) {
+                            TimetableLabel("回到本周", timetableHeadingInk(AppColors.AccentInk),
+                                style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    actions()
+                }
                 Spacer(Modifier.height(4.dp))
                 WeekChips(selectedWeek, currentWeek, onWeekChange, Modifier.padding(horizontal = 6.dp))
                 Spacer(Modifier.height(6.dp))
@@ -453,6 +467,8 @@ internal fun TimetableCard(
     // 示例成绩必须在入口上就看得出来（示例数据三处打标的红线之一），降权不能把标记弄丢。
     scoreDemo: Boolean = false,
     onAppearance: (() -> Unit)? = null,
+    scoreStatus: String? = null,
+    importActions: (@Composable () -> Unit)? = null,
 ) {
     var dragAcc by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
@@ -502,7 +518,11 @@ internal fun TimetableCard(
         actions = {
             onOpenScores?.let { open ->
                 TextButton(onClick = open) {
-                    TimetableScoreLabel(scoreDemo)
+                    if (scoreStatus == null) TimetableScoreLabel(scoreDemo)
+                    else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        TimetableLabel("成绩", timetableHeadingInk(AppColors.TextSecondary), style = MaterialTheme.typography.bodySmall)
+                        TimetableLabel(scoreStatus, timetableHeadingInk(AppColors.TextSecondary), style = MaterialTheme.typography.labelSmall)
+                    }
                 }
             }
             TimetableActions(
@@ -525,6 +545,7 @@ internal fun TimetableCard(
             CourseDetailDialog(it, allCourses, weekFilter.takeIf { week -> week > 0 } ?: currentWeek,
                 onDeleteCourse, onEditCourse) { selectedCourse = null }
         }
+        importActions?.invoke()
         Spacer(Modifier.height(6.dp))
         // 拖拽把手：手势只认小横条周围的 48dp 点击区，
         // 横条左右两侧不响应 —— 2026-10-10 用户反馈：之前挂在 fillMaxWidth 的 Column 上，
@@ -605,14 +626,15 @@ internal fun FullscreenTimetableDialog(
     var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
     val appearancePage: (@Composable () -> Unit)? = if (appearanceOpen && appearance != null) {
         { TimetableAppearanceScreen(appearance, allCourses, termStart, currentWeek,
-            onClose = { appearanceOpen = false }, expanded = true) }
+            onClose = { appearanceOpen = false }) }
     } else null
     AnimatedTimetableWindow(originBounds = originBounds, returnBounds = returnBounds,
         onDismiss = { onDismiss(); afterClose?.invoke() }, foreground = appearancePage) { close, dragHandle ->
         TimetableBackdrop(
-            appearance?.settings ?: TimetableAppearance(), appearance?.photo, AppColors.SurfaceOpaque,
-            Modifier.fillMaxSize().blurScrimUnderlay(courseUnderlay::progress)
-                .background(AppColors.SurfaceOpaque).onSizeChanged { appearance?.expandedViewport = it },
+            (appearance?.settings ?: TimetableAppearance()).forSurface(homeCard = false),
+            photo = null, themeSurface = AppColors.CanvasOpaque,
+            modifier = Modifier.fillMaxSize().blurScrimUnderlay(courseUnderlay::progress)
+                .background(AppColors.CanvasOpaque),
         ) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
                 // 顶部灰色把手：**唯一**响应拖拽的地方 —— 往下拖收起，点一下也收起。
@@ -717,9 +739,9 @@ private fun CourseManagementDialog(courses:List<CourseDto>,onAdd:()->Unit,onEdit
         Surface(Modifier.fillMaxSize().overlayMotion(motion,fade=false).blurScrimUnderlay(courseUnderlay::progress),
             color=AppColors.CanvasOpaque,contentColor=AppColors.TextPrimary) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                GlassTopBar(Modifier.padding(horizontal=12.dp)) {
                     Text("课程管理",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge)
-                    IconButton(onClick=onAdd) { Icon(Icons.Outlined.Add,"添加课程") }
+                    IconButton(onClick=onAdd) { Icon(Icons.Outlined.Add,"添加课程", modifier = Modifier.size(18.dp)) }
                     BackButton(onClick = { motion.requestClose() }, contentDescription = "关闭课程管理")
                 }
                 TextField(query,onValueChange={query=it},label={Text("搜索课程、老师或教室")},singleLine=true,

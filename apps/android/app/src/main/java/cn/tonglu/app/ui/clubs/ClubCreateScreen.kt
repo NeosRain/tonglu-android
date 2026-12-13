@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.clubs
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -103,10 +104,7 @@ internal fun ClubCreateScreen(
                 .padding(horizontal = 16.dp)
         ) {
             // ---- 顶栏：返回 + 标题（表单页不做玻璃顶栏，阅读优先——DESIGN-SYSTEM §2「编辑」行） ----
-            Row(
-                Modifier.fillMaxWidth().height(56.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            GlassTopBar {
                 BackButton(onClick = motion::requestClose)
                 Text("创建社团", color = AppColors.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             }

@@ -14,6 +14,9 @@ data class SchoolInfo(
     val aliases: List<String> = emptyList(),
     val campuses: List<SchoolCampus> = emptyList(),
     val cluster: String? = null,
+    val jwUrl: String? = null,
+    val jwSystem: String? = null,
+    val features: List<String>? = null,
 ) {
     internal val needsCampusChoice: Boolean get() = campuses.size > 1
 }
@@ -30,7 +33,7 @@ data class SchoolAssignment(
 data class SetSchoolRequest(val schoolId: String, val campusId: String? = null)
 
 internal enum class CommunityScope(val label: String, val query: String) {
-    SCHOOL("本校", "school"), CITY("同城", "city"), PROVINCE("辽宁", "province"),
+    SCHOOL("本校", "school"), PROVINCE("辽宁", "province"),
 }
 
 internal fun groupSchools(schools: List<SchoolInfo>, search: String): List<SchoolCity> {

@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
@@ -93,7 +94,7 @@ internal fun PersonalLibraryShelf(
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (showHeading) item("heading") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            GlassTopBar {
                 BackButton(onClick = onClose, contentDescription = "返回上一级")
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("我的书库", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)

@@ -114,6 +114,7 @@ internal fun TodayClassesCard(
     onEditCourse: (CourseDto) -> Unit,
     deletionWeek: Int?,
     onDeleteCourse: ((CourseDeletion) -> Unit)?,
+    importActions: (@Composable () -> Unit)? = null,
     footer: @Composable () -> Unit,
 ) {
     // 分钟刷新留在今日卡，课表网格继续使用自己的时间线。
@@ -144,7 +145,10 @@ internal fun TodayClassesCard(
             Text(ScheduleText.todayLabel(), style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
         }
         Spacer(Modifier.height(8.dp))
-        val paint = timetablePaint(appearance?.settings ?: TimetableAppearance(), AppColors.Surface)
+        val paint = timetablePaint(
+            (appearance?.settings ?: TimetableAppearance()).forSurface(homeCard = false),
+            AppColors.Surface,
+        )
         CompositionLocalProvider(LocalTimetablePaint provides paint) {
             Column(Modifier.fillMaxWidth()) {
                 val primary = AppColors.TextPrimary
@@ -180,7 +184,7 @@ internal fun TodayClassesCard(
                 val hasHighlight = highlight != null
                 if (courses.isEmpty()) {
                     Text("还没有导入课表", color = primary, style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (importActions != null) importActions() else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = onImport) { Text("教务导入") }
                         FilledTonalButton(onClick = onAdd) { Text("手动添加") }
                     }

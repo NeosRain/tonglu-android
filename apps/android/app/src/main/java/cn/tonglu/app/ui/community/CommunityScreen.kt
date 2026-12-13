@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.ui.glass.GlassTopBar
 import android.util.Log
 import android.widget.Toast
 
@@ -263,10 +264,12 @@ internal fun CommunityFeedStatus(
 
 @Composable
 internal fun CommunityPageHeader(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        BackButton(onClick = onBack)
+    GlassTopBar(
+        Modifier.padding(end = 12.dp),
+        navigation = { BackButton(onClick = onBack) },
+        actions = actions,
+    ) {
         Text(title, modifier = Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = AppColors.TextPrimary)
-        actions()
     }
     HorizontalDivider(color = AppColors.Divider)
 }
