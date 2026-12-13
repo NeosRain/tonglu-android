@@ -118,8 +118,7 @@ internal fun rememberPullRefreshQuote(): PullRefreshQuoteState {
 /**
  * 下拉刷新：往下一拉，顶部先转圈圈，转圈圈下面显示「一言」。
  *
- * 一言不再单独占一张卡（之前挂在「我的课表」右边太占地方），
- * 改成刷新的「奖励」——松手就换一条新的。
+ * 松手时预取下一条一言，本次阅读不等待预取。
  *
  * ## 必须给 topInset（踩过坑）
  * 玻璃顶栏是**叠加层**，覆盖顶部安全区和控件区。下拉区如果从自己 Box 的 y=0 起画，
@@ -156,14 +155,18 @@ internal fun PullRefreshQuote(
         if (pull.dragging) snap() else spring(stiffness = Spring.StiffnessMediumLow),
     )
     val offset = if (pull.dragging) pull.offsetPx else animatedOffset
-    val quote = pull.quote
+    var quote by remember(machine) { mutableStateOf(pull.quote) }
     val quoteAlpha by key(quote) {
         var visible by remember { mutableStateOf(quote == null) }
         LaunchedEffect(Unit) { visible = true }
         animateFloatAsState(if (visible) 1f else 0f, tween(180))
     }
 
-    fun publish() { pull = machine.state }
+    fun publish() {
+        pull = machine.state
+        // 状态归零后弹簧还在收起，保留这一帧的旧句直到下次拉开。
+        if (pull.offsetPx > 0f) quote = pull.quote
+    }
 
     LaunchedEffect(machine, quoteState.current) {
         machine.quoteArrived(quoteState.current)
@@ -171,9 +174,8 @@ internal fun PullRefreshQuote(
     }
 
     var sentence by remember(machine) { mutableStateOf<Job?>(null) }
-    LaunchedEffect(machine, pull.reading, quote) {
+    LaunchedEffect(machine, pull.reading) {
         if (pull.reading) {
-            sentence?.join()
             delay(quoteReadingMillis(quote?.text.orEmpty()))
             machine.readingFinished()
             publish()

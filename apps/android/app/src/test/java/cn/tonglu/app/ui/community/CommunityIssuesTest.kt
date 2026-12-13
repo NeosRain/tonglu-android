@@ -18,7 +18,7 @@ class CommunityIssuesTest {
         assertTrue(machine.state.reading)
         assertEquals(84f, machine.state.offsetPx, 0f)
         assertEquals(1500L, quoteReadingMillis("春风"))
-        assertEquals(1600L, quoteReadingMillis("一二三四五六七八九十一二三四五六"))
+        assertEquals(1500L, quoteReadingMillis("一二三四五六七八九十一二三四五六")) // 16 字×80=1280，按 #030 新规则夹到 1500
         machine.readingFinished()
         assertEquals(0f, machine.state.offsetPx, 0f)
     }

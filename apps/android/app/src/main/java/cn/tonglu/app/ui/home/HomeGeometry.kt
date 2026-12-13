@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui.home
 
+import cn.tonglu.app.ui.ContainerOrigin
+import cn.tonglu.app.ui.LaunchOriginTracker
 import cn.tonglu.app.ui.tools.ToolDestination
 
 internal fun homeClipTop(safeTop: Float, barBottom: Float, hidden: Float): Float =
@@ -29,3 +31,14 @@ internal val HomeWidgetId.tool: ToolDestination.Page?
     }
 
 internal fun examSheetOffset(height: Float, progress: Float) = height * (1f - progress)
+
+internal fun openHomeShortcut(
+    destination: ToolDestination,
+    tracker: LaunchOriginTracker,
+    widget: ContainerOrigin?,
+    open: () -> Unit,
+) {
+    // ToolTile 已登记图标，考试日历保留该来源，其他入口沿用整张快捷工具卡片。
+    if (destination != ToolDestination.Page.Exams) widget?.let(tracker::arm)
+    open()
+}

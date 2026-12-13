@@ -374,7 +374,11 @@ internal fun containerBackFrame(
 internal fun containerExit(
     start: ContainerFrame, target: Rect?, targetCorner: Float,
     geometry: Float, time: Float, reduced: Boolean, hasSnapshot: Boolean = false,
+    fadeIfMissing: Boolean = false,
 ): ContainerFrame {
+    if (target == null && fadeIfMissing) {
+        return start.copy(containerAlpha = start.containerAlpha * (1f - time), scrim = start.scrim * (1f - geometry))
+    }
     val bounds = when {
         reduced -> start.bounds
         target != null -> interpolateBounds(start.bounds, target, geometry)

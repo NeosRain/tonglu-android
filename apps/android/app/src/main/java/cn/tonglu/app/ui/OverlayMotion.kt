@@ -696,6 +696,7 @@ class OverlayMotionState internal constructor(
     private var positionalOrigin: Pair<Rect, Rect>? = null
     internal var dialogOrigin = Offset.Unspecified
     internal var legacyContainer = false
+    internal var fadeIfOriginMissing = false
     internal var launchedFromDialog = false
         private set
     internal var container = false
@@ -877,7 +878,8 @@ class OverlayMotionState internal constructor(
         if (!closing) return frame
         val t = exit.value
         return containerExit(frame, exitBounds?.translate(-at), source?.cornerPx ?: 0f,
-            closeEasing.transform(t), t, reducedMotion, hasSnapshot = snapshot != null)
+            closeEasing.transform(t), t, reducedMotion, hasSnapshot = snapshot != null,
+            fadeIfMissing = fadeIfOriginMissing)
     }
 
     internal fun sourceOpacity(): Float = if (containerReady) {
@@ -1015,6 +1017,7 @@ fun OverlayLayerHost(
     modifier: Modifier = Modifier,
     backEnabled: Boolean = true,
     dialog: Boolean = false,
+    fadeIfOriginMissing: Boolean = false,
     content: @Composable (requestClose: () -> Unit) -> Unit,
 ) {
     val motion = rememberOverlayMotion(
@@ -1022,7 +1025,9 @@ fun OverlayLayerHost(
         predictive = OverlayMotion.enabledState,
         selfDrag = dialog,
         backEnabled = backEnabled,
+        container = fadeIfOriginMissing,
     )
+    SideEffect { motion.fadeIfOriginMissing = fadeIfOriginMissing }
     // 进度只算一次，两处共用：这层自己拿去位移，下层拿去做视差。
     // 各算各的会出现「上层动了、下层慢半拍」（两个 animateFloatAsState 的起点不同）。
     //
@@ -1252,7 +1257,7 @@ internal fun Modifier.originContainer(
     if (frame.containerAlpha == 0f) return@drawWithContent
     if (!state.reducedMotion && (frame.contentAlpha < 1f || frame.bounds != Rect(Offset.Zero, size))) {
         val bounds = frame.bounds
-        drawRoundRect(containerColor.copy(alpha = 1f), topLeft = bounds.topLeft, size = bounds.size,
+        drawRoundRect(containerColor.copy(alpha = frame.containerAlpha), topLeft = bounds.topLeft, size = bounds.size,
             cornerRadius = CornerRadius(originRadius(bounds, frame.radius)))
     }
     if (frame.contentAlpha > 0f) drawContent()

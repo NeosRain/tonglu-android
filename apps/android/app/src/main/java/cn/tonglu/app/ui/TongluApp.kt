@@ -1588,7 +1588,10 @@ private fun TongluAppContent(
 
     // 考试日历与竞赛共用学习页和工具页入口。
     if (showExamCalendar) {
-        OverlayLayerHost(onClose = { closeLayer { showExamCalendar = false } }) { requestClose ->
+        OverlayLayerHost(
+            onClose = { closeLayer { showExamCalendar = false } },
+            fadeIfOriginMissing = true,
+        ) { requestClose ->
             ExamCalendarScreen(
                 store = examStore,
                 onClose = requestClose,

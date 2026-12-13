@@ -64,6 +64,9 @@ internal class TimetablePaint(
         return tile.copy(alpha = tile.alpha * appearance.opacity / 100f)
     }
 
+    fun accentBar(original: Color): Color? =
+        if (courseGlass != null) original.copy(alpha = 1f) else null
+
     fun headingInk(original: Color): TimetableLabelInk =
         labelInk(original, Color.Transparent, scrimAlpha = headerTint.alpha)
 

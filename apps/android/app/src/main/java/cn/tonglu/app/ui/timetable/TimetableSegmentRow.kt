@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.ContainerOrigin
+import cn.tonglu.app.ui.courseColor
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 
@@ -72,9 +73,12 @@ internal fun ReadOnlyCourseTile(
         onClick = { onTap(origin.capture()) },
         onLongClick = onLongPress,
     ) else Modifier
-    Box(
-        modifier.courseTile(timetableCourseFill(course.name)).then(interaction),
-    ) {
+    val paint = LocalTimetablePaint.current
+    val original = courseColor(course.name)
+    Box(modifier.courseTile(paint?.fill(original) ?: original).then(interaction)) {
+        paint?.accentBar(original)?.let { color ->
+            Spacer(Modifier.width(3.dp).fillMaxHeight().background(color))
+        }
         content()
         if (hiddenCount > 0) CourseOverlapBadge(hiddenCount, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp))
     }

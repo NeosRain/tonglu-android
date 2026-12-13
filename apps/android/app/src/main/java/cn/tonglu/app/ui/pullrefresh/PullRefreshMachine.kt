@@ -20,8 +20,17 @@ internal class PullRefreshMachine<Quote>(
 
     private var gesture = Gesture.Idle
     private var offsetPx = 0f
+        set(value) {
+            field = value
+            // 手势收回、阅读结束和超时都在下拉区收起后换句。
+            if (value == 0f) {
+                pendingQuote?.let { quote = it }
+                pendingQuote = null
+            }
+        }
     private var deadlineMillis: Long? = null
     private var quote = initialQuote
+    private var pendingQuote: Quote? = null
     private var reading = false
 
     val state: State<Quote>
@@ -89,8 +98,10 @@ internal class PullRefreshMachine<Quote>(
     }
 
     fun quoteArrived(quote: Quote?) {
-        if (quote != null) this.quote = quote
+        if (quote == null) return
+        if (offsetPx > 0f && this.quote != null) pendingQuote = quote
+        else this.quote = quote
     }
 }
 
-internal fun quoteReadingMillis(text: String): Long = maxOf(1_500L, text.trim().length * 100L)
+internal fun quoteReadingMillis(text: String): Long = (text.trim().length * 80L).coerceIn(1_500L, 2_500L)

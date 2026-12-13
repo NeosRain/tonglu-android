@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -52,12 +53,15 @@ internal fun AnimatedTimetableWindow(
     content: @Composable (close: () -> Unit, dragHandle: Modifier) -> Unit,
 ) {
     val motion = remember { Animatable(0f) }
+    val windowMotion = remember { TimetableWindowMotion() }
+    val exit = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val latestDismiss by rememberUpdatedState(onDismiss)
     val latestReturnBounds by rememberUpdatedState(returnBounds)
     val density = LocalDensity.current
     val closeThreshold = with(density) { 72.dp.toPx() }
-    var closing by remember { mutableStateOf(false) }
+    var exitStart by remember { mutableStateOf<TimetableFrame?>(null) }
+    var exitTarget by remember { mutableStateOf(Rect.Zero) }
     var opened by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
     var dragPixels by remember { mutableFloatStateOf(0f) }
@@ -66,17 +70,18 @@ internal fun AnimatedTimetableWindow(
     fun displayedProgress() = (motion.value - dragFraction).coerceIn(0f, 1f)
 
     val close: () -> Unit = {
-        if (!closing) {
-            closing = true
+        if (exitStart == null) {
+            // 以图层最后应用的几何为准。提交手势时 raw 可能已经变了。
+            exitStart = windowMotion.lastFrame
+            exitTarget = latestReturnBounds
             // 满屏课表是「课表」tab 最常用的二级界面：BACK、下拉收起、关闭按钮全走这里。
             // 收起动画结束窗口移除后，紧跟着的快速点击会命中刚露出来的顶栏 → 先开冷却。
             OverlayDismissGuard.arm()
             scope.launch {
-                // 接续手指当前所在位置，关闭按钮、返回键、下拖共用同一条反向动画。
-                val start = displayedProgress()
-                dragFraction = 0f
-                motion.snapTo(start)
-                motion.animateTo(0f, tween(280, easing = FastOutSlowInEasing))
+                if (exitStart != null) {
+                    motion.stop()
+                    exit.animateTo(1f, tween(OverlayMotion.CONTAINER_EXIT_MS, easing = FastOutSlowInEasing))
+                }
                 latestDismiss()
             }
         }
@@ -88,15 +93,8 @@ internal fun AnimatedTimetableWindow(
     // 这里叠一层自识别拖动（与阅读器/书架同一套 OverlayMotion），提交后走上面同一条 close。
     val edgeBack = rememberEdgeBackState()
     val predictiveBack = OverlayMotion.enabledState
-    val backProgress = rememberEdgeBackProgressState(edgeBack)
+    val backProgress = rememberEdgeBackProgressState(edgeBack, holdOnCommit = true)
     LaunchedEffect(Unit) { edgeBack.onCommit = { latestClose() } }
-
-    LaunchedEffect(Unit) {
-        // 与全屏层共用同一条打开时长上限（≤300ms）：这条窗口有自己的（无等待门）时间轴，
-        // 但同为「打开」，不能比别的入口更慢；曲线与几何/透明度写法保持不变。
-        motion.animateTo(1f, tween(OverlayMotion.CONTAINER_ENTER_MS, easing = FastOutSlowInEasing))
-        opened = true
-    }
 
     Dialog(
         onDismissRequest = close,
@@ -107,6 +105,12 @@ internal fun AnimatedTimetableWindow(
         ),
     ) {
         val view = LocalView.current
+        LaunchedEffect(windowMotion) {
+            windowMotion.enter { duration ->
+                motion.animateTo(1f, tween(duration, easing = FastOutSlowInEasing))
+                opened = true
+            }
+        }
         SideEffect {
             // 系统的窗口淡入/淡出不能叠加在卡片动画上，也不能在收起前恢复默认遮罩。
             (view.parent as? DialogWindowProvider)?.window?.let { window ->
@@ -120,7 +124,7 @@ internal fun AnimatedTimetableWindow(
             var accepted = false
             detectVerticalDragGestures(
                 onDragStart = {
-                    accepted = !closing && motion.value >= 0.999f && !motion.isRunning
+                    accepted = exitStart == null && motion.value >= 0.999f && !motion.isRunning
                     dragPixels = 0f
                 },
                 onDragEnd = {
@@ -156,29 +160,31 @@ internal fun AnimatedTimetableWindow(
         Box(
             Modifier.fillMaxSize()
                 .onSizeChanged { windowHeight = it.height.toFloat() }
-                .blurredScrim(.10f, view.dialogWindow(), progress = ::displayedProgress),
+                .drawWithContent {
+                    drawContent()
+                    windowMotion.onDrawn()
+                }
+                .blurredScrim(.10f, view.dialogWindow()) {
+                    exitStart?.let { it.scrim * (1f - exit.value) } ?: displayedProgress()
+                },
         ) {
             Box(
                 Modifier.fillMaxSize()
                     .edgeSwipeBack(edgeBack, enabled = predictiveBack && foreground == null)
                     .graphicsLayer {
-                    val p = displayedProgress()
-                    // 在全屏切换周次可能改变首页卡片高度，收起应回到此时的实际卡片。
-                    val targetBounds = if (opened) latestReturnBounds else originBounds
-                    val start = targetBounds.takeIf { it.width > 0f && it.height > 0f }
-                        ?: Rect(size.width * 0.06f, size.height * 0.16f, size.width * 0.94f, size.height * 0.84f)
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = start.width / size.width + (1f - start.width / size.width) * p
-                    scaleY = start.height / size.height + (1f - start.height / size.height) * p
-                    translationX = start.left * (1f - p)
-                    translationY = start.top * (1f - p)
-                    shape = RoundedCornerShape(24.dp * (1f - p))
-                    clip = true
-                    // 到端点再交还给首页原卡片，收拢中的课表保持实底。
-                    alpha = if (p == 0f) 0f else 1f
-                    // 左滑跟手的位移和缩放叠加在卡片展开动画之上。
-                    applyEdgeBack(backProgress.value, edgeBack.fromLeft)
-                },
+                        val frame = exitStart?.returnTo(exitTarget, exit.value) ?: timetableFrame(
+                            displayedProgress(), if (opened) latestReturnBounds else originBounds,
+                            size, backProgress.value, edgeBack.fromLeft,
+                        ).also { windowMotion.lastFrame = it }
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = frame.bounds.width / size.width
+                        scaleY = frame.bounds.height / size.height
+                        translationX = frame.bounds.left
+                        translationY = frame.bounds.top
+                        shape = RoundedCornerShape(frame.corner)
+                        clip = true
+                        alpha = frame.alpha
+                    },
             ) {
                 content(close, dragHandle)
             }

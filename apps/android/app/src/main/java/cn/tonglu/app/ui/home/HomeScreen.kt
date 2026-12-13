@@ -371,7 +371,9 @@ internal fun HomeScreen(
         HomeWidget(HomeWidgetId.Tools, preview = {
             WidgetPreview((shortcuts + ToolCatalog.classroom + ToolCatalog.allTools).joinToString(" · ") { it.title })
         }) { source ->
-            HomeToolShortcuts(shortcuts, { tool -> source.launch { onOpenTool(tool) } }, openingServiceId)
+            HomeToolShortcuts(shortcuts, { tool ->
+                openHomeShortcut(tool.destination, LaunchOrigin, source.capture()) { onOpenTool(tool) }
+            }, openingServiceId)
         },
         HomeWidget(HomeWidgetId.Quote, preview = {
             WidgetPreview(quote.current?.text ?: "暂无一言", quote.current?.credit())
@@ -440,6 +442,9 @@ internal fun HomeScreen(
                 }
                 items(renderedKeys, key = { it }, contentType = { it }) { key ->
                     if (key == HomeTimetableKey) {
+                        DisposableEffect(Unit) {
+                            onDispose { timetableBounds = Rect.Zero }
+                        }
                         TimetableCard(
                             courses = visible,
                             allCourses = scheduleState.courses, termStart = scheduleState.termStart, search = search,

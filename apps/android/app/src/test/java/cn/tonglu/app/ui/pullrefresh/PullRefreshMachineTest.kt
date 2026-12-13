@@ -130,6 +130,67 @@ class PullRefreshMachineTest {
         assertEquals(20f, machine.drag(40f, PullSource.Finger), 0f)
     }
 
+    @Test
+    fun `刷新周期内到达的新句不替换当前句`() {
+        // 场景：转圈和阅读时各收到新句，始终显示松手时的句子（issue #030）
+        startRefresh()
+        machine.quoteArrived("预取的一言")
+        assertEquals("上一条一言", machine.state.quote)
+        machine.pageFinished()
+        machine.quoteArrived("阅读时到达的一言")
+        assertEquals("上一条一言", machine.state.quote)
+    }
+
+    @Test
+    fun `收起后下次下拉显示预取的新句`() {
+        // 场景：阅读时预取成功，收起后再次下拉显示预取的句子（issue #030）
+        startRefresh()
+        machine.pageFinished()
+        machine.quoteArrived("下一条一言")
+        machine.readingFinished()
+        machine.drag(60f, PullSource.Finger)
+        assertEquals("下一条一言", machine.state.quote)
+    }
+
+    @Test
+    fun `刷新超时收起后显示预取的新句`() {
+        // 场景：页面刷新超时，收起后再次下拉显示预取的句子（issue #030）
+        startRefresh()
+        machine.quoteArrived("下一条一言")
+        machine.timeout(10_100L)
+        machine.drag(60f, PullSource.Finger)
+        assertEquals("下一条一言", machine.state.quote)
+    }
+
+    @Test
+    fun `未触发刷新时收起后才换句`() {
+        // 场景：轻拉时收到新句，松手未触发刷新，下一次下拉才换句（issue #030）
+        machine.drag(60f, PullSource.Finger)
+        machine.quoteArrived("下一条一言")
+        assertEquals("上一条一言", machine.state.quote)
+        machine.release(100L)
+        machine.drag(60f, PullSource.Finger)
+        assertEquals("下一条一言", machine.state.quote)
+    }
+
+    @Test
+    fun `没有当前句时新句直接显示`() {
+        // 场景：首次下拉没有缓存，刷新期间收到首句就直接显示（issue #030）
+        val empty = PullRefreshMachine<String>(52f, 84f)
+        empty.drag(120f, PullSource.Finger)
+        empty.release(100L)
+        empty.quoteArrived("第一条一言")
+        assertEquals("第一条一言", empty.state.quote)
+    }
+
+    @Test
+    fun `阅读时长按字数夹在1500到2500`() {
+        // 场景：阅读短句、普通句和长句，按每字 80 毫秒计时并限制上下界（issue #030）
+        assertEquals(1500L, quoteReadingMillis("字".repeat(5)))
+        assertEquals(2000L, quoteReadingMillis("字".repeat(25)))
+        assertEquals(2500L, quoteReadingMillis("字".repeat(60)))
+    }
+
     private fun startRefresh(): Boolean {
         machine.drag(120f, PullSource.Finger)
         return machine.release(100L)
