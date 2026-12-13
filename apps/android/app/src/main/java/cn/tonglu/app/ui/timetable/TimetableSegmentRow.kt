@@ -18,12 +18,13 @@ import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.ContainerOrigin
-import cn.tonglu.app.ui.courseColor
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 
 internal val courseTileCorner = 14.dp
 internal val courseTileShape = RoundedCornerShape(courseTileCorner)
+private val glassCourseTileCorner = 8.dp
+private val glassCourseTileShape = RoundedCornerShape(glassCourseTileCorner)
 
 @Composable
 internal fun TimetableSegmentRow(
@@ -43,8 +44,8 @@ internal fun TimetableSegmentRow(
     }
 }
 
-internal fun Modifier.courseTile(color: Color): Modifier =
-    clip(courseTileShape).background(color)
+internal fun Modifier.courseTile(color: Color, glass: Boolean = false): Modifier =
+    clip(if (glass) glassCourseTileShape else courseTileShape).background(color)
 
 @Composable
 internal fun CourseOverlapBadge(count: Int, modifier: Modifier = Modifier) {
@@ -66,19 +67,15 @@ internal fun ReadOnlyCourseTile(
     interactive: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val origin = rememberLaunchSource(course.id, courseTileCorner)
+    val glass = LocalTimetablePaint.current?.glassTiles == true
+    val origin = rememberLaunchSource(course.id, if (glass) glassCourseTileCorner else courseTileCorner)
     val interaction = if (interactive) Modifier.launchOrigin(origin).combinedClickable(
         role = Role.Button,
         onClickLabel = if (hiddenCount > 0) "查看全部 ${hiddenCount + 1} 门重叠课程" else "查看课程",
         onClick = { onTap(origin.capture()) },
         onLongClick = onLongPress,
     ) else Modifier
-    val paint = LocalTimetablePaint.current
-    val original = courseColor(course.name)
-    Box(modifier.courseTile(paint?.fill(original) ?: original).then(interaction)) {
-        paint?.accentBar(original)?.let { color ->
-            Spacer(Modifier.width(3.dp).fillMaxHeight().background(color))
-        }
+    Box(modifier.courseTile(timetableCourseFill(course.name), glass).then(interaction)) {
         content()
         if (hiddenCount > 0) CourseOverlapBadge(hiddenCount, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp))
     }

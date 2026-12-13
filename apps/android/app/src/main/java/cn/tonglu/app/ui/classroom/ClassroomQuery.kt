@@ -125,3 +125,35 @@ internal fun List<ClassroomBuilding>.inCampus(campus: String?) =
 
 internal fun List<ClassroomBuilding>.searchBuildings(keyword: String) =
     filter { it.name.orEmpty().contains(keyword.trim(), ignoreCase = true) }
+
+internal fun shortBuildingName(name: String): String {
+    val local = name.substringAfter("校区").trimStart(' ', '·', '-')
+    val suffix = local.substringAfterLast("学院").trim()
+    return if ("学院" in local && suffix.isNotEmpty()) "${local.take(2)} $suffix" else local
+}
+
+internal data class BuildingChip(val code: String?, val label: String, val selected: Boolean)
+internal data class BuildingChips(val chips: List<BuildingChip>, val showCampus: Boolean, val more: Boolean)
+
+internal fun buildingChips(
+    buildings: List<ClassroomBuilding>,
+    location: ClassroomLocation,
+    usage: Map<String, Int> = emptyMap(),
+): BuildingChips {
+    val all = buildings.inCampus(null)
+    val showCampus = all.filter { it.name?.contains("校区") == true }.map { it.campus }.distinct().size >= 2
+    val local = all.inCampus(location.campus.takeIf { showCampus })
+        .sortedWith(compareByDescending<ClassroomBuilding> { it.code == location.building }
+            .thenByDescending { usage[it.code] ?: 0 }.thenBy { it.name })
+    val labels = local.associateWith { shortBuildingName(it.name ?: requireNotNull(it.code)) }
+    val counts = labels.values.groupingBy { it }.eachCount()
+    val chips = listOf(BuildingChip(null, "全部", location.building == null)) + local.map {
+        val short = labels.getValue(it)
+        val label = if (counts.getValue(short) > 1) it.name ?: short else short
+        BuildingChip(it.code, label, it.code == location.building)
+    }
+    return BuildingChips(chips, showCampus, local.size > 8)
+}
+
+internal fun classroomSkeletonRows(hasResults: Boolean, failed: Boolean) =
+    if (!hasResults && !failed) 3 else 0

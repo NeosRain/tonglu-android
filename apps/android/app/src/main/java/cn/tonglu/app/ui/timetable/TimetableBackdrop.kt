@@ -54,18 +54,19 @@ internal class TimetablePaint(
     headerSurface: Color = background,
     private val themePhoto: Boolean = false,
     private val courseGlass: Color? = null,
+    private val dark: Boolean = false,
 ) {
     val grid: Boolean get() = appearance.grid
+    val glassTiles: Boolean get() = courseGlass != null
     val legacyTiles: Boolean get() = legacy && appearance.opacity == 100
     val legacyBackdrop: Boolean get() = legacy
     val headerTint: Color = headerSurface.copy(alpha = timetableHeaderScrimAlpha)
     fun fill(original: Color): Color {
-        val tile = courseGlass ?: original
+        val tile = courseGlass?.let { glass ->
+            original.copy(alpha = if (dark) .55f else .38f).compositeOver(glass)
+        } ?: original
         return tile.copy(alpha = tile.alpha * appearance.opacity / 100f)
     }
-
-    fun accentBar(original: Color): Color? =
-        if (courseGlass != null) original.copy(alpha = 1f) else null
 
     fun headingInk(original: Color): TimetableLabelInk =
         labelInk(original, Color.Transparent, scrimAlpha = headerTint.alpha)
@@ -224,6 +225,7 @@ internal fun timetablePaint(
         headerSurface = AppColors.SurfaceOpaque,
         themePhoto = themePhoto,
         courseGlass = courseGlass,
+        dark = dark,
     )
 
 }

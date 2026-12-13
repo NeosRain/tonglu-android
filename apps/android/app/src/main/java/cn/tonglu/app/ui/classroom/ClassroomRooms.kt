@@ -51,16 +51,12 @@ internal fun ClassroomBuildingRooms(group: ClassroomBuildingResults, onOpen: (Cl
         Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque, RoundedCornerShape(12.dp)).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(group.name.orEmpty(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
-                    color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.classroom_free_count, layout.freeCount),
-                    Modifier.background(AppColors.ChipIdle, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = AppColors.AccentInk)
-            }
-            ClassroomRoomLegend(Modifier.weight(1f, fill = false))
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(group.name.orEmpty(), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
+                color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.classroom_free_count, layout.freeCount),
+                Modifier.background(AppColors.ChipIdle, RoundedCornerShape(6.dp)).padding(horizontal = 4.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"), color = AppColors.AccentInk)
         }
         ClassroomFloorRows(layout.floors, onOpen)
         if (layout.noScheduleCount > 0) {
@@ -117,7 +113,7 @@ private val ClassroomRoomState.label: Int get() = when (this) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ClassroomRoomLegend(modifier: Modifier) {
+internal fun ClassroomRoomLegend(modifier: Modifier) {
     FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         listOf(ClassroomRoomState.Free, ClassroomRoomState.LikelyFree, ClassroomRoomState.Locked).forEach { state ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {

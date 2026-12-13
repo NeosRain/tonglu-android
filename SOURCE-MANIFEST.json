@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "68e567f3729352a9ba40655da67ff9c0d8ed547b",
+  "sourceCommit": "7ac0ec9ad0c13d17d3fda65709cfba133027abc3",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26453,
-      "sha256": "1142c46ae10054c8f170252d17d9ea93378a6d4f31427afe3ffa9e8ba18e929a"
+      "sha256": "83eaaa948b8fdf338724bf8e1975ff6b16ff7a2584c72dd211e5e914bc6aa8e1"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -1471,18 +1471,18 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/classroom/ClassroomQuery.kt",
-      "bytes": 5122,
-      "sha256": "e9b27e42aeb4b14b6ca32deed5333500fb517eac3cde2efdae41fe128541a5f8"
+      "bytes": 6811,
+      "sha256": "72815ea1688ca3e04f058b4c8cfd43fb7f7efbe7934496ae4ad297e26eda7631"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/classroom/ClassroomRooms.kt",
-      "bytes": 15765,
-      "sha256": "513c08a9841fd32362821920fe3e5ab541aa6a15f7b513f0dfb31cb06b1e5369"
+      "bytes": 15510,
+      "sha256": "96a9e856f004cfa4174a10304f50a17df867ce1c67c0a00be88c6f3fd80a1caf"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/classroom/ClassroomScreen.kt",
-      "bytes": 21886,
-      "sha256": "c50deafb613558b826d500cb749b91713dbceb63f701c15b7f48a218e263c6eb"
+      "bytes": 22026,
+      "sha256": "39933944fd85cbb78f39ad5c0dcab0f7df9e790021c263a4bea72f47c09bc342"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ClickableExample.kt",
@@ -1691,8 +1691,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/components/BackButton.kt",
-      "bytes": 5767,
-      "sha256": "3f3cb097a26f4d23683f3d4aab4f84a341981187e3f42a3c780d9f370f87c745"
+      "bytes": 2262,
+      "sha256": "c995001a580c2c9929296bf159801c2840c74c24ad714a6f70a8f8864543d9f2"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/components/FilledPillSegments.kt",
@@ -2806,8 +2806,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableBackdrop.kt",
-      "bytes": 11505,
-      "sha256": "b02a9aa721647722d90c35c33b7c31fb49de52f4c6efe023212001c82fc25021"
+      "bytes": 11615,
+      "sha256": "5840199489a6f40e2a7ab73e484b52c08aadf27b4d8e19a501333c5c170e001d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableGlass.kt",
@@ -2831,8 +2831,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableSegmentRow.kt",
-      "bytes": 3322,
-      "sha256": "a657fb8c19d9f004c86ea1724a5bd4f24fd3d58746b56634bf4d8c156a3de8d5"
+      "bytes": 3346,
+      "sha256": "df2d78d7a2bf24cb16bc8e672ce91180430e9a7cb45917f8efd3dca09012aae3"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableSegments.kt",
@@ -3801,8 +3801,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/BackButtonGeometryTest.kt",
-      "bytes": 448,
-      "sha256": "27655d7fd80f6c969620a6afd979b5fe542647baa77f58092b602da83e9a92e4"
+      "bytes": 731,
+      "sha256": "03f409a1232c3b87a09ed63247b3ff38835e4c946618ae2d6ec5f73f3c688a2a"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/books/BookPosterTest.kt",
@@ -3828,6 +3828,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ClassNoteEditorTest.kt",
       "bytes": 3019,
       "sha256": "73af9d22369e9f753d05ef274ea63a7c5aec4ff13a4965750ee64254920e2294"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/classroom/ClassroomBuildingChipsTest.kt",
+      "bytes": 3388,
+      "sha256": "1bda5d6cb817f2d0c1f4842e81aa08d556ba0cfbcf9730ae4a1012efd8849a22"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/classroom/ClassroomFilterTest.kt",
@@ -4201,13 +4206,13 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/timetable/TimetableInkTest.kt",
-      "bytes": 4526,
-      "sha256": "f15d1d5fa18991347fac739ccfaa1644af2a98632112dfccb98b3559b2dc95fe"
+      "bytes": 5307,
+      "sha256": "6f0b1aee6160100bb10ec8d7027e337fb2722c0947631eb724da07985557b0c2"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/timetable/TimetablePaintTest.kt",
-      "bytes": 1095,
-      "sha256": "4ff2e765b931568438d387e32a8c56575b1ca9f45d470d6a6d157816b5f072cf"
+      "bytes": 1660,
+      "sha256": "902ff5f0177292d35a6c1a0acac874d1bfc5ae742170aea7d07655549a42561b"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/timetable/TimetableSegmentsTest.kt",

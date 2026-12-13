@@ -10,6 +10,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TimetableInkTest {
+    @Test
+    fun `课程色格子文字对比度`() {
+        // 场景：深色玻璃课程格覆盖明暗照片，自动课程名文字对比度至少为 4.5（#034）
+        val paint = TimetablePaint(
+            TimetableAppearance(background = TimetableBackground.Photo, opacity = 50),
+            background = Color.Black, darkest = Color.Black, lightest = Color.White,
+            courseGlass = Color(0x94121621), dark = true,
+        )
+        val fill = paint.fill(Color(0xFF295824))
+        val ink = paint.ink(Color.White, fill)
+        for (pixel in listOf(Color.Black, Color.White)) {
+            val backdrop = ink.backing.compositeOver(fill.compositeOver(pixel))
+            assertTrue(contrastRatio(ink.color, backdrop) >= 4.5f)
+        }
+    }
+
     @Test fun brightBackgroundGetsDarkInk() {
         assertEquals(Color.Black, timetableAutoInk(Color(0xFFE7EFFF)))
     }

@@ -16,6 +16,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,6 +70,10 @@ internal fun ClassroomScreen(onClose: () -> Unit) {
         location = value
         cache.saveLocation(value)
     }
+    fun pick(value: ClassroomLocation) {
+        value.building?.let { cache.recordUse(it) }
+        choose(value)
+    }
     var includeLabs by rememberSaveable { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
     var detail by remember { mutableStateOf<ClassroomRoom?>(null) }
@@ -110,14 +116,18 @@ internal fun ClassroomScreen(onClose: () -> Unit) {
     }
 
     val meta = loaded?.meta ?: lastMeta
+    val buildings = meta?.buildings.orEmpty()
+    val row = remember(buildings, location) {
+        buildingChips(buildings, location, buildings.mapNotNull { it.code }.associateWith(cache::usage))
+    }
     val results = loaded?.results?.let { result ->
-        if (location.campus == null || location.building != null) result else {
-            val codes = meta?.buildings.orEmpty().inCampus(location.campus).map { it.code }.toSet()
+        if (!row.showCampus || location.campus == null || location.building != null) result else {
+            val codes = buildings.inCampus(location.campus).map { it.code }.toSet()
             result.copy(buildings = result.buildings.orEmpty().filter { it.code in codes })
         }
     }
     val emptyState = results?.emptyState()
-    val loading = loaded == null && !failed
+    val skeletonRows = classroomSkeletonRows(loaded != null, failed)
     fun selectDate(value: String) {
         date = value
         anchor = null
@@ -138,12 +148,11 @@ internal fun ClassroomScreen(onClose: () -> Unit) {
             item("filters") {
                 Column(Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque, RoundedCornerShape(14.dp))
                     .padding(horizontal = 8.dp, vertical = 2.dp)) {
-                    if (meta?.code != null) BuildingFilter(meta.buildings.orEmpty(), location, ::choose)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (meta?.code != null) BuildingFilter(buildings, row, location, ::pick)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         DateFilter(date, today, tomorrow, ::selectDate)
                         if (meta?.code != null) {
-                            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(),
-                                verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.selectableGroup(), verticalAlignment = Alignment.CenterVertically) {
                                 if (date == today) {
                                     ClassroomChip(stringResource(R.string.classroom_now), highlighted.isSelected(null)) {
                                         anchor = null
@@ -162,18 +171,17 @@ internal fun ClassroomScreen(onClose: () -> Unit) {
                                     }
                                 }
                             }
-                            Row(Modifier.toggleable(includeLabs, role = Role.Switch) { includeLabs = it }
-                                .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Switch(checked = includeLabs, onCheckedChange = null,
-                                    colors = SwitchDefaults.colors(checkedThumbColor = AppColors.OnAccent,
-                                        checkedTrackColor = AppColors.Accent))
-                                Text("实验室", style = MaterialTheme.typography.labelSmall, color = AppColors.TextPrimary)
-                            }
                         }
                     }
                 }
             }
-            if (loading) item("loading") { LinearProgressIndicator(Modifier.fillMaxWidth(), color = AppColors.Accent) }
+            items(skeletonRows) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(4) {
+                        Spacer(Modifier.weight(1f).height(44.dp).background(AppColors.ChipIdle, RoundedCornerShape(8.dp)))
+                    }
+                }
+            }
             if (failed) item("connection") {
                 Column {
                     val cached = loaded
@@ -201,6 +209,9 @@ internal fun ClassroomScreen(onClose: () -> Unit) {
                     }
                 }
             }
+            if (results != null && emptyState == null) item("legend") {
+                ClassroomRoomLegend(Modifier.fillMaxWidth())
+            }
             results?.buildings.orEmpty().forEach { group ->
                 item("building-${group.code}") {
                     ClassroomBuildingRooms(group) { detail = it }
@@ -220,10 +231,16 @@ internal fun ClassroomScreen(onClose: () -> Unit) {
                 Text(stringResource(R.string.classroom_weekday, week, stringArrayResource(R.array.classroom_weekdays)[weekday - 1]),
                     Modifier.padding(start = 6.dp).weight(1f), color = AppColors.TextSecondary,
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else Spacer(Modifier.weight(1f))
+            Row(Modifier.toggleable(includeLabs, role = Role.Switch) { includeLabs = it }
+                .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("实验室", style = MaterialTheme.typography.labelSmall, color = AppColors.TextPrimary)
+                Switch(checked = includeLabs, onCheckedChange = null,
+                    colors = SwitchDefaults.colors(checkedThumbColor = AppColors.OnAccent,
+                        checkedTrackColor = AppColors.Accent))
             }
-            if (!loading) {
-                if (week == null || weekday == null || emptyState == ClassroomEmptyState.OutOfTerm) Spacer(Modifier.weight(1f))
-                TextButton(onClick = { retry++ }) { Text(stringResource(R.string.classroom_refresh), color = AppColors.AccentInk) }
+            IconButton(onClick = { retry++ }, enabled = skeletonRows == 0) {
+                Icon(Icons.Outlined.Refresh, stringResource(R.string.classroom_refresh), tint = AppColors.AccentInk)
             }
         }
     }
@@ -281,6 +298,12 @@ private class ClassroomCache(context: Context) {
         prefs.edit().putString("location", location.encode(gson)).apply()
     }
 
+    fun usage(code: String) = prefs.getInt("usage:$code", 0)
+
+    fun recordUse(code: String) {
+        prefs.edit().putInt("usage:$code", usage(code) + 1).apply()
+    }
+
     fun find(query: ClassroomQuery): ClassroomSnapshot? = try {
         prefs.getString("snapshot", null)?.let { gson.fromJson(it, ClassroomSnapshot::class.java) }
             ?.takeIf { it.query == query }
@@ -325,33 +348,33 @@ private fun DateFilter(date: String, today: String, tomorrow: String, select: (S
     }
 }
 
-private enum class BuildingPicker { Campus, Building, Search }
+private enum class BuildingPicker { Campus, Search }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BuildingFilter(buildings: List<ClassroomBuilding>, location: ClassroomLocation, choose: (ClassroomLocation) -> Unit) {
+private fun BuildingFilter(
+    buildings: List<ClassroomBuilding>,
+    row: BuildingChips,
+    location: ClassroomLocation,
+    choose: (ClassroomLocation) -> Unit,
+) {
     var picker by remember { mutableStateOf<BuildingPicker?>(null) }
     val all = buildings.inCampus(null)
-    val local = all.inCampus(location.campus)
-    val name = local.firstOrNull { it.code == location.building }?.name
-        ?.substringAfter("校区")?.trimStart(' ', '·', '-') ?: "全部楼栋"
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.weight(1f).background(AppColors.ChipIdle, RoundedCornerShape(10.dp))
-            .padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${location.campus ?: "全部校区"} ▾", Modifier.weight(1f, fill = false)
-                .clickable { picker = BuildingPicker.Campus }.padding(vertical = 10.dp),
-                color = AppColors.AccentInk, style = MaterialTheme.typography.labelMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(" › ", color = AppColors.TextSecondary)
-            Row(Modifier.weight(1.4f).clickable { picker = BuildingPicker.Building }.padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f, fill = false), color = AppColors.TextPrimary,
-                    style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.StartEllipsis)
-                Text(" ▾ (${local.size}栋)", color = AppColors.TextSecondary, style = MaterialTheme.typography.labelSmall)
+    val currentCampus = location.campus.takeIf { row.showCampus }
+    val scroll = rememberScrollState()
+    LaunchedEffect(location) { scroll.scrollTo(0) }
+    Row(Modifier.fillMaxWidth().horizontalScroll(scroll).selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (row.showCampus) {
+            ClassroomChip("${currentCampus ?: "全部校区"} ▾", false) { picker = BuildingPicker.Campus }
+        }
+        row.chips.forEach { chip ->
+            ClassroomChip(chip.label, chip.selected) {
+                val campus = all.firstOrNull { it.code == chip.code }?.campus ?: currentCampus
+                choose(ClassroomLocation(campus, chip.code))
             }
         }
-        ClassroomChip("搜 ${all.size} 栋楼", false) { picker = BuildingPicker.Search }
+        if (row.more) ClassroomChip("更多", false) { picker = BuildingPicker.Search }
     }
 
     val mode = picker ?: return
@@ -361,13 +384,13 @@ private fun BuildingFilter(buildings: List<ClassroomBuilding>, location: Classro
     }
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     GlassModalBottomSheet(::close, sheet, AppColors.SurfaceOpaque, AppColors.TextPrimary) {
-        var campus by remember { mutableStateOf(if (mode == BuildingPicker.Building) location.campus else null) }
+        var campus by remember { mutableStateOf(currentCampus) }
         var keyword by remember { mutableStateOf("") }
         val focus = remember { FocusRequester() }
         val matches = all.inCampus(campus).searchBuildings(keyword)
         Column(Modifier.fillMaxWidth().imePadding().padding(horizontal = 16.dp)) {
-            Text("选择校区与楼栋", style = MaterialTheme.typography.titleMedium)
-            Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
+            Text(if (row.showCampus) "选择校区与楼栋" else "选择楼栋", style = MaterialTheme.typography.titleMedium)
+            if (row.showCampus) Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 ClassroomChip("全部校区", campus == null) { campus = null }
                 all.map { it.campus }.distinct().forEach { label ->
