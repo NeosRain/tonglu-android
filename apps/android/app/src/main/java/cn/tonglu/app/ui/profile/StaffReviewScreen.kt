@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.PageGutter
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -113,7 +114,7 @@ internal fun StaffReviewScreen(
         StaffHeader("审核中心", onClose, onRefresh = { attempt++ })
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp).selectableGroup(),
+                .padding(horizontal = PageGutter).selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val tabs = StaffQueueTab.entries.filter { it != StaffQueueTab.Competitions || canReviewCompetitions }
@@ -144,7 +145,7 @@ internal fun StaffReviewScreen(
                 StaffCompetitionQueue(viewModel, sessionId, revision, attempt, Modifier.weight(1f))
             } else LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = PaddingValues(PageGutter),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 confirmation?.let { message -> item { Text(message, color = AppColors.TextSecondary) } }
@@ -253,7 +254,7 @@ private fun StaffEntryDetails(
     Column(Modifier.fillMaxSize().background(AppColors.Canvas).safeDrawingPadding()) {
         StaffHeader("审核详情", onClose)
         LazyColumn(
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(PageGutter),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth().weight(1f),
         ) {

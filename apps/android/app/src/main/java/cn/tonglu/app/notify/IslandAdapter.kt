@@ -16,6 +16,8 @@ import cn.tonglu.app.MainActivity
 import cn.tonglu.app.R
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.widget.WidgetRom
+import cn.tonglu.app.widget.identifyWidgetRom
 
 object IslandAdapter {
     const val ACTION_OPEN = "cn.tonglu.app.action.OPEN_LIVE_ACTIVITY"
@@ -61,28 +63,43 @@ object IslandAdapter {
         val icon = if (scene == IslandScene.Recording && channel == RECORDING_CHANNEL_ID)
             android.R.drawable.ic_btn_speak_now else R.drawable.ic_stat_pinggai
         val accent = AppColors.Accent.toArgb()
+        val course = scene == IslandScene.Course
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icon)
             .setColor(accent)
-            .setContentTitle(spec.chipLeft)
+            .setContentTitle(if (course) spec.title else spec.chipLeft)
             .setContentText(spec.text)
             .setContentIntent(open(context, spec.deepLink))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-        if (spec.title != spec.chipLeft) builder.setSubText(spec.title)
+        if (!course && spec.title != spec.chipLeft) builder.setSubText(spec.title)
         val timerAt = spec.endsAt ?: spec.startedAt
-        if (timerAt != null) builder.setWhen(timerAt).setShowWhen(true)
+        if (!course && timerAt != null) builder.setWhen(timerAt).setShowWhen(true)
             .setUsesChronometer(true).setChronometerCountDown(spec.endsAt != null)
         spec.expiresAt?.let { builder.setTimeoutAfter((it - System.currentTimeMillis()).coerceAtLeast(1L)) }
 
         if (Build.VERSION.SDK_INT >= 36 && channel == CHANNEL_ID) {
             builder.setRequestPromotedOngoing(true)
-            spec.chipRight?.let { builder.setShortCriticalText(it) }
-            if (spec.progress != null) builder.setStyle(NotificationCompat.ProgressStyle()
-                .addProgressSegment(NotificationCompat.ProgressStyle.Segment(spec.progressMax).setColor(accent))
-                .setProgress(spec.progress))
+            // HyperOS 的标准实时通知摘要优先取短文本，未提供时才回退到标题。
+            val critical = if (course && identifyWidgetRom(Build.MANUFACTURER, emptyMap()) == WidgetRom.HyperOS)
+                spec.chipLeft else spec.chipRight
+            critical?.let { builder.setShortCriticalText(it) }
+            spec.progress?.let { progress ->
+                val style = NotificationCompat.ProgressStyle()
+                if (course) {
+                    style.setStyledByProgress(false)
+                    if (progress > 0) style.addProgressSegment(
+                        NotificationCompat.ProgressStyle.Segment(progress).setColor(accent))
+                    if (progress < spec.progressMax) style.addProgressSegment(
+                        NotificationCompat.ProgressStyle.Segment(spec.progressMax - progress)
+                            .setColor(AppColors.Accent.copy(alpha = 0.3f).toArgb()))
+                } else {
+                    style.addProgressSegment(NotificationCompat.ProgressStyle.Segment(spec.progressMax).setColor(accent))
+                }
+                builder.setStyle(style.setProgress(progress))
+            }
         } else if (spec.progress != null) {
             builder.setProgress(spec.progressMax, spec.progress, false)
         } else {

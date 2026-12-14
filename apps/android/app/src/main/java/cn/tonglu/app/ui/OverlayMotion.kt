@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import androidx.compose.runtime.mutableStateMapOf
 import android.content.Context
 import android.os.Build
 import android.graphics.drawable.ColorDrawable
@@ -882,6 +883,12 @@ class OverlayMotionState internal constructor(
             fadeIfMissing = fadeIfOriginMissing)
     }
 
+    internal fun headerOpacity(): Float = when {
+        !containerReady || reducedMotion -> 1f
+        closing -> 1f - targetAlpha(closeFrom) * targetAlpha(1f - exit.value)
+        else -> sourceBarAlpha(enter.value)
+    }
+
     internal fun sourceOpacity(): Float = if (containerReady) {
         originSourceOpacity(reducedMotion, closing, exit.value)
     } else 1f
@@ -1107,6 +1114,7 @@ fun Modifier.overlayMotion(
     dimBehind: Boolean = true,
     systemBarsDark: Boolean = AppTheme.darkState,
     handleGestures: Boolean = true,
+    showOriginSnapshot: Boolean = true,
 ): Modifier {
     ThemeSystemBars(dark = systemBarsDark)
     cn.tonglu.app.ui.focus.RegisterPomodoroWindow()
@@ -1129,6 +1137,7 @@ fun Modifier.overlayMotion(
         }
     }
     if (state.container) {
+        if (destinationCorner == 0.dp) BindMainHeaderFade(state, state::headerOpacity)
         val fromDialog = state.launchedFromDialog
         var at by remember(state) { mutableStateOf(Offset.Unspecified) }
         val preview = state.predictive && !state.reducedMotion && onBack == null
@@ -1181,7 +1190,7 @@ fun Modifier.overlayMotion(
                 }
             }
             .then(gestures)
-            .originContainer(state, { at }, containerColor, destinationCorner)
+            .originContainer(state, { at }, containerColor, destinationCorner, showOriginSnapshot)
     }
     val edgeProgress = back ?: rememberEdgeBackProgressState(state.edge)
     // 🔴 圆角形状必须在**这里**（@Composable 函数体）remember，不能在 `graphicsLayer {}` 里读。
@@ -1248,6 +1257,7 @@ fun Modifier.overlayMotion(
 /** 外层在未变换的坐标里绘制来源，内层只变换详情的显示列表。 */
 internal fun Modifier.originContainer(
     state: OverlayMotionState, position: () -> Offset, containerColor: Color, destinationCorner: Dp,
+    showOriginSnapshot: Boolean = true,
 ): Modifier = drawWithContent {
     val at = position()
     if (!at.isSpecified || size.width <= 0f || size.height <= 0f) return@drawWithContent
@@ -1261,7 +1271,7 @@ internal fun Modifier.originContainer(
             cornerRadius = CornerRadius(originRadius(bounds, frame.radius)))
     }
     if (frame.contentAlpha > 0f) drawContent()
-    if (frame.snapshotAlpha > 0f) {
+    if (showOriginSnapshot && frame.snapshotAlpha > 0f) {
         state.originSnapshot()?.let { drawOriginSnapshot(it, frame, frame.snapshotAlpha) }
     }
 }.graphicsLayer {
@@ -1305,3 +1315,26 @@ internal val ContainerExitEasing = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)
 
 internal val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 internal val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+
+// 在主窗口内共享，叠加页关闭时只移除自己的进度，目标页的顶栏不参与淡出。
+internal class MainHeaderFades {
+    val layers = mutableStateMapOf<Any, () -> Float>()
+}
+
+internal val LocalMainHeaderFades = staticCompositionLocalOf<MainHeaderFades?> { null }
+
+@Composable
+internal fun BindMainHeaderFade(owner: Any, alpha: () -> Float) {
+    val fades = LocalMainHeaderFades.current ?: return
+    val current by rememberUpdatedState(alpha)
+    DisposableEffect(owner, fades) {
+        fades.layers[owner] = { current() }
+        onDispose { fades.layers.remove(owner) }
+    }
+}
+
+@Composable
+internal fun Modifier.mainHeaderFade(): Modifier {
+    val fades = LocalMainHeaderFades.current ?: return this
+    return graphicsLayer { alpha = fades.layers.values.minOfOrNull { it() } ?: 1f }
+}

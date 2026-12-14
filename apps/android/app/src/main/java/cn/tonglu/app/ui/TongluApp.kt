@@ -358,6 +358,7 @@ internal fun TongluApp(
     cn.tonglu.app.ui.startup.LaunchAnimationHost(ready = startupState.ready, owner = launchOwner) {
         CompositionLocalProvider(
             LocalGlassNavigationEnabled provides useGlassNav,
+        LocalMainHeaderFades provides remember { MainHeaderFades() },
             LocalGlassScrimEnabled provides (glassNavSetting && wallpaperActive),
             LocalScrimUnderlay provides scrimUnderlay,
             LocalBooksAccess provides booksAccess,
@@ -1079,8 +1080,8 @@ private fun TongluAppContent(
                         } else null,
                     )
             }
-            if (!useGlassNav && !appGlass) {
-                Box(Modifier.fillMaxWidth().height(statusBarTop).background(AppColors.Header))
+            if (!useGlassNav && (currentTab == MainTab.Books || currentTab == MainTab.Community)) {
+                Box(Modifier.fillMaxWidth().mainHeaderFade().height(statusBarTop).background(AppColors.SurfaceGlass))
             }
             val barHiddenFraction = remember(barAutoHide) { { barAutoHide.hiddenFraction } }
             CompositionLocalProvider(LocalMainNavigationBottomPadding provides
@@ -1177,6 +1178,7 @@ private fun TongluAppContent(
                             backdrop = homeBackdrop,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
+                                .mainHeaderFade()
                                 .graphicsLayer {
                                     // 和底栏同一个开关：上滑一起收起，下滑一起出现。往上推出屏幕并淡出。
                                     val f = if (editingHomeWidgets) 0f else barAutoHide.hiddenFraction
@@ -1288,6 +1290,12 @@ private fun TongluAppContent(
                 }
                 }
                 }
+            }
+            val scrim = bottomBarScrim(ThemeCanvas.wallpaperActive, AppColors.CanvasOpaque)
+            if (!useRail && !communityInDetail && !homeWidgetShopOpen && scrim.isNotEmpty()) {
+                Spacer(bottomBarModifier.fillMaxWidth().height(bottomBarInset)
+                    .graphicsLayer { if (useGlassNav) translationY = size.height * barAutoHide.hiddenFraction }
+                    .background(Brush.verticalGradient(scrim)))
             }
             if (useGlassNav) {
                 if (!useRail && !communityInDetail && !homeWidgetShopOpen) GlassBottomBar(
@@ -1846,7 +1854,7 @@ private fun TopActionRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        Modifier.fillMaxWidth().then(if (appGlass) Modifier.appSurface(RectangleShape, backdrop = null)
+        Modifier.fillMaxWidth().mainHeaderFade().then(if (appGlass) Modifier.appSurface(RectangleShape, backdrop = null)
             else Modifier.background(AppColors.Header)).heightIn(min = MainHeaderRowHeight)
             .padding(horizontal = 12.dp, vertical = if (trailing == null) 6.dp else 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

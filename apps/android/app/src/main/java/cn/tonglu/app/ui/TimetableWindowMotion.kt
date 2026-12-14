@@ -38,7 +38,7 @@ internal data class TimetableFrame(
         return copy(
             bounds = interpolateBounds(bounds, target, progress),
             corner = corner * remaining + 24.dp * progress,
-            alpha = if (progress == 1f) 0f else alpha,
+            alpha = alpha * targetAlpha(remaining),
             scrim = scrim * remaining,
         )
     }
@@ -54,7 +54,7 @@ internal fun timetableFrame(
     val shift = back * screen.width * OverlayMotion.MAX_SHIFT_RATIO * if (fromLeft) 1f else -1f
     val bounds = Rect(base.topLeft + Offset(shift, 0f), base.size * shrink)
     val corner = if (visible) 24.dp * (1f - progress) else 0.dp
-    // 课表保持实底直到交还卡片；没有可见来源时原地淡入淡出。
-    val alpha = if (visible && progress > 0f) 1f else progress
+    // 可见来源与全屏课表在前三成交接；没有可见来源时原地淡入淡出。
+    val alpha = if (visible) targetAlpha(progress) else progress
     return TimetableFrame(bounds, corner, alpha, progress, screen)
 }

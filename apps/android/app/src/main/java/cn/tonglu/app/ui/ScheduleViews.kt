@@ -905,7 +905,8 @@ internal fun TimetableGrid(
                     }
                 } }
             }
-            TimetableNowLine(slots.filter { it.period <= maxPeriod }, breaks, rowHeight, today, timeColumnWidth, dayWidth)
+            TimetableNowLine(slots.filter { it.period <= maxPeriod }, breaks, rowHeight, today, timeColumnWidth, dayWidth,
+                segmentsByDay[today].orEmpty(), maxPeriod)
         }
     }
 

@@ -97,8 +97,8 @@ android {
         //              今日/整周小组件裁切与清晰度；网盘容量口径与分享链。
         // M0 内测候选：Android 收口首页/学习/我的，社区入口隐藏，数据与后端保留。
         // 每日预览进preview、每周正式进stable；0.16起预览序号1–98、正式槽99。
-        versionCode = 1020039
-        versionName = "1.2.0-beta.39"
+        versionCode = 1020040
+        versionName = "1.2.0-beta.40"
         if (updateQa) {
             applicationId = "cn.tonglu.app.updateqa"
             versionCode = providers.gradleProperty("updateQaCode").get().toInt().also { require(it in 1..2_100_000_000) }
@@ -261,7 +261,7 @@ android {
      */
     testOptions {
         unitTests {
-            isIncludeAndroidResources = false
+            isIncludeAndroidResources = true
             isReturnDefaultValues = false
         }
     }
@@ -394,6 +394,8 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.media3.session)
     testImplementation(libs.robolectric)
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     implementation("androidx.webkit:webkit:1.14.0")
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.foundation)

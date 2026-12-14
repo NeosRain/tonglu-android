@@ -380,7 +380,11 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         .then(if (!modernMainFeed && !legacyMainUnderlap && mainBackdrop != null) Modifier.layerBackdrop(mainBackdrop) else Modifier)
         .background(if (modernMainFeed) Color.Transparent else if (mainSearch != null) AppColors.Canvas else AppColors.CanvasOpaque)
         .padding(top = if (overlayHeader == null && !modernMainFeed) topInset else 0.dp)
-        .then(if (mainSearch != null) Modifier.navigationBarsPadding() else Modifier.safeDrawingPadding())) {
+        .then(when {
+            modernMainFeed -> Modifier
+            mainSearch != null -> Modifier.navigationBarsPadding()
+            else -> Modifier.safeDrawingPadding()
+        })) {
         if (!modernMainFeed && !legacyMainUnderlap) mainHeader?.invoke()
         if (overlayHeader == null) header()
         Box(Modifier.weight(1f)) {

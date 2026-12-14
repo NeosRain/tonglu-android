@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.community
 
+import androidx.compose.ui.graphics.lerp
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -285,8 +286,19 @@ private fun GlassBannerPage(page: BannerPage, modifier: Modifier) {
 }
 
 @Composable
+private fun BoxScope.BannerArtwork() {
+    val accent = AppColors.Accent
+    Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+        listOf(accent, lerp(accent, Color.Black, .24f)),
+    )))
+    Icon(Icons.Rounded.Tag, null, Modifier.align(Alignment.CenterEnd).size(112.dp),
+        tint = AppColors.OnAccent.copy(alpha = .16f))
+}
+
+@Composable
 private fun ManagedBannerCard(banner: CommunityHomeBannerDto, modifier: Modifier) {
-    Box(modifier.background(AppColors.Accent)) {
+    Box(modifier) {
+        BannerArtwork()
         banner.imageUrl?.takeIf(String::isNotBlank)?.let { image ->
             AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.matchParentSize())
@@ -318,7 +330,7 @@ private fun GlassFeaturedBanner(post: PostDto, modifier: Modifier) {
     val image = featuredBannerCover(media)
     Box(modifier) {
         if (image == null) {
-            Box(Modifier.matchParentSize().background(AppColors.Accent))
+            BannerArtwork()
         } else {
             Box(Modifier.matchParentSize().background(AppColors.Accent)) {
                 AsyncImage(model = image, contentDescription = null, contentScale = ContentScale.Crop,
@@ -349,7 +361,8 @@ private fun GlassFeaturedBanner(post: PostDto, modifier: Modifier) {
 private fun GlassActivityBanner(activity: ClubActivityDto, modifier: Modifier) {
     val meta = listOfNotNull(activity.clubName, activityTimeLabel(activity.startAt, activity.endAt))
         .filter(String::isNotBlank).joinToString(" · ")
-    Box(modifier.background(AppColors.Accent)) {
+    Box(modifier) {
+        BannerArtwork()
         Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 52.dp),
             verticalArrangement = Arrangement.Bottom) {
             Text(activityPhase(activity.startAt, activity.endAt, System.currentTimeMillis()).label,

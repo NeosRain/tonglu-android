@@ -66,13 +66,19 @@ object IslandContent {
     private val utc = TimeZone.getTimeZone("UTC")
     private val examTime = Regex("""^\s*(\d{1,2})[:：](\d{2})(?!\d)""")
 
+    private val roomAnnotation = Regex("""[(（][^)）]*[)）]""")
+
+    internal fun shortRoom(location: String): String =
+        location.replace(roomAnnotation, "").replace("_", "").trim()
+
     fun course(alarm: ClassAlarm, now: Long): IslandSpec? {
         val start = alarm.fireAt + alarm.leadMinutes * 60_000L
         if (start - now !in 1..COURSE_WINDOW) return null
         return IslandSpec(
-            chipLeft = listOfNotNull(shortName(alarm.courseName), alarm.location?.takeIf(String::isNotBlank)).joinToString(" "),
+            chipLeft = "${alarm.startText} 上课",
+            chipRight = alarm.location?.let(::shortRoom)?.takeIf(String::isNotBlank),
             title = alarm.courseName,
-            text = listOfNotNull("${alarm.startText} 上课", alarm.location, alarm.teacher).joinToString(" · "),
+            text = listOfNotNull("${alarm.startText} 上课", alarm.location, alarm.teacher).filter(String::isNotBlank).joinToString(" · "),
             progress = elapsedProgress(start, now, COURSE_WINDOW),
             deepLink = IslandLink("course"),
             endsAt = start,

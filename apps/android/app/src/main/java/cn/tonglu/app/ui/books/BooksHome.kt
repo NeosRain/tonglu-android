@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.books
 
+import cn.tonglu.app.ui.mainHeaderFade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -169,15 +170,21 @@ internal fun BooksHome(
     BooksSkin {
         val underlap = backdrop != null
         val topInset = if (underlap) WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() else 0.dp
-        val insets = if (underlap) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
-            else WindowInsets.safeDrawing
+        val insets = when {
+            showTabs && underlap -> WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+            showTabs -> WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+            underlap -> WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            else -> WindowInsets.safeDrawing
+        }
+        val bottomInset = navigationBottomInset + if (showTabs)
+            WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() else 0.dp
         BoxWithConstraints(Modifier.fillMaxSize().background(BooksColors.ground).windowInsetsPadding(insets).imePadding()) {
             val wide = maxWidth >= 840.dp && maxWidth > maxHeight - topInset
             val inlineFilters = wide && maxWidth >= 1080.dp
             val gutter = if (wide) BookSize.wideInset else BookSize.inset
             if (showTabs && courier) {
                 key(repository, referenceSchoolId) {
-                    CourierHome(repository, onLogin, { courier = false }, topInset, navigationBottomInset,
+                    CourierHome(repository, onLogin, { courier = false }, topInset, bottomInset,
                         gutter, backdrop, headerBackdrop)
                 }
                 return@BoxWithConstraints
@@ -188,7 +195,8 @@ internal fun BooksHome(
             val posters = remember(visible, columns) { distinctBookPosters(visible.map(BookListing::poster), columns) }
             val coursePosters = remember(courses, columns) { distinctBookPosters(courses.map(BookListing::poster), columns) }
             TopEdgeContentLayout(underlap, header = {
-                Column(Modifier.fillMaxWidth().padding(top = topInset)
+                val header = if (showTabs) Modifier.mainHeaderFade() else Modifier
+                Column(header.fillMaxWidth().padding(top = topInset)
                     .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)) {
                     BooksTopBar(stringResource(R.string.book_market_title), onBack, compactTitle = wide && hasBooksAccess,
                         titleContent = if (showTabs) {
@@ -200,7 +208,7 @@ internal fun BooksHome(
                             if (inlineFilters) filters(Modifier.widthIn(max = 390.dp))
                         }
                         if (repository != null && (!showTabs || wide)) SchoolLabel()
-                        if (wide && publishAvailable) BookPublishPill(onPublish)
+                        if (publishAvailable) BookPublishAction(onPublish)
                     }
                     if (examples != null) BookExampleMark()
                     if (repository != null && (referenceSchoolId != null || showTabs && !wide)) {
@@ -229,7 +237,7 @@ internal fun BooksHome(
                             .then(if (backdrop != null) Modifier.layerBackdrop(backdrop).background(BooksColors.ground) else Modifier),
                         contentPadding = PaddingValues(
                             top = headerHeight + BookSize.tight,
-                            bottom = navigationBottomInset + if (wide || !publishAvailable) BookSize.wideInset else BookSize.publishClearance,
+                            bottom = bottomInset + BookSize.wideInset,
                         ),
                         verticalArrangement = Arrangement.spacedBy(BookSize.gap),
                     ) {
@@ -307,10 +315,6 @@ internal fun BooksHome(
                                 openCourses, onBuyback, openOfficial, Modifier.padding(horizontal = gutter), wide = wide)
                         }
                     }
-                    if (!wide && publishAvailable) BookPublishPill(
-                        onPublish, Modifier.align(Alignment.BottomEnd)
-                            .padding(end = gutter, bottom = BookSize.inset + navigationBottomInset),
-                    )
                 }
             }
         }

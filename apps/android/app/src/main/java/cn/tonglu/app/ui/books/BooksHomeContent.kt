@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -24,20 +23,10 @@ import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 
 @Composable
-internal fun BookPublishPill(onPublish: () -> Unit, modifier: Modifier = Modifier) {
-    val palette = BooksColors
-    val origin = rememberLaunchSource("books-publish", 24.dp, palette.pill)
-    Button(
-        onClick = { origin.launch(onPublish) },
-        modifier = modifier.heightIn(min = 48.dp).launchOrigin(origin),
-        contentPadding = PaddingValues(horizontal = BookSize.inset, vertical = BookSize.small),
-        shape = CircleShape,
-        colors = ButtonDefaults.buttonColors(containerColor = palette.pill, contentColor = palette.pillInk),
-        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
-    ) {
-        Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(stringResource(R.string.book_publish_action), fontWeight = FontWeight.Bold)
+internal fun BookPublishAction(onPublish: () -> Unit) {
+    val origin = rememberLaunchSource("books-publish", 24.dp, BooksColors.pill)
+    TextButton(onClick = { origin.launch(onPublish) }, modifier = Modifier.launchOrigin(origin)) {
+        Text("+ 卖书")
     }
 }
 

@@ -1,5 +1,8 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.PageGutter
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,13 +51,13 @@ internal fun ColumnScope.StaffCampusQueue(
             .onSuccess { rows = it }
             .onFailure { failure = it.staffMessage() }
     }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PageGutter), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ElevatedFilterChip(selected = filter == "PENDING", onClick = { filter = "PENDING" }, label = { Text("待审核 / 复核") })
         ElevatedFilterChip(selected = filter == "AUTO_APPROVED", onClick = { filter = "AUTO_APPROVED" }, label = { Text("已自动通过") })
     }
     LazyColumn(
         Modifier.fillMaxWidth().weight(1f),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(PageGutter),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         feedback?.let { message -> item { Text(message, color = AppColors.TextSecondary) } }
@@ -136,7 +139,7 @@ private fun StaffCampusDetails(
         StaffHeader("校园身份审核", onClose = close, backEnabled = !busy)
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(PageGutter),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {

@@ -328,10 +328,6 @@ internal fun interpolateBounds(from: Rect, to: Rect, progress: Float): Rect = Re
 
 internal fun containerEnterProgress(time: Float): Float = ContainerEnterEasing.transform(time)
 
-private const val SOURCE_FADE_LENGTH = .35f
-private const val DETAIL_FADE_LENGTH = 1f - SOURCE_FADE_LENGTH
-private fun fadeSegment(progress: Float, length: Float): Float = (progress / length).coerceIn(0f, 1f)
-
 internal fun containerEnter(
     source: Rect?, full: Rect, sourceCorner: Float, fullCorner: Float,
     geometry: Float, time: Float, reduced: Boolean, hasSnapshot: Boolean = false,
@@ -341,8 +337,8 @@ internal fun containerEnter(
     return ContainerFrame(
         interpolateBounds(initial, full, geometry),
         lerp(originRadius(initial, sourceCorner), originRadius(full, fullCorner), geometry),
-        contentAlpha = fadeSegment(time - SOURCE_FADE_LENGTH, DETAIL_FADE_LENGTH),
-        snapshotAlpha = if (hasSnapshot) 1f - fadeSegment(time, SOURCE_FADE_LENGTH) else 0f,
+        contentAlpha = targetAlpha(time),
+        snapshotAlpha = if (hasSnapshot) sourceBarAlpha(time) else 0f,
         scrim = geometry,
     )
 }
@@ -385,8 +381,8 @@ internal fun containerExit(
         else -> shrinkBounds(start.bounds, .49f * geometry)
     }
     val showSnapshot = hasSnapshot && target != null && !reduced
-    val snapshot = if (start.snapshotAlpha > 0f) lerp(start.snapshotAlpha, 1f, time)
-        else fadeSegment(time - DETAIL_FADE_LENGTH, SOURCE_FADE_LENGTH)
+    val remaining = targetAlpha(1f - time)
+    val snapshot = lerp(start.snapshotAlpha, 1f, 1f - remaining)
     return start.copy(
         bounds = bounds,
         radius = if (target != null && !reduced) lerp(start.radius, originRadius(target, targetCorner), geometry)
@@ -396,7 +392,7 @@ internal fun containerExit(
             originHandoff(time) -> 0f
             else -> 1f
         },
-        contentAlpha = if (reduced) start.contentAlpha else start.contentAlpha * (1f - fadeSegment(time, DETAIL_FADE_LENGTH)),
+        contentAlpha = if (reduced) start.contentAlpha else start.contentAlpha * remaining,
         snapshotAlpha = if (showSnapshot && !originHandoff(time)) snapshot else 0f,
         scrim = start.scrim * (1f - geometry),
     )

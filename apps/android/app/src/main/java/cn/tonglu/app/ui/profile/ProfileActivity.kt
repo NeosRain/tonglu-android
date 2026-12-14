@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.PageGutter
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -208,7 +209,7 @@ internal fun ProfileListPage(
             contentAlignment = Alignment.TopCenter) {
             LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize(),
                 state = listState,
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 24.dp,
+                contentPadding = PaddingValues(start = PageGutter, end = PageGutter, bottom = 24.dp,
                     top = safeTop.asPaddingValues().calculateTopPadding() + 64.dp),
                 verticalArrangement = Arrangement.spacedBy(itemSpacing), content = content)
         }

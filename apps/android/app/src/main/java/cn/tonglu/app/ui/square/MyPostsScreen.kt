@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.square
 
+import cn.tonglu.app.ui.PageGutter
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.size
@@ -80,7 +81,7 @@ internal fun MyPostsScreen(
                 IconButton(onClick = onRefresh, enabled = !loading) { Icon(Icons.Outlined.Refresh, "刷新", modifier = Modifier.size(18.dp)) }
             }
             Text("自己发布的都在这里，包括正在审核与未通过的；点「申诉」可请人工复核。",
-                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = PageGutter, vertical = 4.dp))
             // 呈现态的判断顺序交给纯函数 myPostsPhase（可单测）：
             // 🔴 失败态必须排在空态之前 —— 失败时 posts 也是空的，先判空就会把「没拉到」
             // 说成「还没有发布过内容」，用户明明发过，这句话是误导（同 BUGS A14）。
@@ -90,7 +91,7 @@ internal fun MyPostsScreen(
                 }
                 // 整块可点重试（与广场同款）；服务端原文照显，不自己编「网络异常」。
                 MyPostsPhase.ERROR -> Box(
-                    Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                    Modifier.fillMaxSize().padding(horizontal = PageGutter),
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
@@ -110,7 +111,7 @@ internal fun MyPostsScreen(
                 }
                 MyPostsPhase.CONTENT -> LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
+                    contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
                 ) { items(posts) { post -> MyPostCard(post, onAppeal = { appealTarget = post }) } }
             }

@@ -242,7 +242,8 @@ internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<Course
                             CourseGrip(gripInk, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp))
                         }
                     }
-                    TimetableNowLine(slots.filter { it.period <= rows }, breaks, rowHeight, today, timeWidth, dayWidth)
+                    TimetableNowLine(slots.filter { it.period <= rows }, breaks, rowHeight, today, timeWidth, dayWidth,
+                        today?.let { segmentsByDay[it] }.orEmpty(), rows)
                 }
             }
         }

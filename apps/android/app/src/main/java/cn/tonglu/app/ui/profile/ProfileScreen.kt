@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.mainHeaderFade
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import androidx.compose.ui.unit.sp
@@ -86,15 +87,11 @@ private val Accent get() = AppColors.Accent
 private val Muted get() = AppColors.TextMuted
 private val Danger get() = AppColors.Danger
 
-// 仅用于公开资料的开发者徽章。
-internal val ProfilePurple = Color(0xFF7956B5)
-
 @Composable
-internal fun ProfileIcon(icon: ImageVector) {
-    val tile = AppColors.iconTile
-    Surface(Modifier.size(44.dp), shape = RoundedCornerShape(14.dp), color = tile.fill) {
+internal fun ProfileIcon(icon: ImageVector, color: Color, modifier: Modifier = Modifier) {
+    Surface(modifier.size(44.dp), shape = RoundedCornerShape(14.dp), color = color) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = null, tint = tile.ink, modifier = Modifier.size(24.dp))
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -104,13 +101,14 @@ private fun ProfileCategoryRow(
     title: String,
     summary: String?,
     icon: ImageVector,
+    color: Color,
     onOpen: (String, ContainerOrigin?) -> Unit,
 ) {
     val origin = rememberLaunchSource(title, 12.dp, surfaceColor = AppColors.SurfaceOpaque)
     Row(Modifier.fillMaxWidth().launchOrigin(origin).clickable { onOpen(title, origin.capture()) }
         .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProfileIcon(icon)
+        ProfileIcon(icon, color)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
             summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary) }
@@ -122,10 +120,10 @@ private fun ProfileCategoryRow(
 
 @Composable
 private fun ProfileLinkRow(
-    title: String, icon: ImageVector, summary: String? = null,
+    title: String, icon: ImageVector, color: Color, summary: String? = null,
     onOpen: () -> Unit,
 ) {
-    ProfileCategoryRow(title, summary, icon) { _, origin ->
+    ProfileCategoryRow(title, summary, icon, color) { _, origin ->
         origin?.let(LaunchOrigin::arm)
         onOpen()
     }
@@ -239,7 +237,7 @@ internal fun ProfileScreen(
     val flatHeader = !LocalGlassNavigationEnabled.current
     val header: @Composable (Modifier) -> Unit = { modifier ->
         val foreground = AppColors.TextPrimary
-        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End,
+        Row(modifier.mainHeaderFade().fillMaxWidth(), horizontalArrangement = Arrangement.End,
             verticalAlignment = Alignment.CenterVertically) {
             if (session != null) {
                 ProfileToolbarAction("扫一扫登录电脑", Icons.Rounded.QrCodeScanner, foreground, onOpen = onOpenQrLogin)
@@ -283,20 +281,22 @@ internal fun ProfileScreen(
             item("profile-grid") {
                 ProfileShortcutGrid(buildList {
                     if (session != null) {
-                        add(ProfileShortcut("我的帖子", Icons.AutoMirrored.Rounded.Article, onOpen = onOpenMyPosts))
-                        add(ProfileShortcut("收藏", Icons.Rounded.BookmarkBorder, onOpen = onOpenFavorites))
-                        add(ProfileShortcut("点赞", Icons.Rounded.FavoriteBorder, onOpen = onOpenLikes))
+                        add(ProfileShortcut("我的帖子", Icons.AutoMirrored.Rounded.Article, ProfileTint.Posts.color, onOpen = onOpenMyPosts))
+                        add(ProfileShortcut("收藏", Icons.Rounded.BookmarkBorder, ProfileTint.Favorites.color, onOpen = onOpenFavorites))
+                        add(ProfileShortcut("点赞", Icons.Rounded.FavoriteBorder, ProfileTint.Likes.color, onOpen = onOpenLikes))
                     }
-                    add(ProfileShortcut("成绩", Icons.Rounded.Assessment, onOpen = onOpenScores))
+                    add(ProfileShortcut("成绩", Icons.Rounded.Assessment, ProfileTint.Scores.color, onOpen = onOpenScores))
                     if (session != null) {
-                        add(ProfileShortcut("校园认证", Icons.Rounded.VerifiedUser, onOpen = onCampusVerification))
+                        add(ProfileShortcut("校园认证", Icons.Rounded.VerifiedUser, ProfileTint.Campus.color, onOpen = onCampusVerification))
                         onOpenStaffReview?.let {
-                            add(ProfileShortcut("审核中心", Icons.Rounded.Gavel,
+                            add(ProfileShortcut("审核中心", Icons.Rounded.Gavel, ProfileTint.Review.color,
                                 unread = staffUnread, onOpen = it))
                         }
-                        add(ProfileShortcut(stringResource(R.string.profile_browsing_history), Icons.Rounded.History, onOpen = onOpenHistory))
+                        add(ProfileShortcut(stringResource(R.string.profile_browsing_history), Icons.Rounded.History,
+                            ProfileTint.History.color, onOpen = onOpenHistory))
                         if (onOpenMyBooks != null) {
-                            add(ProfileShortcut(stringResource(R.string.profile_my_books), Icons.AutoMirrored.Rounded.MenuBook, onOpen = onOpenMyBooks))
+                            add(ProfileShortcut(stringResource(R.string.profile_my_books), Icons.AutoMirrored.Rounded.MenuBook,
+                                ProfileTint.Books.color, onOpen = onOpenMyBooks))
                         }
                     }
                 })
@@ -334,7 +334,7 @@ private fun ProfileUnreadBadge(count: Int) {
 }
 
 private data class ProfileShortcut(
-    val label: String, val icon: ImageVector, val unread: Int = 0, val onOpen: () -> Unit,
+    val label: String, val icon: ImageVector, val color: Color, val unread: Int = 0, val onOpen: () -> Unit,
 )
 
 @Composable
@@ -349,7 +349,12 @@ private fun ProfileShortcutGrid(shortcuts: List<ProfileShortcut>) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             BadgedBox(badge = { ProfileUnreadBadge(shortcut.unread) }) {
-                                ProfileIcon(shortcut.icon)
+                                // 快捷格保留 beta.38 原样：灰底+彩色图标（issue #047）。
+                                Box(Modifier.size(44.dp).background(AppColors.ChipIdle, RoundedCornerShape(14.dp)),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(shortcut.icon, contentDescription = null, tint = shortcut.color,
+                                        modifier = Modifier.size(24.dp))
+                                }
                             }
                             Text(shortcut.label, color = AppColors.TextPrimary, style = MaterialTheme.typography.labelMedium,
                                 textAlign = TextAlign.Center)
@@ -528,12 +533,12 @@ internal fun ProfileSettingsScreen(
             item(key = "account") {
                 ProfileSectionCard("账号与安全") {
                     ProfileCategoryRow("账号与数据", session?.let { "已登录 @${it.username}" } ?: "未登录",
-                        Icons.Rounded.ManageAccounts, onOpen = ::openSettings)
-                    ProfileLinkRow("校园认证", Icons.Rounded.VerifiedUser,
+                        Icons.Rounded.ManageAccounts, ProfileTint.Account.color, onOpen = ::openSettings)
+                    ProfileLinkRow("校园认证", Icons.Rounded.VerifiedUser, ProfileTint.Campus.color,
                         summary = session?.let { campusIdentity?.summary() ?: "校园身份待查询" },
                         onOpen = onCampusVerification)
-                    ProfileLinkRow("更换学校", Icons.Rounded.School, onOpen = onChangeSchool)
-                    ProfileLinkRow("我的信任等级", Icons.Rounded.VerifiedUser, "社区准则与晋升条件",
+                    ProfileLinkRow("更换学校", Icons.Rounded.School, ProfileTint.School.color, onOpen = onChangeSchool)
+                    ProfileLinkRow("我的信任等级", Icons.Rounded.VerifiedUser, ProfileTint.Trust.color, "社区准则与晋升条件",
                         onOpen = onOpenTrustLevel)
                 }
             }
@@ -541,21 +546,21 @@ internal fun ProfileSettingsScreen(
                 ProfileSectionCard("通用") {
                     ProfileCategoryRow("课表与提醒",
                         if (remindEnabled) "课前提醒已开启 · 提前 $remindLead 分钟" else "课前提醒已关闭",
-                        Icons.Rounded.EventNote, onOpen = ::openSettings)
-                    ProfileCategoryRow("通知", "管理实时活动", Icons.Rounded.Notifications, onOpen = ::openSettings)
+                        Icons.Rounded.EventNote, ProfileTint.Timetable.color, onOpen = ::openSettings)
+                    ProfileCategoryRow("通知", "管理实时活动", Icons.Rounded.Notifications, ProfileTint.Notifications.color, onOpen = ::openSettings)
                     ProfileCategoryRow("外观与动画",
                         if (glassNav) "设置壁纸后使用液态玻璃" else "液态玻璃已关闭",
-                        Icons.Rounded.Palette, onOpen = ::openSettings)
+                        Icons.Rounded.Palette, ProfileTint.Appearance.color, onOpen = ::openSettings)
                     ProfileCategoryRow("存储空间", "管理离线模型、词书与图片编辑缓存",
-                        Icons.Rounded.Storage, onOpen = ::openSettings)
-                    ProfileLinkRow("实验室", Icons.Rounded.Science, onOpen = onOpenLaboratory)
+                        Icons.Rounded.Storage, ProfileTint.Storage.color, onOpen = ::openSettings)
+                    ProfileLinkRow("实验室", Icons.Rounded.Science, ProfileTint.Lab.color, onOpen = onOpenLaboratory)
                 }
             }
             item(key = "about") {
                 ProfileSectionCard("关于与反馈") {
                     ProfileCategoryRow("应用更新", "当前版本 ${cn.tonglu.app.BuildConfig.VERSION_NAME}",
-                        Icons.Rounded.SystemUpdate, onOpen = ::openSettings)
-                    ProfileLinkRow("反馈建议", Icons.Rounded.Feedback) { showFeedback = true }
+                        Icons.Rounded.SystemUpdate, ProfileTint.Update.color, onOpen = ::openSettings)
+                    ProfileLinkRow("反馈建议", Icons.Rounded.Feedback, ProfileTint.Feedback.color) { showFeedback = true }
                     LegalDocumentLinks()
                     Text("本应用由学生自主开发，与任何学校及教育部门无隶属关系。", color = Muted,
                         style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))

@@ -69,6 +69,12 @@ internal fun AnimatedTimetableWindow(
 
     fun displayedProgress() = (motion.value - dragFraction).coerceIn(0f, 1f)
 
+    BindMainHeaderFade(windowMotion) {
+        val start = exitStart
+        if (start == null) sourceBarAlpha(displayedProgress())
+        else 1f - start.alpha * targetAlpha(1f - exit.value)
+    }
+
     val close: () -> Unit = {
         if (exitStart == null) {
             // 以图层最后应用的几何为准。提交手势时 raw 可能已经变了。

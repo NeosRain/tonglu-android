@@ -20,11 +20,39 @@ class IslandContentTest {
         location = "一教 105")
     private val book = IslandBook("book", "线性代数", 1800, BookRequestStatus.ACCEPTED, seller = false)
 
-    @Test fun `课前15分钟显示课程胶囊`() {
-        // 场景：10:00 上课，09:52 显示课程地点并倒计时到上课。
-        val spec = requireNotNull(IslandContent.course(course, start - 480_000))
-        assertEquals("高数 3-201", spec.chipLeft)
+    private val longCourse = course.copy(courseName = "习近平新时代中国特色社会主义思想概论",
+        location = "2#楼_中阶一(多媒体)(金山校区)", teacher = "范伟曼", startText = "10:10")
+
+    @Test fun `长课名上课提醒小岛左侧显示上课时间`() {
+        // 场景：长课名进入提醒窗口，小岛左侧仍显示上课时间（issue #048）
+        assertEquals("10:10 上课", IslandContent.course(longCourse, start - 480_000)?.chipLeft)
+    }
+
+    @Test fun `上课提醒小岛右侧显示教室短名`() {
+        // 场景：教室带设备和校区注释，小岛右侧只显示楼号和教室（issue #048）
+        assertEquals("2#楼中阶一", IslandContent.shortRoom("2#楼_中阶一(多媒体)(金山校区)"))
+        assertEquals("2#楼中阶一", IslandContent.course(longCourse, start - 480_000)?.chipRight)
+    }
+
+    @Test fun `教室为空时只显示老师`() {
+        // 场景：教室为空，短教室缺省且展开卡不留分隔符（issue #048）
+        val spec = requireNotNull(IslandContent.course(longCourse.copy(location = " "), start - 480_000))
         assertNull(spec.chipRight)
+        assertEquals("10:10 上课 · 范伟曼", spec.text)
+    }
+
+    @Test fun `上课提醒展开卡课名只出现一次`() {
+        // 场景：展开上课提醒，标题显示原课名，正文是上课时间、完整教室和老师（issue #048）
+        val spec = requireNotNull(IslandContent.course(longCourse, start - 480_000))
+        assertEquals("习近平新时代中国特色社会主义思想概论", spec.title)
+        assertEquals("10:10 上课 · 2#楼_中阶一(多媒体)(金山校区) · 范伟曼", spec.text)
+    }
+
+    @Test fun `课前15分钟显示课程胶囊`() {
+        // 场景：10:00 上课，09:52 显示时间和教室，保留到期时刻（issue #048）
+        val spec = requireNotNull(IslandContent.course(course, start - 480_000))
+        assertEquals("10:00 上课", spec.chipLeft)
+        assertEquals("3-201", spec.chipRight)
         assertEquals(start, spec.endsAt)
     }
 

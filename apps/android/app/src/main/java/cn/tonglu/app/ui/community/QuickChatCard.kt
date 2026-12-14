@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.ui.PageGutter
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -78,7 +79,7 @@ internal fun QuickChatCard(
     var notice by remember { mutableStateOf<String?>(null) }
     val body = draft.trim()
     val tooLong = body.codePointCount(0, body.length) > 50
-    AppSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+    AppSurface(Modifier.fillMaxWidth().padding(horizontal = PageGutter)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("● 今日活跃 ${feed?.activeToday ?: "—"} 人", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)

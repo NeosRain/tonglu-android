@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.PageGutter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -87,7 +88,7 @@ internal fun StaffCompetitionQueue(
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(PageGutter),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (notice.isNotEmpty()) item { Text(notice, color = AppColors.TextSecondary) }

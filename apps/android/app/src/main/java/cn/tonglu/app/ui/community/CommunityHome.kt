@@ -1,5 +1,17 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.ui.PageGutter
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import cn.tonglu.app.ui.mainHeaderFade
+import cn.tonglu.app.ui.fabVisible
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.saveable.rememberSaveable
 import cn.tonglu.app.data.school.CommunityScope
 import cn.tonglu.app.data.school.defaultCommunityScope
@@ -186,6 +198,15 @@ internal fun CommunityHome(
         }
     }
 
+    var showFab by remember(tab) { mutableStateOf(true) }
+    val fabScroll = remember(tab) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                showFab = fabVisible(0, -consumed.y.roundToInt(), showFab)
+                return Offset.Zero
+            }
+        }
+    }
     val navigation = LocalMainNavigationBottomPadding.current
     val bottom = communityBottomPadding(navigation, bottomBarInset)
     val openProfile = LocalOpenPublicProfile.current
@@ -199,14 +220,15 @@ internal fun CommunityHome(
             },
         )
     }
-    val headerModifier = Modifier.appSurface(shape = RectangleShape, backdrop = backdrop)
+    val headerModifier = Modifier.mainHeaderFade().then(if (backdrop == null) Modifier.background(AppColors.SurfaceGlass)
+        else Modifier.appSurface(shape = RectangleShape, backdrop = backdrop))
         .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)
     CommunityFeedLayout(topInset, header, headerModifier = headerModifier, underlap = backdrop != null, content = { top ->
         Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalMainTopBarScroll provides null) {
                 HorizontalPager(
                     state = pager,
-                    modifier = Modifier.fillMaxSize().topEdgeFade(top)
+                    modifier = Modifier.fillMaxSize().nestedScroll(fabScroll).topEdgeFade(top)
                         .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                         .background(AppColors.Canvas),
                     key = { communityFeedTabs[it].savedValue },
@@ -286,17 +308,24 @@ internal fun CommunityHome(
             val origin = rememberLaunchSource("community-post", 28.dp, AppColors.Accent)
             if (postRestriction != null) Button(
                 onClick = {}, enabled = false,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = maxOf(navigation, bottomBarInset) + 16.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = PageGutter, bottom = maxOf(navigation, bottomBarInset) + 16.dp),
                 colors = ButtonDefaults.buttonColors(disabledContainerColor = AppColors.ChipIdle,
                     disabledContentColor = AppColors.TextSecondary),
             ) { Text(postRestriction) }
-            else FloatingActionButton(
-                onClick = { origin.launch { actions.compose(CommunityComposeTarget()) } },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = maxOf(navigation, bottomBarInset) + 16.dp)
-                    .size(56.dp).launchOrigin(origin),
-                shape = CircleShape, containerColor = AppColors.Accent, contentColor = AppColors.OnAccent,
+            else AnimatedVisibility(
+                visible = showFab,
+                modifier = Modifier.align(Alignment.BottomEnd)
+                    .padding(end = PageGutter, bottom = maxOf(navigation, bottomBarInset) + 16.dp),
+                enter = fadeIn() + scaleIn(),
+                exit = fadeOut() + scaleOut(),
             ) {
-                Icon(Icons.Rounded.Add, "发帖")
+                FloatingActionButton(
+                    onClick = { origin.launch { actions.compose(CommunityComposeTarget()) } },
+                    modifier = Modifier.size(56.dp).launchOrigin(origin),
+                    shape = CircleShape, containerColor = AppColors.Accent, contentColor = AppColors.OnAccent,
+                ) {
+                    Icon(Icons.Rounded.Add, "发帖")
+                }
             }
         }
     })

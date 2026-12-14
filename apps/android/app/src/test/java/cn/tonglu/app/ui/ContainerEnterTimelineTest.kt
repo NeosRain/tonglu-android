@@ -30,19 +30,20 @@ class ContainerEnterTimelineTest {
         assertTrue(ContainerExitEasing.transform(.2f) <= .55f)
     }
 
-    @Test fun `opening content swaps at 35 percent while the container stays opaque`() {
+    @Test fun 展开前三成快照与目标交接且容器不透明() {
+        // 场景：容器转场时，展开前三成快照与目标交接且容器不透明（issue #043）
         val first = enter(0f)
         assertEquals(row, first.bounds)
         assertEquals(1f, first.snapshotAlpha, 0f)
         assertEquals(0f, first.contentAlpha, 0f)
-        assertEquals(.5f, enter(.175f).snapshotAlpha, .0001f)
-        assertEquals(0f, enter(.35f).snapshotAlpha, 0f)
-        assertEquals(0f, enter(.35f).contentAlpha, 0f)
-        assertEquals(.5f, enter(.675f).contentAlpha, .0001f)
+        assertEquals(.5f, enter(.15f).snapshotAlpha, .0001f)
+        assertEquals(0f, enter(.3f).snapshotAlpha, 0f)
+        assertEquals(1f, enter(.3f).contentAlpha, 0f)
+        assertEquals(.5f, enter(.15f).contentAlpha, .0001f)
         for (step in 0..1000) {
             val frame = enter(step / 1000f)
             assertEquals(1f, frame.containerAlpha, 0f)
-            assertTrue(frame.snapshotAlpha == 0f || frame.contentAlpha == 0f)
+            assertEquals(1f, frame.snapshotAlpha + frame.contentAlpha, .0001f)
         }
         assertEquals(full, enter(1f).bounds)
         assertEquals(1f, enter(1f).contentAlpha, 0f)
@@ -55,31 +56,33 @@ class ContainerEnterTimelineTest {
         assertEquals(0f, first.snapshotAlpha, 0f)
     }
 
-    @Test fun `closing reverses the content swap at 65 percent`() {
+    @Test fun 返回最后三成交还来源快照() {
+        // 场景：容器转场时，返回最后三成交还来源快照（issue #043）
         val start = enter(1f)
         fun exit(time: Float) = containerExit(start, row, 30f, ContainerExitEasing.transform(time),
             time, reduced = false, hasSnapshot = true)
-        assertEquals(.5f, exit(.325f).contentAlpha, .0001f)
-        assertEquals(0f, exit(.65f).contentAlpha, 0f)
-        assertEquals(0f, exit(.65f).snapshotAlpha, 0f)
-        assertEquals(.5f, exit(.825f).snapshotAlpha, .0001f)
+        assertEquals(.5f, exit(.85f).contentAlpha, .0001f)
+        assertEquals(1f, exit(.7f).contentAlpha, 0f)
+        assertEquals(0f, exit(.7f).snapshotAlpha, 0f)
+        assertEquals(.5f, exit(.85f).snapshotAlpha, .0001f)
         for (step in 0 until 1000) {
             val frame = exit(step / 1000f)
             assertEquals(1f, frame.containerAlpha, 0f)
-            assertTrue(frame.snapshotAlpha == 0f || frame.contentAlpha == 0f)
+            assertEquals(1f, frame.snapshotAlpha + frame.contentAlpha, .0001f)
         }
         assertEquals(row, exit(1f).bounds)
         assertEquals(0f, exit(1f).containerAlpha, 0f)
     }
 
-    @Test fun `closing during entry starts with the last visible content`() {
+    @Test fun 中途返回沿用最后一帧继续交接() {
+        // 场景：容器转场时，中途返回沿用最后一帧继续交接（issue #043）
         for (time in listOf(.1f, .35f, .7f)) {
             val start = enter(time)
             fun exit(at: Float) = containerExit(start, row, 30f, at, at, reduced = false, hasSnapshot = true)
             assertEquals(start, exit(0f))
-            for (step in 0..100) {
+            for (step in 0 until 100) {
                 val frame = exit(step / 100f)
-                assertTrue(frame.snapshotAlpha == 0f || frame.contentAlpha == 0f)
+                assertEquals(1f, frame.snapshotAlpha + frame.contentAlpha, .0001f)
             }
         }
     }

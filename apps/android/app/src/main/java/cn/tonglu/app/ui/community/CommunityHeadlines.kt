@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.ui.PageGutter
 import android.content.Context
 import android.util.Log
 import android.widget.Toast
@@ -120,12 +121,12 @@ internal fun CommunityHeadlines(
         if (search.isBlank()) {
             if (quickChat != null) item("quickChat") { quickChat() }
             if (banner != null) item("banner") {
-                AppSurface(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) { banner() }
+                AppSurface(Modifier.fillMaxWidth().padding(horizontal = PageGutter)) { banner() }
             }
             if (bannerStatus != null) item("bannerStatus") { bannerStatus() }
         } else item("searchHint") {
             Text("仅在当前列表中查找，没找到可滑到底加载更多", color = AppColors.TextSecondary,
-                fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                fontSize = 13.sp, modifier = Modifier.padding(horizontal = PageGutter, vertical = 6.dp))
         }
         items(posts, key = { "post:${it.id}" }) { post ->
             CommunityHeadlineCard(post, post.boardId?.let(boardNames::get), actions, authors, userId)
@@ -176,7 +177,7 @@ private fun CommunityHeadlineCard(
     val like = interactions.likes[post.id]
     val liked = like?.liked == true
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = CommunityPostCardGap).launchOrigin(origin)
+        Modifier.fillMaxWidth().padding(horizontal = PageGutter).launchOrigin(origin)
             .clip(CommunityPostCardShape).background(AppColors.SurfaceOpaque).clickable(onClick = open)
             .padding(start = 16.dp, end = 16.dp, top = 10.dp),
     ) {

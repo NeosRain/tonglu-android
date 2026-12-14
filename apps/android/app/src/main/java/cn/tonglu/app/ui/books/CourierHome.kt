@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.books
 
+import cn.tonglu.app.ui.mainHeaderFade
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
@@ -24,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.books.*
 import cn.tonglu.app.ui.HeaderSearchColors
 import cn.tonglu.app.ui.SearchField
-import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.glass.TopEdgeContentLayout
 import cn.tonglu.app.ui.glass.topEdgeFade
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -80,10 +80,11 @@ internal fun CourierHome(
     }
 
     TopEdgeContentLayout(backdrop != null, header = {
-        Column(Modifier.fillMaxWidth().padding(top = topInset)
+        Column(Modifier.fillMaxWidth().mainHeaderFade().padding(top = topInset)
             .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)) {
-            GlassTopBar(Modifier.padding(horizontal = gutter)) {
+            BooksTopBar("快递员", onBack = null, titleContent = {
                 BooksTabs(true, { if (!it && !operation.busy) onBooks() }, Modifier.weight(1f))
+            }) {
                 TextButton(enabled = !operation.busy, onClick = {
                     if (repository == null) onLogin() else {
                         operation.error = null
@@ -100,10 +101,6 @@ internal fun CourierHome(
                 Row(Modifier.padding(horizontal = gutter).horizontalScroll(rememberScrollState()).selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CourierList.entries.forEach { choice ->
-                        if (choice == CourierList.Sent) {
-                            Text("我的订单", Modifier.align(Alignment.CenterVertically), color = BooksColors.secondary,
-                                style = MaterialTheme.typography.labelMedium)
-                        }
                         BookChip(choice.label, {
                             list = choice
                             query = ""
@@ -143,7 +140,10 @@ internal fun CourierHome(
                         else -> {
                             val text = query.trim()
                             val visible = orders.filter { it.pickup.contains(text, true) || it.destination.contains(text, true) }
-                            if (visible.isEmpty()) item { Text(if (text.isEmpty()) "暂无订单" else "没有匹配的订单") }
+                            if (visible.isEmpty()) item {
+                        if (text.isEmpty()) BookEmptyState("暂无订单", "有新订单时会显示在这里", "刷新", { revision++ })
+                        else BookEmptyState("没有匹配的订单", "试试其他驿站或宿舍楼", "清空搜索", { query = "" })
+                    }
                             items(visible, key = { it.id }) { order ->
                                 CourierCard(order, operation.busy) { action ->
                                     val target = if (action == CourierAction.Accept) CourierList.Taken else list

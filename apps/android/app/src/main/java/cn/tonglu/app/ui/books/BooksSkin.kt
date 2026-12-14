@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.books
 
+import cn.tonglu.app.ui.PageGutter
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,9 +28,8 @@ internal object BookSize {
     val bar = 50.dp
     val corner get() = AppSurfaceCorner
     val coverCorner = 5.dp
-    val publishClearance = 88.dp
     val wideInset = 24.dp
-    val inset = 16.dp
+    val inset = PageGutter
     val gap = 12.dp
     val small = 8.dp
     val tight = 4.dp

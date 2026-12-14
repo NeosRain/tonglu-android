@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.square
 
+import cn.tonglu.app.ui.PageGutter
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchClickable
@@ -67,13 +68,13 @@ internal fun FavoritesScreen(
                 IconButton(onClick = onRefresh, enabled = !loading) { Icon(Icons.Outlined.Refresh, "刷新", modifier = Modifier.size(18.dp)) }
             }
             Text("收藏的帖子都在这里；内容被下线后不再出现，取消收藏也不会留影子。",
-                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+                color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = PageGutter, vertical = 4.dp))
             when (myPostsPhase(loading = loading, count = posts.size, hasError = error != null)) {
                 MyPostsPhase.LOADING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
                 MyPostsPhase.ERROR -> Box(
-                    Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                    Modifier.fillMaxSize().padding(horizontal = PageGutter),
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
@@ -93,7 +94,7 @@ internal fun FavoritesScreen(
                 }
                 MyPostsPhase.CONTENT -> LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 32.dp),
+                    contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
                 ) { items(posts) { post -> FavoriteCard(post, onClick = { onOpen(post.id) }) } }
             }

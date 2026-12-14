@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import androidx.compose.ui.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND
 import androidx.compose.animation.AnimatedVisibility
@@ -53,6 +54,7 @@ internal fun CoursePopup(
     origin: ContainerOrigin?,
     onDismiss: () -> Unit,
     dismissEnabled: Boolean = true,
+    courseHeader: Color? = null,
     foreground: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.(close: () -> Unit) -> Unit,
 ) {
@@ -87,8 +89,10 @@ internal fun CoursePopup(
             Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(20.dp),
                 contentAlignment = Alignment.Center) {
                 val background = AppColors.SurfaceOpaque
+                val style = coursePopupStyle(courseHeader, background)
                 Surface(Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = 640.dp)
-                    .overlayMotion(motion, fade = false, containerColor = background, destinationCorner = 24.dp,
+                    .overlayMotion(motion, fade = false, containerColor = style.fill, destinationCorner = 24.dp,
+                        showOriginSnapshot = style.showSnapshot,
                         dimBehind = false, handleGestures = false),
                     shape = RoundedCornerShape(24.dp), color = background, contentColor = AppColors.TextPrimary,
                     shadowElevation = 12.dp) {
@@ -125,7 +129,7 @@ internal fun CourseDetailDialog(
         { ClassNotesDialog(course, relatedCourses) { showClassNotes = false } }
     } else null
     CoursePopup(selection.origin, onDismiss = { onDismiss(); afterClose?.invoke() },
-        dismissEnabled = !showClassNotes, foreground = foreground) { close ->
+        courseHeader = accent, dismissEnabled = !showClassNotes, foreground = foreground) { close ->
         Column(Modifier.fillMaxWidth().background(accent).padding(22.dp)) {
             Text(course.name, color = courseInk, fontSize = 22.sp, lineHeight = 29.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 4,

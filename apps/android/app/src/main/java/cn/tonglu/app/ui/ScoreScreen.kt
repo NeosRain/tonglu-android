@@ -150,38 +150,43 @@ internal fun ScoreScreen(
     }
 
     LazyColumn(
-        Modifier.fillMaxSize().then(if (onBack != null) Modifier.statusBarsPadding() else Modifier),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp + topInset, bottom = 82.dp),
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 82.dp),
         verticalArrangement = Arrangement.spacedBy(11.dp),
     ) {
         item {
-            GlassTopBar {
+            GlassTopBar(Modifier.then(if (onBack != null) Modifier.statusBarsPadding() else Modifier.padding(top = topInset))
+                .padding(horizontal = 8.dp)) {
                 if (onBack != null) {
                     BackButton(
                         onClick = onBack,
                         modifier = Modifier.padding(end = 2.dp),
                     )
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("我的成绩", color = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        when {
-                            isDemo -> "内置示例数据 · 仅供演示，不是你的真实成绩"
-                            lastImport != null -> "学校教务 · $lastImport"
-                            else -> "导入一次后，每次打开直接看结论"
-                        },
-                        color = if (isDemo) noticeForeground(Color(0xFFB25E09)) else SvMuted,
-                    )
-                }
+                Text("我的成绩", Modifier.weight(1f),
+                    color = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary),
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = onImport) {
                     Text(if (records.isEmpty()) "导入成绩" else "更新", color = SvAccent)
                 }
             }
         }
 
+        item {
+            Text(
+                when {
+                    isDemo -> "内置示例数据 · 仅供演示，不是你的真实成绩"
+                    lastImport != null -> "学校教务 · $lastImport"
+                    else -> "导入一次后，每次打开直接看结论"
+                },
+                modifier = Modifier.padding(horizontal = PageGutter),
+                color = if (isDemo) noticeForeground(Color(0xFFB25E09)) else SvMuted,
+            )
+        }
+
         if (isDemo) {
             item {
-                MiuixCard(insideMargin = PaddingValues(12.dp)) {
+                MiuixCard(modifier = Modifier.padding(horizontal = PageGutter), insideMargin = PaddingValues(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -204,14 +209,14 @@ internal fun ScoreScreen(
         }
 
         if (courses.isEmpty()) {
-            item { EmptyScoreCard(onImport) }
+            item { Box(Modifier.padding(horizontal = PageGutter)) { EmptyScoreCard(onImport) } }
         } else {
             item {
-                SummaryCard(summary)
+                Box(Modifier.padding(horizontal = PageGutter)) { SummaryCard(summary) }
             }
             item {
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier.fillMaxWidth().padding(horizontal = PageGutter),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FilterChip("全部 ${courses.size}", filter == 0) { filter = 0 }
@@ -220,7 +225,7 @@ internal fun ScoreScreen(
                 }
             }
             item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = PageGutter), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (admissionYear == null) "学年按最早成绩推算" else "${admissionYear} 级",
                         color = SvMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
                     TextButton(onClick = { showYearDialog = true }) { Text("入学年份", style = MaterialTheme.typography.bodySmall) }
@@ -228,7 +233,7 @@ internal fun ScoreScreen(
             }
             if (shown.isEmpty()) {
                 item {
-                    MiuixCard(insideMargin = PaddingValues(18.dp)) {
+                    MiuixCard(modifier = Modifier.padding(horizontal = PageGutter), insideMargin = PaddingValues(18.dp)) {
                         MiuixText(
                             when (filter) {
                                 1 -> "没有未通过的课程，状态不错。"
@@ -241,7 +246,7 @@ internal fun ScoreScreen(
             }
             groups.forEach { (term, termCourses) ->
                 item(key = "term:$term") {
-                    Column(Modifier.animateItem().padding(top = 6.dp)) {
+                    Column(Modifier.animateItem().padding(horizontal = PageGutter).padding(top = 6.dp)) {
                         Text(academicTermLabel(term, firstYear), fontWeight = FontWeight.SemiBold,
                             color = themeColor(androidx.compose.material3.LocalContentColor.current, AppColors.TextPrimary))
                         if (term > 0) Text("${term / 10}-${term / 10 + 1} 学年", color = SvMuted,
@@ -250,7 +255,7 @@ internal fun ScoreScreen(
                 }
                 items(termCourses, key = { "course:${it.name}" }) { course ->
                     ScoreCourseCard(
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem().padding(horizontal = PageGutter),
                         course = course,
                         firstYear = firstYear,
                         expanded = expanded[course.name] == true,

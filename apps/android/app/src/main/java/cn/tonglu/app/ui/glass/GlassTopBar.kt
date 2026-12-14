@@ -20,6 +20,8 @@
 
 package cn.tonglu.app.ui.glass
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Box
@@ -54,7 +56,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 
-/** 流式页面由父容器处理安全区。共用行插槽保留左侧返回、标题或搜索和右侧操作的顺序。 */
+/** 流式页面保留父容器的安全区留白，底色上延覆盖状态栏，调用方的间距仅作用于内容。 */
 @Composable
 internal fun GlassTopBar(
     modifier: Modifier = Modifier,
@@ -64,8 +66,12 @@ internal fun GlassTopBar(
     actions: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val status = WindowInsets.statusBars
     Row(
-        modifier.fillMaxWidth().background(containerColor)
+        Modifier.fillMaxWidth().testTag("GlassTopBarBackground").drawBehind {
+            val top = status.getTop(this).toFloat()
+            drawRect(containerColor, Offset(0f, -top), Size(size.width, size.height + top))
+        }.then(modifier)
             .heightIn(min = GlassTokens.TopBarHeightDp.dp),
         horizontalArrangement = horizontalArrangement,
         verticalAlignment = Alignment.CenterVertically,

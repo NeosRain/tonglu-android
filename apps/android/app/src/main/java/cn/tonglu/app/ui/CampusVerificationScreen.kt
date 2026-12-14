@@ -144,7 +144,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                 }
             }
             Column(
-                Modifier.weight(1f).verticalScroll(scroll).padding(start = 18.dp, end = 18.dp, bottom = 24.dp),
+                Modifier.weight(1f).verticalScroll(scroll).padding(start = PageGutter, end = PageGutter, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when {

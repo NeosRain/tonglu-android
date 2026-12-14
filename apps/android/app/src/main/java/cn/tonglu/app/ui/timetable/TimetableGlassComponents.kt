@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.PeriodSlot
 import cn.tonglu.app.data.ScheduleText
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.nowLineSpans
 import kotlinx.coroutines.delay
 
 /** 状态只在使用它的子组件读取，避免每分钟重组整张课程网格。 */
@@ -42,7 +43,7 @@ internal fun TimetableBreakPill(label: String, modifier: Modifier = Modifier) {
 /** draw 阶段读取分钟，课程块不会参与这条线的刷新。 */
 @Composable
 internal fun TimetableNowLine(slots: List<PeriodSlot>, breaks: List<TimetableBreak>, rowHeight: Dp, today: Int?,
-    timeWidth: Dp, dayWidth: Dp) {
+    timeWidth: Dp, dayWidth: Dp, segments: List<TimetableSegment>, maxPeriod: Int) {
     if (today == null) return
     val minute = rememberTimetableMinute()
     val accent = AppColors.Accent
@@ -51,10 +52,32 @@ internal fun TimetableNowLine(slots: List<PeriodSlot>, breaks: List<TimetableBre
         val y = timetableTimeOffset(slots, rowHeight.toPx(), breaks, 22.dp.toPx(), minute.value) ?: return@Canvas
         val x = (timeWidth + dayWidth * (today - 1)).roundToPx().toFloat()
         val right = (timeWidth + dayWidth * today).roundToPx().toFloat()
-        val dot = Offset(x + 4.dp.toPx(), y)
-        drawLine(outline, Offset(dot.x, y), Offset(right, y), strokeWidth = 4.dp.toPx())
+        val inset = courseColumnInsetDp.dp.roundToPx()
+        val width = dayWidth.roundToPx() - 2 * inset
+        val covered = buildList {
+            for (segment in segments) {
+                val top = periodTop(segment.startPeriod, rowHeight.value, breaks, 22f).dp.roundToPx()
+                val height = courseGridHeight(segment.startPeriod, segment.endPeriod.coerceAtMost(maxPeriod),
+                    rowHeight.value, breaks, 22f).dp.roundToPx()
+                val padding = 2.dp.roundToPx()
+                if (y < top + padding || y > top + height - padding) continue
+                val count = segment.visibleCount(width.toDp().value)
+                val gap = courseColumnGapDp.dp.roundToPx()
+                val tile = (width - gap * (count - 1)) / count.toFloat()
+                repeat(count) { index ->
+                    val start = x + inset + index * (tile + gap)
+                    add(start..(start + tile))
+                }
+            }
+        }
+        for (span in nowLineSpans(x, right, covered)) {
+            val start = Offset(span.start, y)
+            val end = Offset(span.endInclusive, y)
+            drawLine(outline, start, end, strokeWidth = 4.dp.toPx())
+            drawLine(accent, start, end, strokeWidth = 2.dp.toPx())
+        }
+        val dot = Offset(timeWidth.toPx() - 4.dp.toPx(), y)
         drawCircle(outline, radius = 4.dp.toPx(), center = dot)
-        drawLine(accent, Offset(dot.x, y), Offset(right, y), strokeWidth = 2.dp.toPx())
         drawCircle(accent, radius = 3.dp.toPx(), center = dot)
     }
 }
