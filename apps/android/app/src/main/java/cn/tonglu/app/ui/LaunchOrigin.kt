@@ -337,7 +337,7 @@ internal fun containerEnter(
     return ContainerFrame(
         interpolateBounds(initial, full, geometry),
         lerp(originRadius(initial, sourceCorner), originRadius(full, fullCorner), geometry),
-        contentAlpha = targetAlpha(time),
+        contentAlpha = if (hasSnapshot) targetAlpha(time) else 1f,
         snapshotAlpha = if (hasSnapshot) sourceBarAlpha(time) else 0f,
         scrim = geometry,
     )
@@ -392,7 +392,7 @@ internal fun containerExit(
             originHandoff(time) -> 0f
             else -> 1f
         },
-        contentAlpha = if (reduced) start.contentAlpha else start.contentAlpha * remaining,
+        contentAlpha = if (showSnapshot) start.contentAlpha * remaining else start.contentAlpha,
         snapshotAlpha = if (showSnapshot && !originHandoff(time)) snapshot else 0f,
         scrim = start.scrim * (1f - geometry),
     )

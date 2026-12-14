@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "ff028ca558f4d000926f46aacc34af0d6bccc57e",
+  "sourceCommit": "0e93b113516a05b3b669e99807446b56f61003a2",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -36,8 +36,8 @@
     },
     {
       "path": "apps/android/app/build.gradle.kts",
-      "bytes": 26569,
-      "sha256": "2814b9e9f124e3982a8cc0ee7c423e9e78a22f4c66d1f27ec1021042e7c43d3e"
+      "bytes": 26576,
+      "sha256": "f467f58decfda1d56832162e2c1109cf60edf0d6429c077ae81553a79330511a"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -1256,8 +1256,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/MainActivity.kt",
-      "bytes": 19054,
-      "sha256": "a1586f80232cb87910f89c20c8662896c2cd8b62dae258b516e8eb75844bc06c"
+      "bytes": 19098,
+      "sha256": "7e359f032b380a54ee16fd2cdfd796da0095c8f6b590219fb5fb14a5ae3d3dec"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/ClassReminder.kt",
@@ -2081,8 +2081,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/LaunchOrigin.kt",
-      "bytes": 17169,
-      "sha256": "ef4dc77d8167d80f47099351785d2ab0f4592d5992f850890fe1baa79e7e706c"
+      "bytes": 17199,
+      "sha256": "eb7b36a46575091e3d6fc1930aadfb6b9406e0cb45c5d88263635345771575c7"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/BankOriginalAudio.kt",
@@ -2381,8 +2381,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/OverlayMotion.kt",
-      "bytes": 67784,
-      "sha256": "7633002b415ad1f9d4acffba337172c37acfdc520d3a71fa612231904737850c"
+      "bytes": 67904,
+      "sha256": "eef4ec0f39df8835e2281f60f819c5cc3fe6db9dd80ecd78233632f40afcbf15"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/PostComposer.kt",
@@ -2471,8 +2471,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/profile/ProfileScreen.kt",
-      "bytes": 65509,
-      "sha256": "cb7d439391b4f4aaf4185799c1148d4ff62db461a75268557b3690afbad85d50"
+      "bytes": 65557,
+      "sha256": "a6b821d989077b2039f43fde5d4d216fd65e12504f529cb7fd5b223f312a54bc"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/profile/ProfileTint.kt",
@@ -2676,8 +2676,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/startup/LaunchAnimationHost.kt",
-      "bytes": 2818,
-      "sha256": "d594167d1c8a9930f1a0f9372a8534c3bc7c2e9a635e469f2165d19a9ec17558"
+      "bytes": 4265,
+      "sha256": "8c914556b13f704ce95298a0e252e12bd978a61ef1357214888ea9bdb9ff6ba6"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/startup/StartupCap.kt",
@@ -2686,8 +2686,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/startup/StartupMotion.kt",
-      "bytes": 4381,
-      "sha256": "ec342fe8de66c4dc3baef754d917503d51c8cfabc634ec26095635a97fdc482f"
+      "bytes": 4832,
+      "sha256": "5a70d07d7d16481549fea34cdd89cca7aa68a95761800655b0d9078ad7381f02"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/startup/StartupSettingsCard.kt",
@@ -2696,8 +2696,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/StartupScreen.kt",
-      "bytes": 4290,
-      "sha256": "17402a2ff98264208137400e5b09980b5a8d54f17401de7c1e8082aa631d32ae"
+      "bytes": 2844,
+      "sha256": "84eca4e2bdb3572a2368a0ba791bcfe6ac53e2dac9f0ed9d9c2ee33c55ae25ae"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TabletNavigationRail.kt",
@@ -2871,8 +2871,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 134255,
-      "sha256": "61f60e8ea8ef5546cd428226e94d2c0777f1a33ad5bc35de303fa1858c609296"
+      "bytes": 134544,
+      "sha256": "2e678e2ac72dd58ede90c174d96812f110a7fcd4ab40e392d1abd4f9f76aa278"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
@@ -2886,8 +2886,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/UiPolishRules.kt",
-      "bytes": 1413,
-      "sha256": "73b8d05b32bf764d3fc4888df92700d059581fe75c356388c368922e6cf4f7bc"
+      "bytes": 1901,
+      "sha256": "ee58b01b861ec2157f0482da4514701335e2e3c3e5393d2b98c5b26e3e5bced9"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/UnderlayBackTransform.kt",
@@ -3833,6 +3833,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/books/CourierTextTest.kt",
       "bytes": 1463,
       "sha256": "f847779c85590fdb482851ad8160a4d9481f6302a10b34d6051a6eb3d1d2a0a9"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ChromeMotionTest.kt",
+      "bytes": 3253,
+      "sha256": "bf23c9d12dbf75d91ea785126b12563dadaead18916e92f5557de5d47bf6ec22"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ClassNoteBlocksTest.kt",

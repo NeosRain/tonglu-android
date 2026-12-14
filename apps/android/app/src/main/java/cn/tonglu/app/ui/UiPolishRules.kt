@@ -1,7 +1,9 @@
 package cn.tonglu.app.ui
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import cn.tonglu.app.ui.nav.MainTab
 
 internal val PageGutter = 16.dp
 
@@ -16,6 +18,14 @@ internal fun nowLineSpans(
     }
     if (cursor < right) add(cursor..right)
 }
+
+internal val NavigationFadeHeight = 24.dp
+
+// 渐变只占胶囊上方的过渡带，胶囊两侧和系统手势区均为实色。
+internal fun navigationScrimHeight(clearance: Dp) = clearance + NavigationFadeHeight
+
+internal fun mainStatusFill(tab: MainTab, wallpaper: Boolean, surface: Color): Color =
+    if (wallpaper && tab != MainTab.Books && tab != MainTab.Community) Color.Transparent else surface
 
 internal fun bottomBarScrim(wallpaperActive: Boolean, canvas: Color): List<Color> =
     if (wallpaperActive) emptyList() else listOf(Color.Transparent, canvas)

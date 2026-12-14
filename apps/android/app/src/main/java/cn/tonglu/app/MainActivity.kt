@@ -235,7 +235,6 @@ class MainActivity : ComponentActivity() {
         )
         // 先把本机保存的自定义作息灌进 PeriodTable，UI 与提醒都以它为准
         runCatching { cn.tonglu.app.data.ScheduleStore(this, cn.tonglu.app.data.SessionStore.LOCAL_OWNER).applyPeriodTable() }
-        requestNotificationPermissionIfNeeded()
         // 只在调试包：给走查一个能直接验证离线语音的入口，省得每次手工点进声音设置页。
         //   adb shell am start -n cn.tonglu.app/.MainActivity -a cn.tonglu.app.action.TTS_SELFTEST
         // 结果同时写 logcat（TongluTtsSelfTest）与 files/tts_selftest.wav ——
@@ -307,6 +306,7 @@ class MainActivity : ComponentActivity() {
                         ThemeWallpaperHost(Modifier.fillMaxSize()) {
                             TongluApp(
                                 viewModel, diaryRequest,
+                                onStartupSettled = ::requestNotificationPermissionIfNeeded,
                                 onDiaryRequestHandled = { diaryRequest = null },
                                 onDiaryWriteVisible = ::updateDiaryOrientation,
                                 postLinkId = postLinkId,

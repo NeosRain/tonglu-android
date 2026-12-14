@@ -859,7 +859,7 @@ class OverlayMotionState internal constructor(
     }
 
     internal fun containerFrame(
-        size: Size, at: Offset, destinationCorner: Float, gestureCorner: Float,
+        size: Size, at: Offset, destinationCorner: Float, gestureCorner: Float, showOriginSnapshot: Boolean = true,
     ): ContainerFrame {
         val time = if (closing) closeFrom else enter.value
         val full = Rect(Offset.Zero, size)
@@ -870,7 +870,7 @@ class OverlayMotionState internal constructor(
         val rendered = if (closing) exitStartFrame else null
         val frame = if (rendered != null) rendered.copy(bounds = rendered.bounds.translate(-at)) else {
             val start = containerEnter(initial, full, source?.cornerPx ?: 0f, destinationCorner,
-                containerEnterProgress(time), time, reducedMotion, hasSnapshot = snapshot != null)
+                containerEnterProgress(time), time, reducedMotion, hasSnapshot = showOriginSnapshot && snapshot != null)
             val preview = if (closing) closeGesture else previewProgress()
             val previewTarget = (snapshot?.bounds ?: positionalOrigin?.second ?: dialogBounds)?.translate(-at)
             if (preview > 0f) containerBackFrame(start, preview, edge.fromLeft, gestureCorner,
@@ -879,7 +879,7 @@ class OverlayMotionState internal constructor(
         if (!closing) return frame
         val t = exit.value
         return containerExit(frame, exitBounds?.translate(-at), source?.cornerPx ?: 0f,
-            closeEasing.transform(t), t, reducedMotion, hasSnapshot = snapshot != null,
+            closeEasing.transform(t), t, reducedMotion, hasSnapshot = showOriginSnapshot && snapshot != null,
             fadeIfMissing = fadeIfOriginMissing)
     }
 
@@ -1262,7 +1262,7 @@ internal fun Modifier.originContainer(
     val at = position()
     if (!at.isSpecified || size.width <= 0f || size.height <= 0f) return@drawWithContent
     val corner = destinationCorner.toPx()
-    val frame = state.containerFrame(size, at, corner, max(corner, 24.dp.toPx()))
+    val frame = state.containerFrame(size, at, corner, max(corner, 24.dp.toPx()), showOriginSnapshot)
     state.recordRenderedContainer(frame, at, size)
     if (frame.containerAlpha == 0f) return@drawWithContent
     if (!state.reducedMotion && (frame.contentAlpha < 1f || frame.bounds != Rect(Offset.Zero, size))) {
@@ -1281,7 +1281,7 @@ internal fun Modifier.originContainer(
         return@graphicsLayer
     }
     val corner = destinationCorner.toPx()
-    val frame = state.containerFrame(size, at, corner, max(corner, 24.dp.toPx()))
+    val frame = state.containerFrame(size, at, corner, max(corner, 24.dp.toPx()), showOriginSnapshot)
     val transform = fitOriginFrame(frame.bounds, size, frame.radius)
     transformOrigin = TransformOrigin(0f, 0f)
     scaleX = transform.scale

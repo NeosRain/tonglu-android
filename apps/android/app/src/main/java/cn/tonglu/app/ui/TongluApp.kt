@@ -307,6 +307,7 @@ internal fun TongluApp(
     onPostLinkHandled: () -> Unit = {},
     islandRequest: IslandOpenRequest? = null,
     onIslandLinkHandled: () -> Unit = {},
+    onStartupSettled: () -> Unit = {},
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val settingsPrefs = remember { context.getSharedPreferences("tonglu_settings", android.content.Context.MODE_PRIVATE) }
@@ -355,7 +356,9 @@ internal fun TongluApp(
         }
     }
     val scrimUnderlay = remember { ScrimUnderlay() }
-    cn.tonglu.app.ui.startup.LaunchAnimationHost(ready = startupState.ready, owner = launchOwner) {
+    cn.tonglu.app.ui.startup.LaunchAnimationHost(
+        ready = startupState.ready, owner = launchOwner, onSettled = onStartupSettled,
+    ) {
         CompositionLocalProvider(
             LocalGlassNavigationEnabled provides useGlassNav,
         LocalMainHeaderFades provides remember { MainHeaderFades() },
@@ -1080,9 +1083,6 @@ private fun TongluAppContent(
                         } else null,
                     )
             }
-            if (!useGlassNav && (currentTab == MainTab.Books || currentTab == MainTab.Community)) {
-                Box(Modifier.fillMaxWidth().mainHeaderFade().height(statusBarTop).background(AppColors.SurfaceGlass))
-            }
             val barHiddenFraction = remember(barAutoHide) { { barAutoHide.hiddenFraction } }
             CompositionLocalProvider(LocalMainNavigationBottomPadding provides
                 if (useRail) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + 20.dp else bottomBarInset + 12.dp,
@@ -1094,10 +1094,7 @@ private fun TongluAppContent(
                     // 底栏「上滑隐藏 / 下滑出现」：在内容之上拦一层滚动位移
                     .nestedScroll(barAutoHide.connection)
                     .padding(start = if (useGlassNav) 0.dp else railSpace)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(
-                        if (useGlassNav) WindowInsetsSides.Horizontal
-                        else WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
-                    )),
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                 verticalArrangement = Arrangement.Top,
             ) {
                 androidx.compose.runtime.key(tabs) {
@@ -1109,7 +1106,15 @@ private fun TongluAppContent(
                 Box(Modifier.fillMaxSize().graphicsLayer().padding(start = if (useGlassNav) railSpace else 0.dp),
                     contentAlignment = Alignment.TopCenter) {
                 val tab = tabs[page]
-                Box(Modifier.widthIn(max = if (tab == MainTab.Home) windowWidth else 960.dp).fillMaxSize()) {
+                // 状态栏随当前页移动，不能在翻页中途按选中索引突然切色。
+                if (!useGlassNav) {
+                    val fill = mainStatusFill(tab, ThemeCanvas.wallpaperActive, AppColors.SurfaceOpaque)
+                    Spacer(Modifier.fillMaxWidth().height(statusBarTop).mainHeaderFade().background(fill))
+                }
+                Box(Modifier.widthIn(max = if (tab == MainTab.Home) windowWidth else 960.dp).fillMaxSize()
+                    .then(if (useGlassNav) Modifier else Modifier
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                        .clipToBounds())) {
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
                 when (tab) {
                     MainTab.Home -> Box(Modifier.fillMaxSize()) {
@@ -1293,9 +1298,10 @@ private fun TongluAppContent(
             }
             val scrim = bottomBarScrim(ThemeCanvas.wallpaperActive, AppColors.CanvasOpaque)
             if (!useRail && !communityInDetail && !homeWidgetShopOpen && scrim.isNotEmpty()) {
-                Spacer(bottomBarModifier.fillMaxWidth().height(bottomBarInset)
-                    .graphicsLayer { if (useGlassNav) translationY = size.height * barAutoHide.hiddenFraction }
-                    .background(Brush.verticalGradient(scrim)))
+                Spacer(bottomBarModifier.fillMaxWidth().height(navigationScrimHeight(bottomBarInset))
+                    .drawBehind {
+                        drawRect(Brush.verticalGradient(scrim, endY = NavigationFadeHeight.toPx()))
+                    })
             }
             if (useGlassNav) {
                 if (!useRail && !communityInDetail && !homeWidgetShopOpen) GlassBottomBar(

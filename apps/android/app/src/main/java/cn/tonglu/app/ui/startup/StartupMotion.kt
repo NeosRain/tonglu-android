@@ -13,7 +13,12 @@ internal const val StartupTossMs = 120
 internal const val StartupLandingMs = 700
 internal const val StartupMorphMs = 850
 internal const val StartupDurationMs = 1000
-internal const val StartupWordmarkInitialScale = .9f
+
+// 系统启动图会放大字标。让同一层字标连续收至瓶盖落点，避免双色字标重叠。
+internal fun startupMarkScale(systemHandoff: Boolean, fraction: Float): Float {
+    val start = if (systemHandoff) 1.35f else .9f
+    return start + (1f - start) * fraction
+}
 
 // 字标、静态黄点和飞行共用开屏向量的视口。
 internal const val StartupViewportWidth = 57f
@@ -51,6 +56,11 @@ internal fun startupMotionEnabled(): Boolean =
 
 internal fun startupMotionDurationMs(systemEnabled: Boolean, appEnabled: Boolean): Int =
     if (systemEnabled && appEnabled) StartupDurationMs else 0
+
+internal fun startupSettled(visible: Boolean, idle: Boolean): Boolean = !visible && idle
+
+internal fun startupExitMillis(completed: Boolean, skipped: Boolean): Int =
+    if (completed && !skipped) 180 else 0
 
 internal fun startupWordmarkFraction(elapsedMs: Int): Float =
     FastOutSlowInEasing.transform((elapsedMs.toFloat() / StartupWordmarkMs).coerceIn(0f, 1f))

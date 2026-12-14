@@ -252,7 +252,8 @@ internal fun ProfileScreen(
     }
     Column {
         if (flatHeader) {
-            header(Modifier.heightIn(min = MainHeaderRowHeight).padding(horizontal = 12.dp))
+            header(Modifier.background(AppColors.Surface)
+                .heightIn(min = MainHeaderRowHeight).padding(horizontal = 12.dp))
         }
         val bottomPadding = LocalMainNavigationBottomPadding.current
         LazyColumn(
