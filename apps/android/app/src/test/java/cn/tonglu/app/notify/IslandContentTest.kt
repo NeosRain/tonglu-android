@@ -20,6 +20,19 @@ class IslandContentTest {
         location = "一教 105")
     private val book = IslandBook("book", "线性代数", 1800, BookRequestStatus.ACCEPTED, seller = false)
 
+    @Test fun 长书名小岛保留价格且展开后仍能看全名() {
+        // 场景：免费教材交易在小岛显示短书名，展开显示完整标题和交易状态（issue #053）
+        val spec = requireNotNull(IslandContent.book(book.copy(title = "大学英语综合教程第二版", price = 0), start))
+        assertEquals("大学英语… 免费", spec.chipLeft)
+        assertEquals("《大学英语综合教程第二版》 · 免费", spec.title)
+        assertEquals("待面交", spec.chipRight)
+    }
+
+    @Test fun 课程小岛去掉教室冗余空白和重复分隔() {
+        // 场景：课程带校区备注及多个分隔符，右侧优先显示楼号与教室（issue #053）
+        assertEquals("3#楼408", IslandContent.shortRoom(" 3#楼 _  408（多媒体） "))
+    }
+
     private val longCourse = course.copy(courseName = "习近平新时代中国特色社会主义思想概论",
         location = "2#楼_中阶一(多媒体)(金山校区)", teacher = "范伟曼", startText = "10:10")
 

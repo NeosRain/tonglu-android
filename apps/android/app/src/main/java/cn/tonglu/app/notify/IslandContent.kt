@@ -69,7 +69,7 @@ object IslandContent {
     private val roomAnnotation = Regex("""[(（][^)）]*[)）]""")
 
     internal fun shortRoom(location: String): String =
-        location.replace(roomAnnotation, "").replace("_", "").trim()
+        location.replace(roomAnnotation, "").filterNot { it == '_' || it.isWhitespace() }
 
     fun course(alarm: ClassAlarm, now: Long): IslandSpec? {
         val start = alarm.fireAt + alarm.leadMinutes * 60_000L
@@ -93,7 +93,7 @@ object IslandContent {
             BookRequestStatus.ACCEPTED -> "待面交"
             else -> trade.status.label
         }
-        val price = "¥" + formatBookYuan(trade.price)
+        val price = if (trade.price == 0) "免费" else "¥" + formatBookYuan(trade.price)
         return IslandSpec(
             chipLeft = "${shortName(trade.title)} $price",
             chipRight = state,
@@ -202,6 +202,7 @@ object IslandContent {
     private fun shortName(title: String): String = when {
         title.startsWith("高等数学") -> "高数"
         title.startsWith("线性代数") -> "线代"
+        title.codePointCount(0, title.length) > 5 -> title.substring(0, title.offsetByCodePoints(0, 4)) + "…"
         else -> title
     }
 }

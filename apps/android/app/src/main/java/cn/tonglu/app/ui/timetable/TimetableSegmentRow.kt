@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,7 +47,13 @@ internal fun TimetableSegmentRow(
 }
 
 internal fun Modifier.courseTile(color: Color, glass: Boolean = false): Modifier =
-    clip(if (glass) glassCourseTileShape else courseTileShape).background(color)
+    (if (glass) glassCourseTileShape else courseTileShape).let { shape ->
+        clip(shape).background(color)
+            .background(Brush.verticalGradient(listOf(
+                Color.White.copy(alpha = .12f * color.alpha), Color.Transparent,
+            )))
+            .border(.75.dp, Color.White.copy(alpha = .30f * color.alpha), shape)
+    }
 
 @Composable
 internal fun CourseOverlapBadge(count: Int, modifier: Modifier = Modifier) {
@@ -68,14 +76,15 @@ internal fun ReadOnlyCourseTile(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val glass = LocalTimetablePaint.current?.glassTiles == true
-    val origin = rememberLaunchSource(course.id, if (glass) glassCourseTileCorner else courseTileCorner)
+    val fill = timetableCourseFill(course.name)
+    val origin = rememberLaunchSource(course.id, if (glass) glassCourseTileCorner else courseTileCorner, fill)
     val interaction = if (interactive) Modifier.launchOrigin(origin).combinedClickable(
         role = Role.Button,
         onClickLabel = if (hiddenCount > 0) "查看全部 ${hiddenCount + 1} 门重叠课程" else "查看课程",
         onClick = { onTap(origin.capture()) },
         onLongClick = onLongPress,
     ) else Modifier
-    Box(modifier.courseTile(timetableCourseFill(course.name), glass).then(interaction)) {
+    Box(modifier.courseTile(fill, glass).then(interaction)) {
         content()
         if (hiddenCount > 0) CourseOverlapBadge(hiddenCount, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp))
     }

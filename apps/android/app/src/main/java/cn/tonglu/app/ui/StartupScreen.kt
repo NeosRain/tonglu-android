@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import cn.tonglu.app.R
 import cn.tonglu.app.ui.startup.StartupDurationMs
 import cn.tonglu.app.ui.startup.startupMarkScale
+import cn.tonglu.app.ui.startup.startupColors
 import cn.tonglu.app.ui.startup.drawStartupCap
 import cn.tonglu.app.ui.startup.startupCapFrame
 import cn.tonglu.app.ui.startup.startupWordmarkFraction
@@ -28,10 +29,8 @@ internal fun StartupScreen(
     elapsedMs: () -> Int,
     modifier: Modifier = Modifier,
     systemHandoff: Boolean = false,
-    background: Color = AppColors.Accent,
 ) {
-    val fill = if (systemHandoff) colorResource(R.color.pinggai_splash_background) else background
-    val ink = if (systemHandoff) Color.White else headerForeground(fill)
+    val (fill, ink) = startupColors(systemHandoff, colorResource(R.color.pinggai_splash_background))
     val lightIcons = ink == Color.White
     ThemeSystemBars(dark = lightIcons, lightStatusIcons = lightIcons)
     Box(modifier.fillMaxSize().background(fill)) {

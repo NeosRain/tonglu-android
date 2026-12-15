@@ -35,7 +35,11 @@ internal fun readNavigationGlassPreference(getBoolean: (String, Boolean) -> Bool
     getBoolean(NAVIGATION_GLASS_PREF_KEY, true)
 
 internal fun canUseNavigationGlass(enabled: Boolean, sdk: Int, wallpaperActive: Boolean, shaderSupported: () -> Boolean): Boolean =
-    wallpaperActive && enabled && sdk >= 33 && shaderSupported()
+    wallpaperActive && canUseLiquidTabs(enabled, sdk, shaderSupported)
+
+// 底栏从页面视口取样，无需壁纸。页面材质和顶栏仍由壁纸控制。
+internal fun canUseLiquidTabs(enabled: Boolean, sdk: Int, shaderSupported: () -> Boolean): Boolean =
+    enabled && sdk >= 33 && shaderSupported()
 
 internal fun Modifier.darkNavigationBorder(shape: Shape): Modifier =
     border(.5.dp, GlassTokens.DarkNavigationOutline, shape)

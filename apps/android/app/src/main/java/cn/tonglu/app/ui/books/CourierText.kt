@@ -19,3 +19,6 @@ internal fun courierAction(status: String, mine: Boolean): CourierAction? = when
     "DELIVERED" -> CourierAction.Complete.takeIf { mine }
     else -> null
 }
+
+internal fun availableCourierAction(status: String, mine: Boolean, due: Long, now: Long): CourierAction? =
+    courierAction(status, mine)?.takeUnless { it == CourierAction.Accept && now >= due }

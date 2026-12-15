@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -297,11 +300,18 @@ internal fun PullRefreshQuote(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            if (pull.spinning) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = SvAccent, strokeWidth = 2.dp)
-            } else {
-                CircularProgressIndicator(progress = { (offset / triggerPx).coerceIn(0f, 1f) },
-                    modifier = Modifier.size(20.dp), color = SvAccent, strokeWidth = 2.dp)
+            when {
+                refreshRingSpins(pull.spinning, pull.dragging, offset, triggerPx) -> CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp), color = SvAccent, strokeWidth = 2.dp,
+                )
+                pull.reading -> androidx.compose.material3.Icon(
+                    Icons.Rounded.Check, "刷新完成", Modifier.size(20.dp), tint = SvAccent,
+                )
+                else -> CircularProgressIndicator(
+                    progress = { .78f * (offset / triggerPx).coerceIn(0f, 1f) },
+                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = 360f * offset / triggerPx },
+                    color = SvAccent, strokeWidth = 2.dp,
+                )
             }
             Spacer(Modifier.height(9.dp))
             Column(Modifier.alpha(quoteAlpha), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -331,3 +341,6 @@ internal fun PullRefreshQuote(
 }
 
 
+
+internal fun refreshRingSpins(refreshing: Boolean, dragging: Boolean, offset: Float, trigger: Float): Boolean =
+    refreshing || (dragging && offset >= trigger)

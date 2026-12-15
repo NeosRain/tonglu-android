@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.ui.publishModifier
 import cn.tonglu.app.ui.PageGutter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -48,6 +49,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.roundToInt
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
@@ -72,6 +75,10 @@ import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.PullRefreshQuote
 import cn.tonglu.app.ui.SearchField
+import cn.tonglu.app.ui.GlobalSearchEntry
+import cn.tonglu.app.ui.TopBarAvatar
+import cn.tonglu.app.ui.glass.GlassTokens
+import cn.tonglu.app.ui.glass.mainHeaderGlass
 import cn.tonglu.app.ui.UserAvatar
 import cn.tonglu.app.ui.glass.AppSurface
 import cn.tonglu.app.ui.glass.AppSurfaceCapsule
@@ -111,6 +118,7 @@ internal fun CommunityHome(
     notifications: (@Composable () -> Unit)?,
     backdrop: LayerBackdrop? = null,
     headerBackdrop: LayerBackdrop? = null,
+    openSearch: (() -> Unit)? = null,
 ) {
     var visited by remember { mutableStateOf(visible) }
     if (visible && !visited) SideEffect { visited = true }
@@ -210,18 +218,23 @@ internal fun CommunityHome(
     val navigation = LocalMainNavigationBottomPadding.current
     val bottom = communityBottomPadding(navigation, bottomBarInset)
     val openProfile = LocalOpenPublicProfile.current
+    val heightDp = LocalConfiguration.current.screenHeightDp
+    val headlineBanner: (@Composable () -> Unit)? = banner?.let { content ->
+        { content { selectTab(CommunityHomeTab.Hot) } }
+    }
     val header: @Composable () -> Unit = {
         CommunityChannelHeader(
-            session, search, onSearchChange, closeSearch, tab, selectTab, notifications,
+            session, search, onSearchChange, closeSearch, tab, selectTab, notifications, openSearch,
             range, schoolId != null, onScope = { range = it },
+            banner = headlineBanner.takeIf { showBannerBelowSearch(tab, search, heightDp) },
             onProfile = {
                 if (session == null) viewModel.openLogin()
                 else openProfile?.invoke(session.userId.ifBlank { session.username })
             },
         )
     }
-    val headerModifier = Modifier.mainHeaderFade().then(if (backdrop == null) Modifier.background(AppColors.SurfaceGlass)
-        else Modifier.appSurface(shape = RectangleShape, backdrop = backdrop))
+    val headerModifier = Modifier.mainHeaderFade().then(if (backdrop == null) Modifier.background(AppColors.SurfaceOpaque)
+        else Modifier.mainHeaderGlass(backdrop))
         .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)
     CommunityFeedLayout(topInset, header, headerModifier = headerModifier, underlap = backdrop != null, content = { top ->
         Box(Modifier.fillMaxSize()) {
@@ -244,8 +257,10 @@ internal fun CommunityHome(
                             }, topInset = top) {
                                 CommunityHeadlines(
                                     headlines, headlinesList, top, bottom, search, actions, authors, userId, boardNames,
-                                    empty = "这里还没有帖子，点右下角发第一条吧",
-                                    banner = banner?.let { content -> { content { selectTab(CommunityHomeTab.Hot) } } },
+                                    empty = "这里还没有帖子，点「＋」发第一条吧",
+                                    banner = headlineBanner.takeUnless {
+                                        showBannerBelowSearch(CommunityHomeTab.Recommended, search, heightDp)
+                                    },
                                     bannerStatus = bannerStatus,
                                     quickChat = if (sessionId != null && schoolId != null && postRestriction == null &&
                                         scopeQuery == CommunityScope.SCHOOL.query) {
@@ -305,26 +320,20 @@ internal fun CommunityHome(
                     }
                 }
             }
-            val origin = rememberLaunchSource("community-post", 28.dp, AppColors.Accent)
             if (postRestriction != null) Button(
                 onClick = {}, enabled = false,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = PageGutter, bottom = maxOf(navigation, bottomBarInset) + 16.dp),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(navigation, bottomBarInset) + 6.dp),
                 colors = ButtonDefaults.buttonColors(disabledContainerColor = AppColors.ChipIdle,
                     disabledContentColor = AppColors.TextSecondary),
             ) { Text(postRestriction) }
             else AnimatedVisibility(
                 visible = showFab,
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(end = PageGutter, bottom = maxOf(navigation, bottomBarInset) + 16.dp),
+                modifier = publishModifier(maxOf(navigation, bottomBarInset)),
                 enter = fadeIn() + scaleIn(),
                 exit = fadeOut() + scaleOut(),
             ) {
-                FloatingActionButton(
-                    onClick = { origin.launch { actions.compose(CommunityComposeTarget()) } },
-                    modifier = Modifier.size(56.dp).launchOrigin(origin),
-                    shape = CircleShape, containerColor = AppColors.Accent, contentColor = AppColors.OnAccent,
-                ) {
-                    Icon(Icons.Rounded.Add, "发帖")
+                cn.tonglu.app.ui.MainPublishButton("发帖", Modifier) {
+                    actions.compose(CommunityComposeTarget())
                 }
             }
         }
@@ -335,44 +344,47 @@ internal fun CommunityHome(
 private fun CommunityChannelHeader(
     session: LocalSession?, search: String, onSearchChange: (String) -> Unit, onClear: () -> Unit,
     tab: CommunityHomeTab, onSelect: (CommunityHomeTab) -> Unit, notifications: (@Composable () -> Unit)?,
+    openSearch: (() -> Unit)?,
     range: CommunityScope, schoolSelected: Boolean, onScope: (CommunityScope) -> Unit,
     onProfile: () -> Unit,
+    banner: (@Composable () -> Unit)?,
 ) {
     val enabled = !OverlayDismissGuard.cooling()
     val hidden = cn.tonglu.app.ui.glass.LocalBarHiddenFraction.current
-    // 上滑时搜索行随底栏收起，只留频道标签；搜索中不收。
-    val collapse = search.isEmpty()
-    Row(
-        Modifier.fillMaxWidth()
-            .layout { measurable, constraints ->
-                val p = measurable.measure(constraints)
-                val f = if (collapse) hidden().coerceIn(0f, 1f) else 0f
-                val h = (p.height * (1f - f)).roundToInt()
-                layout(p.width, h) { p.placeWithLayer(0, h - p.height) { alpha = 1f - f } }
-            }
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    // 搜索和轮播一同收起，范围和频道仍可操作。
+    Column(
+        Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+            val p = measurable.measure(constraints)
+            val f = if (search.isEmpty()) hidden().coerceIn(0f, 1f) else 0f
+            val h = (p.height * (1f - f)).roundToInt()
+            layout(p.width, h) { p.placeWithLayer(0, h - p.height) { alpha = 1f - f } }
+        },
     ) {
-        SchoolLabel(enabled)
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onProfile)
-                .semantics { contentDescription = if (session == null) "注册或登录" else "个人资料" },
-            contentAlignment = Alignment.Center,
+        Row(
+            Modifier.fillMaxWidth()
+                .padding(top = GlassTokens.TopBarVerticalMarginDp.dp, start = 12.dp, end = 12.dp)
+                .height(GlassTokens.TopBarHeightDp.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            UserAvatar(session?.displayName, session?.avatarUrl, Modifier.size(36.dp))
+            TopBarAvatar(session?.displayName, session?.avatarUrl, enabled, 34.dp, onProfile)
+            if (openSearch != null) GlobalSearchEntry(Modifier.weight(1f), enabled, openSearch)
+            else SearchField(
+                search, onSearchChange, modifier = Modifier.weight(1f), enabled = enabled,
+                hint = "搜索帖子、话题、圈子", appGlass = true,
+            )
+            if (search.isNotEmpty()) IconButton(onClick = onClear) {
+                Icon(Icons.Rounded.Close, stringResource(R.string.community_close_search), tint = AppColors.TextSecondary)
+            }
+            SchoolLabel(enabled)
         }
-        SearchField(
-            search, onSearchChange, modifier = Modifier.weight(1f), enabled = enabled,
-            hint = "搜索帖子、话题、圈子", appGlass = true,
-        )
-        if (search.isNotEmpty()) IconButton(onClick = onClear) {
-            Icon(Icons.Rounded.Close, stringResource(R.string.community_close_search), tint = AppColors.TextSecondary)
-        }
-        notifications?.invoke()
+        if (banner != null) CommunityBannerFrame(banner)
     }
     SchoolVisitorBanner(Modifier.padding(horizontal = 12.dp))
-    CommunityScopeTabs(range, schoolSelected, onScope, modifier = Modifier.padding(horizontal = 12.dp), enabled = enabled)
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        CommunityScopeTabs(range, schoolSelected, onScope, modifier = Modifier.weight(1f), enabled = enabled)
+        notifications?.invoke()
+    }
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),

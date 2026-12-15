@@ -92,7 +92,8 @@ internal fun CoursePopup(
                 val style = coursePopupStyle(courseHeader, background)
                 Surface(Modifier.widthIn(max = 520.dp).fillMaxWidth().heightIn(max = 640.dp)
                     .overlayMotion(motion, fade = false, containerColor = style.fill, destinationCorner = 24.dp,
-                        showOriginSnapshot = style.showSnapshot,
+                        // 实际格子带有截图时交叉淡入课程详情；纯坐标来源保留标题底色。
+                        showOriginSnapshot = style.showSnapshot || origin != null,
                         dimBehind = false, handleGestures = false),
                     shape = RoundedCornerShape(24.dp), color = background, contentColor = AppColors.TextPrimary,
                     shadowElevation = 12.dp) {

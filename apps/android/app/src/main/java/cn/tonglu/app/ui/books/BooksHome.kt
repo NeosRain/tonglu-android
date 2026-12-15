@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.books
 
+import cn.tonglu.app.ui.publishModifier
 import cn.tonglu.app.ui.mainHeaderFade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -208,7 +209,7 @@ internal fun BooksHome(
                             if (inlineFilters) filters(Modifier.widthIn(max = 390.dp))
                         }
                         if (repository != null && (!showTabs || wide)) SchoolLabel()
-                        if (publishAvailable) BookPublishAction(onPublish)
+                        if (publishAvailable && !showTabs) BookPublishAction(onPublish)
                     }
                     if (examples != null) BookExampleMark()
                     if (repository != null && (referenceSchoolId != null || showTabs && !wide)) {
@@ -237,7 +238,7 @@ internal fun BooksHome(
                             .then(if (backdrop != null) Modifier.layerBackdrop(backdrop).background(BooksColors.ground) else Modifier),
                         contentPadding = PaddingValues(
                             top = headerHeight + BookSize.tight,
-                            bottom = bottomInset + BookSize.wideInset,
+                            bottom = bottomInset + BookSize.wideInset + if (showTabs) 54.dp else 0.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(BookSize.gap),
                     ) {
@@ -317,6 +318,7 @@ internal fun BooksHome(
                     }
                 }
             }
+            if (showTabs && publishAvailable) cn.tonglu.app.ui.MainPublishButton("卖书", publishModifier(bottomInset), onPublish)
         }
     }
 }

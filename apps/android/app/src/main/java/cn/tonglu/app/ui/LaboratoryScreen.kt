@@ -120,6 +120,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     glassUnderlap: Boolean = false,
     mainHeader: (@Composable () -> Unit)? = null,
     onMainSearchChange: ((String) -> Unit)? = null,
+    openMainSearch: (() -> Unit)? = null,
     mainNotification: (@Composable () -> Unit)? = null,
     /** App Links / taimilin:// 带进来的帖子 id；打开后回调 [onInitialPostOpened]。 */
     initialPostId: String? = null,
@@ -422,7 +423,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                         banner, bannerStatus, refreshBanner, bottomBarInset,
                         topInset = if (modernMainFeed) topInset else 0.dp, followingRevision = followingRevision,
                         wide = wideCommunity, visible = visible, notifications = mainNotification,
-                        backdrop = mainBackdrop, headerBackdrop = mainHeaderBackdrop)
+                        backdrop = mainBackdrop, headerBackdrop = mainHeaderBackdrop, openSearch = openMainSearch)
                 }
                 null -> CommunityStatus(busy = capabilityError == null, error = capabilityError) { capabilityAttempt++ }
             }

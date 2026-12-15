@@ -38,7 +38,7 @@ internal fun openHomeShortcut(
     widget: ContainerOrigin?,
     open: () -> Unit,
 ) {
-    // ToolTile 已登记图标，考试日历保留该来源，其他入口沿用整张快捷工具卡片。
-    if (destination != ToolDestination.Page.Exams) widget?.let(tracker::arm)
+    // 图标优先，只有无图标的文字入口才退回整张卡片。
+    if (destination != ToolDestination.Page.Exams) widget?.let(tracker::armFallback)
     open()
 }

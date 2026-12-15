@@ -12,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +58,7 @@ internal fun BookDetail(
     var score by remember { mutableIntStateOf(5) }
     var reason by remember { mutableStateOf(BookReportReason.PIRACY) }
     var confirmation by remember { mutableStateOf<BookAction?>(null) }
-    var cancellationId by remember { mutableStateOf<String?>(null) }
+    var confirmationRequestId by remember { mutableStateOf<String?>(null) }
     var refreshedExpiry by remember { mutableStateOf<String?>(null) }
     val operation = bookPageOperation()
     fun closeForm(clearDraft: Boolean) {
@@ -136,11 +137,10 @@ internal fun BookDetail(
                 BookAction.REVIEW -> { verifiedAction { form = DetailForm.REVIEW }; null }
                 BookAction.REPORT -> { form = DetailForm.REPORT; null }
                 BookAction.EDIT -> { onEdit(listing); null }
-                BookAction.ACCEPT -> { bearer -> acceptBookRequest(bearer, checkNotNull(request).id) }
                 BookAction.DECLINE -> { bearer -> declineBookRequest(bearer, checkNotNull(request).id) }
                 BookAction.WITHDRAW -> { bearer -> cancelBookRequest(bearer, checkNotNull(request).id) }
-                BookAction.CANCEL, BookAction.OFF, BookAction.SOLD -> {
-                    cancellationId = request?.id
+                BookAction.ACCEPT, BookAction.CANCEL, BookAction.OFF, BookAction.SOLD -> {
+                    confirmationRequestId = request?.id
                     confirmation = action
                     null
                 }
@@ -151,6 +151,7 @@ internal fun BookDetail(
 
     confirmation?.let { action -> BooksSkin {
         val label = when (action) {
+            BookAction.ACCEPT -> "确认预留"
             BookAction.SOLD -> "确认已成交"
             BookAction.OFF -> "确认下架"
             else -> "取消预订"
@@ -159,6 +160,10 @@ internal fun BookDetail(
             onDismissRequest = { confirmation = null }, dismissEnabled = !operation.busy,
             title = { Text(label) },
             text = { Text(when (action) {
+                BookAction.ACCEPT -> {
+                    val buyer = requests.value?.firstOrNull { it.id == confirmationRequestId }?.buyer?.displayName
+                    "为${buyer ?: "这位买家"}预留此书？\n${bookHandoffSummary(listing.price, listing.spot)}\n接受后买家可以查看你的联系方式，其他人暂时不能预订。"
+                }
                 BookAction.SOLD -> "确认已完成线下交易后，双方可评价本次交易。"
                 BookAction.OFF -> "下架后买家将无法查看此书，正在进行的预订也会结束。"
                 else -> "取消后，本次预订结束，这本书会重新上架。"
@@ -167,10 +172,11 @@ internal fun BookDetail(
                 TextButton(enabled = !operation.busy, onClick = {
                     closeWith {
                         confirmation = null
-                        val requestId = cancellationId
+                        val requestId = confirmationRequestId
                         mutate({
                             repository.call {
                                 when (action) {
+                                    BookAction.ACCEPT -> acceptBookRequest(it, checkNotNull(requestId))
                                     BookAction.SOLD -> markBookSold(it, id)
                                     BookAction.OFF -> takeBookOff(it, id)
                                     else -> cancelBookRequest(it, checkNotNull(requestId))
@@ -201,6 +207,12 @@ internal fun BookDetail(
                 verticalArrangement = Arrangement.spacedBy(BookSize.gap),
             ) {
                 Text(title, style = MaterialTheme.typography.titleLarge)
+                if (active == DetailForm.REQUEST) {
+                    Text(bookHandoffSummary(listing.price, if (listing.official) listing.pickup else listing.spot),
+                        fontWeight = FontWeight.SemiBold)
+                    Text(if (listing.official) "预约后请按取书说明领取。" else "提交后等卖家确认，再联系面交。发送请求不会扣款。",
+                        color = BooksColors.secondary)
+                }
                 when (active) {
                     DetailForm.REQUEST -> BookField("我的联系方式（必填，仅卖家可见）", buyerContact.orEmpty(),
                         { buyerContact = it }, 60, enabled = !operation.busy)
@@ -214,7 +226,12 @@ internal fun BookDetail(
                 }, draftText, { drafts[active] = it }, fieldLimit, multiline = active != DetailForm.REVIEW, enabled = !operation.busy)
                 BookErrorText(operation.error)
                 BookActionButton(
-                    if (operation.busy) "提交中…" else "提交",
+                    when {
+                        operation.busy -> "提交中…"
+                        active != DetailForm.REQUEST -> "提交"
+                        listing.official -> "确认预约取书"
+                        else -> "发送购书请求"
+                    },
                     onClick = {
                         val text = draftText.bookOptional()
                         val contactValue = buyerContact.orEmpty().trim()
@@ -312,7 +329,7 @@ internal fun BookDetailContent(
     val mainLabel = when (primary) {
         BookAction.SOLD -> "已成交"
         BookAction.REVIEW -> "评价"
-        BookAction.REQUEST -> if (listing.official) "预约取书" else "我想要"
+        BookAction.REQUEST -> if (listing.official) "预约取书" else "我想要 · ${bookPriceLabel(listing.price)}"
         else -> if (sellerContact != null) "联系卖家" else null
     }
     val mainAction = {
@@ -492,4 +509,9 @@ internal fun bookTimestampMillis(value: String): Long? = try {
 } catch (error: ParseException) {
     Log.w("TongluBooks", "无法读取书市时间（${error.javaClass.simpleName}）")
     null
+}
+
+internal fun bookHandoffSummary(price: Int, spot: String?): String {
+    val amount = if (price == 0) "免费" else "¥" + java.math.BigDecimal.valueOf(price.toLong(), 2).toPlainString()
+    return amount + " · " + (spot?.trim()?.takeIf { it.isNotEmpty() } ?: "双方协商交接地点")
 }

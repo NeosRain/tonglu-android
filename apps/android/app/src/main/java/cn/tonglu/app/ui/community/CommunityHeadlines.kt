@@ -105,6 +105,11 @@ internal class CommunityFeedAuthors(
 }
 
 @Composable
+internal fun CommunityBannerFrame(banner: @Composable () -> Unit) {
+    AppSurface(Modifier.fillMaxWidth().padding(horizontal = PageGutter)) { banner() }
+}
+
+@Composable
 internal fun CommunityHeadlines(
     feed: CommunityList<PostDto>, state: LazyListState, top: Dp, bottom: Dp, search: String,
     actions: CommunityActions, authors: CommunityFeedAuthors, userId: String?, boardNames: Map<String, String>,
@@ -119,11 +124,9 @@ internal fun CommunityHeadlines(
         verticalArrangement = Arrangement.spacedBy(CommunityPostCardGap),
     ) {
         if (search.isBlank()) {
-            if (quickChat != null) item("quickChat") { quickChat() }
-            if (banner != null) item("banner") {
-                AppSurface(Modifier.fillMaxWidth().padding(horizontal = PageGutter)) { banner() }
-            }
+            if (banner != null) item("banner") { CommunityBannerFrame(banner) }
             if (bannerStatus != null) item("bannerStatus") { bannerStatus() }
+            if (quickChat != null) item("quickChat") { quickChat() }
         } else item("searchHint") {
             Text("仅在当前列表中查找，没找到可滑到底加载更多", color = AppColors.TextSecondary,
                 fontSize = 13.sp, modifier = Modifier.padding(horizontal = PageGutter, vertical = 6.dp))
@@ -250,7 +253,8 @@ private fun CommunityHeadlineAuthor(
             Button(
                 onClick = { authors.toggle(authorId) }, enabled = authorId !in authors.pending,
                 shape = AppSurfaceCapsule,
-                contentPadding = PaddingValues(horizontal = 10.dp),
+                modifier = Modifier.height(28.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                 colors = communityFollowButtonColors(followed),
             ) {
                 Text(if (followed) "已关注" else "+ 关注", fontSize = 12.sp, maxLines = 1)

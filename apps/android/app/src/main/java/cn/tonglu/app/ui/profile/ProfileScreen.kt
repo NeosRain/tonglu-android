@@ -30,7 +30,6 @@ import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.ui.OverlayEnter
 import cn.tonglu.app.ui.OverlayMotion
 import cn.tonglu.app.ui.ContainerOrigin
-import cn.tonglu.app.ui.LaunchOrigin
 import cn.tonglu.app.ui.launchClickable
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
@@ -102,10 +101,9 @@ private fun ProfileCategoryRow(
     summary: String?,
     icon: ImageVector,
     color: Color,
-    onOpen: (String, ContainerOrigin?) -> Unit,
+    onOpen: (String) -> Unit,
 ) {
-    val origin = rememberLaunchSource(title, 12.dp, surfaceColor = AppColors.SurfaceOpaque)
-    Row(Modifier.fillMaxWidth().launchOrigin(origin).clickable { onOpen(title, origin.capture()) }
+    Row(Modifier.fillMaxWidth().clickable { onOpen(title) }
         .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ProfileIcon(icon, color)
@@ -123,10 +121,7 @@ private fun ProfileLinkRow(
     title: String, icon: ImageVector, color: Color, summary: String? = null,
     onOpen: () -> Unit,
 ) {
-    ProfileCategoryRow(title, summary, icon, color) { _, origin ->
-        origin?.let(LaunchOrigin::arm)
-        onOpen()
-    }
+    ProfileCategoryRow(title, summary, icon, color) { onOpen() }
 }
 
 @Composable
@@ -140,17 +135,17 @@ private fun ProfileSectionCard(title: String, content: @Composable ColumnScope.(
 
 @Composable
 internal fun ProfileCategoryPage(
-    title: String, origin: ContainerOrigin?, onClose: () -> Unit,
+    title: String, onClose: () -> Unit,
     foreground: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit,
 ) {
     val motion = rememberOverlayMotionImpl(
         onClose = { OverlayDismissGuard.arm(); onClose() },
-        predictive = OverlayMotion.enabledState, selfDrag = true, origin = origin, takePending = false,
+        predictive = OverlayMotion.enabledState, selfDrag = true, container = false, takePending = false,
     )
     Dialog(onDismissRequest = { motion.requestClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, containerColor = AppColors.CanvasOpaque,
-            handleGestures = foreground == null),
+            enter = OverlayEnter.Right, handleGestures = foreground == null),
             color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
             val dark = GlassTokens.DarkGlass
             val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
@@ -416,10 +411,8 @@ internal fun ProfileSettingsScreen(
     val scheduleState by schedule.state.collectAsStateWithLifecycle()
     var showFeedback by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
-    var settingsOrigin by remember { mutableStateOf<ContainerOrigin?>(null) }
-    fun openSettings(title: String, origin: ContainerOrigin?) {
+    fun openSettings(title: String) {
         if (settingsPage != null) return
-        settingsOrigin = origin
         settingsPage = title
     }
     val session = state.session
@@ -550,7 +543,7 @@ internal fun ProfileSettingsScreen(
                         Icons.Rounded.EventNote, ProfileTint.Timetable.color, onOpen = ::openSettings)
                     ProfileCategoryRow("通知", "管理实时活动", Icons.Rounded.Notifications, ProfileTint.Notifications.color, onOpen = ::openSettings)
                     ProfileCategoryRow("外观与动画",
-                        if (glassNav) "设置壁纸后使用液态玻璃" else "液态玻璃已关闭",
+                        if (glassNav) "已开启液态玻璃底栏" else "液态玻璃已关闭",
                         Icons.Rounded.Palette, ProfileTint.Appearance.color, onOpen = ::openSettings)
                     ProfileCategoryRow("存储空间", "管理离线模型、词书与图片编辑缓存",
                         Icons.Rounded.Storage, ProfileTint.Storage.color, onOpen = ::openSettings)
@@ -573,13 +566,12 @@ internal fun ProfileSettingsScreen(
     settingsPage?.let { page ->
         if (page == "存储空间") {
             StorageSpaceScreen(
-                origin = settingsOrigin,
-                onClose = { settingsPage = null; settingsOrigin = null },
-                onOpenNotes = { settingsPage = null; settingsOrigin = null; onOpenCourseNotes() },
+                onClose = { settingsPage = null },
+                onOpenNotes = { settingsPage = null; onOpenCourseNotes() },
             )
             return@let
         }
-        ProfileCategoryPage(page, settingsOrigin, onClose = { settingsPage = null; settingsOrigin = null },
+        ProfileCategoryPage(page, onClose = { settingsPage = null },
             foreground = timetableAppearancePage) {
             when (page) {
                 "通知" -> {
@@ -782,7 +774,7 @@ internal fun ProfileSettingsScreen(
                         ProfileCard(insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)) {
                             ProfileSwitchRow(
                                 title = "液态玻璃界面",
-                                summary = "设置壁纸后，支持的设备可在顶栏和底栏显示玻璃效果，弹出界面时虚化背景",
+                                summary = "支持的设备可在首页和社区使用玻璃顶栏和底栏。设置壁纸后，弹出界面时虚化背景",
                                 checked = glassNav,
                                 onCheckedChange = onGlassNavChange,
                                 modifier = Modifier.padding(top = 10.dp),

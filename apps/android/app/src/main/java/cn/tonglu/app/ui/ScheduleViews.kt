@@ -209,7 +209,7 @@ internal fun courseColor(name: String): Color = themedCourseColor(
 
 /** 保留可区分的课程底色，同时用当前强调色着色并维持白字对比度。 */
 internal fun themedCourseColor(base: Color, accent: Color): Color =
-    cn.tonglu.app.ui.theme.ThemeAccent.safeAccent(lerp(base, accent, .24f), dark = false)
+    cn.tonglu.app.ui.theme.ThemeAccent.safeAccent(lerp(base, accent, .12f), dark = false)
 
 private fun defaultCourseColor(name: String): Color {
     // 加一层混合，避免相邻 hash 都撞到同一色

@@ -177,8 +177,8 @@ internal fun CommunityFollowButton(
             onClick = toggle,
             shape = AppSurfaceCapsule,
             colors = communityFollowButtonColors(following, error = follow.error != null),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-            modifier = Modifier.height(32.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            modifier = Modifier.height(28.dp),
         ) {
             Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }

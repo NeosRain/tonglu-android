@@ -13,6 +13,10 @@ internal enum class CommunityHomeTab(val savedValue: String, val label: Int) {
 
 internal val communityFeedTabs = CommunityHomeTab.entries
 
+// 短窗口保留可滚动的列表首项，为频道和帖子留出空间。
+internal fun showBannerBelowSearch(tab: CommunityHomeTab, search: String, heightDp: Int): Boolean =
+    tab == CommunityHomeTab.Recommended && search.isBlank() && heightDp >= 560
+
 internal fun restoreCommunityHomeTab(saved: String?): CommunityHomeTab =
     CommunityHomeTab.entries.firstOrNull { it.savedValue == saved } ?: CommunityHomeTab.Recommended
 

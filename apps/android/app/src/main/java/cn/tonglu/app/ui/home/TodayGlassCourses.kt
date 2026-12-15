@@ -143,12 +143,12 @@ internal fun TodayClassesCard(
     }
 
     val appearance = LocalTimetableAppearance.current
-    Column(Modifier.fillMaxWidth().appSurface().padding(horizontal = 14.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth().appSurface().padding(horizontal = 14.dp, vertical = 9.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("今日", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text(ScheduleText.todayLabel(), style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(3.dp))
         val paint = timetablePaint(
             (appearance?.settings ?: TimetableAppearance()).forSurface(homeCard = false),
             AppColors.Surface,
@@ -233,15 +233,13 @@ internal fun TodayClassesCard(
                 }
                 TodayCourseRows(schedule.holidayCourses, openDetails, onLongPressCourse)
                 if (emptyState != null) {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(3.dp))
                     val next = emptyState.nextCourse
                     if (next == null) {
                         Text(emptyState.description, color = secondary, style = MaterialTheme.typography.bodySmall)
                     } else {
-                        Text("下次课", color = secondary, style = MaterialTheme.typography.labelSmall)
-                        Spacer(Modifier.height(4.dp))
                         TodayCourseHighlight(
-                            HighlightedCourse(next, HighlightStatus.Next(emptyState.description), null),
+                            HighlightedCourse(next, HighlightStatus.Next("下次课 · ${emptyState.description}"), null),
                             onTap = { openDetails(next, it) },
                             onLongPress = { onLongPressCourse(next) },
                         )
@@ -365,13 +363,15 @@ private fun TodayCourseContent(
     val teacher = course.teacher?.trim()?.takeIf { it.isNotEmpty() }
     val place = if (teacher == null) location else "$location · $teacher"
 
-    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val next = status is HighlightStatus.Next
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = if (next) 8.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(if (next) 2.dp else 4.dp)) {
                 Row(
                     Modifier.todayEntrance(entrance, 0).background(capsuleTint, CircleShape)
                         .padding(horizontal = 8.dp, vertical = 2.dp),
@@ -383,7 +383,7 @@ private fun TodayCourseContent(
                 }
                 Text(
                     course.name, modifier = ink.label(Modifier.todayEntrance(entrance, 1)),
-                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                    style = if (next) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
                     color = ink.color, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 TodayCourseInfo(Icons.Rounded.Schedule, time.ifEmpty { "时间待定" }, ink, Modifier.todayEntrance(entrance, 2))

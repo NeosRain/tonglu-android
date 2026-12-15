@@ -733,7 +733,7 @@ class OverlayMotionState internal constructor(
         val fromDialog = takePending && tracker.touchedInDialog
         containerOrigin = explicit ?: if (takePending) tracker.takeContainer() else null
         positionalOrigin = if (takePending && containerOrigin == null) {
-            tracker.take(touchSize, includeTouch = !useContainer || fromDialog)
+            tracker.take(touchSize, includeTouch = fromDialog)
         } else null
         launchedFromDialog = fromDialog && (containerOrigin != null || positionalOrigin != null)
         legacyContainer = !useContainer && containerOrigin == null && positionalOrigin != null
@@ -1035,18 +1035,12 @@ fun OverlayLayerHost(
         container = fadeIfOriginMissing,
     )
     SideEffect { motion.fadeIfOriginMissing = fadeIfOriginMissing }
-    // 进度只算一次，两处共用：这层自己拿去位移，下层拿去做视差。
-    // 各算各的会出现「上层动了、下层慢半拍」（两个 animateFloatAsState 的起点不同）。
-    //
-    // 🔴 这里拿到的是 `State`，**不要把它的值读出来**（读 = 本层每帧重组，BUGS A16）。
+    // 全屏二级页只平移前景。真实图标来源仍由容器转场接管。
     val back = if (motion.container) null else rememberEdgeBackProgressState(motion.edge)
-    // 广播给下层。**读值发生在 [UnderlayParallaxSync] 这个叶子里**，所以本层不跟着重组。
-    // 用 SideEffect 而不是在组合里直接赋值：直接赋值是「组合期写 State」，
-    // 一旦下层也在组合期读它就会互相触发，最坏情况是无限重组。
-    if (back != null) UnderlayParallaxSync(motion.predictive, back, motion.edge)
-    // ⚠️ 复位是**必须的**：这一层从组合里消失时 SideEffect 不会再跑，
-    // 下层会永远停在「被推开一半、还缩了一点」的位置上。
-    DisposableEffect(motion) { onDispose { OverlayMotion.publishDrag(0f) } }
+    DisposableEffect(motion) {
+        OverlayMotion.publishDrag(0f)
+        onDispose { OverlayMotion.publishDrag(0f) }
+    }
 
     // fade = false：主内容现在**永远画在这层下面**（见 TongluApp 的结构说明），
     // 淡出只会让两层叠成花脸。要淡出的是「下面什么都没有」的旧结构，已经不成立了。
@@ -1067,7 +1061,7 @@ fun OverlayLayerHost(
     val page: @Composable () -> Unit = {
         Box(
             modifier.fillMaxSize()
-                .overlayMotion(motion, back, fade = false)
+                .overlayMotion(motion, back, fade = false, enter = OverlayEnter.Right)
                 .background(MaterialTheme.colorScheme.background)
         ) {
             content(motion::requestClose)
@@ -1080,13 +1074,6 @@ fun OverlayLayerHost(
     } else {
         page()
     }
-}
-
-@Composable
-private fun UnderlayParallaxSync(predictive: Boolean, back: State<Float>, edge: EdgeBackState) {
-    // 组合期读值 —— 但只在这个叶子里读，失效范围就这几行；本层与页面都不跟着重组。
-    val progress = back.value
-    SideEffect { OverlayMotion.publishDrag(if (predictive) progress else 0f, edge.fromLeft) }
 }
 
 @Composable
@@ -1228,7 +1215,8 @@ fun Modifier.overlayMotion(
             if (enter == OverlayEnter.Right) {
                 // 整页从右边缘推入。**不淡出**：中间帧屏幕左侧本来就是上一页
                 // （还没被盖住的那部分），再叠一层半透明就是花脸（applyEdgeBack 的 `fade` 同理）。
-                translationX = (1f - e) * size.width
+                val preview = if (state.predictive) edgeProgress.value.coerceIn(0f, 1f) else 0f
+                translationX = pageSlideFraction(e, preview) * size.width
                 // 圆角**只用于过渡中**：到位后关掉裁剪，页面恢复全屏方形
                 // （plan §四.2「完成时恢复全屏形状；不可把详情永久做成缩小卡片」）。
                 // shape 在外面 remember 好了，这里不每帧新建对象。
@@ -1245,7 +1233,7 @@ fun Modifier.overlayMotion(
                 scaleY = s
                 translationY = (1f - e) * size.height
             }
-            applyEdgeBack(if (state.predictive) edgeProgress.value else 0f, state.edge.fromLeft)
+            if (enter != OverlayEnter.Right) applyEdgeBack(if (state.predictive) edgeProgress.value else 0f, state.edge.fromLeft)
         }
         .drawBehind {
             if (!state.reducedMotion && (state.enterState.value < 1f || edgeProgress.value > 0f)) {
@@ -1338,3 +1326,6 @@ internal fun Modifier.mainHeaderFade(): Modifier {
     val fades = LocalMainHeaderFades.current ?: return this
     return graphicsLayer { alpha = fades.layers.values.minOfOrNull { it() } ?: 1f }
 }
+
+internal fun pageSlideFraction(visible: Float, gesture: Float): Float =
+    1f - visible * (1f - gesture)

@@ -49,10 +49,13 @@ import androidx.compose.foundation.layout.heightIn
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.theme.ThemeCanvas
 import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.shadow.Shadow
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 
@@ -118,9 +121,9 @@ fun GlassTopBar(
 ) {
     val safeInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     val wallpaper = ThemeCanvas.wallpaperActive
-    if (!wallpaper || floating) {
+    if (floating || !wallpaper) {
         Row(
-            modifier.then(if (wallpaper) Modifier else Modifier.background(AppColors.SurfaceOpaque))
+            modifier.then(if (floating) Modifier.mainHeaderGlass(backdrop) else Modifier.background(AppColors.SurfaceOpaque))
                 .fillMaxWidth().windowInsetsPadding(safeInsets)
                 .padding(top = GlassTokens.TopBarVerticalMarginDp.dp)
                 .height(barHeight).padding(horizontal = contentPadding),
@@ -197,4 +200,29 @@ fun GlassTopBar(
             content = content,
         )
     }
+}
+
+// lens 使用圆角几何计算边缘距离，全宽直角也必须提供 CornerBasedShape。
+internal val MainHeaderLensShape: CornerBasedShape = RoundedCornerShape(0.dp)
+
+/** 状态栏和主搜索栏只取样一次，不在安全区重复叠色。 */
+@Composable
+internal fun Modifier.mainHeaderGlass(backdrop: Backdrop): Modifier {
+    val dark = GlassTokens.DarkGlass
+    val tint = AppColors.SurfaceOpaque
+    return drawBackdrop(
+        backdrop = rememberBottomBackdrop(backdrop),
+        shape = { MainHeaderLensShape },
+        effects = {
+            vibrancy()
+            blur(GlassTokens.TopBarBlurDp.dp.toPx())
+            lens(5.dp.toPx(), 7.dp.toPx())
+        },
+        highlight = { Highlight.Default.copy(alpha = 0f) },
+        shadow = { Shadow(alpha = 0f) },
+        onDrawSurface = {
+            drawFrostSurface(tint, if (dark) .56f else .50f)
+            drawLine(tint.copy(alpha = .55f), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f))
+        },
+    )
 }

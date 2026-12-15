@@ -98,7 +98,7 @@ internal fun AccountSettingsScreen(
         onClose = { OverlayDismissGuard.arm(); onClose() },
         predictive = OverlayMotion.enabledState,
         selfDrag = true,
-        container = true,
+        container = false, takePending = false,
         beforeClose = {
             // 强制改密期间返回键不退出，只提示「请先设置新密码」。
             if (forcePasswordChange) onForcedBack()
@@ -112,7 +112,7 @@ internal fun AccountSettingsScreen(
     ) {
         val background = AppColors.CanvasOpaque
         androidx.compose.material3.Surface(
-            Modifier.fillMaxSize().overlayMotion(motion, fade = false),
+            Modifier.fillMaxSize().overlayMotion(motion, fade = false, enter = cn.tonglu.app.ui.OverlayEnter.Right),
             color = background,
             contentColor = AppColors.TextPrimary,
         ) {

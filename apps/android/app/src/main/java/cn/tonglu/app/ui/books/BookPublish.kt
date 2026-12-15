@@ -288,6 +288,11 @@ internal fun BookPublish(
 
         Column(Modifier.fillMaxWidth().padding(horizontal = BookSize.inset, vertical = BookSize.small), verticalArrangement = Arrangement.spacedBy(BookSize.tight)) {
             val problem = if (schoolPicker != null) BOOK_SCHOOL_REQUIRED else readyProblem
+            if (problem == null && priceCents != null && !example) {
+                Text(bookHandoffSummary(priceCents, spot), style = MaterialTheme.typography.titleSmall)
+                Text("接受请求后买家才能看到你的联系方式。面交后再确认成交。",
+                    color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
+            }
             if (!operation.busy && problem != null) {
                 Text(problem, color = BooksColors.secondary, style = MaterialTheme.typography.bodySmall)
             }

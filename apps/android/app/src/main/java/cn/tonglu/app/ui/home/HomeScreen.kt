@@ -426,13 +426,16 @@ internal fun HomeScreen(
     ) {
         PullRefreshQuote(onRefresh = { if (classroomActive) freeRoomsState.refresh() }, quoteState = quote,
             topInset = topInset, modifier = Modifier.fillMaxSize()
-                .topEdgeFade(topInset).then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)) {
+                .topEdgeFade(topInset)) {
             val schoolVisitor = schools?.postRestriction != null
             LazyColumn(
                 modifier = Modifier.fillMaxSize().drawWithContent {
                     val top = homeClipTop(safeTop.toPx(), topInset.toPx(), headerHidden())
                     clipRect(top = top) { this@drawWithContent.drawContent() }
-                }.then(dropTarget),
+                }
+                    // 先记录完整列表给玻璃取样，外层仍裁掉顶栏下面的原始文字。
+                    .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .then(dropTarget),
                 state = listState,
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset, bottom = LocalMainNavigationBottomPadding.current),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

@@ -119,3 +119,10 @@ internal suspend fun playStartupMotion(durationMs: Int, onFrame: (Int) -> Unit) 
         onFrame(elapsed)
     } while (elapsed < durationMs)
 }
+
+internal data class StartupColors(val fill: androidx.compose.ui.graphics.Color, val ink: androidx.compose.ui.graphics.Color)
+
+// 开屏只用品牌色：系统开屏是否交接都不能改字标或底色（#054 浅色配色下字标变黑）。
+@Suppress("UNUSED_PARAMETER")
+internal fun startupColors(systemHandoff: Boolean, brand: androidx.compose.ui.graphics.Color): StartupColors =
+    StartupColors(fill = brand, ink = androidx.compose.ui.graphics.Color.White)

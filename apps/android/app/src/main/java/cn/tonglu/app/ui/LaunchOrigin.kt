@@ -74,6 +74,10 @@ internal class LaunchOriginTracker(private val now: () -> Long) {
     internal var touchedInDialog = false
         private set
 
+    fun armFallback(source: ContainerOrigin) {
+        if (container == null || now() - armedAt > timeoutMs) arm(source)
+    }
+
     fun arm(source: ContainerOrigin) {
         container = source
         armedAt = now()

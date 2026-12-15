@@ -258,6 +258,7 @@ import cn.tonglu.app.ui.glass.LocalMainTopBarScroll
 import cn.tonglu.app.ui.glass.MainTopBarScroll
 import cn.tonglu.app.ui.glass.NAVIGATION_GLASS_PREF_KEY
 import cn.tonglu.app.ui.glass.canUseNavigationGlass
+import cn.tonglu.app.ui.glass.canUseLiquidTabs
 import cn.tonglu.app.ui.theme.ThemeCanvas
 import cn.tonglu.app.ui.glass.darkNavigationBorder
 import cn.tonglu.app.ui.glass.navigationTabSpring
@@ -614,6 +615,9 @@ private fun TongluAppContent(
     var remindEnabled by remember { mutableStateOf(scheduleStore.remindEnabled) }
     var remindLead by remember { mutableIntStateOf(scheduleStore.remindLeadMinutes) }
     val useGlassNav = LocalGlassNavigationEnabled.current
+    val liquidTabsEnabled = remember(glassNavSetting, useGlassNav) {
+        useGlassNav || canUseLiquidTabs(glassNavSetting, Build.VERSION.SDK_INT) { isRuntimeShaderSupported() }
+    }
     val darkGlassNav = useGlassNav && GlassTokens.DarkGlass
     if (!useGlassNav) {
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -1049,11 +1053,12 @@ private fun TongluAppContent(
             val windowWidth = maxWidth
             // Use the actual window: split-screen and landscape phones must not be treated as tablets by model name.
             val useRail = maxWidth >= 600.dp && maxHeight >= 480.dp
+            val useLiquidTabs = !useRail && liquidTabsEnabled
             val liquidBackdrop = mainBarSource<Backdrop>(viewportBackdrop, communityLiquid,
                 communityRail = useRail && currentTab == MainTab.Community)
             val railSpace = if (useRail) TabletRailWidth else 0.dp
             val bottomBarClearance = (GlassTokens.BarPanelHeightDp + GlassTokens.BarVerticalMarginDp).dp
-            val bottomBarInsets = if (useGlassNav) WindowInsets.systemBars.union(WindowInsets.displayCutout) else WindowInsets.navigationBars
+            val bottomBarInsets = if (useLiquidTabs) WindowInsets.systemBars.union(WindowInsets.displayCutout) else WindowInsets.navigationBars
             val bottomBarInset = if (useRail) 0.dp else bottomBarClearance + bottomBarInsets.asPaddingValues().calculateBottomPadding()
             val bottomBarAlpha by animateFloatAsState(if (navigationImeVisible) 0f else 1f, tween(120), label = "navigation IME")
             // 键盘打开时停止放置导航，保留胶囊与取样层，收起后一起淡入。
@@ -1073,7 +1078,7 @@ private fun TongluAppContent(
                         onOpenProfile = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
                         enabled = !OverlayDismissGuard.cooling(),
                         appGlass = tab == MainTab.Home,
-                        onGlobalSearch = if (tab == MainTab.Home) ({ showGlobalSearch = true }) else null,
+                        onGlobalSearch = { showGlobalSearch = true },
                         searchReplacement = if (tab == MainTab.Home && editingHomeWidgets) {
                             { HomeWidgetEditBar({ setWidgetEditing(false) }, Modifier.weight(1f)) }
                         } else null,
@@ -1099,27 +1104,28 @@ private fun TongluAppContent(
             ) {
                 androidx.compose.runtime.key(tabs) {
                 HorizontalPager(state = mainPager, modifier = Modifier.weight(1f).fillMaxWidth()
-                    .then(if (useGlassNav) Modifier.layerBackdrop(viewportBackdrop) else Modifier),
+                    .then(if (useLiquidTabs || useGlassNav) Modifier.layerBackdrop(viewportBackdrop) else Modifier),
                     userScrollEnabled = !communityInDetail && !editingHomeWidgets && !homeWidgetShopOpen,
                     beyondViewportPageCount = BEYOND_PAGES, key = { tabs[it] }) { page ->
                 // 页内给侧栏让位，Pager 的视口仍铺到边缘，翻页时内容可以经过侧栏背后。
                 Box(Modifier.fillMaxSize().graphicsLayer().padding(start = if (useGlassNav) railSpace else 0.dp),
                     contentAlignment = Alignment.TopCenter) {
                 val tab = tabs[page]
+                val glassHeader = useGlassNav || (useLiquidTabs && (tab == MainTab.Home || tab == MainTab.Community))
                 // 状态栏随当前页移动，不能在翻页中途按选中索引突然切色。
-                if (!useGlassNav) {
+                if (!glassHeader) {
                     val fill = mainStatusFill(tab, ThemeCanvas.wallpaperActive, AppColors.SurfaceOpaque)
                     Spacer(Modifier.fillMaxWidth().height(statusBarTop).mainHeaderFade().background(fill))
                 }
                 Box(Modifier.widthIn(max = if (tab == MainTab.Home) windowWidth else 960.dp).fillMaxSize()
-                    .then(if (useGlassNav) Modifier else Modifier
+                    .then(if (glassHeader) Modifier else Modifier
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                         .clipToBounds())) {
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
                 when (tab) {
                     MainTab.Home -> Box(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize()) {
-                        if (!useGlassNav) {
+                        if (!glassHeader) {
                             if (homeWidgetShopOpen) Spacer(Modifier.height(MainHeaderRowHeight))
                             else mainSearchHeader(MainTab.Home)
                         }
@@ -1134,17 +1140,17 @@ private fun TongluAppContent(
                                 ))
                             }
                         } else null
-                        Box(Modifier.weight(1f).fillMaxWidth().then(if (useGlassNav) Modifier else Modifier.clipToBounds())) {
+                        Box(Modifier.weight(1f).fillMaxWidth().then(if (glassHeader) Modifier else Modifier.clipToBounds())) {
                         CompositionLocalProvider(
                             LocalCourseColors provides courseColors, LocalCourseScrimUnderlay provides scrimUnderlay,
                         ) { HomeScreen(
                         scheduleController = schedule,
                         busy = state.busy,
                         search = "",
-                        topInset = if (useGlassNav) glassTopInset else 0.dp,
-                        safeTop = if (useGlassNav) statusBarTop else 0.dp,
+                        topInset = if (glassHeader) glassTopInset else 0.dp,
+                        safeTop = if (glassHeader) statusBarTop else 0.dp,
                         headerHidden = { if (editingHomeWidgets) 0f else barAutoHide.hiddenFraction },
-                        backdrop = homeBackdrop.takeIf { useGlassNav },
+                        backdrop = homeBackdrop.takeIf { glassHeader },
                         active = selectedTab == page,
                         onAdd = { editingCourse=null;courseSaveError=null;showCourseDialog = true },
                         onEditCourse = { editingCourse=it;courseSaveError=null;showCourseDialog=true },
@@ -1179,7 +1185,7 @@ private fun TongluAppContent(
                         onWidgetShopChange = { if (it) widgetFocus.clearFocus(); homeWidgetShopOpen = it },
                     ) } } }
                         // 顶栏和首页一起翻页，避免压住相邻页面自己的搜索栏。
-                        if (useGlassNav && !homeWidgetShopOpen) GlassTopBar(
+                        if (glassHeader && !homeWidgetShopOpen) GlassTopBar(
                             backdrop = homeBackdrop,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -1200,7 +1206,6 @@ private fun TongluAppContent(
                             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             Row(Modifier.widthIn(max = if (useRail) 720.dp else Dp.Unspecified).fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically) {
-                            if (!editingHomeWidgets) SchoolLabel(enabled = !topBarCooling)
                             // 手机保留个人资料快捷操作；平板头像在侧栏顶部。
                             if (!useRail) TopBarAvatar(
                                 name = state.session?.displayName,
@@ -1212,7 +1217,11 @@ private fun TongluAppContent(
                             if (!useRail) Spacer(Modifier.width(8.dp))
                             if (editingHomeWidgets) {
                                 HomeWidgetEditBar({ setWidgetEditing(false) }, Modifier.weight(1f))
-                            } else GlobalSearchEntry(Modifier.weight(1f), !topBarCooling) { showGlobalSearch = true }
+                            } else {
+                                GlobalSearchEntry(Modifier.weight(1f), !topBarCooling) { showGlobalSearch = true }
+                                Spacer(Modifier.width(8.dp))
+                                SchoolLabel(enabled = !topBarCooling)
+                            }
                             }
                             }
                         }
@@ -1220,10 +1229,11 @@ private fun TongluAppContent(
                     MainTab.Community -> LaboratoryCommunityScreen(
                         state = state, viewModel = viewModel,
                         onClose = { selectMainTab(MainTab.Home) }, onOpenMaterial = openListeningMaterial,
-                        topInset = if (useGlassNav) statusBarTop else 0.dp,
+                        topInset = if (glassHeader) statusBarTop else 0.dp,
                         mainSearch = communitySearch, visible = selectedTab == page,
                         mainHeader = { mainSearchHeader(MainTab.Community) },
                         onMainSearchChange = { communitySearch = it },
+                        openMainSearch = { showGlobalSearch = true },
                         mainNotification = {
                             NotificationBell(notificationInbox?.unread?.total ?: 0, !OverlayDismissGuard.cooling(),
                                 AppColors.TextPrimary, openNotifications)
@@ -1233,8 +1243,8 @@ private fun TongluAppContent(
                         onInitialPostOpened = { deepLinkPostId = null },
                         bottomBarInset = bottomBarInset,
                         onLayerVisibilityChanged = { communityLayerVisible = it },
-                        mainBackdrop = communityBackdrop.takeIf { useGlassNav },
-                        mainHeaderBackdrop = communityHeaderBackdrop.takeIf { useGlassNav },
+                        mainBackdrop = communityBackdrop.takeIf { glassHeader },
+                        mainHeaderBackdrop = communityHeaderBackdrop.takeIf { glassHeader },
                     )
                     MainTab.Books -> if (booksAccess != null) {
                         // Pager 会预组合邻页，首次打开二手书标签时才加载市场。
@@ -1297,14 +1307,14 @@ private fun TongluAppContent(
                 }
             }
             val scrim = bottomBarScrim(ThemeCanvas.wallpaperActive, AppColors.CanvasOpaque)
-            if (!useRail && !communityInDetail && !homeWidgetShopOpen && scrim.isNotEmpty()) {
+            if (!useRail && !useLiquidTabs && !communityInDetail && !homeWidgetShopOpen && scrim.isNotEmpty()) {
                 Spacer(bottomBarModifier.fillMaxWidth().height(navigationScrimHeight(bottomBarInset))
                     .drawBehind {
                         drawRect(Brush.verticalGradient(scrim, endY = NavigationFadeHeight.toPx()))
                     })
             }
-            if (useGlassNav) {
-                if (!useRail && !communityInDetail && !homeWidgetShopOpen) GlassBottomBar(
+            if (useLiquidTabs) {
+                if (!communityInDetail && !homeWidgetShopOpen) GlassBottomBar(
                     tabs = tabTitles,
                     filledIcons = filledIcons,
                     outlinedIcons = filledIcons,
@@ -1831,7 +1841,7 @@ private fun TongluAppContent(
 
 /** 顶栏头像直达个人资料，未登录时进入登录。 */
 @Composable
-private fun TopBarAvatar(name: String?, path: String?, enabled: Boolean, size: Dp, onClick: () -> Unit) {
+internal fun TopBarAvatar(name: String?, path: String?, enabled: Boolean, size: Dp, onClick: () -> Unit) {
     Box(
         Modifier
             .size(size)
@@ -1866,7 +1876,6 @@ private fun TopActionRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (searchReplacement == null) SchoolLabel(enabled)
         TopBarAvatar(avatarName, avatarPath, enabled = enabled, size = 38.dp, onClick = onOpenProfile)
         if (searchReplacement != null) searchReplacement()
         else if (onGlobalSearch != null) GlobalSearchEntry(Modifier.weight(1f), enabled, onGlobalSearch)
@@ -1874,6 +1883,7 @@ private fun TopActionRow(
             hint = searchHint ?: "搜索当前页面", enabled = enabled, modifier = Modifier.weight(1f),
             headerColors = if (appGlass) null else headerSearchColors(AppColors.Header, AppTheme.darkState),
             appGlass = appGlass)
+        if (searchReplacement == null) SchoolLabel(enabled)
         trailing?.invoke()
     }
 }
@@ -2068,7 +2078,7 @@ internal fun SearchField(
     val flat = if (dark) Color(0xFF2A2C31) else Color(0xFFF0F1F4)
     val shape = RoundedCornerShape(GlassTokens.SearchCornerDp.dp)
     val hintInk = headerColors?.ink ?: if (onGlass || appGlass) AppColors.TextSecondary else Muted
-    val decor: Modifier = if (appGlass) {
+    val fieldFill: Modifier = if (appGlass) {
         Modifier.clip(shape).background(GlassTokens.SearchFieldFill)
     } else if (onGlass && backdrop != null) {
         // The outer bar supplies the frost; keep the field a quiet rounded inset.
@@ -2077,6 +2087,7 @@ internal fun SearchField(
         // 非玻璃模式：老老实实一块实色方框
         Modifier.clip(shape).background(headerColors?.fill ?: fieldColor(onGlass, flat))
     }
+    val decor = fieldFill.border(1.dp, if (focused) AppColors.Accent else hintInk.copy(alpha = .30f), shape)
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current

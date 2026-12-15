@@ -34,7 +34,6 @@ import cn.tonglu.app.data.storage.StoredDownload
 import cn.tonglu.app.data.storage.appStorageUsage
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.ClassNoteStore
-import cn.tonglu.app.ui.ContainerOrigin
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
 import kotlinx.coroutines.CancellationException
@@ -64,7 +63,7 @@ private data class StorageAction(
 )
 
 @Composable
-internal fun StorageSpaceScreen(origin: ContainerOrigin?, onClose: () -> Unit, onOpenNotes: () -> Unit) {
+internal fun StorageSpaceScreen(onClose: () -> Unit, onOpenNotes: () -> Unit) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     var snapshot by remember { mutableStateOf<StorageSnapshot?>(null) }
@@ -100,7 +99,7 @@ internal fun StorageSpaceScreen(origin: ContainerOrigin?, onClose: () -> Unit, o
         }
     }
 
-    ProfileCategoryPage("存储空间", origin, onClose) {
+    ProfileCategoryPage("存储空间", onClose) {
         val current = snapshot
         if (current == null) {
             item { StorageDetail("正在统计存储空间…") }

@@ -51,7 +51,7 @@ internal fun FeedbackDialog(onClose: () -> Unit) {
     val body = "## 问题或建议\n${detail.trim()}\n\n## 版本\n$version"
     val ready = title.trim().length >= 2 && detail.trim().length >= 4
     Dialog(onDismissRequest = { motion.requestClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false), color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
+        Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, enter = cn.tonglu.app.ui.OverlayEnter.Right), color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 GlassTopBar(Modifier.padding(horizontal = 12.dp)) {
                     Text("反馈与建议", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)

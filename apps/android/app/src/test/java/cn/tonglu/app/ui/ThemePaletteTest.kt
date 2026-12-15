@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.ui.glass.canUseNavigationGlass
+import cn.tonglu.app.ui.glass.canUseLiquidTabs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -43,8 +44,16 @@ class ThemePaletteTest {
         assertEquals(10.dp, AppPalette.Ink.cardCorner)
     }
 
-    @Test fun `无壁纸不用玻璃`() {
-        // 场景：设备支持玻璃，只有开启偏好且有壁纸才显示玻璃（四大板块配色）
+    @Test fun `默认背景也能启用液态底栏`() {
+        // 场景：支持着色器的设备开启玻璃，无壁纸也应显示液态底栏，关闭或不支持时保持普通底栏（issue #050）
+        assertTrue(canUseLiquidTabs(true, 35) { true })
+        assertFalse(canUseLiquidTabs(false, 35) { error("关闭时不探测") })
+        assertFalse(canUseLiquidTabs(true, 32) { error("低版本不探测") })
+        assertFalse(canUseLiquidTabs(true, 35) { false })
+    }
+
+    @Test fun `无壁纸时顶栏仍使用配色背景`() {
+        // 场景：设备支持玻璃，只有开启偏好且有壁纸才显示顶栏玻璃（issue #050）
         assertFalse(canUseNavigationGlass(true, 35, wallpaperActive = false) { true })
         assertTrue(canUseNavigationGlass(true, 35, wallpaperActive = true) { true })
         assertFalse(canUseNavigationGlass(false, 35, wallpaperActive = true) { true })
