@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "f483ca4e1c66d8781a171304012425e12b453aca",
+  "sourceCommit": "3f4ee78a1e381b252cb002431f443e51d777f3b1",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26576,
-      "sha256": "25cc631c172d07bd977c4815c31593f8e2d0ea144708191ced400cb26ac156ba"
+      "sha256": "a12220b5ed1964e9d37fc9519c3e51e9c7c09258e225362614c23eecc0441c36"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -1275,14 +1275,19 @@
       "sha256": "3ec9bd03c6bb637708497d0b09ed7179143a8084d9c9349f7c66a3b352e6625c"
     },
     {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/HyperIslandParams.kt",
+      "bytes": 4654,
+      "sha256": "bb45ac858ee5ba71c17e40d23c5ecfd4fc8037f9cf3faeaf578a5f256c050950"
+    },
+    {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/IslandActivities.kt",
       "bytes": 5306,
       "sha256": "649238fdd9b1483d6428fa4b8b48b886d6165bd83c95353f2915de15fcdcb5c6"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/IslandAdapter.kt",
-      "bytes": 7086,
-      "sha256": "44cfb3c9a8232ac2ba013a7b4557e1d1fce569de0d079802d7d9d8a360e588df"
+      "bytes": 7690,
+      "sha256": "23f40b69ce4d5e1a946fbb4df0d4eb121de812af861dc1aee2bdbd06d3e4fe88"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/IslandContent.kt",
@@ -3778,6 +3783,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/notify/DeadlineReminderPlanTest.kt",
       "bytes": 9852,
       "sha256": "61facd487bb5dabacdf39fd9440a7bb74debad9350378c9477b2f39171462bb0"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/notify/HyperIslandParamsTest.kt",
+      "bytes": 6978,
+      "sha256": "f163d44dba8aa4a8ec0ae611a4704b0f400884361048033d5f787b7699a55c60"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/notify/IslandContentTest.kt",

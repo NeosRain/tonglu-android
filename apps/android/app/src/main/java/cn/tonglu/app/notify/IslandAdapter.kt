@@ -7,8 +7,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.compose.ui.graphics.toArgb
@@ -109,6 +111,17 @@ object IslandAdapter {
             val pending = if (action == IslandAction.Contact) open(context, spec.deepLink.copy(destination = "book-contact"))
                 else actionIntent(action)
             if (pending != null) builder.addAction(0, action.label, pending)
+        }
+        if (hyperIslandSupported(context)) {
+            hyperIslandParams(scene, spec, System.currentTimeMillis(), accent)?.let { params ->
+                val pics = Bundle().apply {
+                    putParcelable(FOCUS_PIC, Icon.createWithResource(context, R.drawable.ic_stat_pinggai))
+                }
+                builder.addExtras(Bundle().apply {
+                    putString("miui.focus.param", params.toString())
+                    putBundle("miui.focus.pics", pics)
+                })
+            }
         }
         return builder.build()
     }
