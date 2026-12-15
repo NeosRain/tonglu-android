@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "3f4ee78a1e381b252cb002431f443e51d777f3b1",
+  "sourceCommit": "88813870063e77117fe6d588f825b0f76b6f39d0",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26576,
-      "sha256": "a12220b5ed1964e9d37fc9519c3e51e9c7c09258e225362614c23eecc0441c36"
+      "sha256": "f2d237356611b7a9a7651c273b609685660aab51a951078c565a43258321a056"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -1621,8 +1621,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityHome.kt",
-      "bytes": 27341,
-      "sha256": "87d562a5cea2078ac7046f0d5e2837af3639b1be3ddf2aeab3972a4e9f36b932"
+      "bytes": 28763,
+      "sha256": "0a95334885d3377b6b189ec0de4c0a506e7562b8204aff638dc52ffd5186ad77"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityPostCard.kt",
@@ -1681,8 +1681,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/QuickChatCard.kt",
-      "bytes": 8051,
-      "sha256": "c149c26e76e8ea764b38d416b2708fe29ad21afe0f5824204dfc990294cb9ff5"
+      "bytes": 10744,
+      "sha256": "5dcb7555e86fa5bc40fae8d0140e7217efb4bdffcdfce5f1b01f363f50b4b102"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/QuickChatText.kt",
@@ -3918,6 +3918,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/community/CommunityDraftTest.kt",
       "bytes": 7501,
       "sha256": "8a5b1fdea7b7bbaaf5e43bed49010796264a93032a33d5fac4a5ae8290628688"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/community/CommunityHeaderCompactTest.kt",
+      "bytes": 5631,
+      "sha256": "398ab92bb2a597ed59157af455966211c93687c958d765d7b28013641cda44b2"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/community/CommunityHomeTest.kt",

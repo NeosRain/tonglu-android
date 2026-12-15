@@ -16,7 +16,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.saveable.rememberSaveable
 import cn.tonglu.app.data.school.CommunityScope
 import cn.tonglu.app.data.school.defaultCommunityScope
-import cn.tonglu.app.ui.school.CommunityScopeTabs
+import androidx.compose.ui.platform.testTag
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.school.SchoolLabel
 import cn.tonglu.app.ui.school.SchoolVisitorBanner
@@ -341,7 +342,7 @@ internal fun CommunityHome(
 }
 
 @Composable
-private fun CommunityChannelHeader(
+internal fun CommunityChannelHeader(
     session: LocalSession?, search: String, onSearchChange: (String) -> Unit, onClear: () -> Unit,
     tab: CommunityHomeTab, onSelect: (CommunityHomeTab) -> Unit, notifications: (@Composable () -> Unit)?,
     openSearch: (() -> Unit)?,
@@ -381,33 +382,63 @@ private fun CommunityChannelHeader(
         if (banner != null) CommunityBannerFrame(banner)
     }
     SchoolVisitorBanner(Modifier.padding(horizontal = 12.dp))
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        CommunityScopeTabs(range, schoolSelected, onScope, modifier = Modifier.weight(1f), enabled = enabled)
+    Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup().padding(start = 12.dp, end = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            communityFeedTabs.forEach { channel ->
+                val selected = channel == tab
+                val reveal = remember { BringIntoViewRequester() }
+                LaunchedEffect(selected) { if (selected) reveal.bringIntoView() }
+                Box(
+                    Modifier.bringIntoViewRequester(reveal).sizeIn(minWidth = 58.dp, minHeight = 48.dp)
+                        .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onSelect(channel) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(channel.label), Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
+                        color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
+                        fontSize = if (selected) 18.sp else 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1)
+                    if (selected) Box(Modifier.align(Alignment.BottomCenter).size(width = 24.dp, height = 3.dp)
+                        .background(AppColors.Accent, AppSurfaceCapsule))
+                }
+            }
+        }
+        CommunityScopePicker(range, schoolSelected, enabled, onScope)
         notifications?.invoke()
     }
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        communityFeedTabs.forEach { channel ->
-            val selected = channel == tab
-            val reveal = remember { BringIntoViewRequester() }
-            LaunchedEffect(selected) { if (selected) reveal.bringIntoView() }
-            Box(
-                Modifier.bringIntoViewRequester(reveal).sizeIn(minWidth = 58.dp, minHeight = 48.dp)
-                    .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onSelect(channel) }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(stringResource(channel.label), Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
-                    color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
-                    fontSize = if (selected) 18.sp else 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                    maxLines = 1)
-                if (selected) Box(Modifier.align(Alignment.BottomCenter).size(width = 24.dp, height = 3.dp)
-                    .background(AppColors.Accent, AppSurfaceCapsule))
+    HorizontalDivider(color = AppColors.Divider)
+}
+
+@Composable
+private fun CommunityScopePicker(
+    range: CommunityScope, schoolSelected: Boolean, enabled: Boolean, onScope: (CommunityScope) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.testTag("CommunityScopePicker").height(32.dp).clip(AppSurfaceCapsule)
+                .background(AppColors.ChipIdle).clickable(enabled = enabled, role = Role.Button) { expanded = true }
+                .padding(start = 10.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(range.label, color = AppColors.TextPrimary, fontSize = 13.sp, maxLines = 1)
+            Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(16.dp), tint = AppColors.TextSecondary)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            CommunityScope.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    enabled = enabled && (schoolSelected || option == CommunityScope.PROVINCE),
+                    onClick = {
+                        expanded = false
+                        onScope(option)
+                    },
+                )
             }
         }
     }
-    HorizontalDivider(color = AppColors.Divider)
 }
 
 @Composable
