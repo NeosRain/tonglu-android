@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -58,10 +59,12 @@ import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.Hitokoto
 import cn.tonglu.app.data.HitokotoQuote
 import cn.tonglu.app.data.HitokotoStore
+import cn.tonglu.app.ui.learning.claimFloorGuide
+import cn.tonglu.app.ui.pullrefresh.FloorSink
 import cn.tonglu.app.ui.pullrefresh.PullRefreshMachine
 import cn.tonglu.app.ui.pullrefresh.PullRelease
-import cn.tonglu.app.ui.learning.claimFloorGuide
 import cn.tonglu.app.ui.pullrefresh.PullSource
+import cn.tonglu.app.ui.pullrefresh.floorSink
 import cn.tonglu.app.ui.pullrefresh.quoteReadingMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -141,9 +144,10 @@ internal fun PullRefreshQuote(
     modifier: Modifier = Modifier,
     idleHint: String = "下拉换一条",
     quoteState: PullRefreshQuoteState = rememberPullRefreshQuote(),
+    enabled: Boolean = true,
     onFloor: (() -> Unit)? = null,
     showFloorGuide: Boolean = false,
-    floorPreview: @Composable (Boolean) -> Unit = {},
+    onFloorSink: (FloorSink) -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -156,8 +160,8 @@ internal fun PullRefreshQuote(
     val refreshPage by rememberUpdatedState(onRefresh)
     val openFloor by rememberUpdatedState(onFloor)
     val floorTriggerPx = if (onFloor != null) with(density) { 156.dp.toPx() } else null
-    val machine = remember(quoteState, triggerPx, heightPx, floorTriggerPx) {
-        PullRefreshMachine(triggerPx, heightPx, quoteState.current, floorTriggerPx)
+    val machine = remember(quoteState, triggerPx, heightPx, floorTriggerPx, enabled) {
+        PullRefreshMachine(triggerPx, heightPx, quoteState.current, floorTriggerPx, enabled)
     }
     var pull by remember(machine) { mutableStateOf(machine.state) }
     var pointerDown by remember(machine) { mutableStateOf(false) }
@@ -169,7 +173,7 @@ internal fun PullRefreshQuote(
     val guide = remember(machine) { Animatable(0f) }
     LaunchedEffect(machine, showFloorGuide, pointerDown) {
         guide.snapTo(0f)
-        if (floorTriggerPx == null || !showFloorGuide || pointerDown) return@LaunchedEffect
+        if (!enabled || floorTriggerPx == null || !showFloorGuide || pointerDown) return@LaunchedEffect
         val prefs = context.getSharedPreferences("tonglu_settings", android.content.Context.MODE_PRIVATE)
         val key = "quiz_floor_shown"
         if (!claimFloorGuide(prefs.getBoolean(key, false)) { prefs.edit().putBoolean(key, true).apply() })
@@ -178,7 +182,22 @@ internal fun PullRefreshQuote(
         delay(700)
         guide.animateTo(0f, tween(400))
     }
-    val offset = if (pull.dragging) pull.offsetPx else maxOf(animatedOffset, guide.value)
+    val offset = if (!enabled) 0f else if (pull.dragging) pull.offsetPx else maxOf(animatedOffset, guide.value)
+    // 刷新时一言停在 84dp，高于刷新线。只有手指和首次引导能拉开二楼。
+    val reveal = if (floorTriggerPx != null) {
+        val dragOffset = if (enabled && pull.dragging && !pull.spinning) pull.offsetPx else 0f
+        val returning by animateFloatAsState(dragOffset,
+            if (pull.dragging) snap() else spring(stiffness = Spring.StiffnessMediumLow))
+        val previewOffset = when {
+            !enabled -> 0f
+            pull.dragging -> dragOffset
+            else -> maxOf(returning, guide.value)
+        }
+        val sink = floorSink(previewOffset, triggerPx, floorTriggerPx)
+        SideEffect { onFloorSink(sink) }
+        sink.alpha
+    } else 0f
+    val quoteOffset = offset * (1f - reveal)
     var quote by remember(machine) { mutableStateOf(pull.quote) }
     val quoteAlpha by key(quote) {
         var visible by remember { mutableStateOf(quote == null) }
@@ -307,18 +326,16 @@ internal fun PullRefreshQuote(
         Box(
             Modifier
                 .fillMaxSize()
-                .offset { IntOffset(0, offset.roundToInt()) },
+                .offset { IntOffset(0, quoteOffset.roundToInt()) },
             content = content,
         )
 
-        val reveal = if (floorTriggerPx == null) 0f else
-            ((offset - heightPx) / (floorTriggerPx - heightPx)).coerceIn(0f, 1f)
         if (reveal < 1f && (offset > 0f || pull.offsetPx > 0f)) Column(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(PullHeight)
-                .offset { IntOffset(0, (basePx + offset - heightPx).roundToInt()) }
+                .offset { IntOffset(0, (basePx + quoteOffset - heightPx).roundToInt()) }
                 .alpha((offset / heightPx).coerceIn(0f, 1f) * (1f - reveal))
                 .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -359,12 +376,6 @@ internal fun PullRefreshQuote(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-        }
-        if (reveal > 0f) {
-            Box(Modifier.fillMaxWidth().offset { IntOffset(0, basePx.roundToInt()) }
-                .height(with(density) { offset.toDp() }).clipToBounds().alpha(reveal)) {
-                floorPreview(reveal >= 1f)
             }
         }
     }

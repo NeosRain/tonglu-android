@@ -20,6 +20,21 @@ class ContextPagesTest {
         set(2026, Calendar.DECEMBER, 18, hour, minute)
     }.timeInMillis
 
+    @Test fun `没有情境页时首页不显示情境卡`() {
+        // 场景：晚八点后未导入课表且无其他情境，首页隐藏情境卡，编辑时保留占位（issue #058）
+        val pages = contextPages(friday(21, 30), emptyList(), null, emptyList(), null)
+        assertTrue(pages.isEmpty())
+        assertEquals(ContextDisplay.Hidden, contextDisplay(pages, editing = false))
+        assertEquals(ContextDisplay.Placeholder, contextDisplay(pages, editing = true))
+    }
+
+    @Test fun `未导入课表时仍显示空教室页`() {
+        // 场景：晚间没有课程但有空教室数据，保留空教室且不生成明日导入提示（issue #058）
+        val pages = contextPages(friday(21, 30), emptyList(), null, emptyList(), 0)
+        assertEquals(listOf("空教室"), pages.map { it.kind.label })
+        assertEquals(ContextDisplay.Pages, contextDisplay(pages, editing = false))
+    }
+
     @Test fun `上课前30分钟显示下节课`() {
         // 场景：周五 7:48 打开首页，看到 12 分钟后的高数、地点、时间和老师。
         val page = contextPages(friday(7, 48), listOf(math), null, emptyList(), 42, periods).first()

@@ -45,6 +45,14 @@ internal data class ContextPage(
     val detail: String = "",
 )
 
+internal enum class ContextDisplay { Hidden, Placeholder, Pages }
+
+internal fun contextDisplay(pages: List<ContextPage>, editing: Boolean) = when {
+    pages.isNotEmpty() -> ContextDisplay.Pages
+    editing -> ContextDisplay.Placeholder
+    else -> ContextDisplay.Hidden
+}
+
 private fun CourseDto.contextTitle() = listOfNotNull(name, location?.takeIf { it.isNotBlank() }).joinToString(" · ")
 
 private fun examPage(exams: List<ExamEvent>, now: Long): ContextPage? {
@@ -98,10 +106,10 @@ internal fun contextPages(
             val title = when {
                 course != null -> course.contextTitle()
                 Holidays.isHoliday(ScheduleText.plusDays(now, 1)) -> "明天放假"
-                courses.isEmpty() -> "还没导入课表"
-                else -> "明天没有课"
+                courses.isNotEmpty() -> "明天没有课"
+                else -> null
             }
-            add(ContextPage(ContextKind.Tomorrow, title, detail = course?.let(::detail).orEmpty()))
+            if (title != null) add(ContextPage(ContextKind.Tomorrow, title, detail = course?.let(::detail).orEmpty()))
         }
         TodayScheduleFocus.NoCourseToday -> Unit
     }

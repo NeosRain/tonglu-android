@@ -53,7 +53,7 @@ internal fun homeWidgetDropModifier(
     state: LazyListState,
     session: Any,
     keys: List<String>,
-    dragged: HomeWidgetId?,
+    dragged: String?,
     topInset: Dp,
     bottomInset: Dp,
     motion: Boolean,
@@ -149,7 +149,7 @@ internal fun homeWidgetDropModifier(
             val info = state.layoutInfo
             val margin = 12.dp.toPx()
             val width = size.width - margin * 2
-            val reorderSlot = info.visibleItemsInfo.firstOrNull { it.key == dragged?.key }
+            val reorderSlot = info.visibleItemsInfo.firstOrNull { it.key == dragged }
             if (reorderSlot != null) {
                 widgetOutline(color, Offset(margin, (reorderSlot.offset + info.beforeContentPadding).toFloat()),
                     Size(width, reorderSlot.size.toFloat()))

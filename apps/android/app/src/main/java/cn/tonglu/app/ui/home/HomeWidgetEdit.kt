@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.LaunchSource
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.glass.AppSurfaceCorner
@@ -65,7 +66,8 @@ internal fun HomeWidgetEditBar(onDone: () -> Unit, modifier: Modifier = Modifier
 
 @Composable
 internal fun ReorderableCollectionItemScope.HomeWidgetFrame(
-    widget: HomeWidget,
+    key: String,
+    title: String,
     editing: Boolean,
     ready: Boolean,
     dragging: Boolean,
@@ -75,8 +77,15 @@ internal fun ReorderableCollectionItemScope.HomeWidgetFrame(
     onRelease: () -> Unit,
     onUp: (() -> Unit)?,
     onDown: (() -> Unit)?,
-    onHide: () -> Unit,
+    onHide: (() -> Unit)?,
+    content: @Composable (LaunchSource) -> Unit,
 ) {
+    val source = rememberLaunchSource(key, AppSurfaceCorner, AppColors.Surface)
+    // 普通模式沿用课表自己的长按课程、拖动展开等手势。
+    if (key == HomeTimetableKey && !editing) {
+        content(source)
+        return
+    }
     var pressed by remember { mutableStateOf(false) }
     var lifted by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(0f) }
@@ -141,17 +150,17 @@ internal fun ReorderableCollectionItemScope.HomeWidgetFrame(
             .onGloballyPositioned { frameCoordinates = it }
             .semantics {
                 if (editing) {
-                    contentDescription = widget.id.title
+                    contentDescription = title
                     customActions = buildList {
                         if (onUp != null) add(CustomAccessibilityAction("上移") { onUp(); true })
                         if (onDown != null) add(CustomAccessibilityAction("下移") { onDown(); true })
-                        add(CustomAccessibilityAction("隐藏") { onHide(); true })
+                        if (onHide != null) add(CustomAccessibilityAction("隐藏") { onHide(); true })
                     }
                 } else if (ready) {
                     onLongClick(label = "编辑首页小组件") { onEdit(); true }
                 }
             }
-            .pointerInput(widget.id) {
+            .pointerInput(key) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     if (currentEditing || !currentReady) {
@@ -200,11 +209,10 @@ internal fun ReorderableCollectionItemScope.HomeWidgetFrame(
                 if (motion) ripple.draw(this, accent)
             },
     ) {
-        val source = rememberLaunchSource(widget.id, AppSurfaceCorner, AppColors.Surface)
         Box(Modifier.fillMaxWidth()
             .padding(start = frame.side.dp, end = frame.side.dp, top = frame.contentTop.dp, bottom = frame.bottom.dp)
             .then(if (editing) Modifier.clearAndSetSemantics {} else Modifier.launchOrigin(source))) {
-            widget.content(source)
+            content(source)
         }
         if (editing) {
             // The edit layer owns gestures while the live card remains visible underneath.
@@ -213,14 +221,14 @@ internal fun ReorderableCollectionItemScope.HomeWidgetFrame(
             })
             Box(Modifier.fillMaxWidth().height(frame.control.dp).padding(horizontal = frame.control.dp),
                 contentAlignment = Alignment.Center) {
-                Text(widget.id.title, color = AppColors.TextSecondary, style = MaterialTheme.typography.labelMedium,
+                Text(title, color = AppColors.TextSecondary, style = MaterialTheme.typography.labelMedium,
                     maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
             }
-            IconButton(onClick = onHide, enabled = ready && !dragging,
+            if (onHide != null) IconButton(onClick = onHide, enabled = ready && !dragging,
                 modifier = Modifier.align(Alignment.TopStart).size(frame.control.dp)) {
                 Box(Modifier.size(24.dp).background(AppColors.Danger, CircleShape),
                     contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Remove, "隐藏${widget.id.title}", tint = AppColors.SurfaceOpaque, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Remove, "隐藏$title", tint = AppColors.SurfaceOpaque, modifier = Modifier.size(18.dp))
                 }
             }
             val viewConfiguration = LocalViewConfiguration.current
@@ -264,7 +272,7 @@ internal fun ReorderableCollectionItemScope.HomeWidgetFrame(
                                 feedback(widgetPoint(frameCoordinates, handleCoordinates, position), isRelease = true)
                             },
                         )
-                        .semantics { contentDescription = "拖动${widget.id.title}" },
+                        .semantics { contentDescription = "拖动$title" },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.DragHandle, null, tint = AppColors.TextPrimary)

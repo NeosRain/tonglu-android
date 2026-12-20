@@ -2,12 +2,16 @@ package cn.tonglu.app.ui.home
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
 internal const val HomeTimetableKey = "home_timetable"
 internal const val AddHomeWidgetKey = "home_add_widget"
@@ -46,12 +50,14 @@ internal data class HomeWidgetLayout private constructor(
 ) {
     val visibleKeys get() = order.filterNot(hidden::contains)
 
-    fun move(from: HomeWidgetId, to: HomeWidgetId): HomeWidgetLayout {
-        if (from == to || from.key in hidden || to.key in hidden) return this
-        val destination = order.indexOf(to.key)
+    fun move(from: HomeWidgetId, to: HomeWidgetId) = move(from.key, to.key)
+
+    fun move(from: String, to: String): HomeWidgetLayout {
+        if (from == to || from in hidden || to in hidden || from !in order || to !in order) return this
+        val destination = order.indexOf(to)
         return copy(order = order.toMutableList().apply {
-            remove(from.key)
-            add(destination, from.key)
+            remove(from)
+            add(destination, from)
         })
     }
 
@@ -69,8 +75,8 @@ internal data class HomeWidgetLayout private constructor(
         private val hiddenByDefault = HomeWidgetId.entries.filterNot { it.visibleByDefault }.map { it.key }.toSet()
         val Default = HomeWidgetLayout(defaultOrder, hiddenByDefault)
 
-        fun restore(savedOrder: List<String>, savedHidden: Set<String>): HomeWidgetLayout {
-            // 旧组合在原位拆开，隐藏状态一并继承。下次编辑时落盘为新键。
+        fun restore(savedOrder: List<String>, savedHidden: Set<String>, upgrade: Boolean = false): HomeWidgetLayout {
+            // 旧组合在原位拆开，隐藏状态一并继承。
             fun migrate(key: String) = if (key == "today") HomeWidgetId.Context.key else key
             val legacy = "home_quick_cards"
             fun split(key: String) = if (key == legacy) {
@@ -81,12 +87,20 @@ internal data class HomeWidgetLayout private constructor(
             val normalized = (known + defaultOrder).distinct()
             val hidden = savedHidden.map(::migrate).flatMap(::split).filterTo(mutableSetOf()) { HomeWidgetId.fromKey(it) != null }
             hidden += hiddenByDefault - known.toSet()
-            // 仅在旧版升级时收起重复内容，之后用户加回的独立组件须保留。
-            if ("today" in savedOrder) {
+            val order = normalized.flatMap(::split).distinct()
+            val context = HomeWidgetId.Context.key
+            // 还原旧键保留原有拆分规则，只有升级已保存的布局时才重新定位情境卡。
+            if (context !in hidden && (upgrade || "today" in savedOrder)) {
                 hidden += HomeWidgetId.Exams.key
                 hidden += HomeWidgetId.Tomorrow.key
+                if (upgrade) {
+                    hidden += HomeWidgetId.Classroom.key
+                    val reordered = (order - context).toMutableList()
+                    reordered.add(reordered.indexOf(HomeTimetableKey) + 1, context)
+                    return HomeWidgetLayout(reordered, hidden)
+                }
             }
-            return HomeWidgetLayout(normalized.flatMap(::split).distinct(), hidden)
+            return HomeWidgetLayout(order, hidden)
         }
     }
 }
@@ -96,14 +110,37 @@ private val Context.homeWidgetDataStore by preferencesDataStore(name = "home_wid
 internal class HomeWidgetStore(private val store: DataStore<Preferences>) {
     constructor(context: Context) : this(context.applicationContext.homeWidgetDataStore)
 
-    val layouts = store.data.map(::read)
+    val layouts = store.data.onStart { store.edit { it.upgradeLayout() } }.map(::read)
 
     suspend fun update(change: (HomeWidgetLayout) -> HomeWidgetLayout): HomeWidgetLayout =
         read(store.edit { preferences ->
-            val layout = change(read(preferences))
-            preferences[OrderKey] = layout.order.joinToString(",")
-            preferences[HiddenKey] = layout.hidden
+            preferences.upgradeLayout()
+            preferences.save(change(read(preferences)))
         })
+
+    suspend fun consumeUpgradeHint(): Boolean {
+        var pending = false
+        store.edit {
+            pending = it[UpgradeHintKey] == true
+            if (pending) it.remove(UpgradeHintKey)
+        }
+        return pending
+    }
+
+    private fun MutablePreferences.upgradeLayout() {
+        if ((this[VersionKey] ?: 0) >= LayoutVersion) return
+        this[VersionKey] = LayoutVersion
+        val order = this[OrderKey] ?: return
+        val hidden = this[HiddenKey].orEmpty()
+        val layout = HomeWidgetLayout.restore(order.split(','), hidden, upgrade = true)
+        if (HomeWidgetId.Context.key !in layout.hidden) this[UpgradeHintKey] = true
+        save(layout)
+    }
+
+    private fun MutablePreferences.save(layout: HomeWidgetLayout) {
+        this[OrderKey] = layout.order.joinToString(",")
+        this[HiddenKey] = layout.hidden
+    }
 
     private fun read(preferences: Preferences): HomeWidgetLayout {
         val order = preferences[OrderKey] ?: return HomeWidgetLayout.Default
@@ -111,6 +148,9 @@ internal class HomeWidgetStore(private val store: DataStore<Preferences>) {
     }
 
     companion object {
+        private const val LayoutVersion = 1
+        private val VersionKey = intPreferencesKey("layout_version")
+        private val UpgradeHintKey = booleanPreferencesKey("upgrade_hint")
         private val OrderKey = stringPreferencesKey("widget_order")
         private val HiddenKey = stringSetPreferencesKey("widget_hidden")
     }

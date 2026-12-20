@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "104776e65c90441263cf5fe972680c3e3a7616d7",
+  "sourceCommit": "91eed85381c7c449d2386a21650a76f05bb758f1",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26576,
-      "sha256": "e17cbda03d6d7616a4252c10c2937d804a07cd56564c0baa6e8a738342c519ea"
+      "sha256": "d25949231476bfc31dff5b8b7983bd1248cb97338322c8fec9946e6fb3d54c49"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -1761,8 +1761,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/components/BackButton.kt",
-      "bytes": 2262,
-      "sha256": "c995001a580c2c9929296bf159801c2840c74c24ad714a6f70a8f8864543d9f2"
+      "bytes": 2330,
+      "sha256": "0005c711c0e45af163bb4c02a57795765b04730d8baa3350b44a05d8daa6b181"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/components/FilledPillSegments.kt",
@@ -2066,13 +2066,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/HitokotoViews.kt",
-      "bytes": 16565,
-      "sha256": "23baeda31d770b9395356571196013ea98411027c9a96b1161e1e8a0fc0cc7d4"
+      "bytes": 17126,
+      "sha256": "7678729aa2ff672781988a484fcdb009acd7edf1c3b1e0fa03ed2b96ff77adce"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/ContextCard.kt",
-      "bytes": 9575,
-      "sha256": "7844160c2e21f4747c54d894044728d3439d26fb79c7115df707735fd9a43c6d"
+      "bytes": 9863,
+      "sha256": "66690295b80a5e3afa2943af89db09c60d670c6b4d44554dac86771193ef5967"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/DiaryHomeCard.kt",
@@ -2106,28 +2106,28 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeScreen.kt",
-      "bytes": 31185,
-      "sha256": "4061c71c837d4bde1eff87b84e07d281e3c4f4b52d432fa1b111127ff030fa14"
+      "bytes": 33365,
+      "sha256": "3bdd61a56590727b6bf56e548e8af2b8c2dbf02212119588155fba8d68bbdc37"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeWidgetDrop.kt",
-      "bytes": 7333,
-      "sha256": "c13a53c5dfd531aecdd20bc66ae2ab18beb55960cb38c8d8bdb1fbfa58bd725d"
+      "bytes": 7322,
+      "sha256": "229248fd5cadd02f2e5a1e8a3b21dc0510b7467187a0ba3714f0a721c836fcc2"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeWidgetEdit.kt",
-      "bytes": 14698,
-      "sha256": "f50c961936751407abe3e5a02570cc452cfcb1fdd7f7877da687fe6ce8f31ea1"
+      "bytes": 14952,
+      "sha256": "c9922852073df80288c5e3cfad6f2f2a62e8ff0cd1bbb1578f527f983d5d6191"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeWidgetShop.kt",
-      "bytes": 10199,
-      "sha256": "61c2c22da83e9e4b997a4b632568570c32a13e1da3cd6428d0449b9510ec9586"
+      "bytes": 17787,
+      "sha256": "0191ab760ce830ddaf2eebed92d0c7aacb343a2ca95250bc57a7a77fa427210a"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeWidgetStore.kt",
-      "bytes": 5673,
-      "sha256": "af508c32e9dfede35759291bac5d067cbea7f549287e8611fa5ffd8ac32d13c8"
+      "bytes": 7479,
+      "sha256": "674bc83fb93e618198a9c2d3fc6da2292c0656cd480fae4e51f1258645b61191"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/TodaySchedule.kt",
@@ -2296,18 +2296,18 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/QuizFloor.kt",
-      "bytes": 17210,
-      "sha256": "18da52074200a08a41a3f33751951e7d269bc6144b9346557e5bdee2f0b2709d"
+      "bytes": 20309,
+      "sha256": "48a4004f10d7be35dc87d0286e6d578488456f4889e51fa7c07296b9e752ed68"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/QuizFloorOverview.kt",
-      "bytes": 3815,
-      "sha256": "fc626e57e28f609cd3c9b6170b032128351b597cd2499da5408e38fc427f5fb9"
+      "bytes": 7540,
+      "sha256": "32dc5f09339398bcf7bdb3453471161c728f0327871cf03f54d2bda36de59cbe"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/QuizFloorRules.kt",
-      "bytes": 2605,
-      "sha256": "826f92159d77f59084a03316408087eec141ef6ac17cc5b10d42bba4db3111c6"
+      "bytes": 3286,
+      "sha256": "19a6ae6ae7da2e58e1d13f91eb421c7bbc1b30ec549f18edd57ab4343851dda4"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/ReadingConversationBridge.kt",
@@ -2626,8 +2626,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/pullrefresh/PullRefreshMachine.kt",
-      "bytes": 4317,
-      "sha256": "94ff976ce020cd6830e6ccaeb020a654e31eb8db302ed4aa585b6a5e154fe09f"
+      "bytes": 4892,
+      "sha256": "4b8ceb9373c90ce50858e9aa7ca833150912b560cc12f060ddeb68c32c555fe5"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/QrImageSupport.kt",
@@ -2981,8 +2981,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 135839,
-      "sha256": "912139ca3025f7251c253889a257e7254e12eaeb110219e536188d117a07fc77"
+      "bytes": 136040,
+      "sha256": "3968e5908c01dd89b27760fe7e2c09b163224060cf13c5d8c76b36491a4d73ef"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
@@ -4171,8 +4171,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/home/ContextPagesTest.kt",
-      "bytes": 5810,
-      "sha256": "5609c3a8db3d4c2c43369dd600184ef13d760d623c9c9c3697d44cc289651aff"
+      "bytes": 6749,
+      "sha256": "1b2fe2b31610aa0e99709d512876cd46a2b34a199330f40c65f5554517b943a5"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/home/HomeCommunityHighlightsTest.kt",
@@ -4190,9 +4190,14 @@
       "sha256": "da1d7a33974df18b4a76f7039b41d1ddac992aabaccd0b896babcdb98f6b76ec"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/home/HomeWidgetShopTest.kt",
+      "bytes": 2167,
+      "sha256": "986c63fc914c3786efd0487dcfcc6d46a4b7d5993f76057bc3c31e9d7a5b78af"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/home/HomeWidgetStoreTest.kt",
-      "bytes": 4467,
-      "sha256": "2f6bdfe9e9da69eb3c2965497cd99de75ce11e35db128018f540e6f3e4babc8b"
+      "bytes": 8130,
+      "sha256": "aec1fec8e499d86710fbad00353db718def3bdb3270dcd787448d557c7828e50"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/home/TodayScheduleTest.kt",
@@ -4215,6 +4220,11 @@
       "sha256": "dea904536cf3f50bfe11294550420750dcd4bd53b61347657ff82cf22a842e90"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/FloorExitTest.kt",
+      "bytes": 1237,
+      "sha256": "ec834c69739ef49234510f5270fb835edb201e5596c3e0dd0f510d0353c6f5b7"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/LibraryUiTest.kt",
       "bytes": 3328,
       "sha256": "eb0aecc43f4994e05cffbd6f508997fa4eab116da6869468660760bc9d331a1d"
@@ -4225,9 +4235,14 @@
       "sha256": "0934aa45c7a25885464dd978252109234119fb8a03d60aee6b1d5b0af33adc6a"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/QuizFloorEmptyTest.kt",
+      "bytes": 590,
+      "sha256": "a30c0b0159de157b8b51bd23e9499dbe6c8f2d77dbe0b0b79c7c4bd00b99b0ed"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/QuizFloorHintTest.kt",
-      "bytes": 812,
-      "sha256": "6191e12ea987ebc1cc6c0195953153b783e38993e4647fe7a66a3c292e4958a5"
+      "bytes": 1164,
+      "sha256": "1707025234fd40f1985c4f1d637d13b4ff4e78d1f2cd6f8233d2d9d335034aa1"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/QuizFloorStatsTest.kt",
@@ -4351,8 +4366,13 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/pullrefresh/FloorPullTest.kt",
-      "bytes": 1285,
-      "sha256": "eaa5a38bc454c709510ed47a8bc2652ce8411b43f7a6bde98147c173f57eb2b5"
+      "bytes": 1899,
+      "sha256": "cecaf877a565ceb1a8b8a4bd36b3690af9f773117b01292fdff8990f3f41a87d"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/pullrefresh/FloorSinkTest.kt",
+      "bytes": 686,
+      "sha256": "5b4c8cd0ff09d638805347b3de8592f027a8365afa588ff077fb90ea072a4f8b"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/pullrefresh/PullRefreshMachineTest.kt",

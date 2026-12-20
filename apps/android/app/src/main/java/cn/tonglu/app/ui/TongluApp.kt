@@ -53,6 +53,7 @@ import cn.tonglu.app.ui.diary.DiaryPage
 import cn.tonglu.app.ui.diary.rememberDiaryState
 import cn.tonglu.app.ui.learning.LearningScreen
 import cn.tonglu.app.ui.learning.QuizFloor
+import cn.tonglu.app.ui.learning.HomeFloorSheet
 import cn.tonglu.app.ui.map.CampusMapScreen
 import cn.tonglu.app.ui.focus.PomodoroUi
 import cn.tonglu.app.ui.tools.AllToolsScreen
@@ -1130,7 +1131,7 @@ private fun TongluAppContent(
                         .clipToBounds())) {
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
                 when (tab) {
-                    MainTab.Home -> Box(Modifier.fillMaxSize()) {
+                    MainTab.Home -> HomeFloorSheet(if (glassHeader) statusBarTop else 0.dp) { onFloorSink ->
                         Column(Modifier.fillMaxSize()) {
                         if (!glassHeader) {
                             if (homeWidgetShopOpen) Spacer(Modifier.height(MainHeaderRowHeight))
@@ -1181,6 +1182,7 @@ private fun TongluAppContent(
                         quizOwner = diaryOwner,
                         quizHomeVisible = learningTool == null,
                         openQuizFloor = ::openQuizFloor,
+                        onFloorSink = onFloorSink,
                         timetableRequest = timetableRequest,
                         timetableCourseId = timetableCourseId,
                         highlights = highlights,
@@ -1533,7 +1535,8 @@ private fun TongluAppContent(
     val closeLearningTool: () -> Unit = { closeLayer { learningTool = null } }
     when (val destination = learningTool) {
         ToolDestination.Page.Questions -> key(diaryOwner) {
-            QuizFloor(diaryOwner, examStore, pulledQuizFloor, viewModel.learning::schedulePracticeSync, closeLearningTool)
+            QuizFloor(diaryOwner, examStore, pulledQuizFloor, viewModel.learning::schedulePracticeSync,
+                onLogin = viewModel::openLogin, close = closeLearningTool)
         }
         ToolDestination.Page.Library, ToolDestination.Page.ResumeReading -> OverlayLayerHost(onClose = closeLearningTool) { requestClose ->
             learningScreen(destination, requestClose)

@@ -6,6 +6,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -38,8 +39,9 @@ internal fun BackButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     contentDescription: String = stringResource(R.string.navigate_back),
+    tint: Color = AppColors.TextPrimary,
 ) {
-    val ink = AppColors.TextPrimary.copy(alpha = if (enabled) 1f else .38f)
+    val ink = tint.copy(alpha = if (enabled) 1f else .38f)
     // 48dp 触控区，按下只有系统圆形水波，和小米一样
     IconButton(onClick = onClick, modifier = modifier.size(48.dp), enabled = enabled) {
         Canvas(Modifier.size(24.dp).semantics { this.contentDescription = contentDescription }) {

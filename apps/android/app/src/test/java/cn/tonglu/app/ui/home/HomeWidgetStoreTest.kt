@@ -1,24 +1,98 @@
 package cn.tonglu.app.ui.home
 
+import androidx.datastore.core.okio.OkioStorage
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.PreferencesSerializer
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import okio.FileSystem
+import okio.Path.Companion.toOkioPath
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class HomeWidgetStoreTest {
-    @Test fun `今日迁移为情境卡并保持位置`() {
-        // 场景：旧布局中今日在工具前，迁移后保留位置并收起考试和明日首节。
-        val layout = HomeWidgetLayout.restore(listOf("today", "exam_countdown", "tools"), emptySet())
-        assertEquals(listOf("context", "tools"), layout.visibleKeys.take(2))
-        assertTrue(layout.hidden.containsAll(listOf("exam_countdown", "tomorrow_first")))
+    @Test fun `旧版升级收起重复组件并把情境卡放到课表下`() {
+        // 场景：旧版今日排在课表前，升级后情境卡紧跟课表且收起三个重复组件（issue #058）
+        withLayout("today,tools,exam_countdown,home_timetable,empty_classroom,tomorrow_first") { store ->
+            val layout = store.layouts.first()
+            assertEquals(listOf("tools", "home_timetable", "context", "community_highlights"), layout.visibleKeys)
+            assertTrue(layout.hidden.containsAll(listOf("empty_classroom", "exam_countdown", "tomorrow_first")))
+        }
+    }
+
+    @Test fun `已升级的布局只去重一次`() {
+        // 场景：已保存新键的布局首次读取时去重，用户加回空教室后重读仍保留（issue #058）
+        withLayout("context,tools,home_timetable,empty_classroom,exam_countdown,tomorrow_first") { store ->
+            assertEquals(listOf("tools", "home_timetable", "context", "community_highlights"),
+                store.layouts.first().visibleKeys)
+            store.update { it.add(HomeWidgetId.Classroom) }
+            assertEquals(listOf("tools", "home_timetable", "context", "community_highlights", "empty_classroom"),
+                store.layouts.first().visibleKeys)
+        }
+    }
+
+    @Test fun `情境卡已隐藏时保留独立组件`() {
+        // 场景：用户已隐藏情境卡，升级后保留三个独立组件及其顺序（issue #058）
+        withLayout("empty_classroom,context,tomorrow_first,home_timetable,exam_countdown", setOf("context")) { store ->
+            assertEquals(listOf("empty_classroom", "tomorrow_first", "home_timetable", "exam_countdown",
+                "community_highlights", "tools"), store.layouts.first().visibleKeys)
+            assertFalse(store.consumeUpgradeHint())
+        }
+    }
+
+    @Test fun `课表可以拖到情境卡下面`() {
+        // 场景：将课表拖到情境卡下方，保存后重读仍按新顺序显示（issue #058）
+        withLayout("home_timetable,context,tools") { store ->
+            store.update { it.move(HomeTimetableKey, "context") }
+            assertEquals(listOf("context", "home_timetable", "tools", "community_highlights"),
+                store.layouts.first().visibleKeys)
+        }
+    }
+
+    @Test fun `升级收起提示只显示一次`() {
+        // 场景：升级后多次读取首页，只有首次进入编辑模式能取得收起提示（issue #058）
+        withLayout("context,empty_classroom,home_timetable") { store ->
+            store.layouts.first()
+            store.layouts.first()
+            assertTrue(store.consumeUpgradeHint())
+            store.layouts.first()
+            assertFalse(store.consumeUpgradeHint())
+        }
+    }
+
+    private fun withLayout(
+        order: String,
+        hidden: Set<String> = emptySet(),
+        test: suspend (HomeWidgetStore) -> Unit,
+    ) = runBlocking {
+        val job = SupervisorJob()
+        // Windows 上 File.renameTo 不能覆盖已有文件，用 DataStore 的 Okio 存储验证连续写入。
+        val data = PreferenceDataStoreFactory.create(
+            storage = OkioStorage(FileSystem.SYSTEM, PreferencesSerializer) {
+                temporary.root.resolve("widgets.preferences_pb").toOkioPath()
+            },
+            scope = CoroutineScope(Dispatchers.IO + job),
+        )
+        try {
+            data.edit {
+                it[stringPreferencesKey("widget_order")] = order
+                it[stringSetPreferencesKey("widget_hidden")] = hidden
+            }
+            test(HomeWidgetStore(data))
+        } finally {
+            job.cancelAndJoin()
+        }
     }
 
     @Test fun `今日隐藏状态和重新添加的组件能够保留`() {

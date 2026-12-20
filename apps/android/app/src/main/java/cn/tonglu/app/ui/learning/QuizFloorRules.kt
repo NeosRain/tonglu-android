@@ -11,10 +11,34 @@ import cn.tonglu.app.data.listening.QuestionAttempt
 internal data class FloorExam(val course: String, val days: Int, val time: String? = null)
 internal data class FloorStats(val wrong: Int, val streak: Int, val weekly: String)
 
+internal class FloorExit(private val thresholdPx: Float) {
+    private var pushPx = 0f
+
+    fun drag(remainingY: Float, canScrollForward: Boolean) {
+        pushPx = if (canScrollForward) 0f else (pushPx - remainingY).coerceAtLeast(0f)
+    }
+
+    fun release(): Boolean {
+        val exit = pushPx > thresholdPx
+        pushPx = 0f
+        return exit
+    }
+}
+
+internal enum class FloorEmptyAction(val title: String) {
+    Login("去登录"), Browse("按课程找题库"),
+}
+
+internal fun floorEmptyAction(signedIn: Boolean, hasBanks: Boolean) = when {
+    !signedIn -> FloorEmptyAction.Login
+    !hasBanks -> FloorEmptyAction.Browse
+    else -> null
+}
+
 internal fun quizFloorHint(wrong: Int, exam: FloorExam?) = when {
     wrong > 0 -> "$wrong 道错题待复习"
-    exam != null -> "${exam.course} 还有 ${exam.days} 天"
-    else -> "下拉进入刷题室"
+    exam != null && exam.days in 0..14 -> "${exam.course} 还有 ${exam.days} 天"
+    else -> null
 }
 
 internal fun claimFloorGuide(shown: Boolean, markShown: () -> Unit): Boolean {

@@ -3,11 +3,21 @@ package cn.tonglu.app.ui.pullrefresh
 internal enum class PullSource { Finger, Inertia }
 internal enum class PullRelease { None, Refresh, Floor }
 
+internal data class FloorSink(val translationPx: Float, val radiusDp: Float, val alpha: Float)
+
+internal fun floorSink(offsetPx: Float, triggerPx: Float, floorPx: Float): FloorSink {
+    val extra = (offsetPx - triggerPx).coerceAtLeast(0f)
+    val progress = (extra / (floorPx - triggerPx)).coerceAtMost(1f)
+    // 状态机已将手指距离减半，二楼线处露出约 312dp，越线后仍跟手。
+    return FloorSink(extra * 3f, 24f * progress, progress)
+}
+
 internal class PullRefreshMachine<Quote>(
     private val triggerPx: Float,
     private val heightPx: Float,
     initialQuote: Quote? = null,
     private val floorTriggerPx: Float? = null,
+    private val enabled: Boolean = true,
 ) {
     data class State<Quote>(
         val offsetPx: Float,
@@ -44,7 +54,7 @@ internal class PullRefreshMachine<Quote>(
 
     // 正位移是列表滚到顶部后剩下的拖动。负位移先交给下拉区消耗。
     fun drag(deltaPx: Float, source: PullSource): Float {
-        if (source != PullSource.Finger || gesture == Gesture.Cancelled || deltaPx == 0f) return 0f
+        if (!enabled || source != PullSource.Finger || gesture == Gesture.Cancelled || deltaPx == 0f) return 0f
         val previous = offsetPx
         val movement = if (deltaPx > 0f) deltaPx * 0.5f else deltaPx
         val limit = if (floorTriggerPx != null && deadlineMillis == null) floorTriggerPx * 1.3f else heightPx
@@ -61,6 +71,7 @@ internal class PullRefreshMachine<Quote>(
     fun release(nowMillis: Long): Boolean = releaseAction(nowMillis) == PullRelease.Refresh
 
     fun releaseAction(nowMillis: Long): PullRelease {
+        if (!enabled) return PullRelease.None
         val returnedFromFloor = crossedFloor
         crossedFloor = false
         if (gesture == Gesture.Idle || gesture == Gesture.Cancelled) {

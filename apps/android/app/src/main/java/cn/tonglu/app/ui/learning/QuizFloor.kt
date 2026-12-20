@@ -1,10 +1,10 @@
 package cn.tonglu.app.ui.learning
 
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,11 +18,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.SessionStore
@@ -32,6 +41,7 @@ import cn.tonglu.app.data.exam.ExamStore
 import cn.tonglu.app.data.listening.QuestionAttempt
 import cn.tonglu.app.ui.OverlayEnter
 import cn.tonglu.app.ui.OverlayMotion
+import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import java.io.IOException
@@ -43,16 +53,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class StudyMode(val title: String, val caption: String, val icon: ImageVector) {
-    Practice("一题一屏", "日常刷", Icons.Outlined.Article),
-    Flash("闪卡", "背概念", Icons.Outlined.Style),
-    Exam("模拟考", "考前练", Icons.Outlined.Timer),
+private enum class StudyMode(val title: String, val caption: String, val icon: ImageVector, val gradient: Brush) {
+    Practice("一题一屏", "日常刷", Icons.Outlined.Article, practiceGradient),
+    Flash("闪卡", "背概念", Icons.Outlined.Style, flashGradient),
+    Exam("模拟考", "考前练", Icons.Outlined.Timer, examGradient),
 }
 
 private data class StudySession(val mode: StudyMode, val saved: SavedBank, val resume: Int? = null)
 
 @Composable
-internal fun QuizFloor(owner: String, exams: ExamStore, pulled: Boolean, changed: () -> Unit, close: () -> Unit) {
+internal fun QuizFloor(
+    owner: String, exams: ExamStore, pulled: Boolean, changed: () -> Unit, onLogin: () -> Unit, close: () -> Unit,
+) {
     val context = LocalContext.current
     val store = remember(owner) { CourseBankStore(context, owner) }
     val scope = rememberCoroutineScope()
@@ -132,28 +144,106 @@ internal fun QuizFloor(owner: String, exams: ExamStore, pulled: Boolean, changed
     val ids = remember(banks) { banks.mapTo(mutableSetOf()) { it.info.id } }
     val stats = remember(history, ids, today) { quizFloorStats(history, ids, today) }
     val progress = last?.available(ids)
+    val emptyAction = floorEmptyAction(signedIn, banks.isNotEmpty())
     val papers = remember(banks, refresh) { banks.mapNotNull { bank -> store.mockExam(bank.info)?.let { bank to it } } }
     val list = rememberLazyListState()
     val exit = motion::requestClose
+    val threshold = with(LocalDensity.current) { 56.dp.toPx() }
+    val exitScroll = remember(list, threshold, motion) {
+        object : NestedScrollConnection {
+            private val push = FloorExit(threshold)
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                val canScroll = list.canScrollForward
+                push.drag(available.y, canScroll)
+                return if (canScroll) Offset.Zero else Offset(0f, available.y.coerceAtMost(0f))
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (!push.release()) return Velocity.Zero
+                exit()
+                return Velocity(0f, available.y)
+            }
+        }
+    }
     Surface(Modifier.fillMaxSize().overlayMotion(motion, enter = OverlayEnter.Top, fade = false,
         systemBarsDark = true, containerColor = floorInk), color = floorInk, contentColor = floorColors.textPrimary) {
-        Column(Modifier.fillMaxSize().background(floorGradient).safeDrawingPadding().padding(horizontal = 16.dp)
-            .pointerInput(list) {
-                var push = 0f
-                detectVerticalDragGestures(onDragStart = { push = 0f }, onDragEnd = {
-                    if (push > 56.dp.toPx()) exit()
-                }) { _, dy -> if (!list.canScrollForward) push = (push - dy).coerceAtLeast(0f) }
-            }) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.fillMaxSize().background(floorGradient).safeDrawingPadding()) {
+            Row(Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                BackButton(onClick = { exit() }, tint = floorColors.textPrimary)
                 Text("刷题室", Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { browse = true }) { Text("我的题库", color = floorColors.textPrimary) }
-                TextButton(onClick = {
+                FloorPill("我的题库") { browse = true }
+                Spacer(Modifier.width(8.dp))
+                FloorPill("上传出题") {
                     if (signedIn) upload = true else message = "登录并绑定本校后可上传出题"
-                }) { Text("上传出题", color = floorColors.textPrimary) }
+                }
             }
-            LazyColumn(Modifier.weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(vertical = 8.dp)) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().nestedScroll(exitScroll), state = list,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
                 message?.let { item { Text(it, color = floorColors.textPrimary) } }
+                if (emptyAction != null) item {
+                    FloorPanel {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("📚", fontSize = 30.sp)
+                            Text("还没有题库", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            FloorLabel(if (signedIn) "按课程下载同学分享的题库" else "登录并绑定本校后，下载同学分享的题库")
+                            FloorAction(emptyAction.title) {
+                                when (emptyAction) {
+                                    FloorEmptyAction.Login -> onLogin()
+                                    FloorEmptyAction.Browse -> browse = true
+                                }
+                            }
+                        }
+                    }
+                }
+                if (progress != null) item {
+                    val saved = banks.first()
+                    val resume = {
+                        session = StudySession(StudyMode.Practice, saved, progress.startIndex.coerceAtMost(saved.bank.questions.lastIndex))
+                    }
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(resumeGradient)
+                        .clickable(onClick = resume).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("继续上次", fontSize = 13.sp)
+                            Text(progress.course, Modifier.weight(1f), fontSize = 13.sp,
+                                textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(progress.position, fontSize = 13.sp)
+                        }
+                        Text("第 ${progress.number} 题 · ${saved.info.title}", fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        LinearProgressIndicator(progress = { progress.number.toFloat() / progress.total },
+                            modifier = Modifier.fillMaxWidth(), color = floorColors.accentInk,
+                            trackColor = floorColors.textPrimary.copy(alpha = .18f))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            FloorAction("继续刷", resume)
+                            Spacer(Modifier.weight(1f))
+                            Text(SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(progress.time)), fontSize = 12.sp)
+                        }
+                    }
+                }
+                item { FloorStatsRow(stats) }
+                item {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StudyMode.entries.forEach { mode ->
+                            Column(Modifier.weight(1f).fillMaxHeight().alpha(if (emptyAction == null) 1f else .5f)
+                                .clip(RoundedCornerShape(16.dp)).background(mode.gradient).clickable {
+                                    if (emptyAction == null) picking = mode
+                                    else Toast.makeText(context, "请先下载一份课程题库", Toast.LENGTH_SHORT).show()
+                                }.padding(vertical = 14.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Icon(mode.icon, null, Modifier.size(26.dp), tint = floorColors.onAccent)
+                                Spacer(Modifier.height(6.dp))
+                                Text(mode.title, color = floorColors.onAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                Text(if (emptyAction == null) mode.caption else "需先下载",
+                                    color = floorColors.onAccent, fontSize = 12.sp, lineHeight = 17.sp)
+                            }
+                        }
+                    }
+                }
                 items(papers) { (bank, paper) ->
                     FloorPanel(Modifier.clickable { session = StudySession(StudyMode.Exam, bank) }) {
                         val ended = paper.submitted || paper.remaining(System.currentTimeMillis()) == 0L
@@ -162,35 +252,15 @@ internal fun QuizFloor(owner: String, exams: ExamStore, pulled: Boolean, changed
                         Text("已答 ${paper.answers.size}/${paper.ids.size}   ·   ${if (ended) "查看试卷" else "回到试卷"}  ›")
                     }
                 }
-                if (progress != null) item {
-                    val saved = banks.first()
-                    FloorPanel(Modifier.clickable {
-                        session = StudySession(StudyMode.Practice, saved, progress.startIndex.coerceAtMost(saved.bank.questions.lastIndex))
-                    }) {
-                        Row {
-                            FloorLabel("继续上次", Modifier.weight(1f))
-                            FloorLabel(SimpleDateFormat("MM-dd HH:mm", Locale.CHINA).format(Date(progress.time)))
-                        }
-                        Text("${progress.course} · ${saved.info.title}", fontWeight = FontWeight.Bold)
-                        LinearProgressIndicator(progress = { progress.number.toFloat() / progress.total },
-                            modifier = Modifier.fillMaxWidth(), color = floorColors.accentInk,
-                            trackColor = floorColors.textPrimary.copy(alpha = .13f))
-                        Row {
-                            FloorLabel("${progress.position} 题", Modifier.weight(1f))
-                            Text("继续  ›", fontSize = 14.sp)
-                        }
-                    }
-                }
-                item { FloorStatsRow(stats) }
-                item {
+                if (banks.isNotEmpty() || upcoming.isNotEmpty()) item {
                     FloorPanel {
-                        FloorLabel(if (upcoming.isEmpty()) "我下载的题库" else "本周考试的课")
+                        Row {
+                            FloorLabel(if (upcoming.isEmpty()) "我下载的题库" else "本周考试", Modifier.weight(1f))
+                            if (upcoming.isNotEmpty()) FloorLabel("14 天内")
+                        }
                         if (upcoming.isEmpty()) {
                             banks.forEach { bank ->
                                 BankRow(bank.info, null, true, false) { session = StudySession(StudyMode.Practice, bank) }
-                            }
-                            if (banks.isEmpty()) TextButton(onClick = { browse = true }) {
-                                Text(if (signedIn) "按课程找题库  ›" else "登录并绑定本校后可使用课程题库", color = floorColors.textPrimary)
                             }
                         }
                         upcoming.forEach { exam ->
@@ -200,18 +270,6 @@ internal fun QuizFloor(owner: String, exams: ExamStore, pulled: Boolean, changed
                             if (row == null) Text("${exam.course}    $whenText", fontSize = 14.sp)
                             else BankRow(row, whenText, saved != null, loading[row.id] == true) {
                                 if (saved == null) download(row) else session = StudySession(StudyMode.Practice, saved)
-                            }
-                        }
-                    }
-                }
-                item {
-                    FloorLabel("刷题方式", Modifier.padding(bottom = 8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StudyMode.entries.forEach { mode ->
-                            FloorPanel(Modifier.weight(1f).clickable { picking = mode }) {
-                                Icon(mode.icon, null, Modifier.align(Alignment.CenterHorizontally))
-                                Text(mode.title, Modifier.align(Alignment.CenterHorizontally), fontSize = 14.sp)
-                                FloorLabel(mode.caption, Modifier.align(Alignment.CenterHorizontally))
                             }
                         }
                     }
@@ -254,6 +312,13 @@ internal fun QuizFloor(owner: String, exams: ExamStore, pulled: Boolean, changed
 }
 
 @Composable
+private fun FloorAction(title: String, click: () -> Unit) {
+    Button(onClick = click, colors = ButtonDefaults.buttonColors(
+        containerColor = floorColors.onAccent, contentColor = floorInk,
+    )) { Text(title, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
 private fun FloorPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = floorColors.textPrimary.copy(alpha = .075f),
         contentColor = floorColors.textPrimary, border = BorderStroke(1.dp, floorColors.textPrimary.copy(alpha = .14f))) {
@@ -264,20 +329,6 @@ private fun FloorPanel(modifier: Modifier = Modifier, content: @Composable Colum
 @Composable
 private fun FloorLabel(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier, color = floorColors.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
-}
-
-@Composable
-private fun FloorStatsRow(stats: FloorStats) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        listOf("今日错题" to stats.wrong.toString(), "连续刷题" to "${stats.streak} 天", "本周正确率" to stats.weekly)
-            .forEachIndexed { index, (label, value) ->
-                FloorPanel(Modifier.weight(1f)) {
-                    Text(value, Modifier.align(Alignment.CenterHorizontally), fontSize = 19.sp, fontWeight = FontWeight.Bold,
-                        color = if (index == 0 && stats.wrong > 0) floorColors.danger else floorColors.textPrimary)
-                    FloorLabel(label, Modifier.align(Alignment.CenterHorizontally))
-                }
-            }
-    }
 }
 
 @Composable
