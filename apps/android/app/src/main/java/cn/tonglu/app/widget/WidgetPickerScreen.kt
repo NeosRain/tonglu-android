@@ -1,5 +1,9 @@
 package cn.tonglu.app.widget
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,7 +36,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.appwidget.updateAll
 import cn.tonglu.app.ui.AppColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -45,13 +48,15 @@ internal enum class WidgetKind(
     val dimensions: String,
     val icon: ImageVector,
     val receiver: Class<*>,
+    val columns: Int,
+    val rows: Int,
 ) {
     Calendar("日历", "日期与考试、竞赛倒计时", "3 × 1", Icons.Outlined.CalendarMonth,
-        CalendarWidgetReceiver::class.java),
+        CalendarWidgetReceiver::class.java, 3, 1),
     Today("今日课表", "今天的课程与倒计时", "3 × 2", Icons.Outlined.Today,
-        TodayWidgetReceiver::class.java),
+        TodayWidgetReceiver::class.java, 3, 2),
     Week("完整课表", "整周网格 · 上下滑动查看", "4 × 3", Icons.Outlined.ViewWeek,
-        WeekWidgetReceiver::class.java);
+        WeekWidgetReceiver::class.java, 4, 3);
 }
 
 @Composable
@@ -67,26 +72,35 @@ internal fun WidgetPickerScreen(
     val selected = WidgetKind.entries.firstOrNull { it.name == selectedName } ?: WidgetKind.Today
     val context = LocalContext.current
     val savedStyle = WidgetAppearanceStore.observe(context, selected.name)
-    var opacity by rememberSaveable(selectedName) { mutableIntStateOf(savedStyle.opacityPercent) }
-    var radius by rememberSaveable(selectedName) { mutableIntStateOf(savedStyle.radiusDp) }
-    val draft = WidgetAppearance(opacity, radius).normalized()
+    var draft by rememberSaveable(selectedName, stateSaver = WidgetAppearanceSaver) {
+        mutableStateOf(savedStyle)
+    }
+    var pendingUri by rememberSaveable(selectedName) { mutableStateOf<String?>(null) }
     var savingStyle by remember { mutableStateOf(false) }
     var styleMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    val pickImage = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->
+        if (uri != null) {
+            pendingUri = uri.toString()
+            draft = draft.copy(backgroundMode = WidgetBackgroundMode.Image, imagePicked = true)
+        }
+    }
     fun saveStyle(after: () -> Unit = {}) {
         val kind = selected
         val style = draft
+        val picked = pendingUri?.let(Uri::parse)
         scope.launch {
             savingStyle = true; styleMessage = null
             try {
-                withContext(Dispatchers.IO) {
-                    WidgetAppearanceStore.save(context, kind.name, style)
-                    when (kind) {
-                        WidgetKind.Calendar -> CalendarWidget().updateAll(context)
-                        WidgetKind.Today -> TodayWidget().updateAll(context)
-                        WidgetKind.Week -> WeekWidget().updateAll(context)
-                    }
+                val saved = withContext(Dispatchers.IO) {
+                    val previous = WidgetAppearanceStore.read(context, kind.name)
+                    val prepared = prepareWidgetBackground(context, kind, previous, style, picked)
+                    WidgetAppearanceStore.save(context, kind.name, prepared)
+                    updateWidgetKind(context, kind)
+                    prepared
                 }
+                draft = saved
+                pendingUri = null
                 styleMessage = "已应用到全部${kind.title}小组件"
                 after()
             } catch (error: CancellationException) { throw error }
@@ -117,7 +131,7 @@ internal fun WidgetPickerScreen(
                             transitionSpec = { (fadeIn(tween(200)) + scaleIn(initialScale = .96f)).togetherWith(fadeOut(tween(120))) },
                             label = "小组件预览") { kind ->
                             Box(Modifier.fillMaxWidth().height(238.dp), contentAlignment = Alignment.Center) {
-                                WidgetLocalPreview(kind, preview, draft)
+                                WidgetLocalPreview(kind, preview, draft, pendingUri?.let(Uri::parse))
                             }
                         }
                     }
@@ -131,20 +145,22 @@ internal fun WidgetPickerScreen(
                 Spacer(Modifier.height(18.dp))
                 Text("外观", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text("同一种小组件共用设置，已添加到桌面的也会更新。", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
-                Text("背景浓度 $opacity%", modifier = Modifier.padding(top = 12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(85, 92, 100).forEach { value -> FilterChip(border = null, selected = opacity == value, onClick = { opacity = value }, enabled = !busy && !savingStyle,
-                        colors = FilterChipDefaults.filterChipColors(containerColor = AppColors.ChipIdle,
-                            selectedContainerColor = AppColors.Accent.copy(alpha = .15f), selectedLabelColor = AppColors.Accent, labelColor = AppColors.TextSecondary),
-                        label = { Text(if (value == 100) "不透明" else "$value%") }) }
-                }
-                Text("圆角 $radius dp", modifier = Modifier.padding(top = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(12 to "小", 20 to "标准", 28 to "大").forEach { (value, label) -> FilterChip(border = null, selected = radius == value, onClick = { radius = value }, enabled = !busy && !savingStyle,
-                        colors = FilterChipDefaults.filterChipColors(containerColor = AppColors.ChipIdle,
-                            selectedContainerColor = AppColors.Accent.copy(alpha = .15f), selectedLabelColor = AppColors.Accent, labelColor = AppColors.TextSecondary), label = { Text(label) }) }
-                }
-                Text("圆角需 Android 12 及以上；桌面可能按系统规范调整。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                Spacer(Modifier.height(12.dp))
+                WidgetAppearanceControls(
+                    appearance = draft,
+                    enabled = !busy && !savingStyle,
+                    onChange = { next ->
+                        if (next.backgroundMode != WidgetBackgroundMode.Image || !next.imagePicked) pendingUri = null
+                        draft = next.normalized()
+                        styleMessage = null
+                    },
+                    onLiveChange = { next ->
+                        draft = next.normalized()
+                        styleMessage = null
+                    },
+                    onPickImage = { pickImage.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                )
+                Spacer(Modifier.height(8.dp))
                 FilledTonalButton(onClick = { saveStyle() }, enabled = !busy && !savingStyle) { Text(if (savingStyle) "应用中…" else "保存外观") }
                 styleMessage?.let { Text(it, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall) }
                 Spacer(Modifier.height(18.dp))

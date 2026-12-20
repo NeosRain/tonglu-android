@@ -151,6 +151,8 @@ import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -746,6 +748,7 @@ private fun TongluAppContent(
 
     // 教务课表导入（全屏 WebView 流程）
     var showScheduleImport by rememberSaveable { mutableStateOf(false) }
+    val scheduleImportSession = remember { ScheduleImportSession() }
     var startScheduleWithWakeUp by rememberSaveable { mutableStateOf(false) }
     var scheduleImportChildOpen by remember { mutableStateOf(false) }
     var showScores by rememberSaveable { mutableStateOf(false) }
@@ -794,6 +797,8 @@ private fun TongluAppContent(
         importBoth = false
         jointScheduleSaved = false
         startScheduleWithWakeUp = false
+        if (!showScheduleImport || !scheduleImportSession.hidden) scheduleImportSession.reset()
+        else scheduleImportSession.hidden = false
         showScheduleImport = true
     }
     val openWakeUpImport: () -> Unit = {
@@ -1573,13 +1578,39 @@ private fun TongluAppContent(
         }
     }
     if (showScheduleImport) {
-        OverlayLayerHost(backEnabled = !scheduleImportChildOpen, onClose = { closeLayer {
-            schedule.reloadLocal()
-            showScheduleImport = false
-            if (importBoth && jointScheduleSaved) showScoreImport = true else importBoth = false
-        } }) { requestClose ->
+        LaunchedEffect(scheduleImportSession.hidden, scheduleImportSession.saved, scheduleImportSession.metadataReady) {
+            if (scheduleImportSession.hidden && scheduleImportSession.saved && scheduleImportSession.metadataReady) {
+                schedule.reloadLocal()
+                showScheduleImport = false
+                importBoth = false
+            }
+        }
+        OverlayLayerHost(
+            backEnabled = !scheduleImportChildOpen && !scheduleImportSession.hidden,
+            hidden = scheduleImportSession.hidden,
+            onClose = {
+                closeLayer {
+                    schedule.reloadLocal()
+                    showScheduleImport = false
+                    if (importBoth && jointScheduleSaved) showScoreImport = true else importBoth = false
+                }
+            },
+        ) { requestClose ->
             ScheduleImportScreen(
                 onClose = requestClose,
+                session = scheduleImportSession,
+                onMetadata = { schedule.refreshImportedMetadata() },
+                onFailure = { message ->
+                    if (scheduleImportSession.hidden) scope.launch {
+                        val result = snackbar.showSnackbar(
+                            message = message,
+                            actionLabel = "返回导入",
+                            withDismissAction = true,
+                            duration = SnackbarDuration.Long,
+                        )
+                        if (result == SnackbarResult.ActionPerformed) scheduleImportSession.hidden = false
+                    }
+                },
                 onChildVisibilityChanged = { scheduleImportChildOpen = it },
                 startWithWakeUp = startScheduleWithWakeUp,
                 onSave = { courses, replace, done ->
@@ -1587,7 +1618,7 @@ private fun TongluAppContent(
                         if (ok) {
                             jointScheduleSaved = true
                             runCatching { ClassReminder.scheduleAllAsync(context) }
-                            scope.launch { snackbar.showSnackbar(message) }
+                            scope.launch { snackbar.showSnackbar("课表已更新：已导入 ${courses.size} 门课") }
                         }
                         done(ok, message)
                     }

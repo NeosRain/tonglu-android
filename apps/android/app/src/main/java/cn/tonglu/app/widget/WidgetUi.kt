@@ -70,6 +70,32 @@ internal val WIDGET_ACCENT = Color(0xFF2563EB)
 internal val WIDGET_ACCENT_PROVIDER = ColorProvider(Color(0xFF2563EB))
 internal val WIDGET_URGENT = Color(0xFFD93A3A)
 
+/** 选图后文字固定用浅色（深底）；跟随主题与纯色沿用现有主题色。 */
+internal data class WidgetTextColors(
+    val primary: ColorProvider,
+    val secondary: ColorProvider,
+    val accent: ColorProvider,
+    val urgent: ColorProvider,
+)
+
+@Composable
+internal fun widgetTextColors(style: WidgetAppearance): WidgetTextColors =
+    if (style.backgroundMode == WidgetBackgroundMode.Image) {
+        WidgetTextColors(
+            primary = ColorProvider(Color.White),
+            secondary = ColorProvider(Color.White.copy(alpha = .86f)),
+            accent = ColorProvider(Color.White),
+            urgent = ColorProvider(Color.White),
+        )
+    } else {
+        WidgetTextColors(
+            primary = GlanceTheme.colors.onSurface,
+            secondary = GlanceTheme.colors.onSurfaceVariant,
+            accent = WIDGET_ACCENT_PROVIDER,
+            urgent = ColorProvider(WIDGET_URGENT),
+        )
+    }
+
 /**
  * 整块卡片可点 → 拉起 [MainActivity]。
  *
@@ -95,9 +121,9 @@ internal fun widgetOpenAppIntent(context: android.content.Context): Intent =
  *        独立行则给足 [TodayWidgetLayout.cdRow]（18dp），与算式一致。
  */
 @Composable
-internal fun DeadlineRow(item: Item, inline: Boolean) {
+internal fun DeadlineRow(item: Item, inline: Boolean, colors: WidgetTextColors) {
     val label = if (item.urgent) "临近 · ${item.label}" else item.label
-    val labelColor = if (item.urgent) WIDGET_URGENT else WIDGET_ACCENT
+    val labelColor = if (item.urgent) colors.urgent else colors.accent
 
     Row(
         modifier = if (inline) {
@@ -109,14 +135,14 @@ internal fun DeadlineRow(item: Item, inline: Boolean) {
     ) {
         Text(
             text = "${item.kind.tag} · ${item.title}",
-            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 11.sp),
+            style = TextStyle(color = colors.primary, fontSize = 11.sp),
             modifier = GlanceModifier.defaultWeight(),
             maxLines = 1,
         )
         Spacer(modifier = GlanceModifier.width(6.dp))
         Text(
             text = label,
-            style = TextStyle(color = ColorProvider(labelColor), fontSize = 11.sp),
+            style = TextStyle(color = labelColor, fontSize = 11.sp),
             maxLines = 1,
         )
     }
@@ -130,12 +156,12 @@ internal fun DeadlineRow(item: Item, inline: Boolean) {
  * 另加间距会让实际高度超过算式，就又回到「被裁掉还不知道为什么」。
  */
 @Composable
-internal fun DeadlineRows(items: List<Item>, shown: Int) {
+internal fun DeadlineRows(items: List<Item>, shown: Int, colors: WidgetTextColors) {
     val take = shown.coerceAtMost(items.size)
     if (take <= 0) return
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         Spacer(modifier = GlanceModifier.height(TodayWidgetLayout.cdGap))
-        items.take(take).forEach { item -> DeadlineRow(item = item, inline = false) }
+        items.take(take).forEach { item -> DeadlineRow(item = item, inline = false, colors = colors) }
     }
 }
 
@@ -175,12 +201,12 @@ internal fun widgetOpenFooterHeight(context: android.content.Context): Dp =
     lineHeightDp(context, 10f, "打开课表 ›").dp + 8.dp
 
 @Composable
-internal fun WidgetOpenFooter(context: android.content.Context) {
+internal fun WidgetOpenFooter(context: android.content.Context, colors: WidgetTextColors) {
     androidx.glance.layout.Box(
         GlanceModifier.fillMaxWidth().height(widgetOpenFooterHeight(context))
             .clickable(actionStartActivity(widgetOpenAppIntent(context))),
         contentAlignment = Alignment.Center,
     ) {
-        Text("打开课表 ›", style = TextStyle(color = WIDGET_ACCENT_PROVIDER, fontSize = 10.sp))
+        Text("打开课表 ›", style = TextStyle(color = colors.accent, fontSize = 10.sp))
     }
 }

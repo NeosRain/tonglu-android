@@ -10,6 +10,16 @@ class PullRefreshMachineTest {
     private val machine = PullRefreshMachine(52f, 84f, "上一条一言")
 
     @Test
+    fun `起步下拉手感不变`() {
+        // 场景：手指下拉 100px，刷新线附近仍跟手移动 45 到 50px（issue #064）
+        val home = PullRefreshMachine<String>(52f, 84f, floorTriggerPx = 156f)
+        for (pull in listOf(machine, home)) {
+            pull.drag(100f, PullSource.Finger)
+            assertTrue(pull.state.offsetPx in 45f..50f)
+        }
+    }
+
+    @Test
     fun `列表在顶部手指下拉时下拉区跟手出现并显示上一条一言`() {
         // 场景：列表在顶部时，手指下拉 60 像素，下拉区跟手露出 30 像素并显示上一条一言（issue #001）
         assertEquals(30f, machine.drag(60f, PullSource.Finger), 0f)

@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -44,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,15 +112,32 @@ private fun looksLikeTimetable(body: String): Boolean {
 
 // isJwUrl / isSsoUrl / findActivity 已移到 JwWebSupport.kt（jw* 前缀的是同一批工具）
 
+class ScheduleImportSession {
+    var hidden by mutableStateOf(false)
+    var saved by mutableStateOf(false)
+    var metadataReady by mutableStateOf(false)
+
+    fun reset() {
+        hidden = false
+        saved = false
+        metadataReady = false
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun LiaodongScheduleImportScreen(
     onClose: () -> Unit,
+    session: ScheduleImportSession,
+    onMetadata: () -> Unit,
+    onFailure: (String) -> Unit,
     onSave: (courses: List<ParsedCourse>, replace: Boolean, done: (Boolean, String) -> Unit) -> Unit,
 ) {
     val appContext = LocalContext.current.applicationContext
     val activity = jwFindActivity(LocalContext.current)
     val activityState = rememberUpdatedState(activity)
+    val metadataAction = rememberUpdatedState(onMetadata)
+    val failureAction = rememberUpdatedState(onFailure)
     val onSaveState = rememberUpdatedState(onSave)
     val onCloseState = rememberUpdatedState(onClose)
 
@@ -153,7 +172,10 @@ internal fun LiaodongScheduleImportScreen(
     val bridge = remember {
         object {
             var best: List<ParsedCourse> = emptyList()
-            var bestFormat = ""
+            var gotTerm = false
+            var gotPeriods = false
+            @Volatile var disposed = false
+            val checkDeadline = Runnable { maybeAutoSave() }
             var respCount = 0
             var autoArmed = false
             var autoSaved = false
@@ -167,34 +189,25 @@ internal fun LiaodongScheduleImportScreen(
             /** 找到更优的一份课表就更新预览；满足条件时自动保存 */
             fun accept(result: ScheduleParsers.ParseResult) {
                 android.util.Log.d(TAG, "accept size=" + result.courses.size + " best=" + best.size + " fmt=" + result.format)
-                if (result.courses.isEmpty() || result.courses.size < best.size || result.courses == best) return
+                if (disposed || autoSaved || result.courses.isEmpty() || result.courses.size < best.size || result.courses == best) return
                 best = result.courses
-                lastAcceptedAt = System.currentTimeMillis()
-                bestFormat = result.format
-                val size = result.courses.size
-                val message = result.message
-                mainHandler.post {
-                    parsed = best
-                    parsedFormat = bestFormat
-                    status = "✓ $message"
-                }
+                lastAcceptedAt = SystemClock.uptimeMillis()
+                parsed = best
+                parsedFormat = result.format
+                status = "✓ ${result.message}"
                 maybeAutoSave()
-                mainHandler.postDelayed({ maybeAutoSave() }, 950)
             }
 
             fun maybeAutoSave() {
-                android.util.Log.d(TAG, "maybeAutoSave armed=" + autoArmed + " saved=" + autoSaved + " n=" + best.size)
-                if (!autoArmed || autoSaved || best.isEmpty()) return
-                val elapsed = System.currentTimeMillis() - loginAtMs
-                if (System.currentTimeMillis() - lastAcceptedAt < 900) return
-                val metadata = cn.tonglu.app.data.ScheduleStore(appContext)
-                // 给校历和作息响应留出时间，避免课表一返回就销毁 WebView、漏掉后续接口。
-                if (elapsed < 8_000 && (metadata.termStart.isNullOrBlank() || metadata.periodTableSource != "教务自动导入")) return
-                // 优先等完整的整学期课表（≥3 门）；10 秒还没等到就用现有的
-                if (best.size < 3 && elapsed < 10_000) return
-                autoSaved = true
-                android.util.Log.d(TAG, "AUTO SAVE n=" + best.size)
-                mainHandler.post { saveAction.run() }
+                mainHandler.removeCallbacks(checkDeadline)
+                if (disposed || !autoArmed || busy) return
+                when (val decision = scheduleAutoSave(
+                    SystemClock.uptimeMillis(), loginAtMs, best.size, lastAcceptedAt, session.metadataReady, autoSaved,
+                )) {
+                    is ScheduleAutoSave.Wait -> mainHandler.postAtTime(checkDeadline, decision.untilMs)
+                    ScheduleAutoSave.Save -> saveAction.run()
+                    ScheduleAutoSave.Skip -> Unit
+                }
             }
 
             @JavascriptInterface
@@ -203,10 +216,19 @@ internal fun LiaodongScheduleImportScreen(
                 respCount++
                 logToFile("接口", requestUrl, body)
                 // 学校实际响应是 datas.getTermWeeks / datas.getMySectionList 嵌套数组。
-                if (cn.tonglu.app.data.ScheduleMetadata.capture(appContext, requestUrl, body)) maybeAutoSave()
+                if (disposed) return
+                if (cn.tonglu.app.data.ScheduleMetadata.capture(appContext, requestUrl, body)) {
+                    mainHandler.post {
+                        if (disposed) return@post
+                        if (requestUrl.contains("getTermWeeks")) gotTerm = true
+                        if (requestUrl.contains("getMySectionList")) gotPeriods = true
+                        session.metadataReady = gotTerm && gotPeriods
+                        if (autoSaved) metadataAction.value() else maybeAutoSave()
+                    }
+                }
                 if (!looksLikeTimetable(body)) return
                 val result = runCatching { ScheduleParsers.parseAuto(body) }.getOrNull() ?: return
-                accept(result)
+                mainHandler.post { accept(result) }
             }
 
             /**
@@ -245,31 +267,29 @@ internal fun LiaodongScheduleImportScreen(
                 // 离开 SSO = 登录成功
                 if (host.contains(JW_HOST)) {
                     android.util.Log.d(TAG, "probe JW host=" + host + " href=" + href)
-                    if (!autoArmed) {
-                        autoArmed = true
-                        loginAtMs = System.currentTimeMillis()
-                        mainHandler.post {
+                    mainHandler.post {
+                        if (disposed) return@post
+                        if (!autoArmed) {
+                            autoArmed = true
+                            loginAtMs = SystemClock.uptimeMillis()
                             stage = "fetching"
-                            status = "扫码登录成功，正在加载课表，通常需要约 10 秒，请稍候…"
+                            status = "扫码登录成功，正在加载课表…"
+                            maybeAutoSave()
                         }
-                        mainHandler.postDelayed({ maybeAutoSave() }, 1100)
-                        mainHandler.postDelayed({ maybeAutoSave() }, 3000)
-                        mainHandler.postDelayed({ maybeAutoSave() }, 6000)
-                        mainHandler.postDelayed({ maybeAutoSave() }, 11_000)
-                    }
-                    if (!wentToSchedule && !href.contains("kbapp")) {
-                        wentToSchedule = true
-                        goScheduleAction.run()
-                    }
-                    // 兜底：进了课表页却一直没抓到（钩子注入晚于 SPA 请求）→ 重载一次
-                    if (!reloadTried) {
-                        reloadTried = true
-                        mainHandler.postDelayed({
-                            if (best.isEmpty() && !autoSaved) {
-                                mainHandler.post { status = "重新加载课表页再抓一次…" }
-                                webView?.reload()
-                            }
-                        }, 4500)
+                        if (!wentToSchedule && !href.contains("kbapp")) {
+                            wentToSchedule = true
+                            goScheduleAction.run()
+                        }
+                        // 兜底：进了课表页却一直没抓到（钩子注入晚于 SPA 请求）→ 重载一次
+                        if (!reloadTried) {
+                            reloadTried = true
+                            mainHandler.postDelayed({
+                                if (best.isEmpty() && !autoSaved) {
+                                    mainHandler.post { status = "重新加载课表页再抓一次…" }
+                                    webView?.reload()
+                                }
+                            }, 4500)
+                        }
                     }
                 }
             }
@@ -316,13 +336,14 @@ internal fun LiaodongScheduleImportScreen(
                 val found = bestLocal
                 mainHandler.post { busy = false }
                 if (found != null && found.courses.isNotEmpty()) {
-                    accept(found)
+                    mainHandler.post { accept(found) }
                 } else {
                     mainHandler.post {
                         status = "抓到 ${frameSummary.count { it == '·' }} 个框架但没识别出课表：$frameSummary\n" +
                             "原始内容已存日志（files/jw/capture.log）"
                     }
                 }
+                mainHandler.post { maybeAutoSave() }
             }
 
             @JavascriptInterface
@@ -332,19 +353,30 @@ internal fun LiaodongScheduleImportScreen(
         }
     }
 
+    DisposableEffect(bridge) {
+        onDispose {
+            bridge.disposed = true
+            mainHandler.removeCallbacksAndMessages(null)
+        }
+    }
+
     // 保存 & 跳课表页的具体实现，绑定给 bridge
     saveAction.run = {
         android.util.Log.d(TAG, "saveAction n=" + parsed.size)
-        if (!busy && parsed.isNotEmpty()) {
+        if (!busy && !bridge.autoSaved && parsed.isNotEmpty()) {
+            bridge.autoSaved = true
+            mainHandler.removeCallbacks(bridge.checkDeadline)
             busy = true
             onSaveState.value(parsed, true) { ok, message ->
                 busy = false
                 status = message
                 if (ok) {
+                    session.saved = true
                     stage = "done"
                     mainHandler.postDelayed({ onCloseState.value() }, 600)
                 } else {
                     bridge.autoSaved = false
+                    failureAction.value(message)
                 }
             }
         }
@@ -378,6 +410,11 @@ internal fun LiaodongScheduleImportScreen(
         val loading = stage == "fetching"
         val waited = rememberElapsedSeconds(loading)
         val stalled = loading && waited >= 45
+        LaunchedEffect(session.hidden, stalled, netCheck.loadFailed) {
+            if (session.hidden && loading && (stalled || netCheck.loadFailed)) {
+                failureAction.value(if (stalled) "课表仍在加载，请检查教务页面" else "教务页面加载失败")
+            }
+        }
         Surface(color = if (stalled) noticeBackground(Color(0xFFFFF3E0)) else noticeBackground(Color(0xFFE8F0FE)), modifier = Modifier.fillMaxWidth()) {
             Text(
                 when {
@@ -390,6 +427,12 @@ internal fun LiaodongScheduleImportScreen(
                 modifier = Modifier.padding(14.dp),
                 style = MaterialTheme.typography.bodyMedium,
             )
+        }
+        if (loading && !session.hidden) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("可以先离开，导好会提醒你", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = { session.hidden = true }) { Text("后台导入") }
+            }
         }
         // ---------------- 顶栏 ----------------
         GlassTopBar(Modifier.padding(horizontal = 12.dp)) {
@@ -501,6 +544,10 @@ internal fun LiaodongScheduleImportScreen(
                         loadUrl(SSO_LOGIN_URL)
                     }
                 },
+                onRelease = { view ->
+                    view.removeJavascriptInterface("TongluBridge")
+                    view.destroy()
+                },
                 update = { view -> webView = view },
             )
             if (stage == "fetching") {
@@ -538,6 +585,14 @@ internal fun LiaodongScheduleImportScreen(
                 }
             }
             ToolChip("重新加载") {
+                mainHandler.removeCallbacks(bridge.checkDeadline)
+                bridge.autoArmed = false
+                bridge.autoSaved = false
+                bridge.best = emptyList()
+                bridge.gotTerm = false
+                bridge.gotPeriods = false
+                session.metadataReady = false
+                parsed = emptyList()
                 stage = "login"
                 expandedWeb = false
                 status = "重新打开企业微信扫码登录…"
@@ -697,6 +752,8 @@ internal fun LiaodongScheduleImportScreen(
                         ToolChip("课表查询") { goScheduleAction.run() }
                         ToolChip("示例课表") {
                             val result = ScheduleParsers.parseAuto(ScheduleParsers.demoPayload())
+                            bridge.best = emptyList()
+                            mainHandler.removeCallbacks(bridge.checkDeadline)
                             parsed = result.courses
                             parsedFormat = "内置示例"
                             status = "已载入内置示例课表（${result.courses.size} 门）"
@@ -723,5 +780,3 @@ private fun ToolChip(label: String, onClick: () -> Unit) {
         )
     }
 }
-
-

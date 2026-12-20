@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1028,19 +1029,21 @@ fun OverlayLayerHost(
     backEnabled: Boolean = true,
     dialog: Boolean = false,
     fadeIfOriginMissing: Boolean = false,
+    /** 隐藏时保留内容组合（WebView 等不销毁），但不显示、不拦截输入和返回。 */
+    hidden: Boolean = false,
     content: @Composable (requestClose: () -> Unit) -> Unit,
 ) {
-    val motion = rememberOverlayMotion(
+    val motion = if (hidden) null else rememberOverlayMotion(
         onClose = onClose,
         predictive = OverlayMotion.enabledState,
         selfDrag = dialog,
         backEnabled = backEnabled,
         container = fadeIfOriginMissing,
     )
-    SideEffect { motion.fadeIfOriginMissing = fadeIfOriginMissing }
+    if (motion != null) SideEffect { motion.fadeIfOriginMissing = fadeIfOriginMissing }
     // 全屏二级页只平移前景。真实图标来源仍由容器转场接管。
-    val back = if (motion.container) null else rememberEdgeBackProgressState(motion.edge)
-    DisposableEffect(motion) {
+    val back = if (motion == null || motion.container) null else rememberEdgeBackProgressState(motion.edge)
+    if (motion != null) DisposableEffect(motion) {
         OverlayMotion.publishDrag(0f)
         onDispose { OverlayMotion.publishDrag(0f) }
     }
@@ -1061,17 +1064,19 @@ fun OverlayLayerHost(
     // 取 `colorScheme.background`：MainActivity 里它就是 `Canvas`(0xFFF5F6F8)，
     // 与主内容 Scaffold 的 containerColor 同一个值，接上不会有色差。
     // 写在 `overlayMotion` **之后**是有意的：这样底色落在图形层里面，跟手拖动时会跟着这一页一起走。
+    val requestClose: () -> Unit = if (motion == null) ({}) else motion::requestClose
     val page: @Composable () -> Unit = {
+        val pageModifier = if (hidden) Modifier.fillMaxSize().offset(x = (-10_000).dp) else modifier.fillMaxSize()
+            .overlayMotion(motion!!, back, fade = false, enter = OverlayEnter.Right)
+            .background(MaterialTheme.colorScheme.background)
         Box(
-            modifier.fillMaxSize()
-                .overlayMotion(motion, back, fade = false, enter = OverlayEnter.Right)
-                .background(MaterialTheme.colorScheme.background)
+            pageModifier
         ) {
-            content(motion::requestClose)
+            content(requestClose)
         }
     }
     if (dialog) {
-        Dialog(onDismissRequest = { if (backEnabled) motion.requestClose() },
+        Dialog(onDismissRequest = { if (backEnabled) motion?.requestClose() },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
             content = page)
     } else {

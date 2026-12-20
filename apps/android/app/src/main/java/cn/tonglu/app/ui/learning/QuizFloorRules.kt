@@ -12,15 +12,28 @@ internal data class FloorExam(val course: String, val days: Int, val time: Strin
 internal data class FloorStats(val wrong: Int, val streak: Int, val weekly: String)
 
 internal class FloorExit(private val thresholdPx: Float) {
-    private var pushPx = 0f
+    private var eligible = false
+    var offsetPx = 0f
+        private set
 
-    fun drag(remainingY: Float, canScrollForward: Boolean) {
-        pushPx = if (canScrollForward) 0f else (pushPx - remainingY).coerceAtLeast(0f)
+    fun start(canScrollForward: Boolean) {
+        eligible = !canScrollForward
+        offsetPx = 0f
+    }
+
+    // 返回给嵌套滚动的是手指距离，页面只移动一半。
+    fun drag(remainingY: Float, canScrollForward: Boolean): Float {
+        if (!eligible || canScrollForward) return 0f
+        val consumed = remainingY.coerceAtMost(offsetPx * 2f)
+        offsetPx -= consumed * .5f
+        if (remainingY > 0f && offsetPx == 0f) eligible = false
+        return consumed
     }
 
     fun release(): Boolean {
-        val exit = pushPx > thresholdPx
-        pushPx = 0f
+        val exit = offsetPx > thresholdPx
+        eligible = false
+        offsetPx = 0f
         return exit
     }
 }

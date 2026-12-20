@@ -10,6 +10,7 @@
   纵向拉高扩大浏览窗口，全部节次始终留在同一个滚动列表中。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="cn.tonglu.app.widget.WidgetConfigureActivity"
     android:description="@string/widget_week_desc"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minHeight="160dp"
@@ -22,4 +23,5 @@
     android:targetCellWidth="4"
     android:targetCellHeight="3"
     android:updatePeriodMillis="0"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />

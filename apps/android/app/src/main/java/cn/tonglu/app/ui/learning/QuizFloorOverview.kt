@@ -111,7 +111,7 @@ internal fun HomeFloorSheet(
                 Spacer(Modifier.height(14.dp))
                 Text(if (sink.alpha == 1f) "↑ 松手进入刷题室" else "继续下拉进入刷题室",
                     color = floorColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("继续拉就进去，往回推只刷新", color = floorColors.textSecondary, fontSize = 12.sp)
+                Text("短拉松手刷新，越线后推回可取消", color = floorColors.textSecondary, fontSize = 12.sp)
             }
         }
         // 普通顶栏和玻璃顶栏都在这一层，列表内部只保留一言的位移。

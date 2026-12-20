@@ -39,15 +39,26 @@ internal object WeekGridArtwork {
      * @param bands band 数量（每 band 两节）
      * @param screenWidthPx/screenHeightPx 宿主屏幕像素
      * @param density 设备密度（1dp = density px）
+     * @param backgroundBytes 背景图占用的 RemoteViews 位图字节数（从总预算里扣掉）
      */
-    fun scaleFor(widthDp: Float, bands: Int, screenWidthPx: Int, screenHeightPx: Int, density: Float, layouts: Int = 1): Float {
+    fun scaleFor(
+        widthDp: Float,
+        bands: Int,
+        screenWidthPx: Int,
+        screenHeightPx: Int,
+        density: Float,
+        layouts: Int = 1,
+        backgroundBytes: Long = 0L,
+    ): Float {
         if (bands <= 0 || widthDp <= 0f || density <= 0f) return 1f
         // 1:1 渲染时所有 band 的位图总字节。
         val bytesAtDensity = bands * widthDp * density * BAND_DP * density * 4.0
-        val budgetBytes = 0.75 * 6.0 * screenWidthPx * screenHeightPx / layouts.coerceAtLeast(1)
+        val budgetBytes = (0.75 * 6.0 * screenWidthPx * screenHeightPx / layouts.coerceAtLeast(1) - backgroundBytes)
+            .coerceAtLeast(0.0)
+        if (budgetBytes <= 0.0) return 0.1f
         val allowed = if (bytesAtDensity <= budgetBytes) density
         else kotlin.math.sqrt(budgetBytes / (bands * widthDp * BAND_DP * 4.0)).toFloat()
-        return allowed.coerceAtMost(density)
+        return allowed.coerceAtMost(density).coerceAtLeast(0.1f)
     }
 
     fun band(snapshot: TodayWidgetSource.WeekSnapshot, index: Int, widthDp: Float,

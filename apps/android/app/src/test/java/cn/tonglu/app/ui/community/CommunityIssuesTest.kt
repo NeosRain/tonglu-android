@@ -27,8 +27,10 @@ class CommunityIssuesTest {
         // 场景：下拉过线后上推，仍高于阈值时松手也不应反弹刷新（issue #001）
         val machine = PullRefreshMachine<String>(52f, 84f)
         machine.drag(160f, PullSource.Finger)
+        val pulled = machine.state.offsetPx
+        assertTrue(pulled > 52f) // 已过刷新线（#064 起 60dp 后有渐进阻尼，不再是整 80）
         assertEquals(-10f, machine.drag(-10f, PullSource.Finger), 0f)
-        assertEquals(70f, machine.state.offsetPx, 0f)
+        assertEquals(pulled - 10f, machine.state.offsetPx, 0.001f) // 上推不加阻尼，完全跟手
         assertFalse(machine.release(100L))
         assertEquals(0f, machine.state.offsetPx, 0f)
     }

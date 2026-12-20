@@ -26,6 +26,24 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ScheduleControllerTest {
+    @Test fun `导入后晚到的作息会补上且不动课程`() = runTest {
+        // 场景：课程保存后教务才返回作息和校历，刷新后生效且不再次导入（issue #062）
+        val fixture = Fixture(this)
+        val controller = fixture.controller
+        controller.importCourses(listOf(parsed("数学")), replace = true) { ok, message -> assertTrue(message, ok) }
+        runCurrent()
+        val courses = controller.state.value.courses
+        fixture.termStart = "2026-09-07"
+        fixture.firstPeriod = "08:15"
+        controller.refreshImportedMetadata()
+
+        assertEquals("08:15", fixture.activeFirstPeriod)
+        assertEquals("2026-09-07", controller.state.value.termStart)
+        assertEquals(3, controller.state.value.currentWeek)
+        assertEquals(courses, controller.state.value.courses)
+        assertEquals(1, controller.state.value.scheduleImportRevision)
+    }
+
     @Test fun `test 切换账号后只显示新账号的课表和成绩`() = runTest {
         // 场景：甲有两门课及一条成绩，切换到乙，只应显示乙的一门课和空成绩（vm-split-schedule）
         val fixture = Fixture(this, "a")
@@ -180,6 +198,8 @@ class ScheduleControllerTest {
 
     private class Fixture(scope: TestScope, initialOwner: String? = null) {
         var session = initialOwner?.let(::account)
+        var firstPeriod = "08:00"
+        var activeFirstPeriod = firstPeriod
         var termStart: String? = null
         private val buckets = mutableMapOf<String, MutableStateFlow<AcademicSnapshot>>()
         private val schedules = mutableMapOf<String, ScheduleStorage>()
@@ -195,7 +215,7 @@ class ScheduleControllerTest {
                             get() = this@Fixture.termStart
                             set(value) { this@Fixture.termStart = value }
                         override var lastImportLabel: String? = null
-                        override fun applyPeriodTable() = Unit
+                        override fun applyPeriodTable() { activeFirstPeriod = firstPeriod }
                         override suspend fun applyImportedMetadata(metadata: ExternalSchedule) = Unit
                         override suspend fun saveCourses(courses: List<CourseDto>) {
                             bucket(owner).value = snapshot(owner).copy(courses = courses)

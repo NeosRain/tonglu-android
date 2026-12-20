@@ -28,7 +28,7 @@ import kotlinx.coroutines.CancellationException
  *
  * 旧实现把位图 scale 压到 2 以下（1200×2608@480 上为 1.61），Bitmap 被 Image(FillBounds)
  * 放大 1.87 倍 → 字发虚。现在 scale = 设备密度（bitmap px = 屏幕 px），预算不够才降级。
- * ## 高度：滚动区按实测头部高度倒减（不再固定减 64dp），最后一条网格带不会被卡片下沿裁掉。
+ * ## 高度：表头和页脚按内容测量，滚动区占满剩余空间。
  */
 class WeekWidget : GlanceAppWidget() {
     // Use the host's actual viewport, avoiding unused space between fixed size buckets.
@@ -60,17 +60,21 @@ class WeekWidget : GlanceAppWidget() {
 
 @Composable
 private fun WeekContent(context: Context, snapshot: TodayWidgetSource.WeekSnapshot, offset: Int) {
-    // 头部三行的真实行高：中文走 CJK 回退字体，不能按「字号 × 1.3」估（见 lineHeightDp）。
-    val headerLine = lineHeightDp(context, 12f, "‹ 上周 第7周 · 回本周 下周 ›").dp
-    val dayLine = lineHeightDp(context, 10f, "一 今天 六").dp
-    val dateLine = lineHeightDp(context, 8f, "10/12").dp
-    // 滚动区高度 = 宿主真实高度 − 头部实测高度（旧实现固定减 64dp，实测头部约 70dp →
-    // 第 6 行被卡片下沿裁掉，用户 2026-10-18 截图里能看到）。
-    val listHeight = (WeekWidgetLayout.listHeight(LocalSize.current.height, headerLine, dayLine, dateLine) - widgetOpenFooterHeight(context)).coerceAtLeast(1.dp)
     val width = (LocalSize.current.width.value - 16f).coerceAtLeast(160f)
-    val foreground = GlanceTheme.colors.onSurface.getColor(context)
-    val empty = GlanceTheme.colors.surfaceVariant.getColor(context).copy(alpha = .32f)
-    val fallback = GlanceTheme.colors.surfaceVariant.getColor(context)
+    val style = WidgetAppearanceStore.observe(context, "Week")
+    val colors = widgetTextColors(style)
+    val background = rememberWidgetBackground(context, "Week", style)
+    val foreground = colors.primary.getColor(context)
+    val empty = if (style.backgroundMode == WidgetBackgroundMode.Image) {
+        Color.White.copy(alpha = .16f)
+    } else {
+        GlanceTheme.colors.surfaceVariant.getColor(context).copy(alpha = .32f)
+    }
+    val fallback = if (style.backgroundMode == WidgetBackgroundMode.Image) {
+        Color.White.copy(alpha = .24f)
+    } else {
+        GlanceTheme.colors.surfaceVariant.getColor(context)
+    }
     val display = context.resources.displayMetrics
     val bandCount = if (snapshot.hasData) (WeekGridArtwork.rows(snapshot) + 1) / 2 else 0
     // Exact 会把桌面提供的多个尺寸合成一份 RemoteViews，位图预算是整份共用。
@@ -80,53 +84,59 @@ private fun WeekContent(context: Context, snapshot: TodayWidgetSource.WeekSnapsh
     // 按设备像素 1:1 渲染（模糊的根因与预算见 WeekGridArtwork.scaleFor）。
     val bitmapScale = WeekGridArtwork.scaleFor(
         width, bandCount, display.widthPixels, display.heightPixels, display.density, layouts,
+        backgroundBytes = background?.let { it.width.toLong() * it.height * 4L } ?: 0L,
     )
     val bands = remember(snapshot, width, foreground, empty, fallback, bitmapScale) {
         if (!snapshot.hasData) emptyList() else (0 until bandCount).map {
             WeekGridArtwork.band(snapshot, it, width, foreground, empty, fallback, bitmapScale)
         }
     }
-    Column(GlanceModifier.fillMaxSize().widgetAppearance(context, "Week").clickable(actionStartActivity(widgetOpenAppIntent(context))).padding(8.dp)) {
+    Column(GlanceModifier.fillMaxSize().widgetAppearance(context, "Week", style, background)
+        .clickable(actionStartActivity(widgetOpenAppIntent(context))).padding(8.dp)) {
         val title = snapshot.week?.let { "第${it}周" } ?: "完整课表"
-        WidgetDateHeader(title, "week", offset)
+        WidgetDateHeader(title, "week", offset, colors)
         Row(GlanceModifier.fillMaxWidth().padding(bottom = 5.dp)) {
             Spacer(GlanceModifier.width(WeekGridArtwork.GUTTER_DP.dp))
             (1..7).forEach { day ->
                 val today = offset == 0 && day == snapshot.todayWeekday
                 Column(GlanceModifier.defaultWeight(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (today) "今天" else ScheduleText.shortWeekday(day).removePrefix("周"),
-                        style = TextStyle(color = if (today) WIDGET_ACCENT_PROVIDER else GlanceTheme.colors.onSurface,
+                        style = TextStyle(color = if (today) colors.accent else colors.primary,
                             fontSize = 10.sp), maxLines = 1)
                     Text(ScheduleText.dateLabel(day, snapshot.weekStart).removeSuffix("日").replace("月", "/"),
-                        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 8.sp), maxLines = 1)
+                        style = TextStyle(color = colors.secondary, fontSize = 8.sp), maxLines = 1)
                 }
             }
         }
         if (bands.isEmpty()) {
-            Text("还没有课表", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp))
+            Text("还没有课表", style = TextStyle(color = colors.primary, fontSize = 14.sp))
             Text("打开瓶盖校区导入课表", modifier = GlanceModifier.padding(top = 8.dp)
                 .clickable(actionStartActivity(widgetOpenAppIntent(context))),
-                style = TextStyle(color = WIDGET_ACCENT_PROVIDER, fontSize = 12.sp))
+                style = TextStyle(color = colors.accent, fontSize = 12.sp))
+            Spacer(GlanceModifier.defaultWeight())
         } else {
-            LazyColumn(GlanceModifier.fillMaxWidth().height(listHeight)) {
-                bands.forEachIndexed { index, bitmap ->
-                    item(itemId = index.toLong()) {
-                        val names = snapshot.grid.days.flatten().filter {
-                            it.endRow >= index * 2 + 1 && it.startRow <= index * 2 + 2
-                        }.joinToString { it.name }
-                        Image(ImageProvider(bitmap), "第${index * 2 + 1}至${index * 2 + 2}节：$names",
-                            modifier = GlanceModifier.fillMaxWidth().height(WeekGridArtwork.BAND_DP.dp)
-                                .clickable(actionStartActivity(widgetOpenAppIntent(context))),
-                            contentScale = ContentScale.FillBounds)
+            // 让普通容器分配余高，避免 HyperOS 将直接带权重的集合量成零高。
+            Box(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                LazyColumn(GlanceModifier.fillMaxSize()) {
+                    bands.forEachIndexed { index, bitmap ->
+                        item(itemId = index.toLong()) {
+                            val names = snapshot.grid.days.flatten().filter {
+                                it.endRow >= index * 2 + 1 && it.startRow <= index * 2 + 2
+                            }.joinToString { it.name }
+                            Image(ImageProvider(bitmap), "第${index * 2 + 1}至${index * 2 + 2}节：$names",
+                                modifier = GlanceModifier.fillMaxWidth().height(WeekGridArtwork.BAND_DP.dp)
+                                    .clickable(actionStartActivity(widgetOpenAppIntent(context))),
+                                contentScale = ContentScale.FillBounds)
+                        }
                     }
-                }
-                if (snapshot.grid.dropped > 0) item {
-                    Text("另有 ${snapshot.grid.dropped} 门课超出${WeekWidgetModel.MAX_PERIODS}节，请在应用查看",
-                        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 10.sp))
+                    if (snapshot.grid.dropped > 0) item {
+                        Text("另有 ${snapshot.grid.dropped} 门课超出${WeekWidgetModel.MAX_PERIODS}节，请在应用查看",
+                            style = TextStyle(color = colors.secondary, fontSize = 10.sp))
+                    }
                 }
             }
         }
-        WidgetOpenFooter(context)
+        WidgetOpenFooter(context, colors)
     }
 }
 

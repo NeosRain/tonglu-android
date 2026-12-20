@@ -126,7 +126,7 @@ class WidgetDateAction : ActionCallback {
 }
 
 @Composable
-internal fun WidgetDateHeader(title: String, kind: String, offset: Int) {
+internal fun WidgetDateHeader(title: String, kind: String, offset: Int, colors: WidgetTextColors) {
     val days = if (kind == "week") 7 else 1
     fun action(step: Int) = actionRunCallback<WidgetDateAction>(actionParametersOf(
         WidgetNavigation.kind to kind, WidgetNavigation.step to step,
@@ -156,14 +156,14 @@ internal fun WidgetDateHeader(title: String, kind: String, offset: Int) {
     Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(if (kind == "week") "‹ 上周" else "‹ 前日",
             modifier = GlanceModifier.width(48.dp).padding(vertical = 5.dp).clickable(action(-days)),
-            style = TextStyle(color = WIDGET_ACCENT_PROVIDER, fontSize = 11.sp), maxLines = 1)
+            style = TextStyle(color = colors.accent, fontSize = 11.sp), maxLines = 1)
         Box(GlanceModifier.defaultWeight(), contentAlignment = Alignment.Center) {
             Text(label,
                 modifier = GlanceModifier.padding(horizontal = 6.dp, vertical = 5.dp).clickable(action(0)),
-                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp), maxLines = 1)
+                style = TextStyle(color = colors.primary, fontSize = 12.sp), maxLines = 1)
         }
         Text(if (kind == "week") "下周 ›" else "后日 ›",
             modifier = GlanceModifier.width(48.dp).padding(vertical = 5.dp).clickable(action(days)),
-            style = TextStyle(color = WIDGET_ACCENT_PROVIDER, fontSize = 11.sp), maxLines = 1)
+            style = TextStyle(color = colors.accent, fontSize = 11.sp), maxLines = 1)
     }
 }

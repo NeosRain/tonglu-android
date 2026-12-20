@@ -19,4 +19,11 @@
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
+    <!-- 桌面长按「编辑小部件」：透明窗口，半屏弹层后面能直接看到桌面。 -->
+    <style name="Theme.Tonglu.WidgetConfig" parent="Theme.Tonglu">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

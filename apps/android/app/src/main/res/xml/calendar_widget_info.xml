@@ -10,6 +10,7 @@
   resizeMode 两向都可拉；拉高到 80dp 能放下第二条（WIDE 档）。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="cn.tonglu.app.widget.WidgetConfigureActivity"
     android:description="@string/widget_calendar_desc"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minHeight="62dp"
@@ -22,4 +23,5 @@
     android:targetCellWidth="3"
     android:targetCellHeight="1"
     android:updatePeriodMillis="0"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />

@@ -132,6 +132,13 @@
         <activity android:name=".widget.WidgetPickerActivity"
             android:exported="true" android:excludeFromRecents="true"
             android:taskAffinity="${applicationId}.widgetpicker" />
+        <activity android:name=".widget.WidgetConfigureActivity"
+            android:exported="true" android:excludeFromRecents="true"
+            android:theme="@style/Theme.Tonglu.WidgetConfig">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
         <receiver android:name=".widget.WidgetPinReceiver" android:exported="false" />
         <receiver android:name=".notify.IslandAlarmReceiver" android:exported="false" />
         <service android:name=".notify.RecordingActivityService" android:exported="false"

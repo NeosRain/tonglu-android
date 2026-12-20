@@ -15,6 +15,7 @@
   widgetCategory: home_screen（不挂锁屏，Android 5+ 锁屏小部件已废弃）。
 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="cn.tonglu.app.widget.WidgetConfigureActivity"
     android:description="@string/widget_today_desc"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:minHeight="110dp"
@@ -27,4 +28,5 @@
     android:targetCellWidth="3"
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:widgetCategory="home_screen" />

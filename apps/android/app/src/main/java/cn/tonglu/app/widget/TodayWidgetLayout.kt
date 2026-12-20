@@ -116,16 +116,10 @@ object TodayWidgetLayout {
     /** 在「已经占掉 [base] 高度」的前提下，再放 [countdowns] 条独立倒计时是否放得下。 */
     fun fits(height: Dp, base: Dp, countdowns: Int): Boolean = base + countdownBlock(countdowns) <= height
 
-    /**
-     * 给定卡片高度，能放几节课（不显示倒计时）。
-     *
-     * 做法是把 [needed] 从小到大试到 [TodayWidgetModel.MAX_ROWS]，
-     * 取最后一个「装得下」的量 —— 比解不等式直观，也更容易在单测里复核。
-     *
-     * @return 0 = 连一行都放不下；调用方这时要退回「只显示标题 + 共 N 节」，别硬塞，
-     *         硬塞的结果是被裁成半行，比不放还难看。
-     */
-    fun rowsFor(height: Dp): Int = maxCourses(height, 0)
+    /** 滚动区可用高度按标准双行课程估算。长课名、地点会增加行高，不能据此截断列表。 */
+    fun rowsFor(height: Dp): Int = (height / (row + courseBottomGap)).toInt().coerceAtLeast(0)
+
+    val courseBottomGap: Dp = 5.dp
 
     /** 已经要给 [countdowns] 条独立倒计时留位置时，最多能放几节课。 */
     fun maxCourses(height: Dp, countdowns: Int = 0): Int {
@@ -225,15 +219,7 @@ object TodayWidgetLayout {
     }
     // ── 精确自适应（2026-10-18：LazyColumn 渲染链）────────────────────────
     //
-    // 上面那套 rowsFor/plan 是「固定高度、最多四块」时代的算术；现在 TodayWidget 用
-    // LazyColumn 承载全部课程（可滚动），要让「列表正好填满卡片剩余高度」，就必须知道
-    // 标题行和日期行**真实**占了多少 —— 这两个高度由字体度量决定，写死常数不可行。
-    //
-    // 用户 2026-10-18 反馈的两件事是同一处根因的两面：
-    //   · 「显示不全」：列表高度算大 → 最后一门课被裁；
-    //   · 「今天/明天切换后底部一大块空白」：SizeMode.Responsive 下 LocalSize.current 是
-    //     **声明的尺寸档**（如 180×210），不是宿主真实视口，固定减 50dp 自然对不上。
-    // 修法见 TodayWidget：改用 SizeMode.Exact（LocalSize = 真实视口）+ 这里按实测行高算高度。
+    // listHeight 只估算可用高度。宿主可能保留旧尺寸，实际列表由父容器分配剩余空间。
 
     /** 卡片上下 padding 合计（TodayWidget 里 Column 的 vertical = 6dp，改一处必须改两处） */
     val cardVPad: Dp = 12.dp

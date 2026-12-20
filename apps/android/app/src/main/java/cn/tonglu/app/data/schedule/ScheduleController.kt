@@ -192,6 +192,13 @@ class ScheduleController(
         onError(error, sessionId)
     }
 
+    /** 教务导入晚到的校历/作息已写入本机后刷新界面，不重复导入课程。 */
+    fun refreshImportedMetadata() {
+        scheduleStore.applyPeriodTable()
+        updateTermStart(scheduleStore.termStart)
+        rescheduleReminders()
+    }
+
     /** 设置开学日期（第 1 周），随后重算当前教学周。 */
     fun setTermStart(value: String?) {
         scheduleStore.termStart = value
@@ -229,9 +236,7 @@ class ScheduleController(
                     applyCourses(unique, notice, sync = metadata == null)
                     if (metadata != null) {
                         scheduleStore.applyImportedMetadata(metadata)
-                        scheduleStore.applyPeriodTable()
-                        updateTermStart(scheduleStore.termStart)
-                        rescheduleReminders()
+                        refreshImportedMetadata()
                         pushProfile()
                     }
                     val store = scheduleStore

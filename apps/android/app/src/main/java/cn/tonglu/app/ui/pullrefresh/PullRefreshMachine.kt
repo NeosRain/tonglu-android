@@ -1,5 +1,8 @@
 package cn.tonglu.app.ui.pullrefresh
 
+import kotlin.math.atan
+import kotlin.math.tan
+
 internal enum class PullSource { Finger, Inertia }
 internal enum class PullRelease { None, Refresh, Floor }
 
@@ -8,8 +11,9 @@ internal data class FloorSink(val translationPx: Float, val radiusDp: Float, val
 internal fun floorSink(offsetPx: Float, triggerPx: Float, floorPx: Float): FloorSink {
     val extra = (offsetPx - triggerPx).coerceAtLeast(0f)
     val progress = (extra / (floorPx - triggerPx)).coerceAtMost(1f)
-    // 状态机已将手指距离减半，二楼线处露出约 312dp，越线后仍跟手。
-    return FloorSink(extra * 3f, 24f * progress, progress)
+    // 二楼线处露出 312dp，越线后的下沉倍率从 3 降到 2。
+    val translation = 2f * (floorPx * progress + (offsetPx - floorPx).coerceAtLeast(0f))
+    return FloorSink(translation, 24f * progress, progress)
 }
 
 internal class PullRefreshMachine<Quote>(
@@ -52,13 +56,23 @@ internal class PullRefreshMachine<Quote>(
             deadlineMillis != null && offsetPx > 0f, deadlineMillis, quote, reading,
         )
 
+    private fun pullDown(deltaPx: Float): Float {
+        // 首页从起步就渐进加重，普通刷新页保留原先前 60dp 的半速跟手。
+        val start = if (floorTriggerPx == null) triggerPx + (heightPx - triggerPx) * .25f else 0f
+        val half = deltaPx * .5f
+        if (offsetPx + half <= start) return offsetPx + half
+        // atan 平滑限幅，按当前位移反推未压缩的距离，避免同一手势因分帧而改变落点。
+        val scale = floorTriggerPx ?: heightPx
+        val extra = if (offsetPx <= start) offsetPx - start else scale * tan((offsetPx - start) / scale)
+        return start + scale * atan((extra + half) / scale)
+    }
+
     // 正位移是列表滚到顶部后剩下的拖动。负位移先交给下拉区消耗。
     fun drag(deltaPx: Float, source: PullSource): Float {
         if (!enabled || source != PullSource.Finger || gesture == Gesture.Cancelled || deltaPx == 0f) return 0f
         val previous = offsetPx
-        val movement = if (deltaPx > 0f) deltaPx * 0.5f else deltaPx
-        val limit = if (floorTriggerPx != null && deadlineMillis == null) floorTriggerPx * 1.3f else heightPx
-        offsetPx = (previous + movement).coerceIn(0f, limit)
+        val next = if (deltaPx > 0f) pullDown(deltaPx) else (previous + deltaPx).coerceAtLeast(0f)
+        offsetPx = if (floorTriggerPx != null && deadlineMillis == null) next else next.coerceAtMost(heightPx)
         if (floorTriggerPx != null && offsetPx >= floorTriggerPx) crossedFloor = true
         if (offsetPx != previous) {
             reading = false
@@ -88,7 +102,7 @@ internal class PullRefreshMachine<Quote>(
             offsetPx = 0f
             return PullRelease.Floor
         }
-        if ((!pulling && !returnedFromFloor) || offsetPx < triggerPx) {
+        if (returnedFromFloor || !pulling || offsetPx < triggerPx) {
             offsetPx = 0f
             return PullRelease.None
         }

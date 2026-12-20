@@ -37,6 +37,9 @@ fun ScheduleImportScreen(
     onSaveExternal: (ExternalSchedule, Boolean, (Boolean, String) -> Unit) -> Unit,
     onChildVisibilityChanged: (Boolean) -> Unit = {},
     startWithWakeUp: Boolean = false,
+    session: ScheduleImportSession = remember { ScheduleImportSession() },
+    onMetadata: () -> Unit = {},
+    onFailure: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val owner = SessionStore.currentOwner(context)
@@ -253,8 +256,17 @@ fun ScheduleImportScreen(
             }
         }
         when (route) {
-            "liaodong" -> if (showLegacy) ScheduleImportChild(onClose = { route = "home" }) { requestClose ->
-                LiaodongScheduleImportScreen(onClose = requestClose, onSave = onSave)
+            "liaodong" -> if (showLegacy) ScheduleImportChild(
+                onClose = { route = "home" },
+                hidden = session.hidden,
+            ) { requestClose ->
+                LiaodongScheduleImportScreen(
+                    onClose = requestClose,
+                    session = session,
+                    onMetadata = onMetadata,
+                    onFailure = onFailure,
+                    onSave = onSave,
+                )
             }
             "browser" -> if (showJw) {
                 val plan = remember(browserUrl, browserSystem) { JwImportPlan(browserUrl, browserSystem) }
@@ -271,10 +283,16 @@ fun ScheduleImportScreen(
 
 /** Keep the import chooser underneath; this child owns its own back progress and exit. */
 @Composable
-internal fun ScheduleImportChild(onClose: () -> Unit, content: @Composable (() -> Unit) -> Unit) {
-    val motion = rememberOverlayMotion(onClose = onClose, predictive = OverlayMotion.enabledState, selfDrag = false)
-    Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, enter = OverlayEnter.Right),
-        color = AppColors.CanvasOpaque) {
-        content(motion::requestClose)
+internal fun ScheduleImportChild(
+    onClose: () -> Unit,
+    hidden: Boolean = false,
+    content: @Composable (() -> Unit) -> Unit,
+) {
+    val motion = if (hidden) null else rememberOverlayMotion(onClose = onClose, predictive = OverlayMotion.enabledState, selfDrag = false)
+    val surfaceModifier = if (hidden) Modifier.fillMaxSize()
+        else Modifier.fillMaxSize().overlayMotion(motion!!, fade = false, enter = OverlayEnter.Right)
+    val requestClose: () -> Unit = if (motion == null) ({}) else motion::requestClose
+    Surface(surfaceModifier, color = AppColors.CanvasOpaque) {
+        content(requestClose)
     }
 }

@@ -88,12 +88,16 @@ class CalendarWidget : GlanceAppWidget() {
 private fun CalendarContent(snapshot: TodayWidgetSource.CalendarSnapshot) {
     val height = LocalSize.current.height
     val shown = CalendarWidgetLayout.countdownRowsFor(height, snapshot.deadlines.size)
+    val context = LocalContext.current
+    val style = WidgetAppearanceStore.observe(context, "Calendar")
+    val colors = widgetTextColors(style)
+    val background = rememberWidgetBackground(context, "Calendar", style)
 
     Box(
         modifier = GlanceModifier
             .fillMaxSize()
-            .widgetAppearance(LocalContext.current, "Calendar")
-            .clickable(actionStartActivity(widgetOpenAppIntent(LocalContext.current)))
+            .widgetAppearance(context, "Calendar", style, background)
+            .clickable(actionStartActivity(widgetOpenAppIntent(context)))
             // 🔴 vPad=20 是 CalendarWidgetLayout 算式的输入，两边必须一起改。
             .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
     ) {
@@ -110,7 +114,7 @@ private fun CalendarContent(snapshot: TodayWidgetSource.CalendarSnapshot) {
                         if (snapshot.weekdayLabel.isNotBlank()) add(snapshot.weekdayLabel)
                     }.joinToString(" · "),
                     style = TextStyle(
-                        color = GlanceTheme.colors.onSurface,
+                        color = colors.primary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                     ),
@@ -120,21 +124,26 @@ private fun CalendarContent(snapshot: TodayWidgetSource.CalendarSnapshot) {
                 snapshot.week?.takeIf { it > 0 }?.let {
                     Text(
                         text = "第${it}周",
-                        style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
+                        style = TextStyle(color = colors.secondary, fontSize = 11.sp),
                         maxLines = 1,
                     )
                 }
             }
 
-            if (shown > 0) {
-                DeadlineRows(items = snapshot.deadlines, shown = shown)
-            } else if (CalendarWidgetLayout.subFits(height)) {
-                Spacer(modifier = GlanceModifier.height(CalendarWidgetLayout.subGap))
-                Text(
-                    text = "暂无考试或竞赛倒计时",
-                    style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 11.sp),
-                    maxLines = 1,
-                )
+            Column(
+                modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (shown > 0) {
+                    DeadlineRows(items = snapshot.deadlines, shown = shown, colors = colors)
+                } else if (CalendarWidgetLayout.subFits(height)) {
+                    Spacer(modifier = GlanceModifier.height(CalendarWidgetLayout.subGap))
+                    Text(
+                        text = "暂无考试或竞赛倒计时",
+                        style = TextStyle(color = colors.secondary, fontSize = 11.sp),
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

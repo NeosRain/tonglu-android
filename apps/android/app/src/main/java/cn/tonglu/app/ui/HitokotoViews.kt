@@ -165,10 +165,13 @@ internal fun PullRefreshQuote(
     }
     var pull by remember(machine) { mutableStateOf(machine.state) }
     var pointerDown by remember(machine) { mutableStateOf(false) }
-    val animatedOffset by animateFloatAsState(
-        pull.offsetPx,
-        if (pull.dragging) snap() else spring(stiffness = Spring.StiffnessMediumLow),
-    )
+    var softReturn by remember(machine) { mutableStateOf(false) }
+    val pullSpec = when {
+        pull.dragging -> snap<Float>()
+        softReturn -> spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
+        else -> spring(stiffness = Spring.StiffnessMediumLow)
+    }
+    val animatedOffset by animateFloatAsState(pull.offsetPx, pullSpec)
     // 引导只驱动画面，不向状态机发送手势。手指落下立即交还控制权。
     val guide = remember(machine) { Animatable(0f) }
     LaunchedEffect(machine, showFloorGuide, pointerDown) {
@@ -186,8 +189,7 @@ internal fun PullRefreshQuote(
     // 刷新时一言停在 84dp，高于刷新线。只有手指和首次引导能拉开二楼。
     val reveal = if (floorTriggerPx != null) {
         val dragOffset = if (enabled && pull.dragging && !pull.spinning) pull.offsetPx else 0f
-        val returning by animateFloatAsState(dragOffset,
-            if (pull.dragging) snap() else spring(stiffness = Spring.StiffnessMediumLow))
+        val returning by animateFloatAsState(dragOffset, pullSpec)
         val previewOffset = when {
             !enabled -> 0f
             pull.dragging -> dragOffset
@@ -227,6 +229,9 @@ internal fun PullRefreshQuote(
 
     fun release() {
         val action = machine.releaseAction(SystemClock.elapsedRealtime())
+        if (pull.dragging) {
+            softReturn = floorTriggerPx != null && pull.deadlineMillis == null && action == PullRelease.None
+        }
         publish()
         if (action == PullRelease.Floor) openFloor?.invoke()
         if (action != PullRelease.Refresh) return
@@ -279,6 +284,7 @@ internal fun PullRefreshQuote(
     }
 
     fun cancelGesture() {
+        if (pull.dragging) softReturn = floorTriggerPx != null && pull.deadlineMillis == null
         machine.cancelGesture()
         publish()
     }
