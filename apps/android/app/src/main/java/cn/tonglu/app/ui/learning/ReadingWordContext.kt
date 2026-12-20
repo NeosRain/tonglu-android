@@ -1,8 +1,8 @@
 package cn.tonglu.app.ui.learning
 
-import cn.tonglu.app.data.english.EnglishAi
-import cn.tonglu.app.data.english.EnglishAiConfig
-import cn.tonglu.app.data.english.EnglishAiTurn
+import cn.tonglu.app.data.ai.AiChat
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiTurn
 import cn.tonglu.app.data.english.reading.ReadingAiContext
 import cn.tonglu.app.data.english.reading.ReadingSentence
 import cn.tonglu.app.data.english.reading.readingDigest
@@ -46,21 +46,21 @@ object WordContext {
 
 /** 生成接口。抽成接口是为了让服务能在没有网络、没有密钥的 JVM 单测里跑。 */
 fun interface WordContextModel {
-    suspend fun generate(config: EnglishAiConfig, turns: List<EnglishAiTurn>): String
+    suspend fun generate(config: AiAccountConfig, turns: List<AiTurn>): String
 }
 
 object UserConfiguredWordContext : WordContextModel {
-    override suspend fun generate(config: EnglishAiConfig, turns: List<EnglishAiTurn>): String =
+    override suspend fun generate(config: AiAccountConfig, turns: List<AiTurn>): String =
         // 自由文本，**不开 jsonMode** —— 这一条不是结构化响应，硬要 JSON 反而容易拿到被
         // 围栏包住的半截对象（结构分析那边才需要 JSON）。
-        EnglishAi.chat(config, turns, maxTokens = 800, temperature = 0.3, jsonMode = false)
+        AiChat.chat(config, turns, maxTokens = 800, temperature = 0.3, jsonMode = false)
 }
 
 class WordContextService(private val owner: String, private val model: WordContextModel = UserConfiguredWordContext) {
     private val mutex = Mutex()
     init { require(owner.isNotBlank()) { "缺少学习数据归属" } }
 
-    suspend fun explain(sentence: ReadingSentence, wordTokenId: Int, config: EnglishAiConfig): String =
+    suspend fun explain(sentence: ReadingSentence, wordTokenId: Int, config: AiAccountConfig): String =
         mutex.withLock {
             currentCoroutineContext().ensureActive()
             require(sentence.hash == readingDigest(sentence.text)) { "原句内容与指纹不一致" }

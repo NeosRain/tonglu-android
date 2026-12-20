@@ -1,7 +1,7 @@
 package cn.tonglu.app.ui.learning
 
-import cn.tonglu.app.data.english.EnglishAiConfig
-import cn.tonglu.app.data.english.EnglishAiTurn
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiTurn
 import cn.tonglu.app.data.english.reading.*
 import cn.tonglu.app.ui.english.reading.*
 import kotlinx.coroutines.*
@@ -12,10 +12,10 @@ class ReadingConversationBridgeTest {
     private val text = "We learn and learn together."
     private val selection = ReaderSelection.of("article", "revision", text, 0, text.length, 13)
     private val context = ReadingAiContext(selection.sentence, selection.wordTokenId)
-    private val config = EnglishAiConfig(baseUrl = "https://example.invalid/v1", apiKey = "unit-test-only", model = "test")
+    private val config = AiAccountConfig(baseUrl = "https://example.invalid/v1", apiKey = "unit-test-only", model = "test")
 
     private class Store : ReadingConversationStore {
-        val rows = mutableMapOf<Pair<String, String>, Pair<List<EnglishAiTurn>, String>>()
+        val rows = mutableMapOf<Pair<String, String>, Pair<List<AiTurn>, String>>()
         var result: ReadingConversationLoad = ReadingConversationLoad.Empty
         var failRead = false
         var failWrite = false
@@ -23,7 +23,7 @@ class ReadingConversationBridgeTest {
             if (failRead) error("模拟读取失败")
             return result
         }
-        override suspend fun save(owner: String, context: ReadingAiContext, messages: List<EnglishAiTurn>, draft: String) {
+        override suspend fun save(owner: String, context: ReadingAiContext, messages: List<AiTurn>, draft: String) {
             if (failWrite) error("模拟写入失败")
             rows[owner to readingThreadId(context)] = messages to draft
         }
@@ -86,7 +86,7 @@ class ReadingConversationBridgeTest {
     }
     @Test fun pendingRequestCarriesWordAndSource() = runBlocking {
         val (_, conversation) = sending()
-        var received = emptyList<EnglishAiTurn>()
+        var received = emptyList<AiTurn>()
         val bridge = ReadingConversationBridge("owner", Store(), ReadingChatModel { _, turns -> received = turns; "解释" })
         val request = ReadingChatRequest.pending(conversation)!!
         assertEquals("解释", bridge.answer(request, config))
@@ -98,7 +98,7 @@ class ReadingConversationBridgeTest {
         var called = false
         val bridge = ReadingConversationBridge("owner", Store(), ReadingChatModel { _, _ -> called = true; "解释" })
         val request = ReadingChatRequest.pending(sending().second)!!
-        try { bridge.answer(request, EnglishAiConfig()); fail("无配置不能请求") } catch (expected: IllegalArgumentException) { }
+        try { bridge.answer(request, AiAccountConfig()); fail("无配置不能请求") } catch (expected: IllegalArgumentException) { }
         assertFalse(called)
     }
     @Test fun cancelledQuestionCannotReceiveOldResult() {
@@ -147,7 +147,7 @@ class ReadingConversationBridgeTest {
                 finish.await()
                 return ReadingConversationLoad.Empty
             }
-            override suspend fun save(owner: String, context: ReadingAiContext, messages: List<EnglishAiTurn>, draft: String) { writes++ }
+            override suspend fun save(owner: String, context: ReadingAiContext, messages: List<AiTurn>, draft: String) { writes++ }
         }
         val bridge = ReadingConversationBridge("owner", store)
         val loading = launch { bridge.restore(context) }

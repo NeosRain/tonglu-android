@@ -1,0 +1,343 @@
+package cn.tonglu.app.ui.learning
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import cn.tonglu.app.data.coursebank.*
+import cn.tonglu.app.data.listening.QuestionAttempt
+import cn.tonglu.app.data.ScheduleStore
+import cn.tonglu.app.data.SessionStore
+import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.components.BackButton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import retrofit2.HttpException
+
+internal fun Exception.courseMessage(): String = when (this) {
+    is CancellationException -> throw this
+    is HttpException -> when (code()) {
+        401 -> "请先登录"
+        403 -> "请先绑定本校，或检查操作权限"
+        409 -> "你已经举报过这份题库"
+        404 -> "题库不存在或已下架"
+        else -> "请求失败（HTTP ${code()}）"
+    }
+    is IllegalStateException -> message ?: "操作失败"
+    else -> "操作失败（${javaClass.simpleName}）"
+}
+
+@Composable
+internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?, opened: String?, open: (String) -> Unit) {
+    val context = LocalContext.current
+    var query by rememberSaveable(owner) { mutableStateOf("") }
+    var names by remember(owner) { mutableStateOf(emptyList<String>()) }
+    var counts by remember(owner) { mutableStateOf(emptyMap<String, Int>()) }
+    var error by remember(owner) { mutableStateOf<String?>(null) }
+    LaunchedEffect(owner, query, opened) {
+        if (opened != null || bearer == null) return@LaunchedEffect
+        error = null
+        val term = query.trim()
+        names = listOf(term).filter(String::isNotBlank)
+        counts = emptyMap()
+        try {
+            if (term.isEmpty()) {
+                names = ScheduleStore(context, owner).loadCourses().map { it.name }.distinctBy(::courseKeyOf)
+            } else delay(300)
+            val rows = api.bankCourses(bearer, term)
+            counts = rows.associate { courseKeyOf(it.courseName) to it.count }
+            if (term.isNotEmpty()) names = (names + rows.map { it.courseName }).distinctBy(::courseKeyOf)
+            // 联想最多返回 50 门。超出首屏时按课查，不能把被截断的结果当成零。
+            for (name in names) {
+                val key = courseKeyOf(name)
+                if (key in counts) continue
+                try {
+                    val count = if (rows.size < 50) 0 else api.courseBanks(bearer, name).size
+                    counts = counts + (key to count)
+                } catch (e: Exception) {
+                    error = e.courseMessage()
+                }
+            }
+        } catch (e: Exception) {
+            error = e.courseMessage()
+        }
+    }
+    CourseBankCard {
+        Text("课程刷题", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        if (bearer == null) Text("登录并绑定本校后可使用课程题库") else {
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("搜索课程名") })
+            error?.let { Text(it, color = AppColors.Danger) }
+            if (names.isEmpty()) Text("输入任意课程名开始刷题或上传资料", color = AppColors.TextSecondary)
+            names.forEach { name ->
+                Row(Modifier.fillMaxWidth().clickable { open(name) }.padding(vertical = 10.dp)) {
+                    Text(name, Modifier.weight(1f))
+                    Text("本校 ${counts[courseKeyOf(name)] ?: "—"} 份  ›", color = AppColors.TextSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CourseBankCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = AppColors.Surface,
+        contentColor = AppColors.TextPrimary) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+internal fun CourseBankPage(title: String, close: () -> Unit, actions: @Composable RowScope.() -> Unit = {},
+                      content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize(), color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
+            Column(Modifier.safeDrawingPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.widthIn(max = 880.dp).fillMaxWidth().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    BackButton(onClick = close, contentDescription = "返回")
+                    Text(title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                    actions()
+                }
+                Column(Modifier.widthIn(max = 880.dp).fillMaxSize(), content = content)
+            }
+        }
+    }
+}
+
+private fun CourseBankInfo.distribution() = typeCounts.entries.joinToString("  ") {
+    "${courseTypes[it.key]} ${it.value}"
+}
+
+@Composable
+internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: () -> Unit, close: () -> Unit) {
+    val context = LocalContext.current
+    val store = remember(owner) { CourseBankStore(context, owner) }
+    val scope = rememberCoroutineScope()
+    var remote by remember { mutableStateOf(emptyList<CourseBankInfo>()) }
+    var local by remember { mutableStateOf(emptyList<SavedBank>()) }
+    var attempts by remember { mutableStateOf(emptyList<QuestionAttempt>()) }
+    var refresh by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var detail by remember { mutableStateOf<CourseBankInfo?>(null) }
+    var practice by remember { mutableStateOf<SavedBank?>(null) }
+    var summary by remember { mutableStateOf(false) }
+    var uploading by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<SavedBank?>(null) }
+    var mine by remember { mutableStateOf(false) }
+    val jobs by CourseImportJob.states.collectAsState()
+    val progress = jobs["$owner:${store.draftKey(course, null)}"]
+
+    fun runAction(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        message = null
+        scope.launch {
+            try {
+                block()
+            } catch (e: Exception) {
+                message = e.courseMessage()
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    LaunchedEffect(refresh) {
+        busy = true
+        try {
+            if (owner == SessionStore.LOCAL_OWNER) {
+                message = "请先登录并绑定本校"
+                return@LaunchedEffect
+            }
+            attempts = withContext(Dispatchers.IO) { store.practice.attempts() }
+            val downloads = store.downloads(course)
+            remote = try {
+                store.api.courseBanks(store.bearer, course)
+            } catch (e: java.io.IOException) {
+                local = downloads
+                message = "网络不可用，显示本机下载的题库（${e.javaClass.simpleName}）"
+                remote = emptyList()
+                return@LaunchedEffect
+            }
+            val visible = remote.map { it.id }.toSet()
+            local = downloads.filter { it.info.id in visible }
+        } catch (e: Exception) {
+            local = emptyList()
+            remote = emptyList()
+            message = e.courseMessage()
+        } finally {
+            busy = false
+        }
+    }
+
+    fun download(row: CourseBankInfo, edit: Boolean = false) = runAction {
+        val saved = store.download(row)
+        local = local.filterNot { it.info.id == row.id } + saved
+        remote = remote.map { if (it.id == row.id) it.copy(downloadCount = it.downloadCount + 1) else it }
+        if (edit) { editing = saved; uploading = true }
+    }
+
+    fun open(saved: SavedBank, showSummary: Boolean) {
+        summary = showSummary
+        practice = saved
+    }
+
+    CourseBankPage(course, close, actions = {
+        TextButton(onClick = { mine = !mine }) { Text(if (mine) "全部" else "我的上传") }
+        TextButton(onClick = { message = null; refresh++ }, enabled = !busy) { Text("刷新") }
+    }) {
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        message?.let { Text(it, Modifier.padding(16.dp)) }
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(contentPadding = PaddingValues(16.dp, 12.dp, 16.dp, 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!mine) {
+                    item { Text("我已下载", fontWeight = FontWeight.Bold) }
+                    if (local.isEmpty()) item { Text("下载本课题库后即可练习", color = AppColors.TextSecondary) }
+                    items(local) { saved ->
+                        val stats = remember(saved, attempts) {
+                            PracticeSummary.of(saved.info.id, saved.bank, emptyList(), attempts)
+                        }
+                        val done = remember(saved, attempts) {
+                            val keys = attempts.map { it.questionKey }.toSet()
+                            saved.bank.questions.count { "${saved.info.id}:${it.id}" in keys }
+                        }
+                        CourseBankCard {
+                            Text(saved.info.title, fontWeight = FontWeight.Bold)
+                            LinearProgressIndicator(progress = { done.toFloat() / saved.info.count }, modifier = Modifier.fillMaxWidth())
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("$done / ${saved.info.count} · 正确率 ${stats.total.percent}%", Modifier.weight(1f))
+                                TextButton(onClick = { open(saved, true) }) { Text("总结") }
+                                Button(onClick = { open(saved, false) }) { Text("刷题") }
+                            }
+                        }
+                    }
+                }
+                item { Text(if (mine) "我的上传" else "本校热门", fontWeight = FontWeight.Bold) }
+                val rows = remote.filter { !mine || it.mine }
+                if (rows.isEmpty() && !busy) item { Text("暂无题库", color = AppColors.TextSecondary) }
+                items(rows) { row ->
+                    val saved = local.find { it.info.id == row.id }
+                    CourseBankCard(Modifier.clickable(enabled = !busy) { detail = row }) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(row.title, fontWeight = FontWeight.Bold)
+                                Text("${row.authorName ?: "同学"} · ${row.count} 题 · v${row.version}", color = AppColors.TextSecondary)
+                            }
+                            val latest = saved?.info?.version == row.version
+                            Button(enabled = !busy, onClick = {
+                                if (saved != null && latest) open(saved, false) else download(row)
+                            }) { Text(if (saved == null) "下载" else if (latest) "刷题" else "更新") }
+                        }
+                        Text(row.distribution(), style = MaterialTheme.typography.bodySmall)
+                        Text("${if (row.starred) "★" else "☆"} ${row.starCount}   ·   下载 ${row.downloadCount}   ·   详情 ›",
+                            color = AppColors.TextSecondary)
+                    }
+                }
+            }
+            if (owner != SessionStore.LOCAL_OWNER) Button(onClick = { editing = null; uploading = true },
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
+                Text(when {
+                    progress?.running == true -> "查看识别进度"
+                    progress?.ready == true -> "继续校对"
+                    else -> "＋ 上传资料"
+                })
+            }
+        }
+    }
+
+    detail?.let { row ->
+        BankDetail(row, { detail = null }, edit = {
+            detail = null
+            val saved = local.find { it.info.id == row.id && it.info.version == row.version }
+            if (saved == null) download(row, true) else { editing = saved; uploading = true }
+        }, delete = {
+            detail = null
+            runAction {
+                store.delete(row.id)
+                remote = remote.filterNot { it.id == row.id }
+                local = local.filterNot { it.info.id == row.id }
+                message = "已删除"
+            }
+        }, star = {
+            detail = null
+            runAction { store.toggleStar(row); refresh++ }
+        }, report = { reason ->
+            detail = null
+            runAction { store.api.reportBank(store.bearer, row.id, BankReport(reason)); message = "已提交举报" }
+        })
+    }
+    practice?.let { saved ->
+        val current = remote.find { it.id == saved.info.id } ?: saved.info
+        CoursePractice(store, saved.copy(info = current), summary, attempts, onPracticeChanged) {
+            practice = null
+            message = null
+            refresh++
+        }
+    }
+    if (uploading) CourseUpload(store, course, editing, close = { uploading = false }, published = {
+        uploading = false
+        message = "已发布到「$it」"
+        refresh++
+    })
+}
+
+internal suspend fun CourseBankStore.toggleStar(row: CourseBankInfo): CourseBankInfo {
+    val result = if (row.starred) api.unstarBank(bearer, row.id) else api.starBank(bearer, row.id)
+    return row.copy(starred = result.starred, starCount = result.starCount)
+}
+
+@Composable
+private fun BankDetail(row: CourseBankInfo, close: () -> Unit, edit: () -> Unit, delete: () -> Unit,
+                       star: () -> Unit, report: (String) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var reason by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = close, title = { Text(row.title) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("${row.authorName ?: "同学"} · ${row.count} 题 · v${row.version}")
+            Text(row.distribution())
+            row.description?.let { Text(it) }
+            Row {
+                TextButton(onClick = star) { Text("${if (row.starred) "★" else "☆"} ${row.starCount}") }
+                Box {
+                    TextButton(onClick = { menu = true }) { Text("…") }
+                    DropdownMenu(menu, { menu = false }) {
+                        mapOf("COPYRIGHT" to "侵权", "WRONG_ANSWER" to "答案错误", "SPAM" to "广告", "OTHER" to "其他")
+                            .forEach { entry ->
+                                DropdownMenuItem(text = { Text("举报 · ${entry.value}") },
+                                    onClick = { menu = false; reason = entry.key })
+                            }
+                    }
+                }
+            }
+            if (row.mine) Row {
+                TextButton(onClick = edit) { Text("编辑新版本") }
+                TextButton(onClick = { deleting = true }) { Text("删除", color = AppColors.Danger) }
+            }
+        }
+    }, confirmButton = { TextButton(onClick = close) { Text("关闭") } })
+    if (deleting || reason != null) AlertDialog(onDismissRequest = close,
+        title = { Text(if (deleting) "确认删除这份题库？" else "确认举报这份题库？") },
+        confirmButton = { TextButton(onClick = { if (deleting) delete() else reason?.let(report) }) { Text("确认") } },
+        dismissButton = { TextButton(onClick = close) { Text("取消") } })
+}

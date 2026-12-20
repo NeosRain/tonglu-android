@@ -1,6 +1,7 @@
 package cn.tonglu.app.data.english.reading
 
-import cn.tonglu.app.data.english.EnglishAiTurn
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiTurn
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -82,7 +83,7 @@ class ReadingConversationStoreTest {
     @Test
     fun `存了能原样读回来`() = runBlocking {
         val store = RoomReadingConversationStore(FakeDao())
-        val turns = listOf(EnglishAiTurn("user", "这句怎么理解？"), EnglishAiTurn("assistant", "这里 had had 是过去完成时。"))
+        val turns = listOf(AiTurn("user", "这句怎么理解？"), AiTurn("assistant", "这里 had had 是过去完成时。"))
         store.save("@alice", context(), turns, "还没发出去的草稿")
 
         val loaded = store.load("@alice", context())
@@ -105,7 +106,7 @@ class ReadingConversationStoreTest {
     fun `owner 不同读不到对方的记录`() = runBlocking {
         val dao = FakeDao()
         val store = RoomReadingConversationStore(dao)
-        store.save("@alice", context(), listOf(EnglishAiTurn("user", "alice 的问题")), "")
+        store.save("@alice", context(), listOf(AiTurn("user", "alice 的问题")), "")
 
         assertTrue("换了账号就该看到 Empty", store.load("@bob", context()) is ReadingConversationLoad.Empty)
         // 同时确认记录确实还在 alice 名下（不是被覆盖或丢了）
@@ -123,7 +124,7 @@ class ReadingConversationStoreTest {
             owner = "@alice",
             threadId = readingThreadId(context()),
             contextJson = ReadingConversationSource("article-1", "rev-1", 0, 30, "另一个hash", null).toJson(),
-            messagesJson = listOf(EnglishAiTurn("user", "别的句子的讨论")).toJson(),
+            messagesJson = listOf(AiTurn("user", "别的句子的讨论")).toJson(),
             draft = "",
             updatedAt = 0,
         )
@@ -181,11 +182,11 @@ class ReadingConversationStoreTest {
 
     @Test
     fun `记录里不会出现任何凭据字段`() = runBlocking {
-        // 结构性保证：门面只收「来源 + 消息 + 草稿」，根本不接收 EnglishAiConfig（那里有 apiKey）。
+        // 结构性保证：门面只收「来源 + 消息 + 草稿」，根本不接收 AiAccountConfig（那里有 apiKey）。
         // 这条断言钉的是**存进去的 JSON 形状**，将来谁给 contextJson 加了字段会被它拦下。
         val dao = FakeDao()
         val store = RoomReadingConversationStore(dao)
-        store.save("@alice", context(), listOf(EnglishAiTurn("user", "问题")), "草稿")
+        store.save("@alice", context(), listOf(AiTurn("user", "问题")), "草稿")
         val stored = dao.conversations.values.single()
 
         for (needle in listOf("apiKey", "api_key", "Authorization", "Bearer", "Cookie", "cookie", "token")) {
@@ -229,7 +230,7 @@ class ReadingConversationStoreTest {
         var threw = false
         try {
             store.save("@alice", context(),
-                List(READING_MESSAGE_MAX + 1) { EnglishAiTurn("user", "q$it") }, "")
+                List(READING_MESSAGE_MAX + 1) { AiTurn("user", "q$it") }, "")
         } catch (e: IllegalArgumentException) {
             threw = true
         }

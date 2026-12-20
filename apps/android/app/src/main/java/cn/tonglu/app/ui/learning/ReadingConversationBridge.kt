@@ -1,8 +1,8 @@
 package cn.tonglu.app.ui.learning
 
-import cn.tonglu.app.data.english.EnglishAi
-import cn.tonglu.app.data.english.EnglishAiConfig
-import cn.tonglu.app.data.english.EnglishAiTurn
+import cn.tonglu.app.data.ai.AiChat
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiTurn
 import cn.tonglu.app.data.english.reading.*
 import cn.tonglu.app.ui.english.reading.*
 import kotlinx.coroutines.currentCoroutineContext
@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicLong
 internal data class ReadingChatRequest(val conversation: ReadingConversationState, val question: ReadingChatMessage) {
     val context get() = ReadingAiContext(conversation.selection.sentence, conversation.selection.wordTokenId)
     val history = conversation.messages.filter { !it.pending && !it.failed }
-        .takeLast(READING_MESSAGE_MAX).map { EnglishAiTurn(it.role, it.content) }
+        .takeLast(READING_MESSAGE_MAX).map { AiTurn(it.role, it.content) }
 
     fun isCurrent(state: ReadingDeepDiveState): Boolean = state.conversation === conversation &&
         conversation.phase is ReadingChatPhase.Sending && conversation.messages.any { it === question && it.pending }
@@ -32,12 +32,12 @@ internal data class ReadingChatRequest(val conversation: ReadingConversationStat
 }
 
 internal fun interface ReadingChatModel {
-    suspend fun answer(config: EnglishAiConfig, turns: List<EnglishAiTurn>): String
+    suspend fun answer(config: AiAccountConfig, turns: List<AiTurn>): String
 }
 
 internal object UserReadingChatModel : ReadingChatModel {
-    override suspend fun answer(config: EnglishAiConfig, turns: List<EnglishAiTurn>) =
-        EnglishAi.chat(config, turns, maxTokens = 1600, temperature = 0.4)
+    override suspend fun answer(config: AiAccountConfig, turns: List<AiTurn>) =
+        AiChat.chat(config, turns, maxTokens = 1600, temperature = 0.4)
 }
 
 /** 先读后写的门面；坏历史和读取失败不能被空会话覆盖。owner固定，密钥不进入存储接口。 */
@@ -60,7 +60,7 @@ internal class ReadingConversationBridge(
         result
     }
 
-    suspend fun save(context: ReadingAiContext, messages: List<EnglishAiTurn>, draft: String): Boolean {
+    suspend fun save(context: ReadingAiContext, messages: List<AiTurn>, draft: String): Boolean {
         val id = readingThreadId(context)
         val generation = restored[id] ?: return false
         return mutex.withLock {
@@ -70,7 +70,7 @@ internal class ReadingConversationBridge(
         }
     }
 
-    suspend fun answer(request: ReadingChatRequest, config: EnglishAiConfig): String {
+    suspend fun answer(request: ReadingChatRequest, config: AiAccountConfig): String {
         require(config.ready()) { "请先配置自己的AI接口" }
         val answer = model.answer(config, request.context.turns(request.history, request.question.content))
         currentCoroutineContext().ensureActive()

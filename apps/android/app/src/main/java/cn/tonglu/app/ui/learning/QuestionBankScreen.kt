@@ -92,9 +92,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.data.ApiFactory
-import cn.tonglu.app.data.english.AiScope
-import cn.tonglu.app.data.english.EnglishAiConfig
-import cn.tonglu.app.data.english.EnglishAiStore
+import cn.tonglu.app.data.ai.AiScope
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiAccountStore
 import cn.tonglu.app.data.listening.PracticeStore
 import cn.tonglu.app.data.listening.PracticeMode
 import cn.tonglu.app.data.question.BankQuestion
@@ -104,7 +104,7 @@ import cn.tonglu.app.data.question.QuestionBankStore
 import cn.tonglu.app.data.question.SubjectiveStore
 import cn.tonglu.app.ui.AiScopeDialog
 import cn.tonglu.app.ui.CampusBrowserScreen
-import cn.tonglu.app.ui.EnglishAiSettingsDialog
+import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
 import cn.tonglu.app.ui.overlayMotion
@@ -247,6 +247,7 @@ internal fun QuestionBankScreen(
         openBankId = id
     }
     var diagnosisOpen by rememberSaveable(owner) { mutableStateOf(false) }
+    var course by rememberSaveable(owner) { mutableStateOf<String?>(null) }
     var realPaperSite by remember(owner) { mutableStateOf<RealPaperSite?>(null) }
 
     // 弹层自识别左边缘拖动（Dialog 收不到系统进度，见 EnglishHubScreen 里的说明）。
@@ -271,6 +272,9 @@ internal fun QuestionBankScreen(
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = headerInset + 16.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    item("course-banks") {
+                        CourseBankEntry(owner, api, bearer, course) { course = it }
+                    }
                     item {
                         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("选择考次，下载题组", fontWeight = FontWeight.SemiBold)
@@ -518,6 +522,9 @@ internal fun QuestionBankScreen(
             }
         }
     }
+    course?.let { name ->
+        CourseBankScreen(owner, name, onPracticeChanged) { course = null }
+    }
     // 原站也是目录的子层，关层后仍回到题库；不抓取或再分发第三方试卷。
     // 两个入口都只做导航（plan/58 L1 + HANDOFF §六）：新东方 cet4-6.xdf.cn 收录到
     // 2026.6 且持续更新（旧 2012 专题 daxue.xdf.cn/zhuanti/yingyu46ji13 已废弃）；
@@ -762,7 +769,7 @@ internal fun BankQuizPane(
     }
     // B5 A2：题目内「问 AI」。配置进加密存储；没配就引导去设置，不发请求。
     val context = androidx.compose.ui.platform.LocalContext.current
-    val aiStore = remember { EnglishAiStore(context) }
+    val aiStore = remember { AiAccountStore(context) }
     var aiConfig by remember { mutableStateOf(aiStore.load()) }
     var aiScope by remember(bank.id) { mutableStateOf<AiScope?>(null) }
     var aiQuestionKey by remember(owner, bank.id) { mutableStateOf("") }
@@ -915,7 +922,7 @@ internal fun BankQuizPane(
             onDismiss = { aiScope = null },
         )
     }
-    if (aiSettingsOpen) EnglishAiSettingsDialog(store = aiStore, initial = aiConfig,
+    if (aiSettingsOpen) AiAccountSettingsDialog(store = aiStore, initial = aiConfig,
         onSaved = { aiConfig = it }, onDismiss = { aiSettingsOpen = false })
 
     // 原卷页是**独立窗口**，必须自己一层 Dialog 才压得住上面的做题层（同 N11 那次的教训）。
@@ -1030,7 +1037,7 @@ internal fun BankQuestionCardInternal(
                 // 塞一条假的进去，错题本就会冒出一道根本判不了的题）。
                 SubjectiveAnswerBox(owner = owner, questionKey = questionKey)
                 onAskAi?.let { ask ->
-                    TextButton(onClick = { ask(cn.tonglu.app.data.english.EnglishAiScopes.question(
+                    TextButton(onClick = { ask(cn.tonglu.app.data.ai.AiScopes.question(
                         questionIndex, question.prompt, emptyList(), -1, question.explanation)) }) {
                         Text("问 AI · 练习思路")
                     }
@@ -1054,7 +1061,7 @@ internal fun BankQuestionCardInternal(
                     // B5 A2：做题时直接问 AI（范围明确是「第 N 题」）。放在未提交页也提供 ——
                     // 「这题不会、题干看不懂」正是最需要问的时候，不能只让答完才问。
                     onAskAi?.let { ask ->
-                        TextButton(onClick = { ask(cn.tonglu.app.data.english.EnglishAiScopes.question(
+                        TextButton(onClick = { ask(cn.tonglu.app.data.ai.AiScopes.question(
                             questionIndex, question.prompt, question.options, question.answer, question.explanation)) }) {
                             Text("问 AI")
                         }

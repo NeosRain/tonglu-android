@@ -1,0 +1,24 @@
+package cn.tonglu.app.data.coursebank
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class CourseBankPublishTest {
+    @Test fun `发布前置条件`() {
+        // 场景：校对页有一道缺答案的待确认题、或没勾版权声明时不能发布；两项都满足才放行
+        val ready = DraftQuestion.of(CourseQuestion(
+            id = "q1", type = "single", prompt = "事物发展的根本原因在于",
+            options = listOf("外部矛盾", "内部矛盾"), choices = listOf(1),
+        ))
+        val pending = DraftQuestion.of(CourseQuestion(
+            id = "q2", type = "single", prompt = "两点论和重点论的统一是",
+            options = listOf("唯物论", "辩证法"),
+        ))
+        val form = PublishForm(courseName = "马原", title = "第三章练习", description = "", copyrightAgreed = true)
+
+        assertEquals(listOf("还有 1 道题待确认"), CourseBankPublish.blockers(listOf(ready, pending), form))
+        assertEquals(listOf("请勾选「我确认有权分享这些内容」"),
+            CourseBankPublish.blockers(listOf(ready), form.copy(copyrightAgreed = false)))
+        assertEquals(emptyList<String>(), CourseBankPublish.blockers(listOf(ready), form))
+    }
+}

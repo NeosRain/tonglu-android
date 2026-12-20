@@ -8,7 +8,7 @@ import android.content.Context
  * 用最轻的 `SharedPreferences`（不是加密存储 —— 这里只是「选了哪条声音」，
  * 不含任何密钥），与项目里读进度那类偏好一致。owner 分桶：换账号不串设置。
  *
- * 为什么单开一个文件而不是塞进 EnglishAiStore：那个是**加密**的 AI 凭据存储，
+ * 为什么单开一个文件而不是塞进 AiAccountStore：那个是**加密**的 AI 凭据存储，
  * 声音偏好跟密钥无关，混在一起会让「AI 没配」和「声音没选」的排查互相干扰。
  */
 class SpeechPreference(context: Context) {

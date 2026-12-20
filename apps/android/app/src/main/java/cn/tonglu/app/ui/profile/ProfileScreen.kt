@@ -1,5 +1,8 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.data.ai.AiAccountStore
+import cn.tonglu.app.data.ai.aiAccountSummary
+import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import cn.tonglu.app.ui.mainHeaderFade
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
@@ -422,6 +425,8 @@ internal fun ProfileSettingsScreen(
     // 这个 Composable 是独立函数（不在外层那个 scope 的作用域里），导出/导入要用自己的。
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val aiStore = remember { AiAccountStore(context) }
+    var aiSummary by remember { mutableStateOf(aiAccountSummary(aiStore.load())) }
     val timetableAppearance = cn.tonglu.app.ui.timetable.LocalTimetableAppearance.current
     var timetableAppearanceOpen by rememberSaveable { mutableStateOf(false) }
     val timetableAppearancePage: (@Composable () -> Unit)? = if (timetableAppearanceOpen && timetableAppearance != null) {
@@ -545,6 +550,8 @@ internal fun ProfileSettingsScreen(
                     ProfileCategoryRow("外观与动画",
                         if (glassNav) "已开启液态玻璃底栏" else "液态玻璃已关闭",
                         Icons.Rounded.Palette, ProfileTint.Appearance.color, onOpen = ::openSettings)
+                    ProfileCategoryRow("我的 AI", aiSummary,
+                        Icons.Rounded.AutoAwesome, ProfileTint.Appearance.color, onOpen = ::openSettings)
                     ProfileCategoryRow("存储空间", "管理离线模型、词书与图片编辑缓存",
                         Icons.Rounded.Storage, ProfileTint.Storage.color, onOpen = ::openSettings)
                     ProfileLinkRow("实验室", Icons.Rounded.Science, ProfileTint.Lab.color, onOpen = onOpenLaboratory)
@@ -564,6 +571,12 @@ internal fun ProfileSettingsScreen(
     }
 
     settingsPage?.let { page ->
+        if (page == "我的 AI") {
+            AiAccountSettingsDialog(aiStore, aiStore.load(),
+                onSaved = { aiSummary = aiAccountSummary(it) },
+                onDismiss = { settingsPage = null })
+            return@let
+        }
         if (page == "存储空间") {
             StorageSpaceScreen(
                 onClose = { settingsPage = null },

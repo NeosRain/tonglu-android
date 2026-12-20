@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
@@ -43,8 +44,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import cn.tonglu.app.data.*
-import cn.tonglu.app.data.english.EnglishAiConfig
-import cn.tonglu.app.data.english.EnglishAiTurn
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiTurn
 import cn.tonglu.app.data.english.EnglishRepository
 import cn.tonglu.app.data.english.TodayQueueRules
 import cn.tonglu.app.data.english.reading.ReadingAiContext
@@ -212,10 +213,10 @@ internal fun LearningDialogs(
             // B5 A2：阅读器里「问这一节」。范围由 ArticleReader 截好再冒泡上来，
             // 这里只负责弹面板 —— 阅读器不直接持有 AI 密钥存储，避免两处各读一份配置。
             val context = androidx.compose.ui.platform.LocalContext.current
-            val aiStore = androidx.compose.runtime.remember { cn.tonglu.app.data.english.EnglishAiStore(context) }
+            val aiStore = androidx.compose.runtime.remember { cn.tonglu.app.data.ai.AiAccountStore(context) }
             val aiConfig = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(aiStore.load()) }
             val scoped = androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf<Pair<cn.tonglu.app.data.english.AiScope, String>?>(null) }
+                androidx.compose.runtime.mutableStateOf<Pair<cn.tonglu.app.data.ai.AiScope, String>?>(null) }
             val aiSettingsOpen = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             // ---------- 精读：把阅读器的段落选区接到冻结的分析链路上（EXECUTION-READER.md §三）----------
             // 归属一律用**真实账号**：分析缓存与对话都按 owner 隔离（游客 / 两个账号之间互不可见）。
@@ -328,7 +329,7 @@ internal fun LearningDialogs(
                     // 写入短事务不随输入/关层取消，防止最后一份草稿刚提交就被撤销。
                     kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { conversationBridge.save(
                         ReadingAiContext(conversation.selection.sentence, conversation.selection.wordTokenId),
-                        settled.map { EnglishAiTurn(it.role, it.content) },
+                        settled.map { AiTurn(it.role, it.content) },
                         draft,
                     ) }
                     if (deepDive.conversation === conversation) saveError = null
@@ -407,7 +408,7 @@ internal fun LearningDialogs(
                     quickQuestions = listOf("这一节在讲什么？", "帮我解释重点句", "这段里的生词有哪些？", "用简单的话再说一遍"),
                     onOpenSettings = { aiSettingsOpen.value = true }, onDismiss = { scoped.value = null })
             }
-            if (aiSettingsOpen.value) EnglishAiSettingsDialog(store = aiStore, initial = aiConfig.value,
+            if (aiSettingsOpen.value) AiAccountSettingsDialog(store = aiStore, initial = aiConfig.value,
                 onSaved = { aiConfig.value = it }, onDismiss = { aiSettingsOpen.value = false })
             if (dialog is LearningDialog.Ai) LearningSearchDialog(catalog,
                 if (dialog.articleId == null) search else "", articleId = dialog.articleId, onAsk = onAsk,
@@ -505,7 +506,7 @@ private fun DeepDiveLayer(
     owner: String,
     articleTitle: String,
     /** 当前 AI 配置。用**取值函数**而不是值：用户在浮层里配好之后必须立刻生效（S75 的教训）。 */
-    aiConfig: () -> EnglishAiConfig,
+    aiConfig: () -> AiAccountConfig,
     conversationNotice: String? = null,
     onRetryConversation: () -> Unit = {},
     onOpenAiSettings: () -> Unit,

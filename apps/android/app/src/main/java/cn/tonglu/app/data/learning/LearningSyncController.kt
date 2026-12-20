@@ -28,9 +28,9 @@ import cn.tonglu.app.data.ReadingLibraryData
 import cn.tonglu.app.data.ReadingPutResponse
 import cn.tonglu.app.data.ReadingSnapshotDto
 import cn.tonglu.app.data.SessionExpiredException
-import cn.tonglu.app.data.english.EnglishAiConfig
-import cn.tonglu.app.data.english.EnglishAiException
-import cn.tonglu.app.data.english.EnglishAiTurn
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiAccountException
+import cn.tonglu.app.data.ai.AiTurn
 import cn.tonglu.app.data.listening.QuestionAttempt
 import cn.tonglu.app.data.practiceMergeEvents
 import cn.tonglu.app.data.practicePullLoop
@@ -67,11 +67,11 @@ internal interface LearningRemote {
 /** 学习 AI、阅读数据、作答记录和学习上报的编排。 */
 class LearningSyncController internal constructor(
     private val remote: LearningRemote,
-    private val loadAiConfig: () -> EnglishAiConfig,
+    private val loadAiConfig: () -> AiAccountConfig,
     private val readLifeDecisionGuide: () -> String,
     private val chat: suspend (
-        config: EnglishAiConfig,
-        turns: List<EnglishAiTurn>,
+        config: AiAccountConfig,
+        turns: List<AiTurn>,
         maxTokens: Int,
         temperature: Double,
         jsonMode: Boolean,
@@ -159,8 +159,8 @@ class LearningSyncController internal constructor(
             if (!config.ready()) return LearningBlockTranslation("NEEDS_MODEL", emptyList(), null)
             val payload = JSONObject().put("items", JSONArray(blocks))
             val raw = chat(config, listOf(
-                EnglishAiTurn("system", LEARNING_BLOCK_TRANSLATE_PROMPT),
-                EnglishAiTurn("user", payload.toString()),
+                AiTurn("system", LEARNING_BLOCK_TRANSLATE_PROMPT),
+                AiTurn("user", payload.toString()),
             ), 4096, 0.2, true)
             val parsed = parseTranslationArray(raw, blocks.size)
                 ?: throw IOException("翻译结果格式不对（长度对不上），请重试一次。")
@@ -214,20 +214,20 @@ class LearningSyncController internal constructor(
             JSONArray().apply { sources.forEachIndexed { i, s ->
                 put(JSONObject().put("number", i + 1).put("title", s.title).put("text", s.text)) } })
         val raw = chat(config, listOf(
-            EnglishAiTurn("system", system),
-            EnglishAiTurn("user", payload.toString()),
+            AiTurn("system", system),
+            AiTurn("user", payload.toString()),
         ), 1500, 0.2, true)
         val content = try {
             JSONObject(raw.removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
-        } catch (_: Exception) { throw EnglishAiException("回答格式异常，请重试一次") }
+        } catch (_: Exception) { throw AiAccountException("回答格式异常，请重试一次") }
         val answer = content.optString("answer").trim()
-        if (answer.isEmpty() || answer.length > 6000) throw EnglishAiException("回答内容异常，请重试")
+        if (answer.isEmpty() || answer.length > 6000) throw AiAccountException("回答内容异常，请重试")
         val cited = content.optJSONArray("citedIndices") ?: JSONArray()
         val indices = (0 until cited.length()).mapNotNull { cited.optInt(it, -1) }
             .filter { it in 1..sources.size }.distinct()
         val referenced = Regex("\\[(\\d+)]").findAll(answer).map { it.groupValues[1].toInt() }.toList()
         if (indices.isEmpty() || referenced.any { it !in indices }) {
-            throw EnglishAiException("回答的引用无法在资料中核实，请重试")
+            throw AiAccountException("回答的引用无法在资料中核实，请重试")
         }
         return LearningAnswer("ANSWER", answer, indices, config.model)
     }

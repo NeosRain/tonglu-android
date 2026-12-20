@@ -16,8 +16,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import cn.tonglu.app.data.exam.ExamCalendarFeed
-import cn.tonglu.app.data.english.EnglishAi
-import cn.tonglu.app.data.english.EnglishAiStore
+import cn.tonglu.app.data.ai.AiChat
+import cn.tonglu.app.data.ai.AiAccountStore
 import cn.tonglu.app.data.account.CampusIdentityController
 import cn.tonglu.app.data.account.CampusIdentityRemote
 import cn.tonglu.app.data.account.StaffController
@@ -170,7 +170,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         fun cursorPrefs() = application.getSharedPreferences("practice_cursor", android.content.Context.MODE_PRIVATE)
         // 翻译请求保留原来的长超时，其他学习请求共用默认客户端。
         val translationApi by lazy { ApiFactory.create(readTimeoutSeconds = 75) }
-        val aiStore by lazy { EnglishAiStore(application) }
+        val aiStore by lazy { AiAccountStore(application) }
         LearningSyncController(
             remote = object : LearningRemote {
                 override suspend fun translateLearning(sessionId: String, request: LearningTranslateRequest) =
@@ -204,7 +204,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             readLifeDecisionGuide = {
                 application.assets.open("learning/life-decision-guide.md").bufferedReader().use { it.readText() }
             },
-            chat = EnglishAi::chat,
+            chat = AiChat::chat,
             readingSnapshot = { readingLibrary().snapshot() },
             mergeReading = { readingLibrary().mergeFrom(it) },
             restorePractice = { practiceStore().restoreIfEmpty(it) },

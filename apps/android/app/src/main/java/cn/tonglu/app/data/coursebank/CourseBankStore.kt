@@ -1,0 +1,107 @@
+package cn.tonglu.app.data.coursebank
+
+import android.content.Context
+import android.util.AtomicFile
+import androidx.core.util.writeBytes
+import cn.tonglu.app.data.ApiFactory
+import cn.tonglu.app.data.listening.PracticeStore
+import cn.tonglu.app.data.SessionStore
+import com.google.gson.Gson
+import java.io.File
+import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class SavedBank(val info: CourseBankInfo, val bank: CourseBank)
+data class LocalDraft(
+    val form: PublishForm,
+    val bank: CourseBank,
+    val editingId: String? = null,
+    val notices: List<String> = emptyList(),
+)
+
+private fun ByteArray.sha256() = MessageDigest.getInstance("SHA-256").digest(this).joinToString("") { "%02x".format(it) }
+
+internal class CourseBankStore(context: Context, val owner: String) {
+    val app = context.applicationContext
+    val api: CourseBankApi = ApiFactory.create(readTimeoutSeconds = 90)
+    val practice = PracticeStore.of(app, owner)
+    private val session = SessionStore(app)
+    private val gson = Gson()
+    private val namespace = owner.toByteArray().sha256()
+    private val preferences = app.getSharedPreferences("course_banks_$namespace", Context.MODE_PRIVATE)
+    private val directory = File(app.noBackupFilesDir, "course-banks/$namespace")
+    private fun file(id: String) = AtomicFile(File(directory, id.toByteArray().sha256() + ".json"))
+    val bearer: String get() {
+        val current = session.read()
+        check(current != null && current.userId.ifBlank { current.username } == owner && current.token.isNotBlank()) {
+            "请先登录当前账号"
+        }
+        return "Bearer ${current.token}"
+    }
+
+    suspend fun download(info: CourseBankInfo): SavedBank = withContext(Dispatchers.IO) {
+        val bytes = api.downloadCourseBank(bearer, info.id).use { it.bytes() }
+        check(bytes.sha256().equals(info.sha256, ignoreCase = true)) { "题库校验失败，请刷新列表" }
+        val parsed = AiQuestionDraft.parseChunk(bytes.decodeToString())
+        check(parsed.drafts.size == info.count && parsed.drafts.none { it.pending }) { "题库内容不完整" }
+        val saved = SavedBank(info, CourseBank(parsed.materials, parsed.drafts.map { it.question }))
+        file(info.id).writeBytes(gson.toJson(saved).toByteArray())
+        preferences.edit().putString("bank:${info.id}", courseKeyOf(info.courseName)).apply()
+        saved
+    }
+
+    suspend fun downloads(course: String): List<SavedBank> = withContext(Dispatchers.IO) {
+        val key = courseKeyOf(course)
+        preferences.all.filter { it.key.startsWith("bank:") && it.value == key }.keys.mapNotNull {
+            val id = it.removePrefix("bank:")
+            try {
+                gson.fromJson(file(id).readFully().decodeToString(), SavedBank::class.java)
+            } catch (e: java.io.IOException) {
+                android.util.Log.w("CourseBank", "跳过无法读取的本机题库（${e.javaClass.simpleName}），可重新下载")
+                null
+            } catch (e: com.google.gson.JsonParseException) {
+                android.util.Log.w("CourseBank", "跳过格式损坏的本机题库（${e.javaClass.simpleName}），可重新下载")
+                null
+            }
+        }
+    }
+
+    suspend fun delete(id: String) {
+        api.deleteCourseBank(bearer, id)
+        withContext(Dispatchers.IO) { file(id).delete() }
+        preferences.edit().remove("bank:$id").remove("edit:$id").remove("favorites:$id").apply()
+    }
+
+    fun draftKey(course: String, id: String?) = if (id == null) "draft:${courseKeyOf(course)}" else "edit:$id"
+
+    fun readDraft(key: String): LocalDraft? =
+        preferences.getString(key, null)?.let { gson.fromJson(it, LocalDraft::class.java) }
+
+    fun encodeDraft(draft: LocalDraft): String =
+        gson.toJson(draft.copy(form = draft.form.copy(copyrightAgreed = false)))
+
+    fun writeDraft(key: String, encoded: String) {
+        preferences.edit().putString(key, encoded).apply()
+    }
+
+    fun saveDraft(key: String, draft: LocalDraft) = writeDraft(key, encodeDraft(draft))
+
+    fun discardDraft(key: String) {
+        preferences.edit().remove(key).apply()
+    }
+
+    suspend fun publish(key: String, draft: LocalDraft) {
+        val form = draft.form
+        val upload = BankUpload(form.courseName, form.title, form.description, form.copyrightAgreed, draft.bank)
+        if (draft.editingId == null) api.publishCourseBank(bearer, upload)
+        else api.updateCourseBank(bearer, draft.editingId, upload)
+        preferences.edit().remove(key).apply()
+    }
+
+    fun favorites(id: String) = preferences.getStringSet("favorites:$id", emptySet()).orEmpty().toSet()
+
+    fun saveFavorites(id: String, ids: Set<String>) {
+        preferences.edit().putStringSet("favorites:$id", ids).apply()
+    }
+}

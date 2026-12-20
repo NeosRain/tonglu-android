@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui.english.intensive
 
+import cn.tonglu.app.data.ai.AiAccountStore
+import cn.tonglu.app.data.ai.AiAccountConfig
 import android.content.SharedPreferences
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
@@ -24,7 +26,7 @@ import cn.tonglu.app.data.english.reading.StoredReadingHistory
 import androidx.compose.ui.platform.LocalView
 import cn.tonglu.app.ui.dialogWindow
 import cn.tonglu.app.ui.glass.blurredScrim
-import cn.tonglu.app.ui.EnglishAiSettingsDialog
+import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import cn.tonglu.app.ui.english.books.WordCollectionActions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -70,7 +72,7 @@ internal fun IntensiveReader(article: IntensiveArticle, preferences: SharedPrefe
     val dictionary=remember(owner) { IntensiveWordLookup(context,owner) }
     val sentences = remember(article) { article.paragraphs.flatMap { it.sentences } }
     val study = remember(owner) { IntensiveStudyStore(context, owner) }
-    val aiStore = remember { EnglishAiStore(context) }
+    val aiStore = remember { AiAccountStore(context) }
     var aiConfig by remember { mutableStateOf(aiStore.load()) }
     var aiSettingsOpen by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
@@ -303,7 +305,7 @@ internal fun IntensiveReader(article: IntensiveArticle, preferences: SharedPrefe
             }
         }
     }
-    if (aiSettingsOpen) EnglishAiSettingsDialog(aiStore, aiConfig,
+    if (aiSettingsOpen) AiAccountSettingsDialog(aiStore, aiConfig,
         onSaved = { aiConfig = it }, onDismiss = { aiSettingsOpen = false })
     if (historyOpen) ReadingHistoryScreen(owner, onClose = { historyOpen = false },
         articleKey = entry.progressKey, sentenceId = historySentence)
@@ -314,7 +316,7 @@ internal fun IntensiveReader(article: IntensiveArticle, preferences: SharedPrefe
 private fun SentenceDetails(entry: IntensiveEntry,sentence: IntensiveSentence,preferences: SharedPreferences,
     dictionary: IntensiveWordLookup,play: ()->Unit,lookup: (String)->Unit,modifier: Modifier,
     translation: String? = null, translationBusy: Boolean = false, onTranslate: () -> Unit = {},
-    owner: String, study: IntensiveStudyStore, aiConfig: EnglishAiConfig,
+    owner: String, study: IntensiveStudyStore, aiConfig: AiAccountConfig,
     onAiSettings: () -> Unit, onHistory: () -> Unit, initialTokenId: Int = 0) {
     val scope = rememberCoroutineScope()
     var historyRows by remember(entry.progressKey, sentence.id) { mutableStateOf<List<StoredReadingHistory>>(emptyList()) }

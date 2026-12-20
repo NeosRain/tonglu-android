@@ -1,6 +1,8 @@
 package cn.tonglu.app.data.english.reading
 
-import cn.tonglu.app.data.english.EnglishAiTurn
+import cn.tonglu.app.data.ai.AiChat
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiTurn
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -23,8 +25,8 @@ import com.google.gson.JsonParser
  * 3. **owner 隔离** —— owner 是主键的一部分，但那是数据库层的事。门面这一层要保证
  *    **调用方不可能漏传或传死值**：空 owner 直接拒绝，不静默退回某个默认账号。
  * 4. **密钥与校园 Cookie 不进记录** —— 靠**接口形状**保证，不是靠事后扫描：
- *    门面只收 [ReadingSentence] / [EnglishAiTurn] / 草稿这些结构化类型，
- *    **根本不接收 `EnglishAiConfig`**（那里有 apiKey），也不接收任意 JSON 字符串。
+ *    门面只收 [ReadingSentence] / [AiTurn] / 草稿这些结构化类型，
+ *    **根本不接收 `AiAccountConfig`**（那里有 apiKey），也不接收任意 JSON 字符串。
  *
  * 与 `ReadingAnalysisCache` 的分工：那个管**分析结果缓存**（sentence_analyses 表），
  * 这个管**对话线程**（reading_conversations 表）。两者 owner 都是主键一部分。
@@ -43,7 +45,7 @@ data class ReadingConversationSource(
 /** 一个对话线程：来源 + 已发生的消息 + 还没发出去的草稿。 */
 data class ReadingConversation(
     val source: ReadingConversationSource,
-    val messages: List<EnglishAiTurn>,
+    val messages: List<AiTurn>,
     val draft: String,
 )
 
@@ -81,7 +83,7 @@ fun readingThreadId(context: ReadingAiContext): String = readingDigest(
 /** 草稿长度上限。用户可能粘贴很长一段，但这是「没发出去的一句话」，不是笔记。 */
 const val READING_DRAFT_MAX = 2000
 
-/** 线程里消息条数上限，和 `EnglishAi` 的「每个单词上限 5 轮」对齐，防止无限膨胀。 */
+/** 线程里消息条数上限，和 `AiChat` 的「每个单词上限 5 轮」对齐，防止无限膨胀。 */
 const val READING_MESSAGE_MAX = 24
 
 internal fun ReadingConversationSource.toJson(): String = JsonObject().apply {
@@ -113,7 +115,7 @@ internal fun String.toSourceOrNull(): ReadingConversationSource? {
     return ReadingConversationSource(articleId, revision, start, end, sentenceHash, num("wordTokenId"))
 }
 
-internal fun List<EnglishAiTurn>.toJson(): String = JsonArray().apply {
+internal fun List<AiTurn>.toJson(): String = JsonArray().apply {
     this@toJson.forEach { turn ->
         add(JsonObject().apply {
             addProperty("role", turn.role)
@@ -122,10 +124,10 @@ internal fun List<EnglishAiTurn>.toJson(): String = JsonArray().apply {
     }
 }.toString()
 
-internal fun String.toTurnsOrNull(): List<EnglishAiTurn>? {
+internal fun String.toTurnsOrNull(): List<AiTurn>? {
     val root = runCatching { JsonParser.parseString(this) }.getOrNull() ?: return null
     if (!root.isJsonArray) return null
-    val out = ArrayList<EnglishAiTurn>(root.asJsonArray.size())
+    val out = ArrayList<AiTurn>(root.asJsonArray.size())
     for (element in root.asJsonArray) {
         if (!element.isJsonObject) return null
         val obj = element.asJsonObject
@@ -133,14 +135,14 @@ internal fun String.toTurnsOrNull(): List<EnglishAiTurn>? {
             obj.get(name)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
         val role = field("role") ?: return null
         val content = field("content") ?: return null
-        out.add(EnglishAiTurn(role, content))
+        out.add(AiTurn(role, content))
     }
     return out
 }
 
 interface ReadingConversationStore {
     suspend fun load(owner: String, context: ReadingAiContext): ReadingConversationLoad
-    suspend fun save(owner: String, context: ReadingAiContext, messages: List<EnglishAiTurn>, draft: String)
+    suspend fun save(owner: String, context: ReadingAiContext, messages: List<AiTurn>, draft: String)
 }
 
 class RoomReadingConversationStore(private val dao: ReadingAnalysisDao) : ReadingConversationStore {
@@ -167,7 +169,7 @@ class RoomReadingConversationStore(private val dao: ReadingAnalysisDao) : Readin
     }
 
     override suspend fun save(owner: String, context: ReadingAiContext,
-                              messages: List<EnglishAiTurn>, draft: String) {
+                              messages: List<AiTurn>, draft: String) {
         require(owner.isNotBlank()) { "缺少 owner，拒绝写入对话" }
         require(messages.size <= READING_MESSAGE_MAX) { "对话轮次超出上限" }
         val row = StoredReadingConversation(
@@ -182,7 +184,7 @@ class RoomReadingConversationStore(private val dao: ReadingAnalysisDao) : Readin
     }
 }
 
-/** 从上下文取出**可存的那部分** —— 注意这里不会碰到 `EnglishAiConfig`，密钥没有入口。 */
+/** 从上下文取出**可存的那部分** —— 注意这里不会碰到 `AiAccountConfig`，密钥没有入口。 */
 internal fun ReadingAiContext.toSource(): ReadingConversationSource = ReadingConversationSource(
     articleId = sentence.articleId,
     revision = sentence.revision,

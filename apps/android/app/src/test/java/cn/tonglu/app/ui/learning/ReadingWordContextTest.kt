@@ -1,7 +1,7 @@
 package cn.tonglu.app.ui.learning
 
-import cn.tonglu.app.data.english.EnglishAiConfig
-import cn.tonglu.app.data.english.EnglishAiTurn
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiTurn
 import cn.tonglu.app.data.english.reading.ReadingSentence
 import cn.tonglu.app.data.english.reading.readingTokens
 import kotlinx.coroutines.Dispatchers
@@ -28,13 +28,13 @@ class ReadingWordContextTest {
     private val text = "He studied hard yesterday."
     private val sentence = ReadingSentence.select("article-1", "v1", text, 0, text.length)
     private val studiedId = readingTokens(sentence).first { it.text == "studied" }.id
-    private val readyConfig = EnglishAiConfig(apiKey = "test-key")
-    private val blankConfig = EnglishAiConfig(apiKey = "")
+    private val readyConfig = AiAccountConfig(apiKey = "test-key")
+    private val blankConfig = AiAccountConfig(apiKey = "")
 
     private class FakeModel(private val answer: String) : WordContextModel {
         var calls = 0
-        var lastTurns: List<EnglishAiTurn> = emptyList()
-        override suspend fun generate(config: EnglishAiConfig, turns: List<EnglishAiTurn>): String {
+        var lastTurns: List<AiTurn> = emptyList()
+        override suspend fun generate(config: AiAccountConfig, turns: List<AiTurn>): String {
             calls += 1
             lastTurns = turns
             return answer
@@ -148,7 +148,7 @@ class ReadingWordContextTest {
         val running = AtomicInteger(0)
         val peak = AtomicInteger(0)
         val model = object : WordContextModel {
-            override suspend fun generate(config: EnglishAiConfig, turns: List<EnglishAiTurn>): String {
+            override suspend fun generate(config: AiAccountConfig, turns: List<AiTurn>): String {
                 val now = running.incrementAndGet()
                 peak.updateAndGet { maxOf(it, now) }
                 delay(20)

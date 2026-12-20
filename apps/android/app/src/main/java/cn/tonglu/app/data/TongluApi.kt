@@ -11,6 +11,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import cn.tonglu.app.BuildConfig
 import cn.tonglu.app.data.books.BooksApi
+import cn.tonglu.app.data.coursebank.CourseBankApi
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.data.competition.RemoteCompetitionCatalog
 import cn.tonglu.app.data.competition.RemoteSubscriptionList
@@ -39,7 +40,7 @@ data class FeedbackReceipt(val receiptId: String, val acceptedAt: String)
 data class SearchHit(val id: String, val title: String, val subtitle: String)
 data class GlobalSearchResponse(val books: List<SearchHit>, val posts: List<SearchHit>)
 
-interface TongluApi : BooksApi {
+interface TongluApi : BooksApi, CourseBankApi {
     @GET("search")
     suspend fun globalSearch(
         @Header("Authorization") bearer: String,

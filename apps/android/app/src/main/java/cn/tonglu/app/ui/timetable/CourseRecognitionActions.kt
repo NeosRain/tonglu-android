@@ -31,7 +31,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import cn.tonglu.app.data.english.EnglishAiStore
+import cn.tonglu.app.data.ai.AiAccountStore
 import cn.tonglu.app.data.speech.CourseAsr
 import cn.tonglu.app.data.speech.CourseAsrEvent
 import cn.tonglu.app.data.speech.CourseAsrInstallException
@@ -89,7 +89,7 @@ fun CourseRecognitionActions(onDraft: (CourseRecognitionDraft) -> Unit) {
         busy = true
         scope.launch {
             try {
-                val draft = recognizeCourseDraft(input, EnglishAiStore(context).load())
+                val draft = recognizeCourseDraft(input, AiAccountStore(context).load())
                 currentOnDraft(draft)
                 notice = draft.notice.ifBlank { "已提取 ${draft.fieldCount} 项，请逐项核对后保存。" }
             } catch (cancelled: CancellationException) {

@@ -22,20 +22,20 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import cn.tonglu.app.data.ai.AssistantPersona
-import cn.tonglu.app.data.english.AiScope
-import cn.tonglu.app.data.english.AiScopeThreads
-import cn.tonglu.app.data.english.EnglishAi
-import cn.tonglu.app.data.english.EnglishAiConfig
-import cn.tonglu.app.data.english.EnglishAiException
-import cn.tonglu.app.data.english.EnglishAiTurn
-import cn.tonglu.app.data.english.aiScopeTurns
+import cn.tonglu.app.data.ai.AiScope
+import cn.tonglu.app.data.ai.AiScopeThreads
+import cn.tonglu.app.data.ai.AiChat
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiAccountException
+import cn.tonglu.app.data.ai.AiTurn
+import cn.tonglu.app.data.ai.aiScopeTurns
 import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.launch
 
 /**
  * 通用的「问 AI」全屏面板（docs/plan/56 §6.2 通用问答 / §6.3 A2）。
  *
- * 与单词讲解是两个入口，但共用同一套底层（EnglishAi.chat + 加密存储的 Key）。
+ * 与单词讲解是两个入口，但共用同一套底层（AiChat.chat + 加密存储的 Key）。
  *
  * 界面上必须**显式写出正在问什么**（「正在问：第 3 题」）—— 这是 §6.2 的硬要求，
  * 不是装饰：用户得知道 AI 看到的是哪一段，不能让它看起来像读了全书。
@@ -50,7 +50,7 @@ internal fun AiScopeDialog(
     scopeKey: String,
     scope: AiScope,
     title: String,
-    config: EnglishAiConfig,
+    config: AiAccountConfig,
     quickQuestions: List<String>,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
@@ -79,7 +79,7 @@ internal fun AiScopeDialog(
      */
     var generation by remember(owner, scopeKey) { mutableIntStateOf(0) }
     val listState = rememberScrollState()
-    val left = (EnglishAi.MAX_USER_TURNS - asked).coerceAtLeast(0)
+    val left = (AiChat.MAX_USER_TURNS - asked).coerceAtLeast(0)
 
     fun dismiss() { OverlayDismissGuard.arm(); onDismiss() }
     fun send(question: String) {
@@ -90,15 +90,15 @@ internal fun AiScopeDialog(
         val mine = generation
         job = scope2.launch {
             try {
-                val answer = EnglishAi.chat(config, aiScopeTurns(scope, history, text))
+                val answer = AiChat.chat(config, aiScopeTurns(scope, history, text))
                 // 会话已经被「重新开始」清过了：这趟答案不许再落回来（FINDINGS #8）
                 if (mine != generation) return@launch
-                AiScopeThreads.append(owner, scopeKey, EnglishAiTurn("user", text))
-                AiScopeThreads.append(owner, scopeKey, EnglishAiTurn("assistant", answer))
+                AiScopeThreads.append(owner, scopeKey, AiTurn("user", text))
+                AiScopeThreads.append(owner, scopeKey, AiTurn("assistant", answer))
                 history = AiScopeThreads.history(owner, scopeKey)
                 asked = AiScopeThreads.asked(owner, scopeKey)
                 retryable = null
-            } catch (cause: EnglishAiException) {
+            } catch (cause: AiAccountException) {
                 if (mine == generation) { error = cause.message; retryable = text }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (cause: Exception) {
@@ -151,10 +151,10 @@ internal fun AiScopeDialog(
                                 color = MaterialTheme.colorScheme.onSecondaryContainer)
                         }
                     }
-                    if (config.ready()) Text("本次使用：${cn.tonglu.app.data.english.EnglishAiPresets.find(config.presetId).name} · ${config.model}",
+                    if (config.ready()) Text("本次使用：${cn.tonglu.app.data.ai.AiAccountPresets.find(config.presetId).name} · ${config.model}",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (history.isEmpty() && !busy) {
-                        Text("点下面的问题直接问，也可以自己输入。同一个位置最多问 ${EnglishAi.MAX_USER_TURNS} 条。",
+                        Text("点下面的问题直接问，也可以自己输入。同一个位置最多问 ${AiChat.MAX_USER_TURNS} 条。",
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         androidx.compose.foundation.layout.FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -177,7 +177,7 @@ internal fun AiScopeDialog(
                             }
                         }
                     }
-                    if (left <= 0) Text("这一轮 ${EnglishAi.MAX_USER_TURNS} 条已经用完，点右上角「重新开始」可以再问。",
+                    if (left <= 0) Text("这一轮 ${AiChat.MAX_USER_TURNS} 条已经用完，点右上角「重新开始」可以再问。",
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(8.dp))
                 }
@@ -207,7 +207,7 @@ internal fun AiScopeDialog(
 }
 
 @Composable
-private fun ScopeBubble(turn: EnglishAiTurn) {
+private fun ScopeBubble(turn: AiTurn) {
     val mine = turn.role == "user"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Surface(shape = MaterialTheme.shapes.large,

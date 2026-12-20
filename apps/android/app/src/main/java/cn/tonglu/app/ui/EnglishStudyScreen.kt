@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.data.ai.AiAccountStore
+import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import cn.tonglu.app.ui.glass.GlassTopBar
 import android.content.Intent
 import android.net.Uri
@@ -131,7 +133,7 @@ internal fun EnglishStudyScreen(
     var sessionReview by remember { mutableStateOf(false) }
     var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
     // AI：配置进加密存储，对话只留内存。没配密钥时界面引导去设置，不发请求。
-    val aiStore = remember { EnglishAiStore(context) }
+    val aiStore = remember { AiAccountStore(context) }
     var aiConfig by remember { mutableStateOf(aiStore.load()) }
     var aiWord by remember { mutableStateOf<EnglishWord?>(null) }
     var aiSettingsOpen by remember { mutableStateOf(false) }
@@ -664,7 +666,7 @@ internal fun EnglishStudyScreen(
     notice?.let { text -> OriginAlertDialog(containerColor = MaterialTheme.colorScheme.surface, onDismissRequest = { notice = null }, text = { Text(text) }, confirmButton = { TextButton(onClick = this::dismiss) { Text("知道了") } }) }
     aiWord?.let { word -> EnglishAiDialog(owner = owner, word = word, config = aiConfig,
         onOpenSettings = { aiSettingsOpen = true }, onDismiss = { aiWord = null }) }
-    if (aiSettingsOpen) EnglishAiSettingsDialog(store = aiStore, initial = aiConfig,
+    if (aiSettingsOpen) AiAccountSettingsDialog(store = aiStore, initial = aiConfig,
         onSaved = { aiConfig = it }, onDismiss = { aiSettingsOpen = false })
     if (aboutOpen) OriginAlertDialog(containerColor = MaterialTheme.colorScheme.surface, onDismissRequest = { aboutOpen = false }, title = { Text("来源与许可") }, text = {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {

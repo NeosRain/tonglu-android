@@ -45,10 +45,10 @@ import cn.tonglu.app.data.PlanStore
 import cn.tonglu.app.data.PlanTask
 import cn.tonglu.app.data.PlanTaskProof
 import cn.tonglu.app.data.answeredDistinctSinceBaseline
-import cn.tonglu.app.data.english.EnglishAi
-import cn.tonglu.app.data.english.EnglishAiException
-import cn.tonglu.app.data.english.EnglishAiStore
-import cn.tonglu.app.data.english.EnglishAiTurn
+import cn.tonglu.app.data.ai.AiChat
+import cn.tonglu.app.data.ai.AiAccountException
+import cn.tonglu.app.data.ai.AiAccountStore
+import cn.tonglu.app.data.ai.AiTurn
 import cn.tonglu.app.data.focus.PomodoroController
 import cn.tonglu.app.data.listening.PracticeStore
 import cn.tonglu.app.data.listening.QuestionAttempt
@@ -99,7 +99,7 @@ internal fun LearningPlanPane(
     @Suppress("UNUSED_PARAMETER") bankTitles: List<String>,
     bookName: String?,
     onClose: () -> Unit,
-    /** 有 Key 时可选：调用方给一个「拿建议文本」的挂起函数；无 Key 传 null（本屏会自己走 EnglishAi 通道）。 */
+    /** 有 Key 时可选：调用方给一个「拿建议文本」的挂起函数；无 Key 传 null（本屏会自己走 AiChat 通道）。 */
     aiSuggest: (suspend () -> String)? = null,
 ) {
     val context = LocalContext.current
@@ -131,7 +131,7 @@ internal fun LearningPlanPane(
     // 从任务点进「做题」的题组 id；null = 没开。
     var openBankId by rememberSaveable(owner) { mutableStateOf<String?>(null) }
     var catalogOpen by rememberSaveable(owner) { mutableStateOf(false) }
-    val aiReady = remember { EnglishAiStore(context).load().ready() }
+    val aiReady = remember { AiAccountStore(context).load().ready() }
     // 关联专注：root 的番茄钟核心 API（契约见 work/pomodoro-core/CONTRACT.md）。
     // C 只发起与提示，不画计时 UI —— 阶段/轮次/剩余时间全部归 root 的状态机与浮层。
     val pomodoro = remember { PomodoroController.get(context) }
@@ -224,9 +224,9 @@ internal fun LearningPlanPane(
                     val text = try {
                         if (aiSuggest != null) aiSuggest()
                         else {
-                            val config = EnglishAiStore(context).load()
-                            if (!config.ready()) throw EnglishAiException("还没有配置 AI，先在「AI 设置」里填好。")
-                            EnglishAi.chat(config, listOf(EnglishAiTurn("user", PlanDraft.aiPrompt(banks))),
+                            val config = AiAccountStore(context).load()
+                            if (!config.ready()) throw AiAccountException("还没有配置 AI，先在「AI 设置」里填好。")
+                            AiChat.chat(config, listOf(AiTurn("user", PlanDraft.aiPrompt(banks))),
                                 maxTokens = 500, temperature = 0.4)
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }

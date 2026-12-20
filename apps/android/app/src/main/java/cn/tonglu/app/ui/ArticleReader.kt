@@ -232,7 +232,7 @@ internal fun ArticleReader(article: LearningArticle, store: ReadingStore, favori
      */
     onReadingSeconds: (Int) -> Unit = {},
     /** B5 A2：范围问答。回调给「选段内容 + 给人看的标题」，由上层弹面板。 */
-    onAskAiScope: ((cn.tonglu.app.data.english.AiScope, String) -> Unit)? = null,
+    onAskAiScope: ((cn.tonglu.app.data.ai.AiScope, String) -> Unit)? = null,
     onTranslate: (suspend (String?, List<String>) -> LearningBlockTranslation)? = null,
     /**
      * 精读：把正文里被点的**段落范围**冒泡给上层。
@@ -337,7 +337,7 @@ private fun ArticleReaderPage(article: LearningArticle, store: ReadingStore, fav
     onChapter: (ReaderDocument) -> Unit, chapterLoading: Boolean, onDocumentLink: (String) -> Boolean,
     initialAnchor: String?, initialIndex: Int, onAiSearch: () -> Unit,
     rootId: String, documentPath: String, onLibraryChanged: () -> Unit,
-    onAskAiScope: ((cn.tonglu.app.data.english.AiScope, String) -> Unit)? = null,
+    onAskAiScope: ((cn.tonglu.app.data.ai.AiScope, String) -> Unit)? = null,
     onTranslate: (suspend (String?, List<String>) -> LearningBlockTranslation)? = null,
     onReadingSelection: ((ReaderParagraphSelection) -> Unit)? = null,
     /** 宿主浮层内容槽；见 [ArticleReader] 上同名参数的说明。 */
@@ -703,7 +703,7 @@ private fun ArticleReaderPage(article: LearningArticle, store: ReadingStore, fav
                         onAskSection = onAskAiScope?.let { ask -> {
                             val title = currentHeading?.title ?: article.title
                             val body = currentSectionText(contentKey, nodes, currentHeading?.nodeIndex ?: -1)
-                            ask(cn.tonglu.app.data.english.EnglishAiScopes.selection(article.title, body),
+                            ask(cn.tonglu.app.data.ai.AiScopes.selection(article.title, body),
                                 title)
                         } })
                     if (chapterLoading) LinearProgressIndicator(Modifier.fillMaxWidth())

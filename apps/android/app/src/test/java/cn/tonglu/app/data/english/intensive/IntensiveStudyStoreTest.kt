@@ -1,5 +1,6 @@
 package cn.tonglu.app.data.english.intensive
 
+import cn.tonglu.app.data.ai.AiAccountConfig
 import cn.tonglu.app.data.english.*
 import cn.tonglu.app.data.english.reading.*
 import kotlinx.coroutines.*
@@ -9,7 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 class IntensiveStudyStoreTest {
-    private val config = EnglishAiConfig("local", "http://127.0.0.1:11434/v1", "test-model", "fixture-only")
+    private val config = AiAccountConfig("local", "http://127.0.0.1:11434/v1", "test-model", "fixture-only")
     private class MemoryDao : ReadingAnalysisDao {
         val rows = ConcurrentHashMap<String, StoredReadingHistory>()
         override suspend fun history(owner: String) = rows.values.filter { it.owner == owner }.sortedByDescending { it.createdAt }

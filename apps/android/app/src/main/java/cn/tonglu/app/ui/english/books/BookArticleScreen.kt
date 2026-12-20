@@ -19,8 +19,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.LearningArticle
 import cn.tonglu.app.data.ReadingLibrary
-import cn.tonglu.app.data.english.EnglishAiException
-import cn.tonglu.app.data.english.EnglishAiStore
+import cn.tonglu.app.data.ai.AiAccountException
+import cn.tonglu.app.data.ai.AiAccountStore
 import cn.tonglu.app.data.english.books.BookArticleCoverage
 import cn.tonglu.app.data.english.books.BookArticleDraft
 import cn.tonglu.app.data.english.books.BookArticleGenerator
@@ -125,12 +125,12 @@ fun BookArticleScreen(owner: String, book: PersonalWordBook, onClose: () -> Unit
         scope.launch {
             generating = true; notice = null; savedNotice = null; viewingSavedId = null; savedRecord = null
             try {
-                val config = EnglishAiStore(context).load()
+                val config = AiAccountStore(context).load()
                 val result = BookArticleGenerator.generate(config, chosen, level, BookArticleGenerator.lengths[lengthLabel]!!)
                 draft = result
                 coverage = BookArticleGenerator.coverage(result, chosen)
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-            catch (configError: EnglishAiException) { notice = configError.message ?: "AI 配置或请求失败，请检查 AI 设置。" }
+            catch (configError: AiAccountException) { notice = configError.message ?: "AI 配置或请求失败，请检查 AI 设置。" }
             catch (cause: Exception) { notice = cause.message ?: "生成失败，稍后重试。" }
             finally { generating = false }
         }

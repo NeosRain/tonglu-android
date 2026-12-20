@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui.english.intensive
 
+import cn.tonglu.app.data.ai.AiAccountStore
+import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -44,7 +46,7 @@ internal fun ReadingHistoryScreen(owner: String, onClose: () -> Unit, articleKey
     sentenceId: String? = null, initialFavorites: Boolean = false) {
     val context = LocalContext.current
     val store = remember(owner) { IntensiveStudyStore(context, owner) }
-    val aiStore = remember { EnglishAiStore(context) }
+    val aiStore = remember { AiAccountStore(context) }
     var config by remember { mutableStateOf(aiStore.load()) }
     var aiSettings by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -161,5 +163,5 @@ internal fun ReadingHistoryScreen(owner: String, onClose: () -> Unit, articleKey
             }
         }
     }
-    if (aiSettings) EnglishAiSettingsDialog(aiStore, config, onSaved = { config = it }, onDismiss = { aiSettings = false })
+    if (aiSettings) AiAccountSettingsDialog(aiStore, config, onSaved = { config = it }, onDismiss = { aiSettings = false })
 }

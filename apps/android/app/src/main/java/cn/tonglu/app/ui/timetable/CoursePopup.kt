@@ -117,6 +117,7 @@ internal fun CourseDetailDialog(
     val course = selection.course
     var afterClose by remember { mutableStateOf<(() -> Unit)?>(null) }
     var showClassNotes by remember { mutableStateOf(false) }
+    var showBanks by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(selection.startsWithDelete) }
     val week = deletionWeek?.takeIf(course::activeInWeek)
     var deleteScope by remember(week) { mutableStateOf(
@@ -130,7 +131,7 @@ internal fun CourseDetailDialog(
         { ClassNotesDialog(course, relatedCourses) { showClassNotes = false } }
     } else null
     CoursePopup(selection.origin, onDismiss = { onDismiss(); afterClose?.invoke() },
-        courseHeader = accent, dismissEnabled = !showClassNotes, foreground = foreground) { close ->
+        courseHeader = accent, dismissEnabled = !showClassNotes && !showBanks, foreground = foreground) { close ->
         Column(Modifier.fillMaxWidth().background(accent).padding(22.dp)) {
             Text(course.name, color = courseInk, fontSize = 22.sp, lineHeight = 29.sp,
                 fontWeight = FontWeight.SemiBold, maxLines = 4,
@@ -194,6 +195,7 @@ internal fun CourseDetailDialog(
             CourseDetailField("上课周次", if (course.weeks.isNotEmpty()) WeekSpec.describe(course.weeks)
                 else "${course.startWeek}–${course.endWeek} 周")
             CourseBooksLink(course.name)
+            TextButton(onClick = { showBanks = true }) { Text("刷题", color = AppColors.Accent) }
         }
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -210,6 +212,13 @@ internal fun CourseDetailDialog(
             if (onEdit != null) TextButton(onClick={afterClose={onEdit(course)};close()}) { Text("编辑",color=AppColors.Accent) }
             Spacer(Modifier.weight(1f))
             TextButton(onClick = close) { Text("完成", color = AppColors.Accent) }
+        }
+    }
+    if (showBanks) {
+        val model = androidx.lifecycle.viewmodel.compose.viewModel<cn.tonglu.app.data.AppViewModel>()
+        val owner = cn.tonglu.app.data.SessionStore.currentOwner(androidx.compose.ui.platform.LocalContext.current)
+        cn.tonglu.app.ui.learning.CourseBankScreen(owner, course.name, model.learning::schedulePracticeSync) {
+            showBanks = false
         }
     }
 }

@@ -21,8 +21,8 @@ import cn.tonglu.app.data.ReadingProgressRecord
 import cn.tonglu.app.data.ReadingPutResponse
 import cn.tonglu.app.data.ReadingSnapshotDto
 import cn.tonglu.app.data.SessionExpiredException
-import cn.tonglu.app.data.english.EnglishAiConfig
-import cn.tonglu.app.data.english.EnglishAiException
+import cn.tonglu.app.data.ai.AiAccountConfig
+import cn.tonglu.app.data.ai.AiAccountException
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -82,7 +82,7 @@ class LearningSyncControllerTest {
                 listOf(LearningExcerpt("甲", "摘录一"), LearningExcerpt("乙", "摘录二"), LearningExcerpt("丙", "摘录三")),
                 strategy = "",
             )
-        }.exceptionOrNull() as EnglishAiException
+        }.exceptionOrNull() as AiAccountException
 
         assertEquals("回答的引用无法在资料中核实，请重试", error.message)
     }
@@ -165,7 +165,7 @@ class LearningSyncControllerTest {
 
     private class Fixture(scope: TestScope) {
         var session: LocalSession? = account("a")
-        var config = EnglishAiConfig()
+        var config = AiAccountConfig()
         var modelResponse: String? = null
         val remote = FakeRemote()
         val cursors = mutableMapOf<String, Long>()
@@ -251,7 +251,7 @@ class LearningSyncControllerTest {
     }
 
     private companion object {
-        val configuredModel = EnglishAiConfig(presetId = "local", baseUrl = "http://localhost", model = "test-model")
+        val configuredModel = AiAccountConfig(presetId = "local", baseUrl = "http://localhost", model = "test-model")
 
         fun account(id: String) = LocalSession(
             token = "test-token",
