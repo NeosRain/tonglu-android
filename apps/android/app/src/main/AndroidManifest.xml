@@ -197,7 +197,9 @@
         <!-- 系统桌面通过这个 receiver 认识小部件。exported=true 是**必须的** ——
              外面是系统桌面进程，不是我们自己的进程。
              🔴 meta-data 里的 android.appwidget.provider 必须指向 our 那份 XML，
-             漏了或名字写错，表现是「桌面添加小部件列表里根本找不到它」，编译却完全正常。 -->
+             漏了或名字写错，表现是「桌面添加小部件列表里根本找不到它」，编译却完全正常。
+             🔴 不要加 <meta-data android:name="miuiWidget">：它会把小部件交给小米服务端审核的列表，
+             没过小米审核的应用在 HyperOS 桌面「添加小组件」里会整个消失（issue #063）。 -->
         <receiver
             android:name=".widget.TodayWidgetReceiver"
             android:exported="true"
@@ -208,7 +210,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_widget_info" />
-            <meta-data android:name="miuiWidget" android:value="true" />
         </receiver>
 
         <!-- ===== 桌面小部件：日历（2026-10-16 拆分小组件）===== -->
@@ -223,7 +224,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/calendar_widget_info" />
-            <meta-data android:name="miuiWidget" android:value="true" />
         </receiver>
 
         <!-- ===== 桌面小部件：完整课表（整周网格）===== -->
@@ -238,7 +238,6 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/week_widget_info" />
-            <meta-data android:name="miuiWidget" android:value="true" />
         </receiver>
 
         <!-- 小部件自己的刷新闹钟（到点重画 + 排下一次）。exported=false：

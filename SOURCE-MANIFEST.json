@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "91eed85381c7c449d2386a21650a76f05bb758f1",
+  "sourceCommit": "409dabfcdc967eee5975601bfcff6be37bc69299",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26576,
-      "sha256": "d25949231476bfc31dff5b8b7983bd1248cb97338322c8fec9946e6fb3d54c49"
+      "sha256": "ce4d2b89d3c58c4a06aa576bd97a9b78ef3bc0d4becd64316f79b50cadc7a680"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -181,8 +181,8 @@
     },
     {
       "path": "apps/android/app/src/main/AndroidManifest.xml",
-      "bytes": 14322,
-      "sha256": "8b992c729d13bf9ab6095a8281b765b731fe1319ee78942f346b5ca5aa1f2caf"
+      "bytes": 14345,
+      "sha256": "79e26644687abd8d666e3e0d4865dcbda85471535c95900261e4519e7f0683e6"
     },
     {
       "path": "apps/android/app/src/main/artwork/README.md",
