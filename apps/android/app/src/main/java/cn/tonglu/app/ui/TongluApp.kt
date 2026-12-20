@@ -52,6 +52,7 @@ import cn.tonglu.app.ui.diary.DiaryNavigation
 import cn.tonglu.app.ui.diary.DiaryPage
 import cn.tonglu.app.ui.diary.rememberDiaryState
 import cn.tonglu.app.ui.learning.LearningScreen
+import cn.tonglu.app.ui.learning.QuizFloor
 import cn.tonglu.app.ui.map.CampusMapScreen
 import cn.tonglu.app.ui.focus.PomodoroUi
 import cn.tonglu.app.ui.tools.AllToolsScreen
@@ -772,6 +773,11 @@ private fun TongluAppContent(
         selectMainTab(MainTab.Home)
     }
     var learningTool by rememberSaveable { mutableStateOf<ToolDestination.Page?>(null) }
+    var pulledQuizFloor by rememberSaveable { mutableStateOf(false) }
+    fun openQuizFloor(pulled: Boolean) {
+        pulledQuizFloor = pulled
+        learningTool = ToolDestination.Page.Questions
+    }
     var englishRoute by rememberSaveable { mutableStateOf<String?>(null) }
     var showCourseNotes by rememberSaveable { mutableStateOf(false) }
     var courseNotesFromStorage by rememberSaveable { mutableStateOf(false) }
@@ -827,8 +833,9 @@ private fun TongluAppContent(
                 }
                 ToolDestination.Page.Library, ToolDestination.Page.PersonalLibrary,
                 ToolDestination.Page.ResumeReading, ToolDestination.Page.English -> learningTool = destination
-                ToolDestination.Page.Questions, ToolDestination.Page.StudyPlan -> {
-                    englishRoute = if (destination == ToolDestination.Page.Questions) "questions" else "plan"
+                ToolDestination.Page.Questions -> openQuizFloor(false)
+                ToolDestination.Page.StudyPlan -> {
+                    englishRoute = "plan"
                     learningTool = ToolDestination.Page.English
                 }
                 ToolDestination.Page.CourseNotes -> showCourseNotes = true
@@ -1171,6 +1178,9 @@ private fun TongluAppContent(
                         onOpenScores = { openSchoolFeature(SchoolFeature.SCORE) { showScores = true } },
                         onTimetableAppearance = timetableAppearance?.let { { timetableAppearanceOpen = true } },
                         examStore = examStore,
+                        quizOwner = diaryOwner,
+                        quizHomeVisible = learningTool == null,
+                        openQuizFloor = ::openQuizFloor,
                         timetableRequest = timetableRequest,
                         timetableCourseId = timetableCourseId,
                         highlights = highlights,
@@ -1522,6 +1532,9 @@ private fun TongluAppContent(
     }
     val closeLearningTool: () -> Unit = { closeLayer { learningTool = null } }
     when (val destination = learningTool) {
+        ToolDestination.Page.Questions -> key(diaryOwner) {
+            QuizFloor(diaryOwner, examStore, pulledQuizFloor, viewModel.learning::schedulePracticeSync, closeLearningTool)
+        }
         ToolDestination.Page.Library, ToolDestination.Page.ResumeReading -> OverlayLayerHost(onClose = closeLearningTool) { requestClose ->
             learningScreen(destination, requestClose)
         }

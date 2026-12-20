@@ -1,11 +1,13 @@
 package cn.tonglu.app.ui.pullrefresh
 
 internal enum class PullSource { Finger, Inertia }
+internal enum class PullRelease { None, Refresh, Floor }
 
 internal class PullRefreshMachine<Quote>(
     private val triggerPx: Float,
     private val heightPx: Float,
     initialQuote: Quote? = null,
+    private val floorTriggerPx: Float? = null,
 ) {
     data class State<Quote>(
         val offsetPx: Float,
@@ -19,6 +21,7 @@ internal class PullRefreshMachine<Quote>(
     private enum class Gesture { Idle, Pulling, Pushing, Cancelled }
 
     private var gesture = Gesture.Idle
+    private var crossedFloor = false
     private var offsetPx = 0f
         set(value) {
             field = value
@@ -44,7 +47,9 @@ internal class PullRefreshMachine<Quote>(
         if (source != PullSource.Finger || gesture == Gesture.Cancelled || deltaPx == 0f) return 0f
         val previous = offsetPx
         val movement = if (deltaPx > 0f) deltaPx * 0.5f else deltaPx
-        offsetPx = (previous + movement).coerceIn(0f, heightPx)
+        val limit = if (floorTriggerPx != null && deadlineMillis == null) floorTriggerPx * 1.3f else heightPx
+        offsetPx = (previous + movement).coerceIn(0f, limit)
+        if (floorTriggerPx != null && offsetPx >= floorTriggerPx) crossedFloor = true
         if (offsetPx != previous) {
             reading = false
             gesture = if (deltaPx > 0f) Gesture.Pulling else Gesture.Pushing
@@ -53,28 +58,37 @@ internal class PullRefreshMachine<Quote>(
     }
 
     /** 返回 true 时同时发起页面刷新与一言请求。 */
-    fun release(nowMillis: Long): Boolean {
+    fun release(nowMillis: Long): Boolean = releaseAction(nowMillis) == PullRelease.Refresh
+
+    fun releaseAction(nowMillis: Long): PullRelease {
+        val returnedFromFloor = crossedFloor
+        crossedFloor = false
         if (gesture == Gesture.Idle || gesture == Gesture.Cancelled) {
             gesture = Gesture.Idle
-            return false
+            return PullRelease.None
         }
         val pulling = gesture == Gesture.Pulling
         gesture = Gesture.Idle
         if (deadlineMillis != null) {
             offsetPx = if (pulling) heightPx else 0f
-            return false
+            return PullRelease.None
         }
-        if (!pulling || offsetPx < triggerPx) {
+        if (floorTriggerPx != null && offsetPx >= floorTriggerPx) {
             offsetPx = 0f
-            return false
+            return PullRelease.Floor
+        }
+        if ((!pulling && !returnedFromFloor) || offsetPx < triggerPx) {
+            offsetPx = 0f
+            return PullRelease.None
         }
         offsetPx = heightPx
         deadlineMillis = nowMillis + 10_000L
-        return true
+        return PullRelease.Refresh
     }
 
     fun cancelGesture() {
         if (state.dragging) offsetPx = 0f
+        crossedFloor = false
         gesture = Gesture.Cancelled
     }
 

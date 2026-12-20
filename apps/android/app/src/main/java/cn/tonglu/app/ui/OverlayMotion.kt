@@ -265,6 +265,9 @@ enum class OverlayEnter {
 
     /** 整页从屏幕右边缘推入；过渡期间左边缘带圆角，到位后恢复全屏方形。 */
     Right,
+
+    /** 首页下拉进入刷题室，返回时向上收起。 */
+    Top,
 }
 
 /** Navigation flows can choose one direction without changing other overlays' existing defaults. */
@@ -1231,7 +1234,7 @@ fun Modifier.overlayMotion(
                 val s = 1f - (1f - e) * 0.02f
                 scaleX = s
                 scaleY = s
-                translationY = (1f - e) * size.height
+                translationY = (1f - e) * size.height * if (enter == OverlayEnter.Top) -1f else 1f
             }
             if (enter != OverlayEnter.Right) applyEdgeBack(if (state.predictive) edgeProgress.value else 0f, state.edge.fromLeft)
         }

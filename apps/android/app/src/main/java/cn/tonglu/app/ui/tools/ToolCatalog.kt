@@ -51,7 +51,7 @@ internal data class ToolEntry(
 }
 
 internal object ToolCatalog {
-    val allTools = ToolEntry(ToolDestination.Page.AllTools, "全部工具", Icons.Outlined.Apps, ToolGroup.Campus)
+    val allTools = ToolEntry(ToolDestination.Page.AllTools, "全部", Icons.Outlined.Apps, ToolGroup.Campus)
     val classroom = ToolEntry(ToolDestination.Page.EmptyClassroom, "空教室", Icons.Outlined.MeetingRoom, ToolGroup.Campus)
     fun classroomMatch(query: String): Boolean {
         val keyword = query.trim()
@@ -68,7 +68,7 @@ internal object ToolCatalog {
         CampusServices.all.first { it.id == CampusServices.BOOKS }.toTool(),
         ToolEntry(ToolDestination.Page.Library, "书库", Icons.Outlined.LocalLibrary, ToolGroup.Study),
         ToolEntry(ToolDestination.Page.English, "英语", Icons.Outlined.Translate, ToolGroup.Study),
-        ToolEntry(ToolDestination.Page.Questions, "题库", Icons.Outlined.Quiz, ToolGroup.Study),
+        ToolEntry(ToolDestination.Page.Questions, "刷题", Icons.Outlined.Quiz, ToolGroup.Study),
         ToolEntry(ToolDestination.Page.StudyPlan, "学习计划", Icons.Outlined.EventNote, ToolGroup.Study),
         ToolEntry(ToolDestination.Page.CourseNotes, "课堂笔记", Icons.Outlined.EditNote, ToolGroup.Study),
         ToolEntry(ToolDestination.Page.Pomodoro, "番茄钟", Icons.Outlined.Timer, ToolGroup.Study),

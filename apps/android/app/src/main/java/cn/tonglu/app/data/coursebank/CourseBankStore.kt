@@ -51,10 +51,28 @@ internal class CourseBankStore(context: Context, val owner: String) {
         saved
     }
 
-    suspend fun downloads(course: String): List<SavedBank> = withContext(Dispatchers.IO) {
-        val key = courseKeyOf(course)
-        preferences.all.filter { it.key.startsWith("bank:") && it.value == key }.keys.mapNotNull {
-            val id = it.removePrefix("bank:")
+    fun downloadedIds(course: String? = null): Set<String> {
+        val key = course?.let(::courseKeyOf)
+        return preferences.all.filter { it.key.startsWith("bank:") && (key == null || it.value == key) }
+            .keys.mapTo(mutableSetOf()) { it.removePrefix("bank:") }
+    }
+
+    var lastPractice: LastPractice?
+        get() = preferences.getString("lastPractice", null)?.let { gson.fromJson(it, LastPractice::class.java) }
+        set(value) { preferences.edit().putString("lastPractice", value?.let { gson.toJson(it) }).apply() }
+
+    private fun examKey(info: CourseBankInfo) = "mock:${info.id}:${info.sha256}"
+
+    fun mockExam(info: CourseBankInfo) = preferences.getString(examKey(info), null)?.let {
+        gson.fromJson(it, MockExam::class.java)
+    }
+
+    fun saveExam(info: CourseBankInfo, exam: MockExam?) {
+        preferences.edit().putString(examKey(info), exam?.let { gson.toJson(it) }).apply()
+    }
+
+    suspend fun downloads(course: String? = null): List<SavedBank> = withContext(Dispatchers.IO) {
+        downloadedIds(course).mapNotNull { id ->
             try {
                 gson.fromJson(file(id).readFully().decodeToString(), SavedBank::class.java)
             } catch (e: java.io.IOException) {
@@ -70,6 +88,8 @@ internal class CourseBankStore(context: Context, val owner: String) {
     suspend fun delete(id: String) {
         api.deleteCourseBank(bearer, id)
         withContext(Dispatchers.IO) { file(id).delete() }
+        if (lastPractice?.bankId == id) lastPractice = null
+        preferences.all.keys.filter { it.startsWith("mock:$id:") }.forEach { preferences.edit().remove(it).apply() }
         preferences.edit().remove("bank:$id").remove("edit:$id").remove("favorites:$id").apply()
     }
 

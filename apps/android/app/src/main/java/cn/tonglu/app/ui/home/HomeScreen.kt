@@ -50,6 +50,9 @@ import cn.tonglu.app.data.exam.ExamSettings
 import cn.tonglu.app.data.exam.ExamSubjects
 import cn.tonglu.app.ui.*
 import cn.tonglu.app.ui.community.CommunityResource
+import cn.tonglu.app.ui.learning.FloorHint
+import cn.tonglu.app.ui.learning.FloorPreview
+import cn.tonglu.app.ui.learning.rememberFloorOverview
 import cn.tonglu.app.ui.tools.HomeToolShortcuts
 import cn.tonglu.app.ui.tools.ToolCatalog
 import cn.tonglu.app.ui.tools.ToolTile
@@ -94,6 +97,9 @@ internal fun HomeScreen(
     backdrop: LayerBackdrop? = null,
     active: Boolean = true,
     examStore: cn.tonglu.app.data.exam.ExamStore,
+    quizOwner: String,
+    quizHomeVisible: Boolean,
+    openQuizFloor: (Boolean) -> Unit,
     // 成绩入口从学习页搬到首页（用户要求：成绩属于首页）；plan/56 §2.4 再降为周课表标题旁的「成绩 ›」。
     onOpenScores: () -> Unit = {},
     onTimetableAppearance: (() -> Unit)? = null,
@@ -272,7 +278,11 @@ internal fun HomeScreen(
         (Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled())
     val listState = rememberLazyListState()
     val classroomVisible by remember(listState) {
-        derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == HomeWidgetId.Classroom.key } }
+        derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo.any {
+                it.key == HomeWidgetId.Classroom.key || it.key == HomeWidgetId.Context.key
+            }
+        }
     }
     val classroomStatus = schools?.access(SchoolFeature.CLASSROOM)?.label ?: "暂无可用数据".takeUnless { school.usesLiaodongData() }
     val classroomActive = active && classroomStatus == null && (classroomVisible || widgetShopOpen)
@@ -280,9 +290,12 @@ internal fun HomeScreen(
     val freeRooms = freeRoomsState.count.takeIf { classroomStatus == null }
     val quote = rememberPullRefreshQuote()
     val exam = rememberHomeExam(examStore)
-    val inlineExam = layout.inlineExam && !editingWidgets
+    val events by examStore.events.collectAsStateWithLifecycle()
+    val contextExams = if (ExamSettings.enabledState) events else emptyList()
+    val canMap = schools?.access(SchoolFeature.MAP)?.canOpen == true
     val renderedKeys = layout.visibleKeys.filterNot {
-        it == HomeWidgetId.Exams.key && (inlineExam || !ExamSettings.enabledState && !editingWidgets)
+        (it == HomeWidgetId.Exams.key && !ExamSettings.enabledState && !editingWidgets) ||
+            (it == HomeWidgetId.Classroom.key && classroomStatus != null)
     }
     val movable = renderedKeys.mapNotNull { HomeWidgetId.fromKey(it) }
     val closeShop = { onWidgetShopChange(false) }
@@ -306,33 +319,18 @@ internal fun HomeScreen(
     }
 
     val widgets = listOf(
-        HomeWidget(HomeWidgetId.Today, preview = {
-            val schedule = rememberTodaySchedule(scheduleState.courses, scheduleState.termStart)
-            val course = when (val focus = schedule.focus) {
-                is TodayScheduleFocus.Today -> focus.course
-                is TodayScheduleFocus.Tomorrow -> focus.firstCourse
-                TodayScheduleFocus.NoCourseToday -> null
-            }
-            WidgetPreview(course?.name ?: schedule.holiday?.name ?: if (scheduleState.courses.isEmpty()) "还没导入课表" else "暂无待上课程",
-                course?.timeText()?.takeIf { it.isNotBlank() } ?: ScheduleText.todayLabel())
+        HomeWidget(HomeWidgetId.Context, preview = {
+            val first = rememberContextPages(scheduleState.courses, scheduleState.termStart, contextExams, freeRooms).firstOrNull()
+            WidgetPreview(first?.title ?: "此刻暂无提醒", first?.hint)
         }) { source ->
-            TodayClassesCard(
-                courses = scheduleState.courses,
-                semesterFinished = scheduleState.currentWeek != null && lastCourseWeek != null && scheduleState.currentWeek > lastCourseWeek,
-                termStart = scheduleState.termStart,
-                busy = busy,
-                onImport = { source.launch(onImport) },
-                onAdd = { source.launch(onAdd) },
-                onEditCourse = { course -> source.launch { onEditCourse(course) } },
-                deletionWeek = scheduleState.currentWeek,
-                onDeleteCourse = deleteCourse,
-                importActions = importActions,
-            ) {
-                if (inlineExam && exam != null) {
-                    HorizontalDivider(Modifier.padding(top = 6.dp), color = AppColors.Divider)
-                    ExamCountdownSection(exam, Modifier.launchClickable(exam.id, 12.dp) {
-                        openWidgetTool(HomeWidgetId.Exams)
-                    })
+            val pages = rememberContextPages(scheduleState.courses, scheduleState.termStart, contextExams, freeRooms)
+            if (pages.isEmpty()) {
+                HomeWidgetPanel {
+                    WidgetPreview(if (scheduleState.courses.isEmpty()) "还没导入课表" else "此刻暂无提醒")
+                }
+            } else {
+                ContextCard(pages, canMap) { destination ->
+                    source.launch { onOpenTool(ToolCatalog.entries.first { it.destination == destination }) }
                 }
             }
         },
@@ -374,7 +372,7 @@ internal fun HomeScreen(
             HomeCommunityHighlights(highlights, { post -> source.launch { onOpenPost(post) } }, onOpenCommunity)
         },
         HomeWidget(HomeWidgetId.Tools, preview = {
-            WidgetPreview((shortcuts + ToolCatalog.classroom + ToolCatalog.allTools).joinToString(" · ") { it.title })
+            WidgetPreview((shortcuts + ToolCatalog.allTools).joinToString(" · ") { it.title })
         }) { source ->
             HomeToolShortcuts(shortcuts, { tool ->
                 openHomeShortcut(tool.destination, LaunchOrigin, source.capture()) { onOpenTool(tool) }
@@ -401,7 +399,7 @@ internal fun HomeScreen(
             if (diaryData != null) DiaryHomeCard(diaryData, diaryNow) { route -> source.launch { onOpenDiary(route) } }
             else HomeWidgetPanel { WidgetPreview("灵感与计划", "计划读取中") }
         },
-    ).associateBy { it.id.key }
+    ).filterNot { it.id == HomeWidgetId.Classroom && classroomStatus != null }.associateBy { it.id.key }
 
     // 首页下拉刷新只重查实时数据；课表本身仍读本机状态。
     val navigationPadding = LocalMainNavigationBottomPadding.current
@@ -421,27 +419,32 @@ internal fun HomeScreen(
             closeShop()
         },
     )
+    val floor = rememberFloorOverview(quizOwner, examStore, epochDay, active && quizHomeVisible)
+    val hintHeight = if (editingWidgets) 0.dp else 34.dp
     HomeWidgetShopHost(widgetShopOpen, shopDragging, widgets.values.toList(), layout, dragSession,
         onAdd = { id -> updateLayout { it.add(id) } }, onClose = closeShop,
     ) {
         PullRefreshQuote(onRefresh = { if (classroomActive) freeRoomsState.refresh() }, quoteState = quote,
+            onFloor = if (editingWidgets) null else ({ openQuizFloor(true) }),
+            showFloorGuide = active && quizHomeVisible && !widgetShopOpen,
+            floorPreview = { FloorPreview(floor, it) },
             topInset = topInset, modifier = Modifier.fillMaxSize()
                 .topEdgeFade(topInset)) {
             val schoolVisitor = schools?.postRestriction != null
             LazyColumn(
                 modifier = Modifier.fillMaxSize().drawWithContent {
                     val top = homeClipTop(safeTop.toPx(), topInset.toPx(), headerHidden())
-                    clipRect(top = top) { this@drawWithContent.drawContent() }
+                    clipRect(top = top + hintHeight.toPx()) { this@drawWithContent.drawContent() }
                 }
                     // 先记录完整列表给玻璃取样，外层仍裁掉顶栏下面的原始文字。
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                     .then(dropTarget),
                 state = listState,
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset, bottom = LocalMainNavigationBottomPadding.current),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset + hintHeight, bottom = LocalMainNavigationBottomPadding.current),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (schoolVisitor) item(key = "school_visitor") { SchoolVisitorBanner() }
-                if (ToolCatalog.classroomMatch(search)) item(key = "classroom_search_result") {
+                if (classroomStatus == null && ToolCatalog.classroomMatch(search)) item(key = "classroom_search_result") {
                     ToolTile(ToolCatalog.classroom, onOpenTool, Modifier.widthIn(min = 72.dp))
                 }
                 holidayToday?.let { span -> item { HolidayBanner(span) } }
@@ -505,7 +508,7 @@ internal fun HomeScreen(
                                         scope.launch {
                                             try {
                                                 savedLayout = widgetStore.update {
-                                                    HomeWidgetLayout.restore(reordered.order, it.hidden, reordered.separateExam)
+                                                    HomeWidgetLayout.restore(reordered.order, it.hidden)
                                                 }
                                             } catch (error: IOException) {
                                                 Log.w("HomeWidgets", "小组件顺序保存失败", error)
@@ -541,6 +544,9 @@ internal fun HomeScreen(
                     }
                 }
             }
+            if (!editingWidgets) FloorHint(floor, Modifier.fillMaxWidth().padding(horizontal = 12.dp)
+                .offset { androidx.compose.ui.unit.IntOffset(0, homeClipTop(safeTop.toPx(), topInset.toPx(), headerHidden()).toInt()) }
+                .height(hintHeight).launchClickable("quiz-floor", 12.dp) { openQuizFloor(false) })
             if (!fullscreenTimetable) {
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
                     .padding(bottom = LocalMainNavigationBottomPadding.current))

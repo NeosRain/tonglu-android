@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -58,6 +59,8 @@ import cn.tonglu.app.data.Hitokoto
 import cn.tonglu.app.data.HitokotoQuote
 import cn.tonglu.app.data.HitokotoStore
 import cn.tonglu.app.ui.pullrefresh.PullRefreshMachine
+import cn.tonglu.app.ui.pullrefresh.PullRelease
+import cn.tonglu.app.ui.learning.claimFloorGuide
 import cn.tonglu.app.ui.pullrefresh.PullSource
 import cn.tonglu.app.ui.pullrefresh.quoteReadingMillis
 import kotlinx.coroutines.CancellationException
@@ -138,6 +141,9 @@ internal fun PullRefreshQuote(
     modifier: Modifier = Modifier,
     idleHint: String = "下拉换一条",
     quoteState: PullRefreshQuoteState = rememberPullRefreshQuote(),
+    onFloor: (() -> Unit)? = null,
+    showFloorGuide: Boolean = false,
+    floorPreview: @Composable (Boolean) -> Unit = {},
     content: @Composable BoxScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -148,8 +154,10 @@ internal fun PullRefreshQuote(
     val basePx = with(density) { (topInset + PullTopGap).toPx() }
     val scope = rememberCoroutineScope()
     val refreshPage by rememberUpdatedState(onRefresh)
-    val machine = remember(quoteState, triggerPx, heightPx) {
-        PullRefreshMachine(triggerPx, heightPx, quoteState.current)
+    val openFloor by rememberUpdatedState(onFloor)
+    val floorTriggerPx = if (onFloor != null) with(density) { 156.dp.toPx() } else null
+    val machine = remember(quoteState, triggerPx, heightPx, floorTriggerPx) {
+        PullRefreshMachine(triggerPx, heightPx, quoteState.current, floorTriggerPx)
     }
     var pull by remember(machine) { mutableStateOf(machine.state) }
     var pointerDown by remember(machine) { mutableStateOf(false) }
@@ -157,7 +165,20 @@ internal fun PullRefreshQuote(
         pull.offsetPx,
         if (pull.dragging) snap() else spring(stiffness = Spring.StiffnessMediumLow),
     )
-    val offset = if (pull.dragging) pull.offsetPx else animatedOffset
+    // 引导只驱动画面，不向状态机发送手势。手指落下立即交还控制权。
+    val guide = remember(machine) { Animatable(0f) }
+    LaunchedEffect(machine, showFloorGuide, pointerDown) {
+        guide.snapTo(0f)
+        if (floorTriggerPx == null || !showFloorGuide || pointerDown) return@LaunchedEffect
+        val prefs = context.getSharedPreferences("tonglu_settings", android.content.Context.MODE_PRIVATE)
+        val key = "quiz_floor_shown"
+        if (!claimFloorGuide(prefs.getBoolean(key, false)) { prefs.edit().putBoolean(key, true).apply() })
+            return@LaunchedEffect
+        guide.animateTo(floorTriggerPx, tween(520))
+        delay(700)
+        guide.animateTo(0f, tween(400))
+    }
+    val offset = if (pull.dragging) pull.offsetPx else maxOf(animatedOffset, guide.value)
     var quote by remember(machine) { mutableStateOf(pull.quote) }
     val quoteAlpha by key(quote) {
         var visible by remember { mutableStateOf(quote == null) }
@@ -186,9 +207,10 @@ internal fun PullRefreshQuote(
     }
 
     fun release() {
-        val start = machine.release(SystemClock.elapsedRealtime())
+        val action = machine.releaseAction(SystemClock.elapsedRealtime())
         publish()
-        if (!start) return
+        if (action == PullRelease.Floor) openFloor?.invoke()
+        if (action != PullRelease.Refresh) return
         val deadline = checkNotNull(pull.deadlineMillis)
         sentence?.cancel()
         sentence = scope.launch { quoteState.refresh() }
@@ -289,13 +311,15 @@ internal fun PullRefreshQuote(
             content = content,
         )
 
-        if (offset > 0f || pull.offsetPx > 0f) Column(
+        val reveal = if (floorTriggerPx == null) 0f else
+            ((offset - heightPx) / (floorTriggerPx - heightPx)).coerceIn(0f, 1f)
+        if (reveal < 1f && (offset > 0f || pull.offsetPx > 0f)) Column(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(PullHeight)
                 .offset { IntOffset(0, (basePx + offset - heightPx).roundToInt()) }
-                .alpha((offset / heightPx).coerceIn(0f, 1f))
+                .alpha((offset / heightPx).coerceIn(0f, 1f) * (1f - reveal))
                 .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -335,6 +359,12 @@ internal fun PullRefreshQuote(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+        if (reveal > 0f) {
+            Box(Modifier.fillMaxWidth().offset { IntOffset(0, basePx.roundToInt()) }
+                .height(with(density) { offset.toDp() }).clipToBounds().alpha(reveal)) {
+                floorPreview(reveal >= 1f)
             }
         }
     }

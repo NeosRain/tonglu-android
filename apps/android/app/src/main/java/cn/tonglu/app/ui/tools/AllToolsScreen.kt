@@ -1,8 +1,9 @@
 package cn.tonglu.app.ui.tools
 
+import android.widget.Toast
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -38,7 +40,6 @@ internal fun HomeToolShortcuts(shortcuts: List<ToolEntry>, onOpen: (ToolEntry) -
                 ToolTile(entry, onOpen, Modifier.weight(1f), openingServiceId == entry.id)
             } }
             repeat(ToolCatalog.maxShortcuts - shortcuts.size) { Spacer(Modifier.weight(1f)) }
-            ToolTile(ToolCatalog.classroom, onOpen, Modifier.weight(1f))
             ToolTile(ToolCatalog.allTools, onOpen, Modifier.weight(1f))
         }
         if (request != null) TextButton(onClick = { onOpen(request) }, modifier = Modifier.fillMaxWidth()) {
@@ -59,7 +60,7 @@ internal fun AllToolsScreen(
     var search by rememberSaveable { mutableStateOf("") }
     val searchOrigin = rememberLaunchSource("tools-ai-search", 10.dp, AppColors.ChipIdle)
     val managementOrigin = rememberLaunchSource("manage-entries", 12.dp, AppColors.CanvasOpaque)
-    val classroomMatch = ToolCatalog.classroomMatch(search)
+    val entries = preferences.search(search)
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
             GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
@@ -74,13 +75,19 @@ internal fun AllToolsScreen(
                 value = search,
                 onValueChange = { search = it },
                 onSubmit = {
-                    if (classroomMatch) searchOrigin.launch { onOpen(ToolCatalog.classroom) }
-                    else searchOrigin.launch { onAiSearch(search) }
+                    when {
+                        search.isBlank() -> Unit
+                        entries.isEmpty() -> searchOrigin.launch { onAiSearch(search) }
+                        entries.size == 1 -> searchOrigin.launch { onOpen(entries.single()) }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).launchOrigin(searchOrigin),
-                hint = "找空教室、搜索学习资料或问 AI",
+                hint = "搜索工具或问 AI",
             )
-            val entries = if (classroomMatch) listOf(ToolCatalog.classroom) else preferences.visibleEntries
+            if (entries.isEmpty()) {
+                Text("没找到工具，按回车问 AI", Modifier.padding(16.dp),
+                    color = AppColors.TextSecondary, style = MaterialTheme.typography.bodyMedium)
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
@@ -96,7 +103,23 @@ internal fun AllToolsScreen(
                         items(rows, key = { it.first().id }) { row ->
                             Row(Modifier.fillMaxWidth()) {
                                 row.forEach { entry -> key(entry.id) {
-                                    ToolTile(entry, onOpen, Modifier.weight(1f), openingServiceId == entry.id)
+                                    Box(Modifier.weight(1f)) {
+                                        var expanded by remember { mutableStateOf(false) }
+                                        ToolTile(entry, onOpen, Modifier.fillMaxWidth(), openingServiceId == entry.id,
+                                            onLongClick = { expanded = true })
+                                        val context = LocalContext.current
+                                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                            DropdownMenuItem(
+                                                text = { Text(if (preferences.isShortcut(entry)) "从首页移除" else "固定到首页") },
+                                                onClick = {
+                                                    expanded = false
+                                                    preferences.toggleShortcut(entry)?.let { message ->
+                                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
                                 } }
                                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                             }
@@ -110,7 +133,13 @@ internal fun AllToolsScreen(
 }
 
 @Composable
-internal fun ToolTile(entry: ToolEntry, onOpen: (ToolEntry) -> Unit, modifier: Modifier, opening: Boolean = false) {
+internal fun ToolTile(
+    entry: ToolEntry,
+    onOpen: (ToolEntry) -> Unit,
+    modifier: Modifier,
+    opening: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+) {
     val shape = RoundedCornerShape(12.dp)
     val schools = LocalSchoolNavigation.current
     val status = entry.destination.schoolFeature?.let { schools?.access(it)?.label }
@@ -118,7 +147,8 @@ internal fun ToolTile(entry: ToolEntry, onOpen: (ToolEntry) -> Unit, modifier: M
     val source = rememberLaunchSource(entry.id, 12.dp, tile.fill)
     Column(
         modifier.heightIn(min = 48.dp).clip(shape)
-            .clickable(enabled = !opening, role = Role.Button) { source.launch { onOpen(entry) } }
+            .combinedClickable(enabled = !opening, role = Role.Button, onLongClick = onLongClick,
+                onLongClickLabel = "管理首页快捷入口") { source.launch { onOpen(entry) } }
             .then(if (opening) Modifier.semantics { stateDescription = "打开中" } else Modifier)
             .padding(horizontal = 2.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

@@ -10,7 +10,8 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.CourseDto
-import cn.tonglu.app.ui.home.TodayClassesCard
+import cn.tonglu.app.ui.home.ContextCard
+import cn.tonglu.app.ui.home.rememberContextPages
 
 /** 仅供 debug 验收，课程只在内存中，不读取或写入个人课表。 */
 class TodayPreviewActivity : ComponentActivity() {
@@ -24,8 +25,8 @@ class TodayPreviewActivity : ComponentActivity() {
             MaterialTheme {
                 Surface(color = AppColors.CanvasOpaque) {
                     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
-                        Text("今日卡 · 示例数据", Modifier.padding(bottom = 8.dp))
-                        TodayClassesCard(examples, null, false, false, {}, {}, {}, null, null) {}
+                        Text("首页 · 示例数据", Modifier.padding(bottom = 8.dp))
+                        ContextCard(rememberContextPages(examples, null, emptyList(), 42), mapAvailable = true) {}
                     }
                 }
             }

@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.CampusServices
 import cn.tonglu.app.data.school.SchoolInfo
+import cn.tonglu.app.data.school.featureAvailability
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.tools.ToolCatalog
@@ -37,7 +38,9 @@ internal fun rememberToolPreferences(): ToolPreferences {
 }
 
 internal class ToolPreferences(private val prefs: SharedPreferences, school: SchoolInfo? = null) {
-    val entries = ToolCatalog.entriesFor(school)
+    val entries = ToolCatalog.entriesFor(school).filter { entry ->
+        entry.destination.schoolFeature?.let { school.featureAvailability(it).canOpen } ?: true
+    }
     val websites = ToolCatalog.websitesFor(school)
     private var visibility by mutableStateOf(
         CampusServices.all.associate { it.id to prefs.getBoolean(it.id, it.defaultVisible) },
@@ -48,10 +51,19 @@ internal class ToolPreferences(private val prefs: SharedPreferences, school: Sch
     fun canHide(entry: ToolEntry): Boolean = entry.id in visibility
 
     val visibleEntries: List<ToolEntry> get() = entries.filter(::isVisible)
+
+    fun search(query: String): List<ToolEntry> {
+        val keyword = query.trim()
+        return visibleEntries.filter {
+            it.title.contains(keyword, ignoreCase = true) || (it == ToolCatalog.classroom && ToolCatalog.classroomMatch(keyword))
+        }
+    }
+
+    // 存储沿用共享选择。切校只过滤展示，编辑时不能把当前学校看不见的固定项删掉。
     private val shortcutIds: Set<String> get() {
         val saved = savedShortcuts ?: return visibleEntries.take(ToolCatalog.maxShortcuts).mapTo(linkedSetOf()) { it.id }
         val websites = ToolCatalog.websiteEntries.mapTo(hashSetOf()) { it.id }
-        val visibleIds = visibleEntries.mapTo(hashSetOf()) { it.id }
+        val visibleIds = ToolCatalog.entries.filter(::isVisible).mapTo(hashSetOf()) { it.id }
         return saved.asSequence().filter { visibility[it] != false }.map { id ->
             when (id) {
                 ToolDestination.Page.PersonalLibrary.id, ToolDestination.Page.ResumeReading.id ->
@@ -63,14 +75,14 @@ internal class ToolPreferences(private val prefs: SharedPreferences, school: Sch
     }
     val shortcuts: List<ToolEntry> get() {
         val selected = shortcutIds
-        return visibleEntries.filter { it.id in selected }
+        return visibleEntries.filter { it.id in selected }.take(ToolCatalog.maxShortcuts)
     }
 
-    fun isShortcut(entry: ToolEntry): Boolean = entry == ToolCatalog.classroom || entry.id in shortcutIds
+    fun isShortcut(entry: ToolEntry): Boolean = entry in shortcuts
     fun canPin(entry: ToolEntry): Boolean {
-        if (entry == ToolCatalog.classroom) return false
-        val selected = shortcutIds
-        return entry.id in selected || (isVisible(entry) && selected.size < ToolCatalog.maxShortcuts)
+        if (entry !in entries) return false
+        val selected = shortcuts
+        return entry in selected || (isVisible(entry) && selected.size < ToolCatalog.maxShortcuts)
     }
 
     fun setVisible(entry: ToolEntry, visible: Boolean) {
@@ -87,11 +99,14 @@ internal class ToolPreferences(private val prefs: SharedPreferences, school: Sch
         savedShortcuts = updated
     }
 
-    fun setShortcut(entry: ToolEntry, pinned: Boolean) {
-        if (pinned && !canPin(entry)) return
+    fun toggleShortcut(entry: ToolEntry): String? = setShortcut(entry, !isShortcut(entry))
+
+    fun setShortcut(entry: ToolEntry, pinned: Boolean): String? {
+        if (pinned && !canPin(entry)) return "首页常用已满，先移除一个"
         val updated = if (pinned) shortcutIds + entry.id else shortcutIds - entry.id
         prefs.edit().putStringSet(SHORTCUTS_KEY, updated).apply()
         savedShortcuts = updated
+        return null
     }
 
     private companion object {

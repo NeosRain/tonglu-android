@@ -154,8 +154,7 @@ internal fun ReorderableCollectionItemScope.HomeWidgetFrame(
             .pointerInput(widget.id) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    // 今日卡的课程行已有长按动作，保留那条手势。
-                    if (currentEditing || !currentReady || (widget.id == HomeWidgetId.Today && down.isConsumed)) {
+                    if (currentEditing || !currentReady) {
                         return@awaitEachGesture
                     }
                     pressed = true

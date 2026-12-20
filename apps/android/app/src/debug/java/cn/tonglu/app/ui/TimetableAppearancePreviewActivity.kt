@@ -47,7 +47,8 @@ import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.glass.LocalGlassBaseBackdrop
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.glass.canUseNavigationGlass
-import cn.tonglu.app.ui.home.TodayClassesCard
+import cn.tonglu.app.ui.home.ContextCard
+import cn.tonglu.app.ui.home.rememberContextPages
 import cn.tonglu.app.ui.theme.ThemeWallpaper
 import cn.tonglu.app.ui.theme.ThemeWallpaperHost
 import cn.tonglu.app.ui.timetable.LocalTimetableAppearance
@@ -196,8 +197,7 @@ private fun TimetableAppearanceSample(appearance: TimetableAppearanceState, glas
                 }
             }
             if (day) {
-                TodayClassesCard(courses, termStart, semesterFinished = false, busy = false,
-                    onImport = {}, onAdd = {}, onEditCourse = {}, deletionWeek = 1, onDeleteCourse = null) {}
+                ContextCard(rememberContextPages(courses, termStart, emptyList(), 42), mapAvailable = true) {}
             } else {
                 Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp)) {
                     TimetableCard(

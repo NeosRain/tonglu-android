@@ -412,6 +412,13 @@ class PracticeStore internal constructor(private val root: File, owner: String) 
         return update { current -> (listOf(attempt) + current) to attempt }
     }
 
+    /** 同一张试卷再次打开时沿用作答 ID，整卷只读写一次历史。 */
+    internal fun recordExam(rows: List<QuestionAttempt>) = update { current ->
+        val existing = current.mapTo(mutableSetOf()) { it.id }
+        val added = rows.filter { existing.add(it.id) }
+        (if (added.isEmpty()) null else added + current) to Unit
+    }
+
     // ---------------------------------------------------------------- 云端同步（T5）
 
     /**

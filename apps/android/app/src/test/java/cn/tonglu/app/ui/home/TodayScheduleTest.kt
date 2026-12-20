@@ -17,28 +17,6 @@ class TodayScheduleTest {
     private val schedule = listOf(mondayLater, tuesdayFirst, mondayFirst)
 
     @Test
-    fun countdownUsesWholeHoursStartingAtSixtyMinutes() {
-        val countdown = todayCourseCountdown(95, ongoing = false)!!
-        assertEquals(1, countdown.value)
-        assertEquals("小时后上课", countdown.unit.label)
-        assertEquals(countdown, todayCourseCountdown(60, ongoing = false))
-    }
-
-    @Test
-    fun upcomingCountdownUsesMinutesBelowOneHour() {
-        val countdown = todayCourseCountdown(59, ongoing = false)!!
-        assertEquals(59, countdown.value)
-        assertEquals("分钟后上课", countdown.unit.label)
-    }
-
-    @Test
-    fun ongoingCountdownUsesMinutesEvenWhenOverOneHour() {
-        val countdown = todayCourseCountdown(75, ongoing = true)!!
-        assertEquals(75, countdown.value)
-        assertEquals("分钟后下课", countdown.unit.label)
-    }
-
-    @Test
     fun tomorrowCountdownUsesConfiguredStartTimeAcrossMidnight() {
         val result = at(
             hour = 20, minute = 45, courses = listOf(tuesdayFirst),
@@ -46,9 +24,6 @@ class TodayScheduleTest {
         )
         val focus = result.focus as TodayScheduleFocus.Tomorrow
         assertEquals(625, focus.remainingMinutes)
-        val countdown = todayCourseCountdown(focus.remainingMinutes, ongoing = false)!!
-        assertEquals(10, countdown.value)
-        assertEquals("小时后上课", countdown.unit.label)
     }
 
     @Test
@@ -56,36 +31,7 @@ class TodayScheduleTest {
         val untimed = tuesdayFirst.copy(endPeriod = 12)
         val focus = at(hour = 20, courses = listOf(untimed)).focus as TodayScheduleFocus.Tomorrow
         assertEquals(untimed, focus.firstCourse)
-        assertNull(todayCourseCountdown(focus.remainingMinutes, ongoing = false))
-    }
-
-    @Test
-    fun courseProgressUsesElapsedMinutesAsFractionOfDuration() {
-        assertEquals(0.07f, todayCourseProgress(480, 580, 487))
-    }
-
-    @Test
-    fun courseProgressIsZeroAtAndBeforeTheStart() {
-        assertEquals(0f, todayCourseProgress(480, 580, 480))
-        assertEquals(0f, todayCourseProgress(480, 580, 479))
-    }
-
-    @Test
-    fun courseProgressIsOneAtAndAfterTheEnd() {
-        assertEquals(1f, todayCourseProgress(480, 580, 580))
-        assertEquals(1f, todayCourseProgress(480, 580, 581))
-    }
-
-    @Test
-    fun courseProgressRequiresBothEndpoints() {
-        assertNull(todayCourseProgress(null, 580, 487))
-        assertNull(todayCourseProgress(480, null, 487))
-    }
-
-    @Test
-    fun courseProgressRequiresPositiveDuration() {
-        assertNull(todayCourseProgress(480, 480, 487))
-        assertNull(todayCourseProgress(580, 480, 487))
+        assertNull(focus.remainingMinutes)
     }
 
     @Test

@@ -46,7 +46,7 @@ private data class AnswerInput(
 
 @Composable
 internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFirst: Boolean,
-                            previous: List<QuestionAttempt>, changed: () -> Unit, close: () -> Unit) {
+                            previous: List<QuestionAttempt>, changed: () -> Unit, resumeIndex: Int? = null, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(saved.info) }
     val bank = saved.bank
@@ -56,7 +56,8 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
     val answers = remember { mutableStateMapOf<String, QuestionAttempt>() }
     val inputs = remember { mutableStateMapOf<String, AnswerInput>() }
     var questions by remember { mutableStateOf(bank.questions) }
-    var mode by remember { mutableStateOf<RoundMode?>(null) }
+    var mode by remember { mutableStateOf(resumeIndex?.let { RoundMode.Order }) }
+    var initialPage by remember { mutableIntStateOf(resumeIndex ?: 0) }
     var summary by remember { mutableStateOf(summaryFirst) }
     var error by remember { mutableStateOf<String?>(null) }
     var starring by remember { mutableStateOf(false) }
@@ -76,6 +77,7 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
             return
         }
         questions = list
+        initialPage = 0
         answers.clear()
         inputs.clear()
         error = null
@@ -137,9 +139,14 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                 }
             }
         } else {
-            val pager = rememberPagerState { questions.size }
+            val pager = rememberPagerState(initialPage = initialPage) { questions.size }
             val index = pager.currentPage
             val current = questions[index]
+            LaunchedEffect(current.id) {
+                // 随机、收藏和错题轮次也记录原题库中的位置，以便顺序续练。
+                val number = bank.questions.indexOfFirst { it.id == current.id } + 1
+                store.lastPractice = LastPractice(info.id, info.courseName, number, bank.questions.size, System.currentTimeMillis())
+            }
             var sheet by remember { mutableStateOf(false) }
             var report by remember { mutableStateOf(false) }
             Text("${mode?.title}   ·   ${index + 1} / ${questions.size}   ·   已答 ${answers.size}",

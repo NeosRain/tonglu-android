@@ -9,8 +9,9 @@ import org.junit.Test
 
 class HomeIssuesTest {
     @Test fun `空教室和明天首节是两个组件`() {
-        // 场景：首页按默认顺序展示时，查看课表后两项，应能分别编排（issue #021）
-        assertEquals(listOf("empty_classroom", "tomorrow_first"), HomeWidgetLayout.Default.visibleKeys.drop(3).take(2))
+        // 场景：明日首节默认隐藏时，单独加回它，空教室仍可独立编排（issue #021）
+        val layout = HomeWidgetLayout.Default.add(HomeWidgetId.Tomorrow, "community_highlights")
+        assertEquals(listOf("empty_classroom", "tomorrow_first"), layout.visibleKeys.drop(2).take(2))
     }
 
     @Test fun `旧排序迁移后两个组件都在`() {
