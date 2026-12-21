@@ -54,6 +54,8 @@ import cn.tonglu.app.ui.diary.rememberDiaryState
 import cn.tonglu.app.ui.learning.LearningScreen
 import cn.tonglu.app.ui.learning.QuizFloor
 import cn.tonglu.app.ui.learning.HomeFloorSheet
+import cn.tonglu.app.ui.learning.HomeFloorState
+import cn.tonglu.app.ui.learning.homeFloorPaper
 import cn.tonglu.app.ui.map.CampusMapScreen
 import cn.tonglu.app.ui.focus.PomodoroUi
 import cn.tonglu.app.ui.tools.AllToolsScreen
@@ -778,7 +780,9 @@ private fun TongluAppContent(
     }
     var learningTool by rememberSaveable { mutableStateOf<ToolDestination.Page?>(null) }
     var pulledQuizFloor by rememberSaveable { mutableStateOf(false) }
+    val floorState = remember(diaryOwner) { HomeFloorState() }
     fun openQuizFloor(pulled: Boolean) {
+        if (!pulled) LaunchOrigin.takeContainer()
         pulledQuizFloor = pulled
         learningTool = ToolDestination.Page.Questions
     }
@@ -1048,8 +1052,9 @@ private fun TongluAppContent(
     // 主标签页常驻，每帧不必重组。
     val scrimUnderlay = LocalScrimUnderlay.current
     val popupUnderlay = remember { ScrimUnderlay() }
+    HomeFloorSheet(floorState)
     Scaffold(
-        modifier = Modifier.graphicsLayer { underlayParallax() }
+        modifier = Modifier.homeFloorPaper(floorState).graphicsLayer { underlayParallax() }
             .blurScrimUnderlay(
                 { maxOf(scrimUnderlay?.progress() ?: 0f, popupUnderlay.progress()) },
                 tintProgress = popupUnderlay::progress,
@@ -1136,7 +1141,7 @@ private fun TongluAppContent(
                         .clipToBounds())) {
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
                 when (tab) {
-                    MainTab.Home -> HomeFloorSheet(if (glassHeader) statusBarTop else 0.dp) { onFloorSink ->
+                    MainTab.Home -> Box(Modifier.fillMaxSize()) {
                         Column(Modifier.fillMaxSize()) {
                         if (!glassHeader) {
                             if (homeWidgetShopOpen) Spacer(Modifier.height(MainHeaderRowHeight))
@@ -1187,7 +1192,7 @@ private fun TongluAppContent(
                         quizOwner = diaryOwner,
                         quizHomeVisible = learningTool == null,
                         openQuizFloor = ::openQuizFloor,
-                        onFloorSink = onFloorSink,
+                        floorState = floorState,
                         timetableRequest = timetableRequest,
                         timetableCourseId = timetableCourseId,
                         highlights = highlights,
@@ -1523,7 +1528,8 @@ private fun TongluAppContent(
         }
     }
     if (showAllTools) {
-        OverlayLayerHost(onClose = { closeLayer { showAllTools = false } }) { requestClose ->
+        OverlayLayerHost(onClose = { closeLayer { showAllTools = false } },
+            modifier = Modifier.homeFloorPaper(floorState)) { requestClose ->
             AllToolsScreen(toolPreferences, openTool, requestClose, openingServiceId, onAiSearch = { toolsAiQuery = it })
         }
     }
@@ -1540,7 +1546,7 @@ private fun TongluAppContent(
     val closeLearningTool: () -> Unit = { closeLayer { learningTool = null } }
     when (val destination = learningTool) {
         ToolDestination.Page.Questions -> key(diaryOwner) {
-            QuizFloor(diaryOwner, examStore, pulledQuizFloor, viewModel.learning::schedulePracticeSync,
+            QuizFloor(diaryOwner, examStore, pulledQuizFloor, floorState, viewModel.learning::schedulePracticeSync,
                 onLogin = viewModel::openLogin, close = closeLearningTool)
         }
         ToolDestination.Page.Library, ToolDestination.Page.ResumeReading -> OverlayLayerHost(onClose = closeLearningTool) { requestClose ->

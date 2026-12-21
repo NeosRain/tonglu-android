@@ -21,6 +21,8 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
@@ -58,7 +60,7 @@ import cn.tonglu.app.ui.*
 import cn.tonglu.app.ui.community.CommunityResource
 import cn.tonglu.app.ui.learning.FloorHint
 import cn.tonglu.app.ui.learning.FloorOverview
-import cn.tonglu.app.ui.pullrefresh.FloorSink
+import cn.tonglu.app.ui.learning.HomeFloorState
 import cn.tonglu.app.ui.learning.rememberFloorOverview
 import cn.tonglu.app.ui.tools.HomeToolShortcuts
 import cn.tonglu.app.ui.tools.ToolCatalog
@@ -107,7 +109,7 @@ internal fun HomeScreen(
     quizOwner: String,
     quizHomeVisible: Boolean,
     openQuizFloor: (Boolean) -> Unit,
-    onFloorSink: (FloorSink, FloorOverview) -> Unit,
+    floorState: HomeFloorState,
     // 成绩入口从学习页搬到首页（用户要求：成绩属于首页）；plan/56 §2.4 再降为周课表标题旁的「成绩 ›」。
     onOpenScores: () -> Unit = {},
     onTimetableAppearance: (() -> Unit)? = null,
@@ -471,7 +473,6 @@ internal fun HomeScreen(
         },
     )
     val floor = rememberFloorOverview(quizOwner, examStore, epochDay, active && quizHomeVisible)
-    val hintHeight = if (editingWidgets) 0.dp else 34.dp
     val shopExamDays = if (widgetShopOpen) remember(contextExams, epochDay) {
         val now = System.currentTimeMillis()
         contextExams.asSequence().filter { it.archivedAt == null }.mapNotNull {
@@ -483,16 +484,20 @@ internal fun HomeScreen(
         onAdd = { id -> updateLayout { it.add(id) } }, onClose = closeShop,
     ) {
         PullRefreshQuote(onRefresh = { if (classroomActive) freeRoomsState.refresh() }, quoteState = quote,
-            enabled = !editingWidgets, onFloor = { openQuizFloor(true) },
+            enabled = !editingWidgets, onFloor = {
+                floorState.heldFrame = it
+                openQuizFloor(true)
+            },
             showFloorGuide = active && quizHomeVisible && !widgetShopOpen,
-            onFloorSink = { onFloorSink(it, floor) },
+            heldFrame = floorState.heldFrame,
+            onFloorFrame = { floorState.update(it, floor) },
             topInset = topInset, modifier = Modifier.fillMaxSize()
                 .topEdgeFade(topInset)) {
             val schoolVisitor = schools?.postRestriction != null
-            LazyColumn(
+            HomeWidgetList(
                 modifier = Modifier.fillMaxSize().drawWithContent {
                     val top = homeClipTop(safeTop.toPx(), topInset.toPx(), headerHidden())
-                    clipRect(top = top + hintHeight.toPx()) { this@drawWithContent.drawContent() }
+                    clipRect(top = top) { this@drawWithContent.drawContent() }
                 }
                     // 先记录完整列表给玻璃取样，外层仍裁掉顶栏下面的原始文字。
                     .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
@@ -503,9 +508,8 @@ internal fun HomeScreen(
                             if (waitForUpOrCancellation(PointerEventPass.Initial) != null) showUpgradeHint = false
                         }
                     } else Modifier),
-                state = listState,
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset + hintHeight, bottom = LocalMainNavigationBottomPadding.current),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                state = listState, topInset = topInset, editingWidgets = editingWidgets,
+                floor = floor, openQuizFloor = openQuizFloor,
             ) {
                 if (showUpgradeHint) item(key = "widget_upgrade_hint") {
                     Surface(
@@ -591,14 +595,31 @@ internal fun HomeScreen(
                     }
                 }
             }
-            if (!editingWidgets) FloorHint(floor, Modifier.fillMaxWidth().padding(horizontal = 12.dp)
-                .offset { androidx.compose.ui.unit.IntOffset(0, homeClipTop(safeTop.toPx(), topInset.toPx(), headerHidden()).toInt()) }
-                .height(hintHeight).launchClickable("quiz-floor", 12.dp) { openQuizFloor(false) })
             if (!fullscreenTimetable) {
                 SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter)
                     .padding(bottom = LocalMainNavigationBottomPadding.current))
             }
         }
+    }
+}
+
+@Composable
+internal fun HomeWidgetList(
+    modifier: Modifier, state: LazyListState, topInset: Dp, editingWidgets: Boolean,
+    floor: FloorOverview, openQuizFloor: (Boolean) -> Unit, content: LazyListScope.() -> Unit,
+) {
+    LazyColumn(
+        modifier = modifier,
+        state = state,
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp + topInset,
+            bottom = LocalMainNavigationBottomPadding.current),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (!editingWidgets) item(key = "quiz_floor_hint") {
+            FloorHint(floor, Modifier.fillMaxWidth().height(34.dp)
+                .launchClickable("quiz-floor", 12.dp) { openQuizFloor(false) })
+        }
+        content()
     }
 }
 

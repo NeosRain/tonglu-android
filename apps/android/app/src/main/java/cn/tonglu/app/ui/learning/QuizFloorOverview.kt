@@ -17,14 +17,15 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.coursebank.CourseBankStore
 import cn.tonglu.app.data.exam.ExamStore
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AppPalette
-import cn.tonglu.app.ui.pullrefresh.FloorSink
+import cn.tonglu.app.ui.components.BackButton
+import cn.tonglu.app.ui.pullrefresh.HomePullFrame
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -90,44 +91,62 @@ internal fun FloorHint(overview: FloorOverview, modifier: Modifier) {
     }
 }
 
+internal class HomeFloorState {
+    var pull by mutableStateOf<HomePullFrame?>(null)
+        private set
+    var overview by mutableStateOf(FloorOverview())
+        private set
+    var heldFrame by mutableStateOf<HomePullFrame?>(null)
+    var transition by mutableStateOf<((Float) -> FloorTransition)?>(null)
+
+    fun update(frame: HomePullFrame, data: FloorOverview) {
+        pull = frame
+        overview = data
+    }
+}
+
+// 整个主界面共用这一层，普通顶栏、玻璃顶栏和底栏都随纸移动。
+internal fun Modifier.homeFloorPaper(state: HomeFloorState) = graphicsLayer {
+    val frame = state.heldFrame ?: state.pull
+    val motion = state.transition?.invoke(size.height)
+    translationY = motion?.paperPx ?: frame?.paperPx ?: 0f
+    val radius = if (motion != null) minOf(24.dp, translationY.toDp()) else (frame?.radiusDp ?: 0f).dp
+    shape = RoundedCornerShape(topStart = radius, topEnd = radius)
+    clip = translationY > 0f
+    shadowElevation = if (clip) 16.dp.toPx() * (radius / 24.dp) else 0f
+}.drawBehind {
+    if (state.transition != null || (state.pull?.previewAlpha ?: 0f) > 0f) drawRect(AppColors.CanvasOpaque)
+}
+
 @Composable
-internal fun HomeFloorSheet(
-    safeTop: Dp,
-    content: @Composable BoxScope.((FloorSink, FloorOverview) -> Unit) -> Unit,
+internal fun FloorTitleRow(
+    back: () -> Unit, browse: (() -> Unit)? = null, upload: (() -> Unit)? = null,
 ) {
-    var sink by remember { mutableStateOf(FloorSink(0f, 0f, 0f)) }
-    var overview by remember { mutableStateOf(FloorOverview()) }
-    Box(Modifier.fillMaxSize()) {
-        if (sink.alpha > 0f) {
-            Column(Modifier.fillMaxSize().graphicsLayer { alpha = sink.alpha }.background(floorGradient)
-                .padding(top = safeTop + 8.dp, start = 16.dp, end = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("刷题室", Modifier.weight(1f), color = floorColors.textPrimary,
-                        fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    FloorPill("我的题库")
-                }
-                FloorStatsRow(overview.stats)
-                Spacer(Modifier.height(14.dp))
-                Text(if (sink.alpha == 1f) "↑ 松手进入刷题室" else "继续下拉进入刷题室",
-                    color = floorColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("短拉松手刷新，越线后推回可取消", color = floorColors.textSecondary, fontSize = 12.sp)
-            }
-        }
-        // 普通顶栏和玻璃顶栏都在这一层，列表内部只保留一言的位移。
-        Box(Modifier.fillMaxSize().graphicsLayer {
-            translationY = sink.translationPx
-            val radius = sink.radiusDp.dp
-            shape = RoundedCornerShape(topStart = radius, topEnd = radius)
-            clip = sink.alpha > 0f
-            shadowElevation = 16.dp.toPx() * sink.alpha
-        }.drawBehind {
-            if (sink.alpha > 0f) drawRect(AppColors.CanvasOpaque)
-        }) {
-            content { next, data ->
-                sink = next
-                overview = data
-            }
+    Row(Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        BackButton(onClick = back, tint = floorColors.textPrimary)
+        Text("刷题室", Modifier.weight(1f), color = floorColors.textPrimary,
+            fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        FloorPill("我的题库", browse)
+        Spacer(Modifier.width(8.dp))
+        FloorPill("上传出题", upload)
+    }
+}
+
+@Composable
+internal fun HomeFloorSheet(state: HomeFloorState) {
+    val frame = state.pull ?: return
+    if (state.transition != null || frame.previewAlpha == 0f) return
+    Column(Modifier.fillMaxSize().graphicsLayer { alpha = frame.previewAlpha }
+        .background(floorGradient).safeDrawingPadding().clearAndSetSemantics { },
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        FloorTitleRow(back = {})
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            FloorStatsRow(state.overview.stats)
+            Spacer(Modifier.height(14.dp))
+            Text(if (frame.previewAlpha == 1f) "↑ 松手进入刷题室" else "继续下拉进入刷题室",
+                color = floorColors.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("短拉松手刷新，越线后推回可取消", color = floorColors.textSecondary, fontSize = 12.sp)
         }
     }
 }

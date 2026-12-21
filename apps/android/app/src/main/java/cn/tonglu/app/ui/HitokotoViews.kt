@@ -60,11 +60,11 @@ import cn.tonglu.app.data.Hitokoto
 import cn.tonglu.app.data.HitokotoQuote
 import cn.tonglu.app.data.HitokotoStore
 import cn.tonglu.app.ui.learning.claimFloorGuide
-import cn.tonglu.app.ui.pullrefresh.FloorSink
+import cn.tonglu.app.ui.pullrefresh.HomePullFrame
 import cn.tonglu.app.ui.pullrefresh.PullRefreshMachine
 import cn.tonglu.app.ui.pullrefresh.PullRelease
 import cn.tonglu.app.ui.pullrefresh.PullSource
-import cn.tonglu.app.ui.pullrefresh.floorSink
+import cn.tonglu.app.ui.pullrefresh.homePullFrame
 import cn.tonglu.app.ui.pullrefresh.quoteReadingMillis
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -145,9 +145,10 @@ internal fun PullRefreshQuote(
     idleHint: String = "下拉换一条",
     quoteState: PullRefreshQuoteState = rememberPullRefreshQuote(),
     enabled: Boolean = true,
-    onFloor: (() -> Unit)? = null,
+    onFloor: ((HomePullFrame) -> Unit)? = null,
     showFloorGuide: Boolean = false,
-    onFloorSink: (FloorSink) -> Unit = {},
+    onFloorFrame: (HomePullFrame) -> Unit = {},
+    heldFrame: HomePullFrame? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val context = LocalContext.current
@@ -167,11 +168,10 @@ internal fun PullRefreshQuote(
     var pointerDown by remember(machine) { mutableStateOf(false) }
     var softReturn by remember(machine) { mutableStateOf(false) }
     val pullSpec = when {
-        pull.dragging -> snap<Float>()
+        pull.dragging || heldFrame != null -> snap<Float>()
         softReturn -> spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
         else -> spring(stiffness = Spring.StiffnessMediumLow)
     }
-    val animatedOffset by animateFloatAsState(pull.offsetPx, pullSpec)
     // 引导只驱动画面，不向状态机发送手势。手指落下立即交还控制权。
     val guide = remember(machine) { Animatable(0f) }
     LaunchedEffect(machine, showFloorGuide, pointerDown) {
@@ -185,9 +185,8 @@ internal fun PullRefreshQuote(
         delay(700)
         guide.animateTo(0f, tween(400))
     }
-    val offset = if (!enabled) 0f else if (pull.dragging) pull.offsetPx else maxOf(animatedOffset, guide.value)
     // 刷新时一言停在 84dp，高于刷新线。只有手指和首次引导能拉开二楼。
-    val reveal = if (floorTriggerPx != null) {
+    val frame = if (floorTriggerPx != null) {
         val dragOffset = if (enabled && pull.dragging && !pull.spinning) pull.offsetPx else 0f
         val returning by animateFloatAsState(dragOffset, pullSpec)
         val previewOffset = when {
@@ -195,11 +194,18 @@ internal fun PullRefreshQuote(
             pull.dragging -> dragOffset
             else -> maxOf(returning, guide.value)
         }
-        val sink = floorSink(previewOffset, triggerPx, floorTriggerPx)
-        SideEffect { onFloorSink(sink) }
-        sink.alpha
-    } else 0f
-    val quoteOffset = offset * (1f - reveal)
+        val next = homePullFrame(previewOffset, triggerPx, floorTriggerPx, heightPx)
+        SideEffect { onFloorFrame(next) }
+        heldFrame ?: next.takeIf { previewOffset > 0f && !pull.spinning && !pull.reading }
+    } else null
+    // 松手刷新从纸内的实际位置展开到阅读高度，不能把整张纸的位移加回来。
+    val target = if (pull.dragging && frame != null) frame.contentTopPx else pull.offsetPx
+    val animatedOffset by animateFloatAsState(target, pullSpec)
+    val offset = frame?.pullPx ?: if (!enabled) 0f else if (pull.dragging) pull.offsetPx else animatedOffset
+    val quoteOffset = frame?.contentTopPx ?: offset
+    val quoteTop = if (frame != null) basePx + frame.quoteTopPx else basePx + offset - heightPx
+    val fadeDistance = if (floorTriggerPx == null) heightPx else triggerPx
+    val opacity = frame?.quoteAlpha ?: (offset / fadeDistance).coerceIn(0f, 1f)
     var quote by remember(machine) { mutableStateOf(pull.quote) }
     val quoteAlpha by key(quote) {
         var visible by remember { mutableStateOf(quote == null) }
@@ -228,12 +234,15 @@ internal fun PullRefreshQuote(
     }
 
     fun release() {
+        val released = pull.offsetPx
         val action = machine.releaseAction(SystemClock.elapsedRealtime())
         if (pull.dragging) {
             softReturn = floorTriggerPx != null && pull.deadlineMillis == null && action == PullRelease.None
         }
         publish()
-        if (action == PullRelease.Floor) openFloor?.invoke()
+        if (action == PullRelease.Floor) {
+            openFloor?.invoke(homePullFrame(released, triggerPx, checkNotNull(floorTriggerPx), heightPx))
+        }
         if (action != PullRelease.Refresh) return
         val deadline = checkNotNull(pull.deadlineMillis)
         sentence?.cancel()
@@ -336,19 +345,19 @@ internal fun PullRefreshQuote(
             content = content,
         )
 
-        if (reveal < 1f && (offset > 0f || pull.offsetPx > 0f)) Column(
+        if (quoteOffset > 0f || pull.offsetPx > 0f) Column(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .height(PullHeight)
-                .offset { IntOffset(0, (basePx + quoteOffset - heightPx).roundToInt()) }
-                .alpha((offset / heightPx).coerceIn(0f, 1f) * (1f - reveal))
+                .offset { IntOffset(0, quoteTop.roundToInt()) }
+                .alpha(opacity)
                 .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             when {
-                refreshRingSpins(pull.spinning, pull.dragging, offset, triggerPx) -> CircularProgressIndicator(
+                refreshRingSpins(pull.spinning, pull.dragging || heldFrame != null, offset, triggerPx) -> CircularProgressIndicator(
                     modifier = Modifier.size(20.dp), color = SvAccent, strokeWidth = 2.dp,
                 )
                 pull.reading -> androidx.compose.material3.Icon(

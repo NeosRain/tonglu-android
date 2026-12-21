@@ -42,15 +42,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.coursebank.*
 import cn.tonglu.app.data.exam.ExamCountdown
 import cn.tonglu.app.data.exam.ExamStore
 import cn.tonglu.app.data.listening.QuestionAttempt
-import cn.tonglu.app.ui.OverlayEnter
 import cn.tonglu.app.ui.OverlayMotion
-import cn.tonglu.app.ui.components.BackButton
-import cn.tonglu.app.ui.overlayMotion
+import cn.tonglu.app.ui.ThemeSystemBars
+import cn.tonglu.app.ui.edgeSwipeBack
+import cn.tonglu.app.ui.rememberEdgeBackProgressState
 import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import java.io.IOException
 import java.text.SimpleDateFormat
@@ -59,6 +60,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -72,13 +74,15 @@ private data class StudySession(val mode: StudyMode, val saved: SavedBank, val r
 
 @Composable
 internal fun QuizFloor(
-    owner: String, exams: ExamStore, pulled: Boolean, changed: () -> Unit, onLogin: () -> Unit, close: () -> Unit,
+    owner: String, exams: ExamStore, pulled: Boolean, floorState: HomeFloorState,
+    changed: () -> Unit, onLogin: () -> Unit, close: () -> Unit,
 ) {
     val context = LocalContext.current
     val store = remember(owner) { CourseBankStore(context, owner) }
     val scope = rememberCoroutineScope()
     val motion = rememberOverlayMotionImpl(close, predictive = OverlayMotion.enabledState, selfDrag = false,
-        container = !pulled, takePending = !pulled)
+        container = false, takePending = false)
+    ThemeSystemBars(dark = true)
     val events by exams.events.collectAsState()
     var today by remember { mutableLongStateOf(ExamCountdown.todayEpochDay(fixedUtcPlus8 = false)) }
     LaunchedEffect(Unit) {
@@ -101,6 +105,7 @@ internal fun QuizFloor(
     val loading = remember { mutableStateMapOf<String, Boolean>() }
     val recommended = remember { mutableStateMapOf<String, CourseBankInfo>() }
     val signedIn = owner != SessionStore.LOCAL_OWNER
+    var loaded by remember { mutableStateOf(!signedIn) }
 
     LaunchedEffect(refresh, upcoming) {
         recommended.clear()
@@ -109,6 +114,7 @@ internal fun QuizFloor(
         val local = store.downloads()
         last = store.lastPractice
         downloads = local
+        loaded = true
         // 与课程页一致：在线以可见列表为准，断网仍能做本机题。各门课独立加载。
         val courses = (upcoming.map { it.course } + local.map { it.info.courseName }).distinctBy(::courseKeyOf)
         courses.forEach { name ->
@@ -161,6 +167,39 @@ internal fun QuizFloor(
     val push = remember(threshold) { FloorExit(threshold) }
     var shift by remember(push) { mutableFloatStateOf(0f) }
     var rebound by remember(push) { mutableStateOf<Job?>(null) }
+    val edge = rememberEdgeBackProgressState(motion.edge, holdOnCommit = true)
+    val releasePx = remember { floorState.heldFrame?.paperPx ?: 0f }
+    var entered by remember { mutableStateOf(false) }
+    var interruptedAt by remember { mutableFloatStateOf(0f) }
+    SideEffect {
+        motion.beforeClose = {
+            rebound?.cancel()
+            if (pulled && !entered) interruptedAt = motion.enterState.value
+            true
+        }
+    }
+    LaunchedEffect(motion) {
+        snapshotFlow { motion.enterState.value }.first { it == 1f }
+        entered = true
+        floorState.heldFrame = null
+    }
+    // 点击时先在首页上方滑入。完全遮住首页后再交换层级，上推和系统返回共用同一张纸。
+    val behind = pulled || entered
+    val frame by rememberUpdatedState<(Float) -> FloorTransition> { height ->
+        val progress = motion.enterState.value
+        when {
+            interruptedAt > 0f -> floorReverse(releasePx, height, interruptedAt, progress)
+            !entered -> floorEnter(pulled, releasePx, height, progress)
+            else -> floorReturn(height, maxOf(shift, edge.value * height), 1f - progress)
+        }
+    }
+    DisposableEffect(floorState, behind) {
+        if (behind) floorState.transition = { frame(it) }
+        onDispose {
+            floorState.transition = null
+            floorState.heldFrame = null
+        }
+    }
     val exitScroll = remember(list, push, motion) {
         object : NestedScrollConnection {
             private fun drag(delta: Float, source: NestedScrollSource): Offset {
@@ -202,7 +241,7 @@ internal fun QuizFloor(
                 val moved = push.offsetPx > 0f
                 val commit = push.release()
                 if (commit && !cancelled) {
-                    // 保留松手帧的位移，由原有退场动画从这里继续上移。
+                    // 保留松手帧的位移，首页从这里继续上升。
                     exit()
                 } else if (moved) {
                     rebound = scope.launch {
@@ -214,24 +253,22 @@ internal fun QuizFloor(
             }
         }
     }
-    Surface(Modifier.fillMaxSize().graphicsLayer {
-        translationY = -shift
-        alpha = 1f - (shift / size.height).coerceIn(0f, 1f)
-    }.overlayMotion(motion, enter = OverlayEnter.Top, fade = false,
-        systemBarsDark = true, containerColor = floorInk), color = floorInk, contentColor = floorColors.textPrimary) {
+    Surface(Modifier.fillMaxSize().zIndex(if (behind) -1f else 0f)
+        .edgeSwipeBack(motion.edge, enabled = motion.predictive && !motion.isClosing,
+            preview = motion.predictive && !motion.reducedMotion)
+        .graphicsLayer {
+            val current = frame(size.height)
+            translationY = current.floorPx
+            alpha = current.floorAlpha
+        }, color = floorInk, contentColor = floorColors.textPrimary) {
         Column(Modifier.fillMaxSize().background(floorGradient).safeDrawingPadding()) {
-            Row(Modifier.padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                BackButton(onClick = { exit() }, tint = floorColors.textPrimary)
-                Text("刷题室", Modifier.weight(1f), fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                FloorPill("我的题库") { browse = true }
-                Spacer(Modifier.width(8.dp))
-                FloorPill("上传出题") {
-                    if (signedIn) upload = true else message = "登录并绑定本校后可上传出题"
-                }
+            FloorTitleRow(back = exit, browse = { browse = true }) {
+                if (signedIn) upload = true else message = "登录并绑定本校后可上传出题"
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().then(exitGesture), state = list,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                item { FloorStatsRow(if (pulled && (!entered || !loaded)) floorState.overview.stats else stats) }
                 message?.let { item { Text(it, color = floorColors.textPrimary) } }
                 if (emptyAction != null) item {
                     FloorPanel {
@@ -275,7 +312,6 @@ internal fun QuizFloor(
                         }
                     }
                 }
-                item { FloorStatsRow(stats) }
                 item {
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StudyMode.entries.forEach { mode ->
