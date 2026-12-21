@@ -23,6 +23,9 @@ backdrop = "2.0.1"
 kyantShapes = "1.2.0"
 jsoup = "1.21.1"
 commonsCsv = "1.14.1"
+commonsCompress = "1.27.1"
+xz = "1.10"
+fastexcel = "0.18.4"
 room = "2.8.4"
 ksp = "2.3.10"
 markdown = "0.45.0"
@@ -68,6 +71,9 @@ android-liquid-glass = { module = "io.github.kyant0:backdrop", version.ref = "ba
 kyant-shapes = { module = "io.github.kyant0:shapes", version.ref = "kyantShapes" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 commons-csv = { module = "org.apache.commons:commons-csv", version.ref = "commonsCsv" }
+commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commonsCompress" }
+xz = { module = "org.tukaani:xz", version.ref = "xz" }
+fastexcel = { module = "org.dhatim:fastexcel", version.ref = "fastexcel" }
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }

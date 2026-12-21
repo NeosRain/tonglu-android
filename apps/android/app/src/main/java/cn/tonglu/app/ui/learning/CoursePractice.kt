@@ -108,7 +108,7 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
     }
 
     CourseBankPage(if (summary) "练习总结" else info.title, { if (!saving) close() }, actions = {
-        TextButton(enabled = !starring, onClick = {
+        if (!info.id.startsWith("local:")) TextButton(enabled = !starring, onClick = {
             starring = true
             scope.launch {
                 try {
@@ -165,7 +165,7 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                         store.saveFavorites(info.id, favorites)
                     }) { Text(if (current.id in favorites) "已收藏" else "收藏") }
                     TextButton(enabled = !saving, onClick = { sheet = true }) { Text("答题卡") }
-                    TextButton(onClick = { report = true }) { Text("纠错") }
+                    if (!info.id.startsWith("local:")) TextButton(onClick = { report = true }) { Text("纠错") }
                     Button(enabled = !saving, onClick = {
                         if (index == questions.lastIndex) summary = true
                         else scope.launch { pager.animateScrollToPage(index + 1) }
@@ -209,6 +209,7 @@ private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: Answ
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("${courseTypes[q.type]}题    ${q.tags.joinToString(" · ")}", color = AppColors.AccentInk)
+        if (!q.gradable()) Text("无答案 · 不判对错", color = AppColors.TextSecondary)
         if (material != null) CourseBankCard(Modifier.clickable { expanded = !expanded }) {
             Text(if (expanded) "材料  ▴" else "展开材料  ▾", color = AppColors.AccentInk)
             if (expanded) Text(material.content)

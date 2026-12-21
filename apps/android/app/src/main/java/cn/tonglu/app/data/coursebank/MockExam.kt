@@ -30,7 +30,7 @@ internal data class MockExam(
 ) {
     companion object {
         fun start(questions: List<CourseQuestion>, now: Long): MockExam {
-            val ids = questions.shuffled().take(50).map { it.id }
+            val ids = questions.filter { it.gradable() }.shuffled().take(50).map { it.id }
             return MockExam(ids, now + 90 * 60_000L, ids.associateWith { UUID.randomUUID().toString() })
         }
     }

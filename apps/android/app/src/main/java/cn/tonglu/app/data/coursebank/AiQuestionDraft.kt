@@ -19,6 +19,8 @@ object AiQuestionDraft {
         每题 id 唯一，无材料时省略 materialId。single 单选、multi 多选的 choices 是从 0 开始的整数数组，多选至少两个。
         judge 判断用 judge 布尔值。blank 填空用 ____ 标每一空，blanks 如 [["答案","备选"],["第二空"]]。
         short 简答、essay 论述、open 开放用 reference 文本和 points 得分点字符串数组。答案不明则留空，勿编造。
+        资料可能来自 Word：【标记：…】是原文高亮或彩色的字，常常就是答案；答案也可能集中在页末（如「01. B 解析」）或每几题后附一行，要按题号对回对应的题。
+        「=== 文件：… ===」只是文件分隔，不是题目。同一道题出现多次只输出一次。
     """.trimIndent()
 
     fun chunk(text: String, limit: Int = 6000): List<String> = buildList {

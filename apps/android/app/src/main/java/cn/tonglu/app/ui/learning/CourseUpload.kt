@@ -2,7 +2,6 @@ package cn.tonglu.app.ui.learning
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
-import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,16 +29,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** editing 为空：导入题库（选文件 → 我的 AI 转题 → 本机题库）；否则编辑已发布题库的新版本。 */
 @Composable
 internal fun CourseUpload(store: CourseBankStore, course: String, editing: SavedBank?,
                           close: () -> Unit, published: (String) -> Unit) {
+    if (editing == null) CourseImport(store, close, published)
+    else CourseDraftPage(store, course, editing, close, published)
+}
+
+@Composable
+private fun CourseDraftPage(store: CourseBankStore, course: String, editing: SavedBank?,
+                            close: () -> Unit, published: (String) -> Unit) {
     val key = store.draftKey(course, editing?.info?.id)
-    val id = "${store.owner}:$key"
-    val jobs by CourseImportJob.states.collectAsState()
-    val status = jobs[id]
     val scope = rememberCoroutineScope()
-    var draft by remember(key, status?.running, status?.ready) {
-        mutableStateOf(if (status?.running == true) null else store.readDraft(key) ?: editing?.let {
+    var draft by remember(key) {
+        mutableStateOf(store.readDraft(key) ?: editing?.let {
             LocalDraft(PublishForm(course, it.info.title, it.info.description.orEmpty(), false), it.bank, it.info.id)
         })
     }
@@ -49,12 +53,12 @@ internal fun CourseUpload(store: CourseBankStore, course: String, editing: Saved
     val active = draft
     fun saveAndClose() {
         if (publishing) return
-        active?.let { store.saveDraft(key, it) }
+        active?.let { store.saveDraft(key, it); store.syncLocal(it) }
         close()
     }
 
     if (active == null) {
-        ImportSources(store, course, status, close)
+        LaunchedEffect(Unit) { close() }
         return
     }
     LaunchedEffect(active, publishing) {
@@ -62,6 +66,7 @@ internal fun CourseUpload(store: CourseBankStore, course: String, editing: Saved
             delay(350)
             val encoded = withContext(Dispatchers.Default) { store.encodeDraft(active) }
             store.writeDraft(key, encoded)
+            withContext(Dispatchers.IO) { store.syncLocal(active) }
         }
     }
     CourseBankPage(if (editing == null) "校对题目" else "编辑新版本", ::saveAndClose, actions = {
@@ -75,7 +80,6 @@ internal fun CourseUpload(store: CourseBankStore, course: String, editing: Saved
             scope.launch {
                 try {
                     store.publish(key, active)
-                    CourseImportJob.clear(id)
                     published(active.form.courseName)
                 } catch (e: Exception) {
                     error = e.courseMessage()
@@ -85,86 +89,138 @@ internal fun CourseUpload(store: CourseBankStore, course: String, editing: Saved
         }
     }
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("放弃这份本机草稿？") },
-        text = { Text("草稿中的修改将无法恢复，已发布的内容不受影响。") },
+        text = { Text("草稿中的修改将无法恢复，本机题库和已发布的内容不受影响。") },
         confirmButton = { TextButton(onClick = {
             store.discardDraft(key)
-            CourseImportJob.clear(id)
             close()
         }) { Text("放弃", color = AppColors.Danger) } },
         dismissButton = { TextButton(onClick = { discard = false }) { Text("取消") } })
 }
 
+/** 导入页顶部：没配我的 AI 只能去配置；配好了只有一个「选择文件」。 */
 @Composable
-private fun ImportSources(store: CourseBankStore, course: String, status: ImportProgress?, close: () -> Unit) {
+internal fun ImportPicker(ready: Boolean, running: Boolean, pick: () -> Unit, configure: () -> Unit) {
+    CourseBankCard {
+        Text("把题目文件交给「我的 AI」，转成题库，转完马上能刷。", fontWeight = FontWeight.Bold)
+        Text("支持 Word(.docx)、TXT、Markdown，以及 zip / 7z 压缩包：压缩包里一个文件夹算一门课。" +
+            "本 App 导出的 Excel 直接读，不经过 AI。文字会发送到你配置的模型，费用由你的账号承担。",
+            color = AppColors.TextSecondary)
+        if (!ready) Button(onClick = configure, Modifier.fillMaxWidth()) { Text("请先配置我的 AI") }
+        else {
+            Button(enabled = !running, onClick = pick, modifier = Modifier.fillMaxWidth()) { Text("选择文件") }
+            TextButton(onClick = configure) { Text("我的 AI 设置") }
+        }
+    }
+}
+
+/** 一门课在导入结果里能不能一键发布：转完、没有待确认题、草稿还在。 */
+internal fun publishableCourses(rows: List<CourseImportRow>) = rows.filter { it.ready && it.pending == 0 && !it.published }
+
+@Composable
+internal fun CourseImport(store: CourseBankStore, close: () -> Unit, published: (String) -> Unit) {
     val context = LocalContext.current
     val ai = remember { AiAccountStore(context) }
     var config by remember { mutableStateOf(ai.load()) }
     var settings by remember { mutableStateOf(false) }
-    var text by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
+    val jobs by CourseImportJob.states.collectAsState()
+    val batch = jobs[store.owner]
+    var proofing by remember { mutableStateOf<String?>(null) }
+    var exporting by remember { mutableStateOf<String?>(null) }
+    var agreed by remember { mutableStateOf(false) }
+    var publishing by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val pdf = rememberLauncherForActivityResult(OpenDocument()) { uri ->
-        if (uri != null) CourseImportJob.start(store, course, config, files = listOf(uri), pdf = true)
+    val pick = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) CourseImportJob.start(store, config, uris)
     }
-    val images = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) CourseImportJob.start(store, course, config, files = uris)
-    }
-    val csv = rememberLauncherForActivityResult(OpenDocument()) { uri ->
-        if (uri != null) CourseImportJob.start(store, course, config, files = listOf(uri), csv = true)
-    }
-    val template = rememberLauncherForActivityResult(CreateDocument("text/csv")) { uri ->
-        if (uri != null) scope.launch {
-            try {
+    val export = rememberLauncherForActivityResult(CreateDocument(
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        val name = exporting
+        exporting = null
+        if (uri != null && name != null) scope.launch {
+            message = try {
                 withContext(Dispatchers.IO) {
-                    checkNotNull(context.contentResolver.openOutputStream(uri)) { "无法创建模板" }
-                        .bufferedWriter().use { it.write("\uFEFF${CourseBankCsv.HEADER}\r\n") }
+                    val bank = store.readDraft(store.draftKey(name, null))?.bank ?: error("找不到这门课的题目")
+                    checkNotNull(context.contentResolver.openOutputStream(uri)) { "无法创建文件" }
+                        .use { CourseBankExcel.write(bank, it) }
                 }
-                message = "模板已保存"
-            } catch (e: Exception) { message = e.courseMessage() }
+                "已导出「$name」"
+            } catch (e: Exception) { e.courseMessage() }
         }
     }
-    CourseBankPage("上传复习资料", close) {
+    val rows = batch?.rows.orEmpty()
+    val ready = publishableCourses(rows)
+    CourseBankPage("导入题库", close) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("① 上传    ② 识别    ③ 校对    ④ 发布", color = AppColors.AccentInk)
-            if (status?.running == true) {
+            ImportPicker(config.ready(), batch?.running == true, { pick.launch(arrayOf("*/*")) }) { settings = true }
+            if (batch?.running == true) LinearProgressIndicator(Modifier.fillMaxWidth())
+            batch?.notices?.forEach { Text(it, color = AppColors.TextSecondary) }
+            message?.let { Text(it, color = AppColors.AccentInk) }
+            rows.forEach { row ->
                 CourseBankCard {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(status.message)
-                    Text("可以先离开，应用运行时会继续识别。回到本课的上传入口查看草稿。")
-                    Button(onClick = close) { Text("后台继续") }
-                }
-                return@Column
-            }
-            status?.let { Text(it.message, color = AppColors.Danger) }
-            CourseBankCard {
-                Text("我的 AI 出题", fontWeight = FontWeight.Bold)
-                Text("提取的文字会发送到你配置的模型。Word 请另存为 PDF。")
-                TextButton(onClick = { settings = true }) { Text(if (config.ready()) "我的 AI 设置" else "请先配置「我的 AI」") }
-                if (config.ready()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilledTonalButton(onClick = { pdf.launch(arrayOf("application/pdf")) }) { Text("选择 PDF") }
-                        FilledTonalButton(onClick = { images.launch(arrayOf("image/*")) }) { Text("多选图片") }
-                    }
-                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 4, label = { Text("粘贴资料文本") })
-                    Button(enabled = text.isNotBlank(), onClick = { CourseImportJob.start(store, course, config, text = text) }) {
-                        Text("根据文本出题")
+                    Text(row.course, fontWeight = FontWeight.Bold)
+                    Text(row.message, color = if (row.failed) AppColors.Danger else AppColors.TextSecondary)
+                    if (row.ready && !row.published) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = { proofing = row.course }) {
+                            Text(if (row.pending > 0) "改完 ${row.pending} 题后可发布" else "校对")
+                        }
+                        TextButton(onClick = { exporting = row.course; export.launch("${row.course}.xlsx") }) { Text("导出 Excel") }
                     }
                 }
             }
-            CourseBankCard {
-                Text("CSV 模板导入 · 无需 AI", fontWeight = FontWeight.Bold)
-                Text(CourseBankCsv.HEADER)
-                Text("UTF-8 编码。题型可填单选、多选、判断、填空、简答、论述或开放。选项用 | 分隔，多选答案如 AC，判断填对或错。填空用 ____ 标出，答案按空用 | 分隔，备选用中文分号分隔。")
-                Row {
-                    TextButton(onClick = { template.launch("课程题库模板.csv") }) { Text("下载模板") }
-                    Button(onClick = { csv.launch(arrayOf("text/csv", "text/plain", "application/vnd.ms-excel")) }) {
-                        Text("导入 CSV")
-                    }
+            if (batch != null && !batch.running && rows.any { it.ready }) CourseBankCard {
+                Text("给同学刷", fontWeight = FontWeight.Bold)
+                Text("发布后同校同学可以看到。有待确认题的课要先改完。", color = AppColors.TextSecondary)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(agreed, { agreed = it })
+                    Text("我有权在本校分享这些题", Modifier.clickable { agreed = !agreed })
                 }
-                if (message.isNotBlank()) Text(message)
+                Button(enabled = agreed && ready.isNotEmpty() && !publishing, onClick = {
+                    publishing = true
+                    scope.launch {
+                        val done = mutableListOf<String>()
+                        val failed = mutableListOf<String>()
+                        for (row in ready) {
+                            val key = store.draftKey(row.course, null)
+                            val draft = store.readDraft(key)
+                            if (draft == null) { failed += row.course; continue }
+                            try {
+                                store.publish(key, draft.copy(form = PublishForm(row.course,
+                                    draft.form.title.ifBlank { row.course }, draft.form.description, true)))
+                                done += row.course
+                            } catch (e: Exception) { failed += "${row.course}（${e.courseMessage()}）" }
+                        }
+                        message = listOfNotNull(
+                            done.takeIf { it.isNotEmpty() }?.let { "已提交：${it.joinToString("、")}，审核通过后同学可见" },
+                            failed.takeIf { it.isNotEmpty() }?.let { "未发布：${it.joinToString("、")}" },
+                        ).joinToString("\n")
+                        CourseImportJob.states.value[store.owner]?.let { b ->
+                            CourseImportJob.states.value = CourseImportJob.states.value + (store.owner to b.copy(rows = b.rows.map {
+                                if (it.course in done) it.copy(published = true, message = "${it.count} 题 · 已提交，审核中") else it
+                            }))
+                        }
+                        publishing = false
+                        done.lastOrNull()?.let { if (failed.isEmpty() && done.size == ready.size) published(it) }
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text("全部发布（${ready.size} 门）") }
             }
         }
+    }
+    proofing?.let { name ->
+        CourseDraftPage(store, name, null, close = {
+            proofing = null
+            store.readDraft(store.draftKey(name, null))?.let { draft ->
+                val ids = draft.bank.materials.map { it.id }.toSet()
+                val pending = draft.bank.questions.count { DraftQuestion.of(it, ids).pending }
+                CourseImportJob.states.value[store.owner]?.let { b ->
+                    CourseImportJob.states.value = CourseImportJob.states.value + (store.owner to b.copy(rows = b.rows.map {
+                        if (it.course == name) it.copy(count = draft.bank.questions.size, pending = pending,
+                            message = "${draft.bank.questions.size} 题 · " + if (pending > 0) "$pending 题待确认" else "可发布") else it
+                    }))
+                }
+            }
+        }, published = { proofing = null; published(it) })
     }
     if (settings) AiAccountSettingsDialog(ai, config, { config = it }, { settings = false })
 }

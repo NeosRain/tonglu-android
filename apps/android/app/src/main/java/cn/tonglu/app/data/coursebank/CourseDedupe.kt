@@ -1,0 +1,34 @@
+package cn.tonglu.app.data.coursebank
+
+import java.text.Normalizer
+
+/** 能不能判分：客观题要有答案；主观题本来就靠自评，没有参考答案也能自评。 */
+fun CourseQuestion.gradable(): Boolean = type in setOf("short", "essay", "open") || hasAnswer()
+
+fun CourseQuestion.hasAnswer(): Boolean = when (type) {
+    "single", "multi" -> choices.isNotEmpty()
+    "judge" -> judge != null
+    "blank" -> blanks.isNotEmpty() && blanks.all { group -> group.isNotEmpty() && group.none(String::isBlank) }
+    "short", "essay", "open" -> !reference.isNullOrBlank() || points.isNotEmpty()
+    else -> false
+}
+
+/** 带答案版和空白版里的同一道题只留一道，有答案的优先，其余保持原顺序。 */
+object CourseDedupe {
+    private val number = Regex("""^\s*(第\s*\d+\s*题|[（(]\d+[)）]|\d+[.．、:：)）])\s*""")
+
+    fun key(prompt: String): String = Normalizer.normalize(prompt.replace(number, ""), Normalizer.Form.NFKC)
+        .filter(Char::isLetterOrDigit).lowercase()
+
+    fun merge(bank: CourseBank): CourseBank {
+        val picked = linkedMapOf<String, CourseQuestion>()
+        for (q in bank.questions) {
+            val key = key(q.prompt).ifEmpty { q.id }
+            val old = picked[key]
+            if (old == null || (!old.hasAnswer() && q.hasAnswer())) picked[key] = q
+        }
+        val questions = picked.values.mapIndexed { i, q -> q.copy(id = "q${i + 1}") }
+        val used = questions.mapNotNull { it.materialId }.toSet()
+        return bank.copy(materials = bank.materials.filter { it.id in used }, questions = questions)
+    }
+}

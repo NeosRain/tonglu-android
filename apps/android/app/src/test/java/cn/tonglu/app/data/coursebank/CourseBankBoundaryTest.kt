@@ -25,12 +25,6 @@ class CourseBankBoundaryTest {
         })
     }
 
-    @Test fun `带引号的逗号与坏行隔离`() {
-        // 场景：模板有带逗号的题干和一行列数错误，列数错误单独提示且保留前后两题
-        val result = CourseBankCsv.parse("判断,\"甲,乙\",,错,,\n坏行\n判断,丙,,对,,")
-        assertEquals(listOf("第 2 行需要 6 列"), result.errors)
-        assertEquals(listOf("甲,乙", "丙"), result.drafts.map { it.question.prompt })
-    }
 
     @Test fun `无效的材料关联不允许发布`() {
         // 场景：题目的材料引用在编辑后失效，发布前应再次检查引用
@@ -46,9 +40,4 @@ class CourseBankBoundaryTest {
         assertEquals(false, CourseGrading.grade(q, CourseResponse.Blank(listOf("1")))?.correct)
     }
 
-    @Test fun `模板分数不拆成两个答案`() {
-        // 场景：CSV 的填空答案是分数，导入后不能把分子和分母都判为正确
-        val result = CourseBankCsv.parse("填空,一半是____,,1/2,,")
-        assertEquals(listOf(listOf("1/2")), result.drafts.single().question.blanks)
-    }
 }

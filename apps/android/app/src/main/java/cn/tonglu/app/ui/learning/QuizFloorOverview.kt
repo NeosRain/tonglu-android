@@ -128,7 +128,7 @@ internal fun FloorTitleRow(
             fontSize = 21.sp, fontWeight = FontWeight.Bold)
         FloorPill("我的题库", browse)
         Spacer(Modifier.width(8.dp))
-        FloorPill("上传出题", upload)
+        FloorPill("导入题库", upload)
     }
 }
 

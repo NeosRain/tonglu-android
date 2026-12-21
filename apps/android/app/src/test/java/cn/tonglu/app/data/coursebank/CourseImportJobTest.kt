@@ -1,0 +1,50 @@
+package cn.tonglu.app.data.coursebank
+
+import androidx.test.core.app.ApplicationProvider
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "zh-rCN", application = android.app.Application::class)
+class CourseImportJobTest {
+    private val store = CourseBankStore(ApplicationProvider.getApplicationContext(), "u1")
+    private val judge = """{"format":2,"questions":[{"id":"1","type":"judge","prompt":"遥感是非接触探测","judge":true}]}"""
+
+    private fun run(files: Map<String, String>, ask: suspend (String) -> String) = runBlocking {
+        CourseImporter(store, ask).run(CourseImportPlan.plan(files.keys.toList()),
+            files.mapValues { it.value.toByteArray() }) {}
+    }
+
+    @Test fun `一门失败不影响其他课`() {
+        // 场景：两门课一起导入，计量的 AI 调用出错，遥感照常转完；计量显示文件名和原因
+        val rows = run(mapOf("遥感.txt" to "遥感题目", "计量.txt" to "坏资料")) { chunk ->
+            if ("坏" in chunk) throw IOException("模型超时") else judge
+        }
+        assertEquals(listOf(
+            CourseImportRow("遥感", "1 题 · 可发布", running = false, count = 1),
+            CourseImportRow("计量", "转换失败：计量.txt · IOException", running = false, failed = true),
+        ), rows)
+    }
+
+    @Test fun `转完即存为本机题库`() {
+        // 场景：遥感转完，不用发布，本机题库列表里马上有这门课（id 以 local: 开头），题目就是转出来的那道
+        run(mapOf("遥感.txt" to "遥感题目")) { judge }
+        val saved = runBlocking { store.downloads("遥感") }
+        assertEquals(listOf("local:遥感"), saved.map { it.info.id })
+        assertEquals(listOf(CourseQuestion("q1", "judge", "遥感是非接触探测", judge = true)), saved.single().bank.questions)
+    }
+
+    @Test fun `结果显示题数与待确认数`() {
+        // 场景：AI 转出两道题，其中一道没认出答案，结果显示「2 题 · 1 题待确认」
+        val rows = run(mapOf("遥感.txt" to "遥感题目")) {
+            """{"format":2,"questions":[{"id":"1","type":"judge","prompt":"甲","judge":true},
+                {"id":"2","type":"judge","prompt":"乙"}]}"""
+        }
+        assertEquals(listOf(CourseImportRow("遥感", "2 题 · 1 题待确认", running = false, count = 2, pending = 1)), rows)
+    }
+}

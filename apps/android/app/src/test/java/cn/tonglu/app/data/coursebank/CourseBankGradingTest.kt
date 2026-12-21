@@ -59,4 +59,12 @@ class CourseBankGradingTest {
             CourseGrading.grade(short, CourseResponse.SelfRated(SelfRating.UNKNOWN)))
         assertEquals(listOf("不会", "模糊", "会了"), SelfRating.entries.map { it.label })
     }
+
+    @Test fun `无答案题不判分`() {
+        // 场景：导入时没认出答案的单选题和判断题，作答后不判对错，也不记作答（不算正确率）
+        val single = CourseQuestion("q1", "single", "题干", listOf("甲", "乙"))
+        val judge = CourseQuestion("q2", "judge", "判断")
+        assertEquals(null, CourseGrading.grade(single, CourseResponse.Choice(setOf(0))))
+        assertEquals(null, CourseGrading.grade(judge, CourseResponse.Judge(true)))
+    }
 }

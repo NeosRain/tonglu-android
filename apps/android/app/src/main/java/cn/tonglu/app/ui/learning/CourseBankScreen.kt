@@ -85,7 +85,7 @@ internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
             OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("搜索课程名") })
             error?.let { Text(it, color = AppColors.Danger) }
-            if (names.isEmpty()) Text("输入任意课程名开始刷题或上传资料", color = AppColors.TextSecondary)
+            if (names.isEmpty()) Text("输入任意课程名开始刷题或导入题库", color = AppColors.TextSecondary)
             names.forEach { name ->
                 Row(Modifier.fillMaxWidth().clickable { open(name) }.padding(vertical = 10.dp)) {
                     Text(name, Modifier.weight(1f))
@@ -144,7 +144,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
     var editing by remember { mutableStateOf<SavedBank?>(null) }
     var mine by remember { mutableStateOf(false) }
     val jobs by CourseImportJob.states.collectAsState()
-    val progress = jobs["$owner:${store.draftKey(course, null)}"]
+    val importing = jobs[owner]?.running == true
 
     fun runAction(block: suspend () -> Unit) {
         if (busy) return
@@ -179,7 +179,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
                 return@LaunchedEffect
             }
             val visible = remote.map { it.id }.toSet()
-            local = downloads.filter { it.info.id in visible }
+            local = downloads.filter { it.info.id in visible || it.info.id.startsWith("local:") }
         } catch (e: Exception) {
             local = emptyList()
             remote = emptyList()
@@ -222,7 +222,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
                             saved.bank.questions.count { "${saved.info.id}:${it.id}" in keys }
                         }
                         CourseBankCard {
-                            Text(saved.info.title, fontWeight = FontWeight.Bold)
+                            Text(saved.info.title + if (saved.info.id.startsWith("local:")) " · 本机" else "", fontWeight = FontWeight.Bold)
                             LinearProgressIndicator(progress = { done.toFloat() / saved.info.count }, modifier = Modifier.fillMaxWidth())
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("$done / ${saved.info.count} · 正确率 ${stats.total.percent}%", Modifier.weight(1f))
@@ -241,7 +241,8 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(row.title, fontWeight = FontWeight.Bold)
-                                Text("${row.authorName ?: "同学"} · ${row.count} 题 · v${row.version}", color = AppColors.TextSecondary)
+                                Text("${row.authorName ?: "同学"} · ${row.count} 题 · v${row.version}" +
+                                    if (row.status == "REVIEWING") " · 审核中" else "", color = AppColors.TextSecondary)
                             }
                             val latest = saved?.info?.version == row.version
                             Button(enabled = !busy, onClick = {
@@ -256,11 +257,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
             }
             if (owner != SessionStore.LOCAL_OWNER) Button(onClick = { editing = null; uploading = true },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-                Text(when {
-                    progress?.running == true -> "查看识别进度"
-                    progress?.ready == true -> "继续校对"
-                    else -> "＋ 上传资料"
-                })
+                Text(if (importing) "查看导入进度" else "＋ 导入题库")
             }
         }
     }
@@ -296,7 +293,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
     }
     if (uploading) CourseUpload(store, course, editing, close = { uploading = false }, published = {
         uploading = false
-        message = "已发布到「$it」"
+        message = "已提交到「$it」，审核通过后同学可见"
         refresh++
     })
 }

@@ -21,4 +21,14 @@ class CourseBankPublishTest {
             CourseBankPublish.blockers(listOf(ready), form.copy(copyrightAgreed = false)))
         assertEquals(emptyList<String>(), CourseBankPublish.blockers(listOf(ready), form))
     }
+
+    @Test fun `只有无待确认的课能一键发布`() {
+        // 场景：三门课转完：遥感无待确认、计量有 3 题待确认、城市地理转换失败，一键发布只包含遥感
+        val rows = listOf(
+            CourseImportRow("遥感", "410 题 · 可发布", running = false, count = 410),
+            CourseImportRow("计量", "120 题 · 3 题待确认", running = false, count = 120, pending = 3),
+            CourseImportRow("城市地理", "转换失败", running = false, failed = true),
+        )
+        assertEquals(listOf("遥感"), cn.tonglu.app.ui.learning.publishableCourses(rows).map { it.course })
+    }
 }

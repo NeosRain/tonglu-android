@@ -85,8 +85,30 @@ internal class CourseBankStore(context: Context, val owner: String) {
         }
     }
 
+    fun localId(course: String) = "local:" + courseKeyOf(course)
+
+    /** 导入转完的课：存成本机题库（马上能刷），同时留一份草稿供校对和发布。同名课再导入就覆盖。 */
+    fun saveLocal(course: String, bank: CourseBank, notices: List<String> = emptyList()) {
+        writeLocal(course, bank)
+        saveDraft(draftKey(course, null), LocalDraft(PublishForm(course, course, "", false), bank, notices = notices))
+    }
+
+    private fun writeLocal(course: String, bank: CourseBank) {
+        val id = localId(course)
+        val info = CourseBankInfo(id, course, course, null, 0, bank.questions.size,
+            bank.questions.groupingBy { it.type }.eachCount(), gson.toJson(bank).toByteArray().sha256(),
+            0, 0, null, mine = true, starred = false)
+        file(id).writeBytes(gson.toJson(SavedBank(info, bank)).toByteArray())
+        preferences.edit().putString("bank:$id", courseKeyOf(course)).apply()
+    }
+
+    /** 校对时改的内容同步回本机题库。 */
+    fun syncLocal(draft: LocalDraft) {
+        if (draft.editingId == null && localId(draft.form.courseName) in downloadedIds()) writeLocal(draft.form.courseName, draft.bank)
+    }
+
     suspend fun delete(id: String) {
-        api.deleteCourseBank(bearer, id)
+        if (!id.startsWith("local:")) api.deleteCourseBank(bearer, id)
         withContext(Dispatchers.IO) { file(id).delete() }
         if (lastPractice?.bankId == id) lastPractice = null
         preferences.all.keys.filter { it.startsWith("mock:$id:") }.forEach { preferences.edit().remove(it).apply() }

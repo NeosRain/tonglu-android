@@ -41,8 +41,10 @@ data class CourseGrade(val correct: Boolean, val chosen: Int, val selfRated: Boo
 object CourseGrading {
     private fun normalize(text: String) = Normalizer.normalize(text, Normalizer.Form.NFKC).trim()
 
+    /** 没有答案的题（导入时没认出来）不判对错，也不记作答。 */
     fun grade(question: CourseQuestion, response: CourseResponse): CourseGrade? = with(question) {
         when {
+            !gradable() -> null
             type in listOf("single", "multi") && response is CourseResponse.Choice -> {
                 val selected = response.selected
                 val chosen = if (type == "single") selected.singleOrNull() ?: -1

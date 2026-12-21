@@ -125,7 +125,7 @@ internal fun QuizFloor(
                     val remote = store.api.courseBanks(store.bearer, name)
                     topCourseBank(remote)?.let { recommended[key] = it }
                     val ids = remote.mapTo(mutableSetOf()) { it.id }
-                    cached.filter { it.info.id in ids }
+                    cached.filter { it.info.id in ids || it.info.id.startsWith("local:") }
                 } catch (e: IOException) {
                     Log.w("QuizFloor", "课程题库离线（${e.javaClass.simpleName}）")
                     cached
@@ -263,7 +263,7 @@ internal fun QuizFloor(
         }, color = floorInk, contentColor = floorColors.textPrimary) {
         Column(Modifier.fillMaxSize().background(floorGradient).safeDrawingPadding()) {
             FloorTitleRow(back = exit, browse = { browse = true }) {
-                if (signedIn) upload = true else message = "登录并绑定本校后可上传出题"
+                if (signedIn) upload = true else message = "登录并绑定本校后可导入题库"
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth().then(exitGesture), state = list,
                 verticalArrangement = Arrangement.spacedBy(12.dp),

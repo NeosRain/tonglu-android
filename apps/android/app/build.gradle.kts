@@ -97,8 +97,8 @@ android {
         //              今日/整周小组件裁切与清晰度；网盘容量口径与分享链。
         // M0 内测候选：Android 收口首页/学习/我的，社区入口隐藏，数据与后端保留。
         // 每日预览进preview、每周正式进stable；0.16起预览序号1–98、正式槽99。
-        versionCode = 1040001
-        versionName = "1.4.0-beta.1"
+        versionCode = 1040002
+        versionName = "1.4.0-beta.2"
         if (updateQa) {
             applicationId = "cn.tonglu.app.updateqa"
             versionCode = providers.gradleProperty("updateQaCode").get().toInt().also { require(it in 1..2_100_000_000) }
@@ -419,6 +419,10 @@ dependencies {
     // 课表解析（教务系统 HTML 表格）
     implementation(libs.jsoup)
     implementation(libs.commons.csv)
+    // 导入题库：zip/7z 解包（7z 的 LZMA2 需要 xz），导出 Excel
+    implementation(libs.commons.compress)
+    implementation(libs.xz)
+    implementation(libs.fastexcel)
     // PDF 文字提取；原版页面由系统 PdfRenderer 绘制。许可与 NOTICE 随 APK 打包。
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     implementation(libs.markdown.m3)

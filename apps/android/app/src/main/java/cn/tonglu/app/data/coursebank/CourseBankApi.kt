@@ -15,6 +15,8 @@ data class CourseBankInfo(
     val id: String, val courseName: String, val title: String, val description: String?,
     val version: Int, val count: Int, val typeCounts: Map<String, Int>, val sha256: String,
     val starCount: Int, val downloadCount: Int, val authorName: String?, val mine: Boolean, val starred: Boolean,
+    /** 服务端发布前审核：REVIEWING 时只有作者自己看得到。旧服务端不返回，为 null。 */
+    val status: String? = null,
 )
 data class BankUpload(
     val courseName: String, val title: String, val description: String, val copyrightAgreed: Boolean,
