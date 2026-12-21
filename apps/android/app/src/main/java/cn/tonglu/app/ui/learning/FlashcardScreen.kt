@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun FlashcardScreen(store: CourseBankStore, saved: SavedBank, changed: () -> Unit, close: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val questions = remember { saved.bank.questions.associateBy { it.id } }
+    val questions = remember { FlashcardDeck.cards(saved.bank).associateBy { it.id } }
     val deck = remember { FlashcardDeck(questions.keys.toList()) }
     var shown by remember { mutableIntStateOf(0) }
     var flipped by remember { mutableStateOf(false) }
@@ -30,7 +30,11 @@ internal fun FlashcardScreen(store: CourseBankStore, saved: SavedBank, changed: 
         val q = deck.current?.let(questions::getValue)
         if (q == null) {
             Text("本轮完成 · 共复习 $shown 次", Modifier.padding(24.dp), style = MaterialTheme.typography.titleLarge)
-            Button(onClick = close) { Text("返回刷题室") }
+            Button(onClick = {
+                deck.restart()
+                shown = 0
+            }) { Text("再刷一轮（全部）") }
+            TextButton(onClick = close) { Text("返回刷题室") }
             return@CourseBankPage
         }
         Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -40,15 +44,20 @@ internal fun FlashcardScreen(store: CourseBankStore, saved: SavedBank, changed: 
                     shape = RoundedCornerShape(22.dp), color = AppColors.Surface, contentColor = AppColors.TextPrimary) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("${courseTypes[q.type]}题", color = AppColors.AccentInk)
-                        saved.bank.materials.find { it.id == q.materialId }?.let { Text(it.content) }
-                        Text(q.prompt, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        q.options.forEachIndexed { index, text ->
-                            Text("${if (index < 26) 'A' + index else index + 1}    $text")
-                        }
-                        if (flipped) {
-                            HorizontalDivider()
-                            AnswerReference(q)
+                        if (saved.bank.concepts.isNotEmpty()) {
+                            Text(if (flipped) "解释" else "概念", color = AppColors.AccentInk)
+                            Text(if (flipped) q.reference.orEmpty() else q.prompt, style = MaterialTheme.typography.titleLarge)
+                        } else {
+                            Text("${courseTypes[q.type]}题", color = AppColors.AccentInk)
+                            visibleMaterial(saved.bank, q)?.let { Text(it.content) }
+                            Text(q.prompt, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                            q.options.forEachIndexed { index, text ->
+                                Text("${if (index < 26) 'A' + index else index + 1}    $text")
+                            }
+                            if (flipped) {
+                                HorizontalDivider()
+                                AnswerReference(q)
+                            }
                         }
                     }
                 }

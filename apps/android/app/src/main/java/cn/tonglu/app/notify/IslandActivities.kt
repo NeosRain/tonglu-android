@@ -52,6 +52,7 @@ internal object IslandActivities {
                     if (!settings.allows(scene)) IslandAdapter.cancelAll(app, scene)
                     run { BookTradeActivities.refresh(app) }
                 }
+                IslandScene.CourseImport -> CourseImportService.enabled.value = settings.allows(scene)
                 IslandScene.Recording -> RecordingActivity.refresh(app)
                 IslandScene.Listening -> ListeningMedia.settingsChanged(app)
             }

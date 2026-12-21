@@ -29,6 +29,7 @@ object CourseDedupe {
         }
         val questions = picked.values.mapIndexed { i, q -> q.copy(id = "q${i + 1}") }
         val used = questions.mapNotNull { it.materialId }.toSet()
-        return bank.copy(materials = bank.materials.filter { it.id in used }, questions = questions)
+        val concepts = bank.concepts.distinctBy { it.term.trim() }.mapIndexed { i, c -> c.copy(id = "c${i + 1}") }
+        return bank.copy(materials = bank.materials.filter { it.id in used }, questions = questions, concepts = concepts)
     }
 }

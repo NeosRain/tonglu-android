@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.coursebank.*
@@ -79,7 +80,7 @@ internal fun MockExamScreen(store: CourseBankStore, saved: SavedBank, changed: (
                 items(written, key = { it.id }) { q ->
                     val answer = exam.answers[q.id]
                     CourseBankCard {
-                        bank.materials.find { it.id == q.materialId }?.let { Text(it.content) }
+                        visibleMaterial(bank, q)?.let { Text(it.content) }
                         Text(q.prompt, fontWeight = FontWeight.Bold)
                         Text("我的答案  ${answer?.text?.ifBlank { "未答" } ?: "未答"}")
                         AnswerReference(q)
@@ -104,13 +105,21 @@ internal fun MockExamScreen(store: CourseBankStore, saved: SavedBank, changed: (
 private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuestion>, exam: MockExam,
                                   update: (String, ExamAnswer) -> Unit, submit: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = questions.indexOfFirst { it.id !in exam.answers }
-        .takeIf { it >= 0 } ?: questions.lastIndex)
-    val material by remember {
-        derivedStateOf { bank.materials.find { it.id == questions[list.firstVisibleItemIndex].materialId } }
+    val initial = remember { questions.indexOfFirst { it.id !in exam.answers }.takeIf { it >= 0 } ?: questions.lastIndex }
+    val list = rememberLazyListState(initialFirstVisibleItemIndex = initial)
+    var active by remember { mutableIntStateOf(initial) }
+    // 作答题仍在屏幕上时保持关联；滚出屏幕后取最靠近视口中心的题。
+    val current by remember {
+        derivedStateOf {
+            val layout = list.layoutInfo
+            val center = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
+            val visible = layout.visibleItemsInfo
+            if (visible.any { it.index == active }) active
+            else visible.minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }?.index ?: active
+        }
     }
+    val material = remember(current) { visibleMaterial(bank, questions[current]) }
     var sheet by remember { mutableStateOf(false) }
-    // 题目和列表下标一一对应，材料在列表外随首个可见题切换，不占答题卡题号。
     material?.let { source ->
         var expanded by remember(source.id) { mutableStateOf(true) }
         CourseBankCard(Modifier.clickable { expanded = !expanded }) {
@@ -122,7 +131,7 @@ private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuesti
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         itemsIndexed(questions, key = { _, q -> q.id }) { i, q ->
             val input = exam.answers[q.id] ?: ExamAnswer(blanks = List(q.blanks.size) { "" })
-            CourseBankCard {
+            CourseBankCard(Modifier.clickable { active = i }) {
                 Text("${i + 1} · ${courseTypes[q.type]}题", color = AppColors.TextSecondary)
                 Text(q.prompt, fontWeight = FontWeight.Medium)
                 when (q.type) {
@@ -131,6 +140,7 @@ private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuesti
                         options.forEachIndexed { index, option ->
                             val checked = index in input.selected
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
+                                active = i
                                 val choices = if (q.type != "multi") setOf(index)
                                     else if (checked) input.selected - index else input.selected + index
                                 update(q.id, input.copy(selected = choices))
@@ -143,11 +153,15 @@ private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuesti
                     }
                     "blank" -> input.blanks.forEachIndexed { index, text ->
                         OutlinedTextField(text, { value ->
+                            active = i
                             update(q.id, input.copy(blanks = input.blanks.toMutableList().apply { this[index] = value }))
-                        }, Modifier.fillMaxWidth(), label = { Text("第 ${index + 1} 空") })
+                        }, Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) active = i }, label = { Text("第 ${index + 1} 空") })
                     }
-                    else -> OutlinedTextField(input.text, { update(q.id, input.copy(text = it)) },
-                        Modifier.fillMaxWidth(), minLines = 3, label = { Text("写下你的答案") })
+                    else -> OutlinedTextField(input.text, {
+                        active = i
+                        update(q.id, input.copy(text = it))
+                    }, Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) active = i },
+                        minLines = 3, label = { Text("写下你的答案") })
                 }
             }
         }
@@ -161,7 +175,7 @@ private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuesti
     if (sheet) AlertDialog(onDismissRequest = { sheet = false }, title = { Text("答题卡") }, text = {
         LazyVerticalGrid(GridCells.Adaptive(56.dp), Modifier.heightIn(max = 400.dp)) {
             items(questions.size) { index ->
-                TextButton(onClick = { sheet = false; scope.launch { list.scrollToItem(index) } }) {
+                TextButton(onClick = { sheet = false; active = index; scope.launch { list.scrollToItem(index) } }) {
                     Text("${index + 1}" + if (questions[index].id in exam.answers) "✓" else "")
                 }
             }

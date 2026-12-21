@@ -18,7 +18,21 @@ data class CourseQuestion(
     val materialId: String? = null, val explanation: String? = null, val tags: List<String> = emptyList(),
 )
 
-data class CourseBank(val materials: List<CourseMaterial>, val questions: List<CourseQuestion>, val format: Int = 2)
+data class CourseConcept(val id: String, val term: String, val definition: String, val tags: List<String> = emptyList())
+
+data class CourseBank(
+    val materials: List<CourseMaterial>, val questions: List<CourseQuestion>, val format: Int = 2,
+    val concepts: List<CourseConcept> = emptyList(),
+) {
+    // Gson 读取旧版本机题库和草稿时也要初始化新增字段。
+    private constructor() : this(emptyList(), emptyList())
+}
+
+fun visibleMaterial(bank: CourseBank, question: CourseQuestion): CourseMaterial? {
+    val id = question.materialId ?: return null
+    if (bank.questions.none { it.id != question.id && it.materialId == id }) return null
+    return bank.materials.find { it.id == id }
+}
 
 fun courseKeyOf(name: String): String = buildString {
     for (ch in name) if (!ch.isWhitespace() && ch != '\uFEFF') {
@@ -109,7 +123,8 @@ data class DraftQuestion(val question: CourseQuestion, val problems: List<String
 data class PublishForm(val courseName: String, val title: String, val description: String, val copyrightAgreed: Boolean)
 
 object CourseBankPublish {
-    fun blockers(drafts: List<DraftQuestion>, form: PublishForm, materials: List<CourseMaterial> = emptyList()) = buildList {
+    fun blockers(drafts: List<DraftQuestion>, form: PublishForm, materials: List<CourseMaterial> = emptyList(),
+                 concepts: List<CourseConcept> = emptyList()) = buildList {
         if (form.courseName.isBlank() || form.courseName.length > 120) add("请填写课程名（最多 120 字）")
         if (form.title.isBlank() || form.title.length > 120) add("请填写标题（最多 120 字）")
         if (form.description.length > 1000) add("简介最多 1000 字")
@@ -121,7 +136,7 @@ object CourseBankPublish {
         val pending = drafts.count { it.pending || it.question.materialId?.trim()?.let { id -> id !in ids } == true }
         if (pending > 0) add("还有 $pending 道题待确认")
         if (!form.copyrightAgreed) add("请勾选「我确认有权分享这些内容」")
-        if (isEmpty() && Gson().toJson(CourseBank(materials, drafts.map { it.question })).toByteArray().size > 1024 * 1024)
+        if (isEmpty() && Gson().toJson(CourseBank(materials, drafts.map { it.question }, concepts = concepts)).toByteArray().size > 1024 * 1024)
             add("题库不能超过 1 MB")
     }
 }

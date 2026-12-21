@@ -25,7 +25,7 @@ object CourseImportPlan {
     private fun junk(path: String) = path.split('/').any { it == "__MACOSX" || it.startsWith("._") } ||
         path.substringAfterLast('/').let { it.startsWith("~$") || it == ".DS_Store" || it == "Thumbs.db" }
 
-    fun plan(paths: List<String>): ImportPlan {
+    fun plan(paths: List<String>, timetable: List<String> = emptyList()): ImportPlan {
         val groups = linkedMapOf<String, Pair<String, MutableList<ImportFile>>>()
         val skipped = mutableListOf<String>()
         for (raw in paths) {
@@ -41,6 +41,11 @@ object CourseImportPlan {
             if (name.isBlank()) continue
             groups.getOrPut(courseKeyOf(name)) { name to mutableListOf() }.second += ImportFile(path, kind)
         }
-        return ImportPlan(groups.values.map { (name, files) -> ImportCourse(name, files) }, skipped)
+        val courses = groups.values.map { (folder, files) ->
+            ImportCourse(CourseNameMatch.resolve(folder, files.map { it.path }, timetable), files)
+        }
+        return ImportPlan(courses.groupBy { courseKeyOf(it.name) }.values.map { same ->
+            ImportCourse(same.first().name, same.flatMap { it.files })
+        }, skipped)
     }
 }

@@ -26,6 +26,7 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.noticeForeground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -125,6 +126,7 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, published: 
     val jobs by CourseImportJob.states.collectAsState()
     val batch = jobs[store.owner]
     var proofing by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf<String?>(null) }
     var agreed by remember { mutableStateOf(false) }
     var publishing by remember { mutableStateOf(false) }
@@ -159,7 +161,10 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, published: 
             message?.let { Text(it, color = AppColors.AccentInk) }
             rows.forEach { row ->
                 CourseBankCard {
-                    Text(row.course, fontWeight = FontWeight.Bold)
+                    val editable = row.ready && !row.published && batch?.running == false && !publishing
+                    Text(row.course, Modifier.clickable(enabled = editable, onClickLabel = "修改课程名") {
+                        renaming = row.course
+                    }, fontWeight = FontWeight.Bold)
                     Text(row.message, color = if (row.failed) AppColors.Danger else AppColors.TextSecondary)
                     if (row.ready && !row.published) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(onClick = { proofing = row.course }) {
@@ -207,6 +212,43 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, published: 
             }
         }
     }
+    renaming?.let { original ->
+        var name by remember(original) { mutableStateOf(original) }
+        var saving by remember { mutableStateOf(false) }
+        var error by remember { mutableStateOf<String?>(null) }
+        AlertDialog(onDismissRequest = { if (!saving) renaming = null },
+            title = { Text("修改课程名") },
+            text = {
+                Column {
+                    Field("课程名", name) { name = it }
+                    error?.let { Text(it, color = AppColors.Danger) }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !saving && name.isNotBlank(), onClick = {
+                    val course = name.trim()
+                    saving = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { store.renameLocal(original, course) }
+                            CourseImportJob.states.update { states ->
+                                val current = states[store.owner] ?: return@update states
+                                states + (store.owner to current.copy(rows = current.rows.map {
+                                    if (it.course == original) it.copy(course = course) else it
+                                }))
+                            }
+                            renaming = null
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            error = e.courseMessage()
+                            saving = false
+                        }
+                    }
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(enabled = !saving, onClick = { renaming = null }) { Text("取消") } })
+    }
     proofing?.let { name ->
         CourseDraftPage(store, name, null, close = {
             proofing = null
@@ -231,7 +273,7 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
     val form = draft.form
     val ids = remember(bank.materials) { bank.materials.map { it.id }.toSet() }
     val rows = remember(bank) { bank.questions.map { DraftQuestion.of(it, ids) } }
-    val blockers = remember(draft) { CourseBankPublish.blockers(rows, form, bank.materials) }
+    val blockers = remember(draft) { CourseBankPublish.blockers(rows, form, bank.materials, bank.concepts) }
     var reviewIds by remember { mutableStateOf<Set<String>?>(null) }
     fun formChange(value: PublishForm) = update(draft.copy(form = value))
     fun change(index: Int, value: CourseQuestion?) {

@@ -155,7 +155,7 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
             HorizontalPager(pager, Modifier.weight(1f), userScrollEnabled = !saving, verticalAlignment = Alignment.Top) { page ->
                 val q = questions[page]
                 val input = inputs[q.id] ?: AnswerInput(blanks = List(q.blanks.size) { "" })
-                AnswerPage(q, bank.materials.find { it.id == q.materialId }, input, answers[q.id],
+                AnswerPage(q, visibleMaterial(bank, q), input, answers[q.id],
                     { if (!saving) inputs[q.id] = it }, { submit(q, it) })
             }
             Surface(color = AppColors.Surface) {

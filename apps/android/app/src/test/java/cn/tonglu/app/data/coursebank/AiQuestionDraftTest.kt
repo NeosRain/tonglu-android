@@ -5,17 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AiQuestionDraftTest {
-    private val firstReply = """
-        {"format":2,"questions":[
-          {"id":"1","type":"single","prompt":"事物发展的根本原因在于","options":["外部矛盾","内部矛盾"],"choices":[1],"tags":["第三章"]}
-        ]}
-    """.trimIndent()
-    private val thirdReply = """
-        {"format":2,"questions":[
-          {"id":"1","type":"judge","prompt":"实践是检验真理的唯一标准","judge":true}
-        ]}
-    """.trimIndent()
-
     @Test fun `解析包裹结果并标记待确认`() {
         // 场景：AI 把 format=2 JSON 包在 ```json 代码块里，其中一道单选题缺答案，解析后两题都保留，缺答案的标为待确认
         val reply = "好的，以下是题目：\n```json\n" + """
@@ -30,32 +19,127 @@ class AiQuestionDraftTest {
         assertEquals(listOf("没找到答案，请补充"), parsed.drafts[1].problems)
     }
 
-    @Test fun `单块失败不影响其它块`() = runTest {
-        // 场景：三块资料中第 2 块 AI 回了一段道歉而不是 JSON，报「第 2 块识别失败」，第 1、3 块的题目照常保留并重新编号
-        val replies = listOf(firstReply, "抱歉，这段内容我无法整理成题目。", thirdReply)
-        var call = 0
-        val result = AiQuestionDraft.generate(listOf("第一块", "第二块", "第三块")) { replies[call++] }
-        assertEquals(listOf("第 2 块识别失败"), result.failures.map { it.message })
-        assertEquals(listOf("事物发展的根本原因在于", "实践是检验真理的唯一标准"), result.drafts.map { it.question.prompt })
-        assertEquals(listOf("q1", "q2"), result.drafts.map { it.question.id })
+    private fun outline(end: Int, start: Int = 1) = (start..end).joinToString(",",
+        """{"format":2,"outline":[""", "]}") { """{"n":$it,"head":"题干$it"}""" }
+
+    private fun page(range: IntRange) = range.joinToString(",", """{"format":2,"questions":[""", "]}") {
+        """{"type":"judge","prompt":"题干$it","judge":true}"""
+    }
+
+    @Test fun `每次请求都带全部文件全文且全文在任务行之前`() = runTest {
+        // 场景：空白和答案分两个长文件，整理目录和出题都先发全文再发任务（issue #080）
+        val a = "=== 文件：练习.txt ===\n" + "题".repeat(6100)
+        val b = "=== 文件：答案.txt ===\n答：（1）甲（2）乙"
+        val messages = mutableListOf<String>()
+        AiQuestionDraft.generate(listOf(a, b)) {
+            messages += it
+            if ("整理目录" in it) outline(1) else page(1..1)
+        }
+        assertEquals(true, messages.all { it.substringBeforeLast("\n\n任务：") == "$a\n\n$b" })
+        assertEquals(true, messages.first().substringAfterLast('\n').contains("整理目录"))
+        assertEquals(true, messages.last().substringAfterLast('\n').contains("只输出目录第 1–1 题"))
+    }
+
+    @Test fun `目录341题时分12次出题每次30题`() = runTest {
+        // 场景：长目录按题号分页，末页只取剩余题目且带上对应题头（issue #080）
+        val tasks = mutableListOf<String>()
+        val result = AiQuestionDraft.generate(listOf("资料")) { message ->
+            if ("整理目录" in message) outline(341) else {
+                val task = message.substringAfterLast('\n')
+                val match = Regex("""只输出目录第 (\d+)–(\d+) 题""").find(task)!!
+                tasks += match.value
+                val (a, b) = match.destructured
+                assertEquals(true, "题干$a" in task && "题干$b" in task)
+                page(a.toInt()..b.toInt())
+            }
+        }
+        assertEquals(listOf("1–30", "31–60", "61–90", "91–120", "121–150", "151–180", "181–210", "211–240",
+            "241–270", "271–300", "301–330", "331–341").map { "只输出目录第 $it 题" }, tasks)
+        assertEquals(341, result.drafts.size)
+    }
+
+    @Test fun `目录被截断时继续要目录`() = runTest {
+        // 场景：第二条题头在字符串中截断，只保留完整项，从第 2 题接续（issue #080）
+        val tasks = mutableListOf<String>()
+        val result = AiQuestionDraft.generate(listOf("资料")) {
+            tasks += it.substringAfterLast('\n')
+            when (tasks.size) {
+                1 -> """{"format":2,"outline":[{"n":1,"head":"题干1"},{"n":2,"head":"题"""
+                2 -> outline(2, 2)
+                else -> page(1..2)
+            }
+        }
+        assertEquals(true, "从第 2 题起继续目录" in tasks[1])
+        assertEquals(true, "题干1" in tasks.last() && "题干2" in tasks.last())
+        assertEquals(listOf("题干1", "题干2"), result.drafts.map { it.question.prompt })
+    }
+
+    @Test fun `某页失败其余页照常`() = runTest {
+        // 场景：第 2 页网络中断，只记录一次失败，第 1 和第 3 页照常编号（issue #080）
+        val result = AiQuestionDraft.generate(listOf("资料")) {
+            when {
+                "整理目录" in it -> outline(61)
+                "1–30 " in it -> page(1..30)
+                "31–60 " in it -> throw java.io.IOException()
+                else -> page(61..61)
+            }
+        }
+        assertEquals(listOf("连不上 AI 接口，检查网络后重试"), result.failures.map { it.reason })
+        assertEquals(31, result.drafts.size)
+        assertEquals("题干61", result.drafts.last().question.prompt)
+        assertEquals("q31", result.drafts.last().question.id)
     }
 
     @Test fun `失败原因要写人话而不是异常类名`() = runTest {
-        // 场景（issue #071）：密钥失效时 AI 接口报错，导入页只显示了「AiAccountException」；
-        // 应显示接口错误的说明；AI 回了非 JSON 时也要说清楚是格式问题
-        val replies = listOf<() -> String>({ throw cn.tonglu.app.data.ai.AiAccountException("密钥无效或没有这个模型的权限（invalid key）") },
-            { "抱歉，这段内容我无法整理成题目。" })
-        var call = 0
-        val result = AiQuestionDraft.generate(listOf("第一块", "第二块")) { replies[call++]() }
+        // 场景：接口拒绝与非 JSON 出题响应，分别展示原文与格式原因（issue #071）
+        val result = AiQuestionDraft.generate(listOf("资料")) {
+            when {
+                "整理目录" in it -> outline(31)
+                "1–30 " in it -> throw cn.tonglu.app.data.ai.AiAccountException("密钥无效或没有这个模型的权限（invalid key）")
+                else -> "抱歉，这段内容我无法整理成题目。"
+            }
+        }
         assertEquals(listOf("密钥无效或没有这个模型的权限（invalid key）", "AI 返回的内容不是题目格式"), result.failures.map { it.reason })
     }
 
-    @Test fun `按段落分块`() {
-        // 场景：12000 字的资料由 30 段、每段 400 字组成，按约 6000 字分块应得到 2 块，每块都在段落/句子结尾处断开
-        val paragraph = "学而时习之不亦乐乎。".repeat(40)
-        val text = List(30) { paragraph }.joinToString("\n\n")
-        val chunks = AiQuestionDraft.chunk(text)
-        assertEquals(listOf(6000, 6000), chunks.map { chunk -> chunk.count { !it.isWhitespace() } })
-        assertEquals(listOf(true, true), chunks.map { it.endsWith("。") })
+    @Test fun `概念进concepts不进题目`() = runTest {
+        // 场景：背诵版两条概念与一道题同课，概念仅保存在闪卡数据里（issue #082）
+        val result = AiQuestionDraft.generate(listOf("资料")) {
+            if ("整理目录" in it) """{"format":2,"outline":[{"n":1,"head":"题干1"}],"concepts":[
+                {"term":"遥感","definition":"非接触探测"},{"term":"平台","definition":"运载工具"}]}"""
+            else page(1..1)
+        }
+        assertEquals(listOf(CourseConcept("c1", "遥感", "非接触探测"), CourseConcept("c2", "平台", "运载工具")), result.concepts)
+        assertEquals(listOf("题干1"), result.drafts.map { it.question.prompt })
+    }
+
+    @Test fun `下载保留概念编号和标签`() {
+        // 场景：下载发布的题库，闪卡仍用原编号与解释（issue #082）
+        val parsed = AiQuestionDraft.parseChunk("""{"format":2,"questions":[{"type":"judge","prompt":"甲","judge":true}],
+            "concepts":[{"id":"c7","term":"遥感","definition":"非接触探测","tags":["绪论"]}]}""")
+        assertEquals(listOf(CourseConcept("c7", "遥感", "非接触探测", listOf("绪论"))), parsed.concepts)
+    }
+
+    @Test fun `目录明确未完时保留已有概念并继续`() = runTest {
+        // 场景：目录完整但 done 为 false，接续后按实际总题数显示进度，不重复累计概念（issue #080）
+        val progress = mutableListOf<String>()
+        val result = AiQuestionDraft.generate(listOf("资料"), { progress += it }) {
+            when {
+                "整理目录" in it -> """{"format":2,"outline":[{"n":1,"head":"甲"}],"concepts":[{"term":"遥感","definition":"探测"}],"done":false}"""
+                "从第 2 题起" in it -> """{"format":2,"outline":[{"n":2,"head":"乙"}],"concepts":[{"term":"遥感","definition":"探测"}],"done":true}"""
+                else -> page(1..2)
+            }
+        }
+        assertEquals(listOf("AI 正在整理目录", "AI 正在出第 1–2 题 / 共 2 题"), progress)
+        assertEquals(listOf(CourseConcept("c1", "遥感", "探测")), result.concepts)
+    }
+
+    @Test fun `出题页少回题目时保留已识别题并提示缺题`() = runTest {
+        // 场景：AI 返回合法 JSON 却少了一题，保留识别结果并标出缺题范围（issue #080）
+        val result = AiQuestionDraft.generate(listOf("资料")) {
+            if ("整理目录" in it) outline(2) else page(1..1)
+        }
+        assertEquals(listOf("题干1"), result.drafts.map { it.question.prompt })
+        assertEquals(listOf("第 1–2 题应有 2 题，实际返回 1 题"), result.failures.map { it.reason })
     }
 }

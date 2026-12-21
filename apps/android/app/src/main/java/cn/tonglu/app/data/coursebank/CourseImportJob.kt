@@ -1,12 +1,17 @@
 package cn.tonglu.app.data.coursebank
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
+import androidx.core.content.ContextCompat
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.ai.AiAccountConfig
 import cn.tonglu.app.data.ai.AiChat
 import cn.tonglu.app.data.ai.AiTurn
+import cn.tonglu.app.data.local.AcademicDatabase
+import cn.tonglu.app.notify.CourseImportService
 import java.io.File
 import java.nio.charset.Charset
 import kotlinx.coroutines.CancellationException
@@ -36,7 +41,8 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
     private fun combine(a: CourseBank, b: CourseBank, prefix: String): CourseBank {
         val ids = b.materials.associate { it.id to prefix + it.id }
         return CourseBank(a.materials + b.materials.map { it.copy(id = ids.getValue(it.id)) },
-            a.questions + b.questions.map { q -> q.copy(materialId = q.materialId?.let { ids[it] ?: it }) })
+            a.questions + b.questions.map { q -> q.copy(materialId = q.materialId?.let { ids[it] ?: it }) },
+            concepts = a.concepts + b.concepts)
     }
 
     suspend fun run(plan: ImportPlan, files: Map<String, ByteArray>, update: (List<CourseImportRow>) -> Unit): List<CourseImportRow> {
@@ -69,17 +75,13 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
                     }
                 }
                 var reason = notes.lastOrNull()
-                val text = texts.joinToString("\n\n").trim()
-                if (text.isNotEmpty()) {
-                    val chunks = AiQuestionDraft.chunk(text)
-                    show(CourseImportRow(course.name, "AI 正在转第 1 / ${chunks.size} 块"))
-                    val result = AiQuestionDraft.generate(chunks, progress = { done, partial ->
-                        show(CourseImportRow(course.name,
-                            "AI 正在转第 ${minOf(done + 1, chunks.size)} / ${chunks.size} 块 · 已认出 ${partial.drafts.size} 题"))
+                if (texts.isNotEmpty()) {
+                    val result = AiQuestionDraft.generate(texts, progress = { message ->
+                        show(CourseImportRow(course.name, message))
                     }, ask = ask)
                     notes += result.failures.map { it.message + "（${it.reason}）" }
                     result.failures.lastOrNull()?.let { reason = it.reason }
-                    bank = combine(bank, CourseBank(result.materials, result.drafts.map { it.question }), "")
+                    bank = combine(bank, CourseBank(result.materials, result.drafts.map { it.question }, concepts = result.concepts), "")
                 }
                 bank = CourseDedupe.merge(bank)
                 if (bank.questions.isEmpty()) {
@@ -90,8 +92,8 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
                 store.saveLocal(course.name, bank, notes)
                 val ids = bank.materials.map { it.id }.toSet()
                 val pending = bank.questions.count { DraftQuestion.of(it, ids).pending }
-                show(CourseImportRow(course.name,
-                    "${bank.questions.size} 题 · " + if (pending > 0) "$pending 题待确认" else "可发布",
+                val summary = "${bank.questions.size} 题 · " + if (pending > 0) "$pending 题待确认" else "可发布"
+                show(CourseImportRow(course.name, listOfNotNull(summary, notes.lastOrNull()).joinToString(" · "),
                     running = false, count = bank.questions.size, pending = pending))
             } catch (e: CancellationException) {
                 throw e
@@ -108,6 +110,8 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
 internal object CourseImportJob {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val states = MutableStateFlow<Map<String, ImportBatch>>(emptyMap())
+
+    fun anyRunning(states: Map<String, ImportBatch>): Boolean = states.values.any { it.running }
 
     fun clear(owner: String) = states.update { it - owner }
 
@@ -132,10 +136,19 @@ internal object CourseImportJob {
         if (states.value[owner]?.running == true || uris.isEmpty()) return
         fun show(batch: ImportBatch) = states.update { it + (owner to batch) }
         show(ImportBatch(emptyList(), listOf("正在读取文件"), true))
+        val app = store.app
+        try {
+            ContextCompat.startForegroundService(app, Intent(app, CourseImportService::class.java))
+        } catch (error: IllegalStateException) {
+            Log.w("CourseImport", "无法启动导入前台服务", error)
+        } catch (error: SecurityException) {
+            Log.w("CourseImport", "导入前台服务权限不足", error)
+        }
         scope.launch {
             val notices = mutableListOf<String>()
             var rows = emptyList<CourseImportRow>()
             try {
+                check(owner != SessionStore.LOCAL_OWNER && SessionStore.currentOwner(store.app) == owner) { "请先登录当前账号" }
                 check(config.ready()) { "请先配置我的 AI" }
                 val files = linkedMapOf<String, ByteArray>()
                 val paths = mutableListOf<String>()
@@ -162,14 +175,15 @@ internal object CourseImportJob {
                             checkNotNull(store.app.contentResolver.openInputStream(uri)) { "$name 无法打开" }.use { it.readBytes() }
                     }
                 }
-                val plan = CourseImportPlan.plan(paths)
+                val timetable = AcademicDatabase.get(store.app).academicDao().courses(owner).map { it.name }.distinct()
+                val plan = CourseImportPlan.plan(paths, timetable)
                 if (plan.skipped.isNotEmpty())
                     notices += "已跳过 ${plan.skipped.joinToString("、")}。${CourseImportPlan.UNSUPPORTED}"
                 if (plan.courses.isEmpty()) notices += "没有可以导入的文件"
                 show(ImportBatch(emptyList(), notices.toList(), true))
-                rows = CourseImporter(store) { chunk ->
+                rows = CourseImporter(store) { message ->
                     if (SessionStore.currentOwner(store.app) != owner) throw CancellationException("登录账号已切换")
-                    AiChat.chat(config, listOf(AiTurn("system", AiQuestionDraft.instruction), AiTurn("user", chunk)),
+                    AiChat.chat(config, listOf(AiTurn("system", AiQuestionDraft.instruction), AiTurn("user", message)),
                         maxTokens = 8192, temperature = 0.2, jsonMode = true)
                 }.run(plan, files) { show(ImportBatch(it, notices.toList(), true)); rows = it }
                 show(ImportBatch(rows, notices.toList(), false))

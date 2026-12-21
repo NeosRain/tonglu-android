@@ -45,7 +45,7 @@ internal class CourseBankStore(context: Context, val owner: String) {
         check(bytes.sha256().equals(info.sha256, ignoreCase = true)) { "题库校验失败，请刷新列表" }
         val parsed = AiQuestionDraft.parseChunk(bytes.decodeToString())
         check(parsed.drafts.size == info.count && parsed.drafts.none { it.pending }) { "题库内容不完整" }
-        val saved = SavedBank(info, CourseBank(parsed.materials, parsed.drafts.map { it.question }))
+        val saved = SavedBank(info, CourseBank(parsed.materials, parsed.drafts.map { it.question }, concepts = parsed.concepts))
         file(info.id).writeBytes(gson.toJson(saved).toByteArray())
         preferences.edit().putString("bank:${info.id}", courseKeyOf(info.courseName)).apply()
         saved
@@ -85,16 +85,31 @@ internal class CourseBankStore(context: Context, val owner: String) {
         }
     }
 
-    fun localId(course: String) = "local:" + courseKeyOf(course)
+    private fun existingLocalId(course: String) = downloadedIds(course).firstOrNull { it.startsWith("local:") }
+
+    /** 改名保留题库 ID，收藏、模拟考和作答记录仍然指向原题库。 */
+    fun renameLocal(course: String, name: String) {
+        require(name.isNotBlank() && name.length <= 120) { "请填写课程名（最多 120 字）" }
+        val id = existingLocalId(course) ?: error("找不到本机题库")
+        val key = draftKey(course, null)
+        val next = draftKey(name, null)
+        check(next == key || (existingLocalId(name) == null && !preferences.contains(next))) { "已有同名本机题库或草稿" }
+        val draft = readDraft(key) ?: error("找不到这门课的草稿")
+        val form = draft.form.copy(courseName = name, title = if (draft.form.title == course) name else draft.form.title)
+        writeLocal(name, draft.bank, id)
+        preferences.edit().remove(key).putString(next, encodeDraft(draft.copy(form = form))).apply()
+        lastPractice?.takeIf { it.bankId == id }?.let { lastPractice = it.copy(course = name) }
+    }
 
     /** 导入转完的课：存成本机题库（马上能刷），同时留一份草稿供校对和发布。同名课再导入就覆盖。 */
     fun saveLocal(course: String, bank: CourseBank, notices: List<String> = emptyList()) {
-        writeLocal(course, bank)
+        val initial = "local:" + courseKeyOf(course)
+        val id = existingLocalId(course) ?: if (initial in downloadedIds()) "local:${java.util.UUID.randomUUID()}" else initial
+        writeLocal(course, bank, id)
         saveDraft(draftKey(course, null), LocalDraft(PublishForm(course, course, "", false), bank, notices = notices))
     }
 
-    private fun writeLocal(course: String, bank: CourseBank) {
-        val id = localId(course)
+    private fun writeLocal(course: String, bank: CourseBank, id: String) {
         val info = CourseBankInfo(id, course, course, null, 0, bank.questions.size,
             bank.questions.groupingBy { it.type }.eachCount(), gson.toJson(bank).toByteArray().sha256(),
             0, 0, null, mine = true, starred = false)
@@ -104,7 +119,9 @@ internal class CourseBankStore(context: Context, val owner: String) {
 
     /** 校对时改的内容同步回本机题库。 */
     fun syncLocal(draft: LocalDraft) {
-        if (draft.editingId == null && localId(draft.form.courseName) in downloadedIds()) writeLocal(draft.form.courseName, draft.bank)
+        if (draft.editingId == null) existingLocalId(draft.form.courseName)?.let {
+            writeLocal(draft.form.courseName, draft.bank, it)
+        }
     }
 
     suspend fun delete(id: String) {

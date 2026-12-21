@@ -79,6 +79,7 @@ internal fun hyperIslandParams(scene: IslandScene, spec: IslandSpec, now: Long, 
         IslandScene.Competition -> "deadline"
         IslandScene.Exam -> "exam"
         IslandScene.Recording -> "recording"
+        IslandScene.CourseImport -> "course-import"
         IslandScene.Listening -> return null
     }
     val island = JSONObject().put("islandProperty", 1)

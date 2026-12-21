@@ -35,4 +35,13 @@ class CourseBankExcelTest {
         assertEquals(listOf("表头不对：第一行应为「题型、题干、选项、答案、得分点、解析、章节、材料」，请用本 App 导出的 Excel"),
             result.errors)
     }
+
+    @Test fun `concepts 经 Excel 导出再导入不丢`() {
+        // 场景：概念与题目混合导出，导回后编号、换行和标签都保留（issue #082）
+        val bank = CourseBank(emptyList(), listOf(CourseQuestion("q1", "judge", "甲", judge = true)),
+            concepts = listOf(CourseConcept("c7", "遥感", "非接触\n探测", listOf("绪论", "原理"))))
+        val out = ByteArrayOutputStream()
+        CourseBankExcel.write(bank, out)
+        assertEquals(ExcelImport(bank, emptyList()), CourseBankExcel.read(out.toByteArray()))
+    }
 }

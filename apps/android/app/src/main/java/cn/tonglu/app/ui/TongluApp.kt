@@ -52,6 +52,9 @@ import cn.tonglu.app.ui.diary.DiaryNavigation
 import cn.tonglu.app.ui.diary.DiaryPage
 import cn.tonglu.app.ui.diary.rememberDiaryState
 import cn.tonglu.app.ui.learning.LearningScreen
+import cn.tonglu.app.data.coursebank.CourseBankStore
+import cn.tonglu.app.ui.learning.CourseBankScreen
+import cn.tonglu.app.ui.learning.CourseUpload
 import cn.tonglu.app.ui.learning.QuizFloor
 import cn.tonglu.app.ui.learning.HomeFloorSheet
 import cn.tonglu.app.ui.learning.HomeFloorState
@@ -913,6 +916,8 @@ private fun TongluAppContent(
         learningTool = ToolDestination.Page.English
     }
 
+    var showCourseImport by remember(diaryOwner) { mutableStateOf(false) }
+    var importedCourse by remember(diaryOwner) { mutableStateOf<String?>(null) }
     LaunchedEffect(islandRequest, diaryOwner) {
         val request = islandRequest ?: return@LaunchedEffect
         if (request.owner == diaryOwner) {
@@ -925,6 +930,7 @@ private fun TongluAppContent(
                     selectMainTab(MainTab.Books)
                     booksAccess?.open(BooksEntry(id = it, contactRequestId = link.requestId.takeIf { link.destination == "book-contact" }))
                 }
+                "course-import" -> showCourseImport = true
                 "pomodoro" -> PomodoroUi.openFromTool()
             }
         }
@@ -1554,6 +1560,16 @@ private fun TongluAppContent(
         }
         ToolDestination.Page.English, ToolDestination.Page.PersonalLibrary -> learningScreen(destination, closeLearningTool)
         else -> Unit
+    }
+    importedCourse?.let { course ->
+        CourseBankScreen(diaryOwner, course, viewModel.learning::schedulePracticeSync) { importedCourse = null }
+    }
+    if (showCourseImport) {
+        val store = remember(diaryOwner) { CourseBankStore(context, diaryOwner) }
+        CourseUpload(store, "", null, close = { showCourseImport = false }, published = {
+            showCourseImport = false
+            importedCourse = it
+        })
     }
     if (toolsAiQuery != null) learningScreen(null) { closeLayer { toolsAiQuery = null } }
     if (showCourseNotes) CourseNotesPicker(scheduleState.courses,

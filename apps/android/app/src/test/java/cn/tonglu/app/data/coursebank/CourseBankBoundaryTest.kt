@@ -14,13 +14,20 @@ class CourseBankBoundaryTest {
         assertEquals("示例 ```kotlin x```", parsed.materials.single().content)
     }
 
-    @Test fun `不同块同号材料独立关联`() = runTest {
-        // 场景：两块材料都从 m1 开始编号，汇总后各题仍引用本块材料
-        val result = AiQuestionDraft.generate(listOf("甲", "乙")) { text ->
-            """{"format":2,"materials":[{"id":"m1","content":"$text"}],
-                "questions":[{"id":"1","type":"judge","prompt":"判断","judge":true,"materialId":"m1"}]}"""
+    @Test fun `不同页同号材料独立关联`() = runTest {
+        // 场景：两页材料都从 m1 开始编号，汇总后各题仍引用本页材料（issue #081）
+        val result = AiQuestionDraft.generate(listOf("甲", "乙")) { task ->
+            if ("整理目录" in task) return@generate (1..31).joinToString(",", """{"format":2,"outline":[""", "]}") {
+                """{"n":$it,"head":"判断$it"}"""
+            }
+            val text = if ("1–30 " in task) "甲" else "乙"
+            val range = if (text == "甲") 1..30 else 31..31
+            range.joinToString(",", """{"format":2,"materials":[{"id":"m1","content":"$text"}],"questions":[""", "]}") {
+                """{"type":"judge","prompt":"判断$it","judge":true,"materialId":"m1"}"""
+            }
         }
-        assertEquals(listOf("甲", "乙"), result.drafts.map { draft ->
+        assertEquals(emptyList<DraftFailure>(), result.failures)
+        assertEquals(List(30) { "甲" } + "乙", result.drafts.map { draft ->
             result.materials.single { it.id == draft.question.materialId }.content
         })
     }

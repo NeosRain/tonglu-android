@@ -1,6 +1,7 @@
 package cn.tonglu.app.notify
 
 import cn.tonglu.app.data.books.BookRequestStatus
+import cn.tonglu.app.data.coursebank.ImportBatch
 import cn.tonglu.app.data.exam.ExamCategory
 import cn.tonglu.app.data.exam.ExamCountdown
 import cn.tonglu.app.data.exam.ExamEvent
@@ -15,6 +16,7 @@ import java.util.TimeZone
 enum class IslandScene(val label: String) {
     Course("课程倒计时"), BookTrade("二手书交易"), Pomodoro("番茄钟"), Competition("竞赛报名截止"),
     Exam("考试当天"), Listening("听力与朗读"), Recording("课堂录音转写"),
+    CourseImport("导入题库"),
 }
 
 data class IslandLink(val destination: String, val id: String? = null, val requestId: String? = null)
@@ -70,6 +72,30 @@ object IslandContent {
 
     internal fun shortRoom(location: String): String =
         location.replace(roomAnnotation, "").filterNot { it == '_' || it.isWhitespace() }
+
+    internal fun courseImport(batch: ImportBatch?, now: Long = System.currentTimeMillis()): IslandSpec? {
+        batch ?: return null
+        val total = batch.rows.size
+        val finished = batch.rows.count { !it.running }
+        val text = if (batch.running) {
+            val current = batch.rows.firstOrNull { it.running } ?: batch.rows.lastOrNull()
+            current?.let { "${it.course} · ${it.message}" } ?: batch.notices.lastOrNull() ?: "正在读取文件"
+        } else {
+            val failed = batch.rows.count { it.failed }
+            "${finished - failed} 门转完" + if (failed > 0) " · $failed 门失败" else ""
+        }
+        return IslandSpec(
+            chipLeft = "导入题库", chipRight = "$finished/$total",
+            title = "导入题库", text = text,
+            progress = when {
+                !batch.running -> 100
+                total == 0 -> null
+                else -> finished * 100 / total
+            },
+            deepLink = IslandLink("course-import"),
+            expiresAt = if (batch.running) null else now + 10 * 60_000L,
+        )
+    }
 
     fun course(alarm: ClassAlarm, now: Long): IslandSpec? {
         val start = alarm.fireAt + alarm.leadMinutes * 60_000L

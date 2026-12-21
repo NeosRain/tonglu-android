@@ -24,6 +24,7 @@ import cn.tonglu.app.widget.identifyWidgetRom
 object IslandAdapter {
     const val ACTION_OPEN = "cn.tonglu.app.action.OPEN_LIVE_ACTIVITY"
     internal const val CHANNEL_ID = "live_activities"
+    internal const val COURSE_IMPORT_CHANNEL_ID = "course_import"
     internal const val RECORDING_CHANNEL_ID = "class_recording"
 
     internal fun id(scene: IslandScene): Int = 27100 + scene.ordinal
@@ -33,6 +34,9 @@ object IslandAdapter {
         context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(
             NotificationChannel(CHANNEL_ID, "实时活动", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 setSound(null, null)
+                setShowBadge(false)
+            },
+            NotificationChannel(COURSE_IMPORT_CHANNEL_ID, "导入题库", NotificationManager.IMPORTANCE_LOW).apply {
                 setShowBadge(false)
             },
             NotificationChannel(RECORDING_CHANNEL_ID, "课堂录音", NotificationManager.IMPORTANCE_LOW).apply {
@@ -66,6 +70,8 @@ object IslandAdapter {
             android.R.drawable.ic_btn_speak_now else R.drawable.ic_stat_pinggai
         val accent = AppColors.Accent.toArgb()
         val course = scene == IslandScene.Course
+        val completedImport = scene == IslandScene.CourseImport && spec.expiresAt != null
+        val live = channel == CHANNEL_ID && !completedImport
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icon)
             .setColor(accent)
@@ -73,7 +79,7 @@ object IslandAdapter {
             .setContentText(spec.text)
             .setContentIntent(open(context, spec.deepLink))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setOngoing(true)
+            .setOngoing(!completedImport)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
         if (!course && spec.title != spec.chipLeft) builder.setSubText(spec.title)
@@ -82,7 +88,7 @@ object IslandAdapter {
             .setUsesChronometer(true).setChronometerCountDown(spec.endsAt != null)
         spec.expiresAt?.let { builder.setTimeoutAfter((it - System.currentTimeMillis()).coerceAtLeast(1L)) }
 
-        if (Build.VERSION.SDK_INT >= 36 && channel == CHANNEL_ID) {
+        if (Build.VERSION.SDK_INT >= 36 && live) {
             builder.setRequestPromotedOngoing(true)
             // HyperOS 的标准实时通知摘要优先取短文本，未提供时才回退到标题。
             val critical = if (course && identifyWidgetRom(Build.MANUFACTURER, emptyMap()) == WidgetRom.HyperOS)
@@ -112,7 +118,7 @@ object IslandAdapter {
                 else actionIntent(action)
             if (pending != null) builder.addAction(0, action.label, pending)
         }
-        if (hyperIslandSupported(context)) {
+        if ((scene != IslandScene.CourseImport || live) && hyperIslandSupported(context)) {
             hyperIslandParams(scene, spec, System.currentTimeMillis(), accent)?.let { params ->
                 val pics = Bundle().apply {
                     putParcelable(FOCUS_PIC, Icon.createWithResource(context, R.drawable.ic_stat_pinggai))

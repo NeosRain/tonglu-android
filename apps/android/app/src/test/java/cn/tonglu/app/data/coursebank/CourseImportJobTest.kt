@@ -15,8 +15,12 @@ class CourseImportJobTest {
     private val store = CourseBankStore(ApplicationProvider.getApplicationContext(), "u1")
     private val judge = """{"format":2,"questions":[{"id":"1","type":"judge","prompt":"遥感是非接触探测","judge":true}]}"""
 
-    private fun run(files: Map<String, String>, ask: suspend (String) -> String) = runBlocking {
-        CourseImporter(store, ask).run(CourseImportPlan.plan(files.keys.toList()),
+    private fun run(files: Map<String, String>, heads: List<String> = listOf("遥感是非接触探测"),
+                    ask: suspend (String) -> String) = runBlocking {
+        CourseImporter(store) { message ->
+            if ("整理目录" in message) heads.mapIndexed { i, head -> """{"n":${i + 1},"head":"$head"}""" }
+                .joinToString(",", """{"format":2,"outline":[""", "]}") else ask(message)
+        }.run(CourseImportPlan.plan(files.keys.toList()),
             files.mapValues { it.value.toByteArray() }) {}
     }
 
@@ -41,10 +45,21 @@ class CourseImportJobTest {
 
     @Test fun `结果显示题数与待确认数`() {
         // 场景：AI 转出两道题，其中一道没认出答案，结果显示「2 题 · 1 题待确认」
-        val rows = run(mapOf("遥感.txt" to "遥感题目")) {
+        val rows = run(mapOf("遥感.txt" to "遥感题目"), listOf("甲", "乙")) {
             """{"format":2,"questions":[{"id":"1","type":"judge","prompt":"甲","judge":true},
                 {"id":"2","type":"judge","prompt":"乙"}]}"""
         }
         assertEquals(listOf(CourseImportRow("遥感", "2 题 · 1 题待确认", running = false, count = 2, pending = 1)), rows)
+    }
+
+    @Test fun `改名保留本机题库编号和草稿`() = runBlocking {
+        // 场景：导入后改成课表全称，旧课名不再列出，评分编号和草稿内容不变（issue #080）
+        run(mapOf("遥感.txt" to "遥感题目")) { judge }
+        store.renameLocal("遥感", "遥感概论")
+        assertEquals(emptyList<SavedBank>(), store.downloads("遥感"))
+        assertEquals("local:遥感", store.downloads("遥感概论").single().info.id)
+        val draft = store.readDraft(store.draftKey("遥感概论", null))!!
+        assertEquals("遥感概论", draft.form.courseName)
+        assertEquals("遥感是非接触探测", draft.bank.questions.single().prompt)
     }
 }
