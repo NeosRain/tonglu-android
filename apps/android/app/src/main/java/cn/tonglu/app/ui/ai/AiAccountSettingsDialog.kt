@@ -135,7 +135,8 @@ internal fun AiAccountSettingsDialog(
                 HorizontalDivider()
                 Button(onClick={
                     val value=config.copy(baseUrl=config.baseUrl.trim(),model=config.model.trim(),apiKey=config.apiKey.trim()).migrated()
-                    try { AiChat.endpoint(value.baseUrl);store.save(value);onSaved(value);motion.requestClose() }
+                    try { AiChat.endpoint(value.baseUrl);val saved=store.save(value);onSaved(value)
+                        if(saved) motion.requestClose() else result="本机加密存储不可用，这次填的密钥只在 App 关闭前有效。" }
                     catch(e:AiAccountException) { result=e.message }
                 },enabled=config.ready()&&!busy,modifier=Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=12.dp)) { Text("保存配置") }
             }

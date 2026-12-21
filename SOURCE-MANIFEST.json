@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "5490f576c62430d370e0ca7821e118673da25ed1",
+  "sourceCommit": "7fa2513ff8e5a3ae1b9fa0325c3b9794db73b1a2",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26760,
-      "sha256": "c6eaa901c8c9ff205133007191032eac0899a26d2e42a19dcdd65de8d5262b7c"
+      "sha256": "9407a81931879c78cdabbe8541c209f7faf5ae0210879b358f000d9f32521a1c"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -386,8 +386,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/ai/AiAccount.kt",
-      "bytes": 24113,
-      "sha256": "b9eab6f10f4770a3207fa2cd7a30567d745eaea8dd99d980a9a187d7166367c6"
+      "bytes": 25284,
+      "sha256": "c843abb85e5be2dda97f11f41e6c35e1e3bb6e2f139a92108f09b80be743fc6d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/ai/AssistantPersona.kt",
@@ -1155,6 +1155,11 @@
       "sha256": "dbe93c682ebd4c3294ce95023bd43b44390432a4f9b66f5629886cc50ac67692"
     },
     {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/data/security/BrokenKeyset.kt",
+      "bytes": 887,
+      "sha256": "03f89b3284f7b9f824eeeeb7f74a52ff6df52054b1cdc5f943f45a71a890b48d"
+    },
+    {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/SessionManager.kt",
       "bytes": 9028,
       "sha256": "2384ce8af9a693049eefe6996aa56936fabe5f644ffc011e4524b779d3460131"
@@ -1276,8 +1281,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/TongluApi.kt",
-      "bytes": 60460,
-      "sha256": "4181fa4681afdd06a50267575daacd88784a908ccdbb7fb10719b10429dd3931"
+      "bytes": 60114,
+      "sha256": "6f5140beaa3d69bbd8f09aecebba10a5eec68d0600c7b3529d7dc99252d85243"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/update/ApkDelta.kt",
@@ -1421,8 +1426,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ai/AiAccountSettingsDialog.kt",
-      "bytes": 13164,
-      "sha256": "071af175256f4162f97397d5923204d2107a39b3bb787669d785f6998211d9af"
+      "bytes": 13301,
+      "sha256": "e98a10b52e7ed56ffa051312566ddafd069aa9d03526eb19a19c0c061453b8e9"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/AiScopePanel.kt",
@@ -3448,6 +3453,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/account/StaffControllerTest.kt",
       "bytes": 5709,
       "sha256": "81529589d46abf9d26ab1b96609fced3cba5a4b72cdadc8d3ee45886fe37b322"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/data/ai/AiAccountStoreKeysetTest.kt",
+      "bytes": 2520,
+      "sha256": "c66084353c9e11aedea120aa3dc5eebc3a70b1369409f0b5f4e8d4ead042015c"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/ai/AiAccountSummaryTest.kt",

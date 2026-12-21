@@ -87,25 +87,43 @@ fun aiAccountSummary(config: AiAccountConfig): String {
 class AiAccountException(message: String) : Exception(message)
 
 /** 本机加密存储。密钥属于用户凭据，按红线不落任何明文文件、不进备份导出。 */
-class AiAccountStore(context: Context) {
+class AiAccountStore internal constructor(
+    context: Context,
+    private val open: (Context, String) -> android.content.SharedPreferences,
+) {
+    constructor(context: Context) : this(context, ::openEncrypted)
+
     private val app = context.applicationContext
-    private companion object {
+    companion object {
         // 沿用旧版加密文件名和键，改名会让已保存的账号与密钥无法读取。
-        const val PREFS_NAME = "tonglu_english_ai"
-        const val CONFIG_KEY = "config"
+        private const val PREFS_NAME = "tonglu_english_ai"
+        private const val CONFIG_KEY = "config"
         // 各入口和学习同步持有不同实例，共享最新配置，避免清除密钥后仍读到旧值。
-        var memory: AiAccountConfig? = null
+        private var memory: AiAccountConfig? = null
+
+        /** 模拟进程重启（测试用）。 */
+        internal fun forgetMemory() = synchronized(this) { memory = null }
+
+        private fun openEncrypted(app: Context, name: String): android.content.SharedPreferences {
+            val key = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            return EncryptedSharedPreferences.create(app, name, key,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+        }
     }
 
+    // issue #070：keyset 坏了（真机 KeyStore MAC 校验失败）就删掉这个容器重建——
+    // 里面的旧值本来就读不回来；以前吞成 null 只存内存，key 每次重启都丢。
     private val preferences = try {
-        val key = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-        EncryptedSharedPreferences.create(app, PREFS_NAME, key,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+        open(app, PREFS_NAME)
     } catch (cause: Exception) {
-        // 加密存储不可用时不要崩，退化成「本次会话内可用」，密钥不会写进明文文件。
-        Log.w("AiChat", "加密存储不可用，配置只保留在内存", cause)
-        null
+        if (cn.tonglu.app.data.security.isBrokenKeyset(cause) && app.deleteSharedPreferences(PREFS_NAME)) {
+            Log.w("AiChat", "AI 配置加密容器损坏，已重建（需重新填写密钥）：${cause::class.java.simpleName}")
+            try { open(app, PREFS_NAME) } catch (again: Exception) { Log.w("AiChat", "重建后仍不可用", again); null }
+        } else {
+            Log.w("AiChat", "加密存储不可用，配置只保留在内存", cause)
+            null
+        }
     }
 
     fun load(): AiAccountConfig = synchronized(Companion) {
@@ -122,16 +140,18 @@ class AiAccountStore(context: Context) {
         }.also { memory = it }
     }
 
-    fun save(config: AiAccountConfig): Unit = synchronized(Companion) {
+    /** 返回是否真的写进了本机存储；false 时只在本次运行有效，界面要告诉用户。 */
+    fun save(config: AiAccountConfig): Boolean = synchronized(Companion) {
         memory = config
         val json = JSONObject().put("presetId", config.presetId).put("baseUrl", config.baseUrl)
             .put("model", config.model).put("apiKey", config.apiKey).put("reasoningEffort",config.reasoningEffort)
-        try { preferences?.edit()?.putString(CONFIG_KEY, json.toString())?.apply() }
-        catch (cause: Exception) { Log.w("AiChat", "配置保存失败", cause) }
+        val prefs = preferences ?: return@synchronized false
+        try { prefs.edit().putString(CONFIG_KEY, json.toString()).commit() }
+        catch (cause: Exception) { Log.w("AiChat", "配置保存失败", cause); false }
     }
 
     /** 「清除密钥」：留着地址与模型，只把密钥抹掉。 */
-    fun clearKey() = save(load().copy(apiKey = ""))
+    fun clearKey(): Boolean = save(load().copy(apiKey = ""))
 }
 
 object AiChat {

@@ -1201,12 +1201,7 @@ class SessionStore(context: Context) {
     }
 
     private fun hasBrokenKeyset(error: Throwable): Boolean =
-        generateSequence(error) { it.cause }.take(8).any {
-            it is javax.crypto.AEADBadTagException || it is javax.crypto.BadPaddingException ||
-                it.javaClass.simpleName == "InvalidProtocolBufferException" ||
-                (it is java.security.GeneralSecurityException &&
-                    it.message?.contains("decryption failed", ignoreCase = true) == true)
-        }
+        cn.tonglu.app.data.security.isBrokenKeyset(error)
 
     /**
      * 当前身份标识，用来给「本机数据」分桶（课表缓存、成绩存档）。
