@@ -27,7 +27,7 @@ class CourseImportJobTest {
         }
         assertEquals(listOf(
             CourseImportRow("遥感", "1 题 · 可发布", running = false, count = 1),
-            CourseImportRow("计量", "转换失败：计量.txt · IOException", running = false, failed = true),
+            CourseImportRow("计量", "转换失败：计量.txt · 连不上 AI 接口，检查网络后重试", running = false, failed = true),
         ), rows)
     }
 

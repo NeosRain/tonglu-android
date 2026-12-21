@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "7fa2513ff8e5a3ae1b9fa0325c3b9794db73b1a2",
+  "sourceCommit": "ad7d6a0b1ffdc9693e7169b43fbcef662d69ed54",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26760,
-      "sha256": "9407a81931879c78cdabbe8541c209f7faf5ae0210879b358f000d9f32521a1c"
+      "sha256": "2d5951bf333622b016001ff26360490c55253e10ecfa86b964ab27c9f69a758e"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -561,8 +561,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/AiQuestionDraft.kt",
-      "bytes": 6400,
-      "sha256": "9451d90e0983800ce71ad8f8331158781f1118127bad483b3333a5c797e7af94"
+      "bytes": 6817,
+      "sha256": "6951b01084f6a97c862b6a1db0a8120b0740c7e97114c85b92e88b134d49924d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/CourseAnswers.kt",
@@ -3526,8 +3526,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/AiQuestionDraftTest.kt",
-      "bytes": 3053,
-      "sha256": "d4abdf6995e40c4d181cde1d3acdb735526191a098b4b2d533e26439781448be"
+      "bytes": 3877,
+      "sha256": "a49de89e54c8517e2da08968f76608bb18323b56c6099b992f6ee711a4cdeea4"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/CourseArchiveTest.kt",
@@ -3561,8 +3561,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/CourseImportJobTest.kt",
-      "bytes": 2696,
-      "sha256": "58061bea44fed8981c00d826007dae15c31a392973244665082ba6be61517237"
+      "bytes": 2728,
+      "sha256": "caefe9e3fb202f2f1c518ad455aa560efd1d8e5e539e32d15939111df4d40309"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/CourseImportPlanTest.kt",

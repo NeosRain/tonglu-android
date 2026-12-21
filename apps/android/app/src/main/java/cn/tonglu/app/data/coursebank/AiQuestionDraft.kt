@@ -107,8 +107,13 @@ object AiQuestionDraft {
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: cn.tonglu.app.data.ai.AiAccountException) {
+                // 接口错误本身就是给用户看的说明（密钥已打码），原样展示；issue #071
+                failures += ChunkFailure(i, e.message ?: "AI 接口出错")
+            } catch (e: java.io.IOException) {
+                failures += ChunkFailure(i, "连不上 AI 接口，检查网络后重试")
             } catch (e: Exception) {
-                failures += ChunkFailure(i, e.javaClass.simpleName)
+                failures += ChunkFailure(i, "AI 返回的内容不是题目格式")
             }
             progress(i + 1, result())
         }

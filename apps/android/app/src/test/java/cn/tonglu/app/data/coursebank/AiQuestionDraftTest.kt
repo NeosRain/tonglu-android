@@ -40,6 +40,16 @@ class AiQuestionDraftTest {
         assertEquals(listOf("q1", "q2"), result.drafts.map { it.question.id })
     }
 
+    @Test fun `失败原因要写人话而不是异常类名`() = runTest {
+        // 场景（issue #071）：密钥失效时 AI 接口报错，导入页只显示了「AiAccountException」；
+        // 应显示接口错误的说明；AI 回了非 JSON 时也要说清楚是格式问题
+        val replies = listOf<() -> String>({ throw cn.tonglu.app.data.ai.AiAccountException("密钥无效或没有这个模型的权限（invalid key）") },
+            { "抱歉，这段内容我无法整理成题目。" })
+        var call = 0
+        val result = AiQuestionDraft.generate(listOf("第一块", "第二块")) { replies[call++]() }
+        assertEquals(listOf("密钥无效或没有这个模型的权限（invalid key）", "AI 返回的内容不是题目格式"), result.failures.map { it.reason })
+    }
+
     @Test fun `按段落分块`() {
         // 场景：12000 字的资料由 30 段、每段 400 字组成，按约 6000 字分块应得到 2 块，每块都在段落/句子结尾处断开
         val paragraph = "学而时习之不亦乐乎。".repeat(40)
