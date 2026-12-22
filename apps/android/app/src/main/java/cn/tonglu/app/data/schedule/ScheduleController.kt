@@ -223,7 +223,7 @@ class ScheduleController(
         scope.launch {
             academicMutex.withLock {
                 runCatching {
-                    val notice = "已导入 ${courses.size} 门课"
+                    val notice = "已导入 ${courses.courseCount()} 门课"
                     // 教务接口可能已带回第 1 周周一，导入时重新读取。
                     updateTermStart(scheduleStore.termStart)
                     val mapped = courses.map { it.toRequest().toLocalCourse() }
@@ -240,7 +240,7 @@ class ScheduleController(
                         pushProfile()
                     }
                     val store = scheduleStore
-                    store.lastImportLabel = "教务导入 ${mapped.size} 门课"
+                    store.lastImportLabel = "教务导入 ${courses.courseCount()} 门课"
                     mutableState.update { it.copy(lastImport = store.lastImportLabel,
                         scheduleImportRevision = it.scheduleImportRevision + 1) }
                     onDone(true, notice)
@@ -582,3 +582,6 @@ private fun CreateCourseRequest.toLocalCourse(): CourseDto = CourseDto(
     weekday = weekday, startPeriod = startPeriod, endPeriod = endPeriod,
     startWeek = startWeek, endWeek = endWeek, weeks = weeks, color = color, source = source,
 )
+
+/** 解析结果一条是一个上课时段，同一门课会有多条；给用户看的门数按课程名算（#119）。 */
+internal fun List<ParsedCourse>.courseCount(): Int = distinctBy { it.name.trim() }.size

@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "b9b2559771d25eed7a793c584533703832254bda",
+  "sourceCommit": "3fb31b729af4db4a27281f80f5a68b39471fe60e",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26761,
-      "sha256": "9477ad6d7dcda94ef0057dc1a5147479e4508dddd21f0681ff36ae142539ba2b"
+      "sha256": "98d5aa5ab41bcc16a26d976a1239957f858aa91e976a7b6b293c01de5ba78370"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -1096,8 +1096,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/schedule/ScheduleController.kt",
-      "bytes": 27726,
-      "sha256": "9ffb2b1b7c3b6247305be814fa1adb07e196cdd2058ed1f52419b6a220e5e6a0"
+      "bytes": 27963,
+      "sha256": "6572c069744567741834c90bd80ec5ef72a31a1420ca92a3396c7e0183660d88"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/ScheduleMetadata.kt",
@@ -2566,8 +2566,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/OverlayDismissGuard.kt",
-      "bytes": 3484,
-      "sha256": "d4b7db2e639dbe8c0a612ff0a99956911834e7f6c955e22ddf2fb2b58a79303d"
+      "bytes": 3726,
+      "sha256": "633731502f6fbf49c2e129f7238295365dd094470f7ae0be512288bc78351812"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/OverlayMotion.kt",
@@ -2781,13 +2781,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ScheduleImportHome.kt",
-      "bytes": 20912,
-      "sha256": "361147a378f4d093ca375ccef6dd7c4a6d5e53a6cbba15dbc2bb0c4788f9276a"
+      "bytes": 23890,
+      "sha256": "0e6a3ea2ea44484bb65d2b122b9c58a3abf86a3916a07eed012f8fb978a12d95"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ScheduleImportScreen.kt",
-      "bytes": 41191,
-      "sha256": "939fa4587147e35c9eb672996d0310237d8c4f263adc6265444dc6c577c95bac"
+      "bytes": 41196,
+      "sha256": "5b934c4e5cf909492d1a21793fe493f9d552bccd5dc5ba9ea7e6f0d16fbd9c4b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ScheduleViews.kt",
@@ -2811,8 +2811,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ScoreImportScreen.kt",
-      "bytes": 36276,
-      "sha256": "396187bdedd00b8deb2dd9f08bedeca1607a92fffaa33b52f49064bf5442d86e"
+      "bytes": 36281,
+      "sha256": "7192e882566b3596c7f63a66b58c860e333cba181392573d6178b1cf79b60f31"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ScoreScreen.kt",
@@ -3076,8 +3076,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 141439,
-      "sha256": "2507332a4100e12fff191af4a2e97a6868a9c674478a4f1e1c9f1c8c17eadeeb"
+      "bytes": 141784,
+      "sha256": "65785c80acbdc5ce1889c6baf186677b043663b3950d8da19a44abfc41dc82ec"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
@@ -4718,6 +4718,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ScheduleAutoSaveTest.kt",
       "bytes": 1894,
       "sha256": "4f5ded767837c341bd405ff47b644bf00e230affcc558c7b761089a01df1c520"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ScheduleImportHomeTest.kt",
+      "bytes": 8523,
+      "sha256": "ce96bff7b3bea222cfa3f93a8802b74e4462570915022b971cdd3ac41840a37d"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/square/MyPostsPhaseTest.kt",

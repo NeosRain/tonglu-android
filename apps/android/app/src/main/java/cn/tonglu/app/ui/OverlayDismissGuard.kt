@@ -58,6 +58,12 @@ internal object OverlayDismissGuard {
         lastDismissAt = SystemClock.elapsedRealtime()
     }
 
+    /** 单测的时钟每个用例都会重置，关过层的用例结束时要清掉，否则后面的顶栏测试一直处于冷却。 */
+    @androidx.annotation.VisibleForTesting
+    fun reset() {
+        lastDismissAt = 0L
+    }
+
     /** 顶栏据此判断当前是否处于冷却期（true = 暂时别响应触摸）。 */
     @Composable
     fun cooling(): Boolean {

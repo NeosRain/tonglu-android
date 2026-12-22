@@ -626,7 +626,7 @@ internal fun LiaodongScheduleImportScreen(
         // ---------------- 扫码面板（自动截取二维码 + 告知怎么做） ----------------
         if (stage == "login") {
             Surface(
-                color = AppColors.OnAccent,
+                color = AppColors.SurfaceOpaque,
                 shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
                 modifier = Modifier.fillMaxWidth().weight(1f),
             ) {

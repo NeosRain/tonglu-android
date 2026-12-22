@@ -1685,12 +1685,20 @@ private fun TongluAppContent(
                 onChildVisibilityChanged = { scheduleImportChildOpen = it },
                 startWithWakeUp = startScheduleWithWakeUp,
                 startWithScan = scanImport,
+                // 连着导成绩时不跳走，关掉这层就会进成绩导入。
+                onViewSchedule = if (importBoth) null else ({
+                    closeLayer {
+                        schedule.reloadLocal()
+                        showScheduleImport = false
+                        openTimetable()
+                    }
+                }),
                 onSave = { courses, replace, done ->
                     schedule.importCourses(courses, replace) { ok, message ->
                         if (ok) {
                             jointScheduleSaved = true
                             runCatching { ClassReminder.scheduleAllAsync(context) }
-                            scope.launch { snackbar.showSnackbar("课表已更新：已导入 ${courses.size} 门课") }
+                            scope.launch { snackbar.showSnackbar("课表已更新：$message") }
                         }
                         done(ok, message)
                     }

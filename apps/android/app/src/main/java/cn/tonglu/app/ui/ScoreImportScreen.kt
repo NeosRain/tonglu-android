@@ -469,7 +469,7 @@ fun ScoreImportScreen(
                 val shot = qrBitmap
                 if (shot != null) {
                     Surface(
-                        color = AppColors.OnAccent,
+                        color = AppColors.SurfaceOpaque,
                         shape = RoundedCornerShape(14.dp),
                         shadowElevation = 6.dp,
                         modifier = Modifier.align(Alignment.BottomCenter).padding(14.dp),
