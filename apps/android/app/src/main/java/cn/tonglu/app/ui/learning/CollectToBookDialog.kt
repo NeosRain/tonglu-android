@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.components.AppTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -121,7 +121,7 @@ internal fun CollectToBookDialog(
                 }
                 val books = snapshot?.books.orEmpty()
                 if (creating) {
-                    OutlinedTextField(value = newName, onValueChange = { if (it.length <= 40) newName = it },
+                    AppTextField(value = newName, onValueChange = { if (it.length <= 40) newName = it },
                         label = { Text("词书名（1–40 字）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(enabled = !saving, onClick = { creating = false; newName = ""; error = null }) { Text("返回选书") }

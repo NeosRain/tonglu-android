@@ -177,6 +177,7 @@ object AppColors {
     val OnHeader: Color get() = palette.headerInk
     val OnAccent: Color get() = palette.onAccent
     val Danger: Color get() = palette.danger
+    val Warning: Color get() = if (dark) Color(0xFFE0A33A) else Color(0xFF895600)
     val TextPrimary: Color get() = palette.textPrimary
     val TextSecondary: Color get() = palette.textSecondary
     val TextMuted: Color get() = palette.textMuted

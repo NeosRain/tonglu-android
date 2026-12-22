@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.components.AppTextField
 import androidx.activity.compose.BackHandler
 import cn.tonglu.app.ui.ContainerOrigin
 import cn.tonglu.app.ui.components.BackButton
@@ -1202,7 +1203,7 @@ private fun SubjectiveAnswerBox(owner: String, questionKey: String) {
     var hint by remember(owner, questionKey) { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.OutlinedTextField(
+        AppTextField(
             value = draft,
             onValueChange = { draft = it },
             modifier = Modifier.fillMaxWidth(),
@@ -1239,7 +1240,7 @@ private fun SubjectiveAnswerBox(owner: String, questionKey: String) {
                     color = MaterialTheme.colorScheme.primary)
             }
         }
-        androidx.compose.material3.OutlinedTextField(
+        AppTextField(
             value = note,
             onValueChange = { note = it },
             modifier = Modifier.fillMaxWidth(),

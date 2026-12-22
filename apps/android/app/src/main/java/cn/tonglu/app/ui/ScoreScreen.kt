@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,7 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -114,7 +114,7 @@ internal fun ScoreScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("用于区分大一、大二等学年，不修改原始成绩。未设置时按最早成绩学年推算。", color = SvMuted)
-                    OutlinedTextField(value = yearText, onValueChange = { yearText = it.filter(Char::isDigit).take(4) },
+                    AppTextField(value = yearText, onValueChange = { yearText = it.filter(Char::isDigit).take(4) },
                         label = { Text("例如 2023") }, singleLine = true)
                 }
             },

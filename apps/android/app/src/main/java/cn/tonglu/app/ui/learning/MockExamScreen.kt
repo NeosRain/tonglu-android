@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.components.AppTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -152,12 +153,12 @@ private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuesti
                         }
                     }
                     "blank" -> input.blanks.forEachIndexed { index, text ->
-                        OutlinedTextField(text, { value ->
+                        AppTextField(text, { value ->
                             active = i
                             update(q.id, input.copy(blanks = input.blanks.toMutableList().apply { this[index] = value }))
                         }, Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) active = i }, label = { Text("第 ${index + 1} 空") })
                     }
-                    else -> OutlinedTextField(input.text, {
+                    else -> AppTextField(input.text, {
                         active = i
                         update(q.id, input.copy(text = it))
                     }, Modifier.fillMaxWidth().onFocusChanged { if (it.isFocused) active = i },

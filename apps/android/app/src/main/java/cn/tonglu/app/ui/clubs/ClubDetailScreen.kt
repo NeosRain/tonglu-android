@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.clubs
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -714,7 +715,7 @@ private fun RealChannelBody(channel: cn.tonglu.app.data.ClubChannelDto, actions:
             }
             sendError?.let { Text(it, color = AppColors.Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)) }
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.OutlinedTextField(
+                AppTextField(
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.weight(1f),

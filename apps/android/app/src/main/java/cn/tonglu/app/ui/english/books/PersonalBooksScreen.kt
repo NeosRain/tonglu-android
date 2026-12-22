@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.english.books
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -235,7 +236,7 @@ fun PersonalBooksScreen(owner: String, onClose: () -> Unit,
 private fun CreateBookBody(name: String, existingCount: Int, onNameChange: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("已创建 $existingCount / ${PersonalWordBookStore.MAX_BOOKS} 本", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = name, onValueChange = { if (it.length <= 40) onNameChange(it) },
+        AppTextField(value = name, onValueChange = { if (it.length <= 40) onNameChange(it) },
             label = { Text("词书名（1–40 字）") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Text("保存范围：个人词书仅保存在本机（按账号隔离），不上传服务器；卸载应用或清除数据后将无法恢复。",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

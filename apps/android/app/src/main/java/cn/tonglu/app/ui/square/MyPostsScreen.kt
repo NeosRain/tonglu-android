@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.square
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.PageGutter
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.clickable
@@ -23,7 +24,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -179,7 +179,7 @@ private fun AppealDialog(post: MyPostDto, onDismiss: () -> Unit, onSubmit: (Stri
                 Text("说明为什么希望重新复核（5~300 字）。", color = Muted, fontSize = 12.sp)
                 Text(post.title?.takeIf { it.isNotBlank() } ?: post.body.take(40), fontSize = 13.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-                OutlinedTextField(reason, { if (it.length <= 300) reason = it },
+                AppTextField(reason, { if (it.length <= 300) reason = it },
                     Modifier.fillMaxWidth().padding(top = 10.dp), minLines = 3, maxLines = 5,
                     placeholder = { Text("例如：这是正常的校园互助信息，不是广告") })
             }

@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -772,7 +773,7 @@ internal fun NetdiskScreen(onClose: () -> Unit, viewModel: AppViewModel) {
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    OutlinedTextField(
+                                    AppTextField(
                                         value = base,
                                         onValueChange = { base = it },
                                         label = { Text("服务器地址") },
@@ -780,14 +781,14 @@ internal fun NetdiskScreen(onClose: () -> Unit, viewModel: AppViewModel) {
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
-                                    OutlinedTextField(
+                                    AppTextField(
                                         value = username,
                                         onValueChange = { username = it },
                                         label = { Text("账号") },
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
-                                    OutlinedTextField(
+                                    AppTextField(
                                         value = password,
                                         onValueChange = { password = it },
                                         label = { Text("口令") },
@@ -1070,7 +1071,7 @@ internal fun NetdiskScreen(onClose: () -> Unit, viewModel: AppViewModel) {
                 onDismissRequest = { OverlayDismissGuard.arm(); newFolderOpen = false },
                 title = { Text("新建文件夹") },
                 text = {
-                    OutlinedTextField(
+                    AppTextField(
                         value = newFolderName,
                         onValueChange = { newFolderName = it.take(80) },
                         label = { Text("名称") },
@@ -1122,7 +1123,7 @@ private fun displayName(context: Context, uri: Uri): String {
  */
 @Composable
 private fun ShareField(label: String, value: String, onCopy: () -> Unit) {
-    OutlinedTextField(
+    AppTextField(
         value = value,
         onValueChange = {},
         readOnly = true,

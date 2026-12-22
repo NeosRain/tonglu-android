@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.AppTextField
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -72,7 +73,7 @@ internal fun ReaderNotePanel(
                 if (quote.isNotBlank()) Text(quote, maxLines = 2, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 6.dp))
-                OutlinedTextField(value = text, onValueChange = { text = it; error = null },
+                AppTextField(value = text, onValueChange = { text = it; error = null },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp, max = 190.dp),
                     placeholder = { Text("写下想法，支持 Markdown") }, maxLines = 7)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

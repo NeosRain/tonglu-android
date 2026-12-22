@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.english.intensive
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.data.ai.AiAccountStore
 import cn.tonglu.app.data.ai.AiAccountConfig
 import android.content.SharedPreferences
@@ -445,7 +446,7 @@ private fun SentenceDetails(entry: IntensiveEntry,sentence: IntensiveSentence,pr
                     if(!loading && gloss!=null && gloss?.gloss==null && gloss?.problem==null)
                         Text("本机词库暂未收录此词。",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
                     gloss?.problem?.let { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.error) }
-                    if (!loading && gloss?.gloss == null) OutlinedTextField(meaningDraft,
+                    if (!loading && gloss?.gloss == null) AppTextField(meaningDraft,
                         onValueChange = { if (it.length <= 1000) meaningDraft = it }, label = { Text("填写释义后加入词书") }, modifier = Modifier.fillMaxWidth())
                     WordCollectionActions(owner, PersonalBookWord(surface = token.text, lemma = token.lemma,
                         meaning = gloss?.gloss?.chinese ?: meaningDraft, sentence = sentence.text,
@@ -483,7 +484,7 @@ private fun SentenceDetails(entry: IntensiveEntry,sentence: IntensiveSentence,pr
         } }
         item {
             TextButton(onClick={writing=!writing;focusEditor=writing}) { Text(if(writing) "收起我的翻译" else "写我的翻译") }
-            if(writing) OutlinedTextField(value=note,onValueChange={ next ->
+            if(writing) AppTextField(value=note,onValueChange={ next ->
                 if(next.length<=IntensiveTranslationLimit) { note=next;preferences.edit().putString(noteKey,next).apply() }
             },modifier=Modifier.fillMaxWidth().focusRequester(editorFocus),label={Text("我的翻译")},minLines=3,maxLines=7,
                 supportingText={Text("草稿自动保存 · 保存译文后加入历史 · "+note.length+"/"+IntensiveTranslationLimit)})

@@ -1,4 +1,6 @@
 package cn.tonglu.app.ui
+
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -36,7 +38,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -230,7 +231,7 @@ internal fun PostComposerDialog(
                             }
                         }
                     }
-                    OutlinedTextField(
+                    AppTextField(
                         value = title,
                         onValueChange = { title = it.take(100) },
                         placeholder = { Text("标题（可选）", fontSize = 13.sp) },

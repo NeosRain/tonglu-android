@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.ai
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -80,11 +81,11 @@ internal fun AiAccountSettingsDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                OutlinedTextField(config.baseUrl, onValueChange = { config = config.copy(baseUrl = it);models=emptyList();fromServer=false;result=null },
+                AppTextField(config.baseUrl, onValueChange = { config = config.copy(baseUrl = it);models=emptyList();fromServer=false;result=null },
                     modifier = Modifier.fillMaxWidth(), label = { Text("接口根地址") }, singleLine = true,enabled=!busy,
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Uri),
                     placeholder = { Text("https://api.deepseek.com") })
-                OutlinedTextField(config.apiKey, onValueChange = { config = config.copy(apiKey = it);models=emptyList();fromServer=false;result=null },
+                AppTextField(config.apiKey, onValueChange = { config = config.copy(apiKey = it);models=emptyList();fromServer=false;result=null },
                     modifier = Modifier.fillMaxWidth(), label = { Text(if(config.presetId=="local") "API Key（无鉴权可留空）" else "API Key") }, singleLine = true,enabled=!busy,
                     visualTransformation = if (revealed) VisualTransformation.None else PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -105,7 +106,7 @@ internal fun AiAccountSettingsDialog(
                 }
                 if(models.isNotEmpty()) Text(if(fromServer) "模型列表来自当前接口，按账户权限返回。" else "下列为官方预设；获取后可查看账户实际可用列表。",
                     style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(config.model,onValueChange={config=config.copy(model=it)},modifier=Modifier.fillMaxWidth(),
+                AppTextField(config.model,onValueChange={config=config.copy(model=it)},modifier=Modifier.fillMaxWidth(),
                     label={Text("模型标识")},supportingText={Text("可从列表选择，也可手动填写。")},singleLine=true,enabled=!busy)
                 if(config.isDeepSeek()) {
                     Text("思考强度",style=MaterialTheme.typography.labelLarge)

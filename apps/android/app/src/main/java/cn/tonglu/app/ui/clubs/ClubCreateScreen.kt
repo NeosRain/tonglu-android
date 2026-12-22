@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.clubs
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,8 +26,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -120,22 +119,12 @@ internal fun ClubCreateScreen(
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                     Text("社团名称", color = AppColors.TextSecondary, fontSize = 12.sp,
                         modifier = Modifier.padding(top = 6.dp))
-                    OutlinedTextField(
+                    AppTextField(
                         value = name,
                         onValueChange = { onNameChange(it.take(CLUB_NAME_MAX)) },
                         placeholder = { Text("输入名称", color = AppColors.TextMuted, fontSize = 15.sp) },
                         singleLine = true,
                         isError = clubNameError(name) != null && name.isNotBlank(),
-                        // 🔴 Material3 默认描边输入框不能直接当视觉规范（DESIGN-SYSTEM §1）——
-                        // 全部色槽接 AppColors，跟主题走；PostComposer 也是 OutlinedTextField，
-                        // 这里只是把颜色接对，不另造输入组件。
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = AppColors.TextPrimary,
-                            unfocusedTextColor = AppColors.TextPrimary,
-                            cursorColor = AppColors.Accent,
-                            focusedBorderColor = AppColors.Accent,
-                            unfocusedBorderColor = AppColors.Divider,
-                        ),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     nameErrorLine(name)?.let {
@@ -197,18 +186,11 @@ internal fun ClubCreateScreen(
                                     }
                                 }
                             }
-                            OutlinedTextField(
+                            AppTextField(
                                 value = if (CLUB_CATEGORY_PRESETS.contains(category)) "" else category,
                                 onValueChange = { onCategoryChange(it.take(CLUB_CATEGORY_MAX)) },
                                 placeholder = { Text("自定义分类（2-30 字）", color = AppColors.TextMuted, fontSize = 13.sp) },
                                 singleLine = true,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = AppColors.TextPrimary,
-                                    unfocusedTextColor = AppColors.TextPrimary,
-                                    cursorColor = AppColors.Accent,
-                                    focusedBorderColor = AppColors.Accent,
-                                    unfocusedBorderColor = AppColors.Divider,
-                                ),
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                             )
                             categoryErrorLine(category)?.let {
@@ -231,19 +213,12 @@ internal fun ClubCreateScreen(
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
                     Text("社团介绍", color = AppColors.TextSecondary, fontSize = 12.sp,
                         modifier = Modifier.padding(top = 6.dp))
-                    OutlinedTextField(
+                    AppTextField(
                         value = description,
                         onValueChange = { onDescriptionChange(it.take(CLUB_DESCRIPTION_MAX)) },
                         placeholder = { Text("这个社团做什么、欢迎谁、平时怎么活动……",
                             color = AppColors.TextMuted, fontSize = 14.sp) },
                         minLines = 4,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = AppColors.TextPrimary,
-                            unfocusedTextColor = AppColors.TextPrimary,
-                            cursorColor = AppColors.Accent,
-                            focusedBorderColor = AppColors.Accent,
-                            unfocusedBorderColor = AppColors.Divider,
-                        ),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     descriptionErrorLine(description)?.let {

@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.readingimport
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
@@ -142,7 +143,7 @@ fun PdfOcrProofreadDialog(
                     Text("正在本机识别第 $page 页…", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
-                OutlinedTextField(
+                AppTextField(
                     value = text,
                     onValueChange = { text = it },
                     label = { Text("识别文字（请对照原图校对）") },

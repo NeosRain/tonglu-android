@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.home
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.school.SchoolVisitorBanner
 
@@ -633,7 +634,7 @@ private fun TermStartDialog(initial: String?, onDismiss: () -> Unit, onConfirm: 
             Column {
                 Text("填本学期第 1 周周一的日期，用来算现在是第几周。例如：2026-09-01", style = MaterialTheme.typography.bodySmall, color = HomeMuted)
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                AppTextField(
                     value = value,
                     onValueChange = { value = it.take(10) },
                     singleLine = true,

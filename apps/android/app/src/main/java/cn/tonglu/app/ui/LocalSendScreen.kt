@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -163,8 +164,8 @@ internal fun LocalSendScreen(onClose: () -> Unit) {
             confirmButton = { TextButton(onClick = { controller.decide(true); tab = 1 }) { Text("接受") } },
             dismissButton = { TextButton(onClick = this::dismiss) { Text("拒绝") } }) }
         if (showManual) OriginAlertDialog(onDismissRequest = { showManual = false }, title = { Text("连接局域网设备") },
-            text = { Column { OutlinedTextField(manualIp, { manualIp = it.filter { c -> c in '0'..'9' || c == '.' }.take(15) }, label = { Text("IPv4 地址") }, singleLine = true)
-                OutlinedTextField(manualPort, { if (it.all(Char::isDigit) && it.length <= 5) manualPort = it }, label = { Text("端口") }, singleLine = true) } },
+            text = { Column { AppTextField(manualIp, { manualIp = it.filter { c -> c in '0'..'9' || c == '.' }.take(15) }, label = { Text("IPv4 地址") }, singleLine = true)
+                AppTextField(manualPort, { if (it.all(Char::isDigit) && it.length <= 5) manualPort = it }, label = { Text("端口") }, singleLine = true) } },
             confirmButton = { TextButton(onClick = { closeWith { showManual = false; controller.probe(manualIp, manualPort.toIntOrNull() ?: 53317) } }) { Text("连接") } },
             dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } })
         if (exitConfirm) OriginAlertDialog(onDismissRequest = { exitConfirm = false }, title = { Text("停止传输并返回？") },

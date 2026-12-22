@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.components.AppTextField
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -82,7 +83,7 @@ internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
     CourseBankCard {
         Text("课程刷题", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (bearer == null) Text("登录并绑定本校后可使用课程题库") else {
-            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+            AppTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("搜索课程名") })
             error?.let { Text(it, color = AppColors.Danger) }
             if (names.isEmpty()) Text("输入任意课程名开始刷题或导入题库", color = AppColors.TextSecondary)

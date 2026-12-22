@@ -1,12 +1,14 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.components.AppTextField
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
-import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,7 +16,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -23,7 +26,6 @@ import cn.tonglu.app.data.ai.AiAccountStore
 import cn.tonglu.app.data.coursebank.*
 import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.noticeForeground
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.update
@@ -267,6 +269,7 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, published: 
     if (settings) AiAccountSettingsDialog(ai, config, { config = it }, { settings = false })
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> Unit, save: () -> Unit, publish: () -> Unit) {
     val bank = draft.bank
@@ -274,79 +277,124 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
     val ids = remember(bank.materials) { bank.materials.map { it.id }.toSet() }
     val rows = remember(bank) { bank.questions.map { DraftQuestion.of(it, ids) } }
     val blockers = remember(draft) { CourseBankPublish.blockers(rows, form, bank.materials, bank.concepts) }
-    var reviewIds by remember { mutableStateOf<Set<String>?>(null) }
+    var review by remember { mutableStateOf(ReviewFilter.of(rows)) }
+    var rename by remember { mutableStateOf(false) }
+    val pending = review.pending.size
+    val invalid = rows.count { it.pending }
+    val listState = rememberLazyListState()
+    val visible = remember(rows, review) { review.indices(rows) }
     fun formChange(value: PublishForm) = update(draft.copy(form = value))
     fun change(index: Int, value: CourseQuestion?) {
         val questions = bank.questions.toMutableList()
-        if (value == null) questions.removeAt(index) else questions[index] = value
+        if (value == null) {
+            review = review.confirm(questions.removeAt(index).id)
+        } else {
+            questions[index] = value
+            review = review.edited(DraftQuestion.of(value, ids))
+        }
         update(draft.copy(bank = bank.copy(questions = questions)))
     }
-    LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+
+    LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
-            CourseBankCard {
-                draft.notices.forEach { Text(it, color = AppColors.Danger) }
-                Field("课程名", form.courseName) { formChange(form.copy(courseName = it)) }
-                Field("题库标题", form.title) { formChange(form.copy(title = it)) }
-                Field("简介", form.description) { formChange(form.copy(description = it)) }
-                Text("${rows.size} 题 · ${bank.materials.size} 份材料")
-                // 进入筛选时固定题号，避免补上答案的第一个字就把正在输入的题移走。
-                FilterChip(reviewIds != null, {
-                    reviewIds = if (reviewIds != null) null else rows.filter { it.pending }.map { it.question.id }.toSet()
-                }, label = { Text("待确认 · ${rows.count { it.pending }}") })
-            }
-        }
-        items(bank.materials.size) { i ->
-            val material = bank.materials[i]
-            CourseBankCard {
-                Field("材料 ${material.id}", material.content) { text ->
-                    val list = bank.materials.toMutableList()
-                    list[i] = material.copy(content = text)
-                    update(draft.copy(bank = bank.copy(materials = list)))
+            CourseBankCard(Modifier.clickable { rename = true }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f)) {
+                        Text(form.courseName.ifBlank { "课程名" }, Modifier.weight(1f, fill = false),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(" · ${rows.size} 题")
+                    }
+                    Text("改名称 ›", color = AppColors.AccentInk)
                 }
             }
+            draft.notices.forEach { Text(it, color = AppColors.Danger) }
+            val color = if (pending == 0 && invalid == 0) AppColors.AccentInk else AppColors.Warning
+            val message = when {
+                pending > 0 -> "$pending 题待确认：AI 没把握答案的题。逐题看一眼，对就点「没问题」，不对点「修改」。"
+                invalid > 0 -> "已核对，仍有 $invalid 题需要补全。请按题目提示修改后发布。"
+                else -> "全部确认完，可以发布"
+            }
+            Text(message, Modifier.fillMaxWidth().padding(top = 10.dp)
+                .background(color.copy(alpha = .14f), RoundedCornerShape(16.dp)).padding(14.dp, 12.dp),
+                color = color, fontSize = 13.sp, lineHeight = 20.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                QuizFilterPill("待确认 $pending", review.pendingOnly) { review = review.copy(pendingOnly = true) }
+                QuizFilterPill("全部 ${rows.size}", !review.pendingOnly) { review = review.copy(pendingOnly = false) }
+            }
         }
-        items(rows.indices.filter { reviewIds?.contains(rows[it].question.id) != false }, key = { rows[it].question.id }) { i ->
-            QuestionEditor(i, rows[i], { change(i, it) }, { change(i, null) })
+        items(visible, key = { rows[it].question.id }) { i ->
+            val row = rows[i]
+            val material = bank.materials.find { it.id == row.question.materialId }
+            QuestionEditor(i, row, material, row.question.id in review.pending,
+                confirm = { review = review.confirm(row.question.id) },
+                update = { change(i, it) }, delete = { change(i, null) },
+                editMaterial = { edited ->
+                    val materials = bank.materials.map { if (it.id == edited.id) edited else it }
+                    update(draft.copy(bank = bank.copy(materials = materials)))
+                })
         }
-        item {
-            Row(Modifier.fillMaxWidth().clickable { formChange(form.copy(copyrightAgreed = !form.copyrightAgreed)) },
-                verticalAlignment = Alignment.CenterVertically) {
+    }
+    Surface(color = AppColors.SurfaceOpaque, contentColor = AppColors.TextPrimary) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(form.copyrightAgreed, { formChange(form.copy(copyrightAgreed = it)) })
-                Text("我确认有权分享这些内容，侵权内容会被下架")
+                Text("我确认有权分享这些内容，侵权内容会被下架",
+                    Modifier.weight(1f).clickable { formChange(form.copy(copyrightAgreed = !form.copyrightAgreed)) },
+                    fontSize = 12.sp, lineHeight = 16.sp)
+                TextButton(onClick = save) { Text("存草稿") }
+            }
+            if (invalid > 0) {
+                Text("有 $invalid 题需要补全，点此修改 ›", Modifier.clickable {
+                    review = review.copy(pendingOnly = false)
+                    listState.requestScrollToItem(1 + rows.indexOfFirst { it.pending })
+                }.padding(vertical = 4.dp), color = AppColors.Danger, fontSize = 12.sp)
+            } else blockers.firstOrNull()?.let { Text(it, color = AppColors.Danger, fontSize = 12.sp) }
+            Button(enabled = review.canPublish(blockers), onClick = publish, modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) {
+                Text(review.publishLabel(if (draft.editingId == null) "发布题库" else "发布新版本"))
             }
         }
     }
-    blockers.firstOrNull()?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = AppColors.Danger) }
-    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        TextButton(onClick = save) { Text("存草稿") }
-        Button(enabled = blockers.isEmpty(), onClick = publish) { Text(if (draft.editingId == null) "发布题库" else "发布新版本") }
+    if (rename) ModalBottomSheet(onDismissRequest = { rename = false }, containerColor = AppColors.SurfaceOpaque,
+        contentColor = AppColors.TextPrimary, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("基本信息", fontWeight = FontWeight.Bold)
+            Field("课程名", form.courseName) { formChange(form.copy(courseName = it)) }
+            Field("题库标题", form.title) { formChange(form.copy(title = it)) }
+            Field("简介", form.description) { formChange(form.copy(description = it)) }
+            Button(onClick = { rename = false }, Modifier.fillMaxWidth()) { Text("完成") }
+        }
     }
 }
 
 @Composable
 private fun Field(label: String, text: String, onChange: (String) -> Unit) {
-    OutlinedTextField(text, onChange, Modifier.fillMaxWidth(), label = { Text(label) })
+    AppTextField(text, onChange, Modifier.fillMaxWidth(), label = { Text(label) })
 }
 
 @Composable
-private fun QuestionEditor(index: Int, row: DraftQuestion, update: (CourseQuestion) -> Unit, delete: () -> Unit) {
+private fun QuestionEditor(index: Int, row: DraftQuestion, material: CourseMaterial?, pending: Boolean,
+                           confirm: () -> Unit, update: (CourseQuestion) -> Unit, delete: () -> Unit,
+                           editMaterial: (CourseMaterial) -> Unit) {
     val q = row.question
     var expanded by remember { mutableStateOf(false) }
+    var showMaterial by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    val warning = noticeForeground(Color(0xFF8A5A00))
-    val shape = RoundedCornerShape(16.dp)
-    CourseBankCard(if (row.pending) Modifier.border(1.dp, warning, shape) else Modifier) {
+    CourseBankCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("第 ${index + 1} 题 · ${courseTypes[q.type] ?: "未知"}", Modifier.weight(1f))
-            TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "修改") }
-            TextButton(onClick = delete) { Text("删除", color = AppColors.Danger) }
+            Text("第 ${index + 1} 题 · ${courseTypes[q.type] ?: "未知"}", Modifier.weight(1f),
+                color = AppColors.TextSecondary, fontSize = 13.sp)
+            if (pending) Text("待确认", color = AppColors.Warning, fontSize = 12.sp)
         }
-        if (row.pending) Text("待确认 · ${row.problems.joinToString("，")}", color = warning)
+        if (row.pending) Text(row.problems.joinToString("，"), color = AppColors.Warning, fontSize = 13.sp)
         if (!expanded) {
             Text(q.prompt)
-            if (q.options.isNotEmpty()) Text(q.options.joinToString(" | "), color = AppColors.TextSecondary)
-            Text("答案  ${q.answerText().ifBlank { q.points.joinToString("、") }}")
+            q.options.forEachIndexed { i, option ->
+                Text("${if (i < 26) 'A' + i else i + 1}  $option", color = AppColors.TextSecondary, fontSize = 13.sp)
+            }
+            Text("答案  ${q.answerText().ifBlank { q.points.joinToString("、") }}", color = AppColors.AccentInk)
         } else {
             Box {
                 TextButton(onClick = { menu = true }) { Text("${courseTypes[q.type] ?: "选择题型"} ▾") }
@@ -374,7 +422,7 @@ private fun QuestionEditor(index: Int, row: DraftQuestion, update: (CourseQuesti
                                     else -> valid + i
                                 }))
                             })
-                            OutlinedTextField(option, { text ->
+                            AppTextField(option, { text ->
                                 update(q.copy(options = q.options.toMutableList().apply { this[i] = text }))
                             }, Modifier.weight(1f))
                             TextButton(onClick = {
@@ -410,6 +458,30 @@ private fun QuestionEditor(index: Int, row: DraftQuestion, update: (CourseQuesti
             }
             Field("解析", q.explanation.orEmpty()) { update(q.copy(explanation = it.ifEmpty { null })) }
             Field("章节，用 | 分隔", q.tags.joinToString("|")) { update(q.copy(tags = if (it.isEmpty()) emptyList() else it.split('|'))) }
+        }
+        if (material != null) {
+            TextButton(onClick = { showMaterial = !showMaterial }) {
+                Text(if (showMaterial) "对照原文 ▾" else "对照原文 ▸", color = AppColors.AccentInk)
+            }
+            if (showMaterial) {
+                if (expanded) Field("材料 ${material.id}", material.content) { editMaterial(material.copy(content = it)) }
+                else Text(material.content, color = AppColors.TextSecondary)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { expanded = false; confirm() }, enabled = pending, modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) {
+                Text(if (pending) "没问题" else "已确认")
+            }
+            FilledTonalButton(onClick = {
+                if (expanded && !row.pending) confirm()
+                expanded = !expanded
+            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text(if (expanded) "完成" else "修改")
+            }
+            TextButton(onClick = delete, colors = ButtonDefaults.textButtonColors(
+                containerColor = AppColors.Danger.copy(alpha = .16f), contentColor = AppColors.Danger)) { Text("删") }
         }
     }
 }

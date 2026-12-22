@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.data.school.SchoolFeature
@@ -183,8 +184,8 @@ fun ScheduleImportScreen(
                                     }
                                 }
                                 FilledTonalButton(onClick = { showSchools = true }) { Text("选择辽宁高校") }
-                                OutlinedTextField(school, { school = it.take(80) }, label = { Text("学校名称") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                                OutlinedTextField(address, { address = it.take(2048) }, label = { Text("学校官方教务 HTTPS 地址") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                AppTextField(school, { school = it.take(80) }, label = { Text("学校名称") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                                AppTextField(address, { address = it.take(2048) }, label = { Text("学校官方教务 HTTPS 地址") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 SchoolDirectory.liaoning.firstOrNull { it.name == school && it.url == address }?.let { entry ->
                                     Text(entry.guide + "\n官方入口已核对 · 课表读取待实测", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                                 }
@@ -200,7 +201,7 @@ fun ScheduleImportScreen(
                         Text("拾光单课表 JSON、金智／正方／URP 课表 JSON、教务 HTML。文件只在本机解析，最多 2 MB。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                         Text("迁移课程、周次、固定作息和开学日期；颜色、备注与学分暂不迁移。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                         FilledTonalButton(enabled = !busy, onClick = { picker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }) { Text("选择课表文件") }
-                        OutlinedTextField(payload, { payload = it.take(64_000) }, label = { Text("或粘贴课表 JSON / HTML") }, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp), minLines = 2, maxLines = 5)
+                        AppTextField(payload, { payload = it.take(64_000) }, label = { Text("或粘贴课表 JSON / HTML") }, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp), minLines = 2, maxLines = 5)
                         TextButton(enabled = !busy && payload.isNotBlank(), onClick = { uri = null; parse(payload) }) { Text("解析并预览") }
                     }
                     item {

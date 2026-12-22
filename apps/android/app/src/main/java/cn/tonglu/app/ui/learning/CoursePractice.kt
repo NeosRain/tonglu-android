@@ -1,21 +1,26 @@
 package cn.tonglu.app.ui.learning
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import cn.tonglu.app.ui.components.AppTextField
+import android.os.Build
+import android.os.SystemClock
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -27,7 +32,14 @@ import cn.tonglu.app.data.coursebank.*
 import cn.tonglu.app.data.listening.QuestionAttempt
 import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.noticeForeground
+import cn.tonglu.app.ui.glass.GlassActionPanel
+import cn.tonglu.app.ui.glass.GlassBottomTokens
+import cn.tonglu.app.ui.glass.GlassPanelStyle
+import cn.tonglu.app.ui.glass.canUseLiquidTabs
+import cn.tonglu.app.ui.glass.rememberBottomBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,16 +65,45 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
     var history by remember { mutableStateOf(previous) }
     var saving by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf(store.favorites(info.id)) }
-    val answers = remember { mutableStateMapOf<String, QuestionAttempt>() }
     val inputs = remember { mutableStateMapOf<String, AnswerInput>() }
-    var questions by remember { mutableStateOf(bank.questions) }
+    var round by remember { mutableStateOf(PracticeRound(bank.questions, resumeIndex ?: 0)) }
+    val questions = round.questions
+    val answers = round.answers
     var mode by remember { mutableStateOf(resumeIndex?.let { RoundMode.Order }) }
-    var initialPage by remember { mutableIntStateOf(resumeIndex ?: 0) }
+    var started by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var minutes by remember { mutableLongStateOf(0) }
     var summary by remember { mutableStateOf(summaryFirst) }
     var error by remember { mutableStateOf<String?>(null) }
     var starring by remember { mutableStateOf(false) }
     val stats = remember(mode, summary) {
         PracticeSummary.of(info.id, bank, answers.values.toList(), history)
+    }
+
+    fun toggleStar() {
+        starring = true
+        scope.launch {
+            try {
+                info = store.toggleStar(info)
+            } catch (e: Exception) {
+                error = e.courseMessage()
+            } finally {
+                starring = false
+            }
+        }
+    }
+
+    fun finishRound() {
+        minutes = (SystemClock.elapsedRealtime() - started) / 60_000
+        summary = true
+    }
+
+    fun begin(next: RoundMode, fresh: PracticeRound) {
+        round = fresh
+        inputs.clear()
+        error = null
+        mode = next
+        started = SystemClock.elapsedRealtime()
+        summary = false
     }
 
     fun start(next: RoundMode) {
@@ -76,13 +117,7 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
             error = "暂无可练习的题目"
             return
         }
-        questions = list
-        initialPage = 0
-        answers.clear()
-        inputs.clear()
-        error = null
-        mode = next
-        summary = false
+        begin(next, PracticeRound(list))
     }
 
     fun submit(q: CourseQuestion, response: CourseResponse) {
@@ -95,7 +130,7 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                     store.practice.record(q.id, info.id, info.title, grade.chosen, grade.correct,
                         questionKey = "${info.id}:${q.id}", mode = "course")
                 }
-                answers[q.id] = attempt
+                round = round.copy(answers = answers + (q.id to attempt))
                 history = listOf(attempt) + history
                 error = null
                 changed()
@@ -107,23 +142,24 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
         }
     }
 
+    val starLabel = if (info.id.startsWith("local:")) null else "${if (info.starred) "★" else "☆"} ${info.starCount}"
     CourseBankPage(if (summary) "练习总结" else info.title, { if (!saving) close() }, actions = {
-        if (!info.id.startsWith("local:")) TextButton(enabled = !starring, onClick = {
-            starring = true
-            scope.launch {
-                try {
-                    info = store.toggleStar(info)
-                } catch (e: Exception) {
-                    error = e.courseMessage()
-                } finally {
-                    starring = false
-                }
-            }
-        }) { Text("${if (info.starred) "★" else "☆"} ${info.starCount}") }
+        if (!summary && mode != null) {
+            Button(onClick = ::finishRound, enabled = !saving,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Danger.copy(alpha = .16f),
+                    contentColor = AppColors.Danger)) { Text("结束本轮", fontSize = 13.sp) }
+        } else if (starLabel != null) {
+            TextButton(enabled = !starring, onClick = ::toggleStar) { Text(starLabel) }
+        }
     }) {
         error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = AppColors.Danger) }
         if (summary) {
-            CourseSummaryPane(bank, stats, { start(RoundMode.Wrong) }, { mode = null; summary = false })
+            CourseSummaryPane(bank, stats, mode?.let { round }, minutes,
+                wrong = { begin(RoundMode.Wrong, PracticeRound(it)) },
+                remaining = { begin(mode ?: RoundMode.Order, PracticeRound(it)) },
+                restart = { begin(mode ?: RoundMode.Order, round.restart()) },
+                choose = { mode = null; summary = false })
         } else if (mode == null) {
             Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("选择练习方式", style = MaterialTheme.typography.titleMedium)
@@ -139,7 +175,7 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                 }
             }
         } else {
-            val pager = rememberPagerState(initialPage = initialPage) { questions.size }
+            val pager = rememberPagerState(initialPage = round.index) { questions.size }
             val index = pager.currentPage
             val current = questions[index]
             LaunchedEffect(current.id) {
@@ -149,28 +185,37 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
             }
             var sheet by remember { mutableStateOf(false) }
             var report by remember { mutableStateOf(false) }
-            Text("${mode?.title}   ·   ${index + 1} / ${questions.size}   ·   已答 ${answers.size}",
-                Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = AppColors.TextSecondary)
-            LinearProgressIndicator(progress = { (index + 1f) / questions.size }, modifier = Modifier.fillMaxWidth())
-            HorizontalPager(pager, Modifier.weight(1f), userScrollEnabled = !saving, verticalAlignment = Alignment.Top) { page ->
-                val q = questions[page]
-                val input = inputs[q.id] ?: AnswerInput(blanks = List(q.blanks.size) { "" })
-                AnswerPage(q, visibleMaterial(bank, q), input, answers[q.id],
-                    { if (!saving) inputs[q.id] = it }, { submit(q, it) })
-            }
-            Surface(color = AppColors.Surface) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    TextButton(onClick = {
-                        favorites = if (current.id in favorites) favorites - current.id else favorites + current.id
-                        store.saveFavorites(info.id, favorites)
-                    }) { Text(if (current.id in favorites) "已收藏" else "收藏") }
-                    TextButton(enabled = !saving, onClick = { sheet = true }) { Text("答题卡") }
-                    if (!info.id.startsWith("local:")) TextButton(onClick = { report = true }) { Text("纠错") }
-                    Button(enabled = !saving, onClick = {
-                        if (index == questions.lastIndex) summary = true
-                        else scope.launch { pager.animateScrollToPage(index + 1) }
-                    }) { Text(if (index == questions.lastIndex) "总结" else "下一题") }
+            Text("${mode?.title}练习 · 第 ${index + 1} / ${questions.size} 题 · 已答 ${answers.size} · 对 ${round.accuracy.correct}",
+                Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = AppColors.TextSecondary, fontSize = 13.sp)
+            LinearProgressIndicator(progress = { (index + 1f) / questions.size }, color = AppColors.Accent,
+                trackColor = AppColors.ChipIdle, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
+            val backdrop = rememberLayerBackdrop()
+            Box(Modifier.weight(1f)) {
+                HorizontalPager(pager, Modifier.fillMaxSize().layerBackdrop(backdrop), userScrollEnabled = !saving,
+                    key = { "${started}:${questions[it].id}" }, verticalAlignment = Alignment.Top) { page ->
+                    val q = questions[page]
+                    val input = inputs[q.id] ?: AnswerInput(blanks = List(q.blanks.size) { "" })
+                    AnswerPage(q, visibleMaterial(bank, q), input, answers[q.id],
+                        { if (!saving) inputs[q.id] = it }, { submit(q, it) },
+                        favorite = q.id in favorites, toggleFavorite = {
+                            favorites = if (q.id in favorites) favorites - q.id else favorites + q.id
+                            store.saveFavorites(info.id, favorites)
+                        }, starLabel = starLabel, toggleStar = if (starring) null else ::toggleStar,
+                        report = { report = true })
                 }
+                val shape = RoundedCornerShape(GlassBottomTokens.CornerDp.dp)
+                val modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 18.dp)
+                val controls: @Composable () -> Unit = {
+                    PracticeControls(index, questions.size, !saving,
+                        previous = { scope.launch { pager.animateScrollToPage(index - 1) } },
+                        list = { sheet = true }, next = {
+                            if (index == questions.lastIndex) finishRound()
+                            else scope.launch { pager.animateScrollToPage(index + 1) }
+                        })
+                }
+                if (remember { canUseLiquidTabs(true, Build.VERSION.SDK_INT) { isRuntimeShaderSupported() } }) {
+                    GlassActionPanel(rememberBottomBackdrop(backdrop), modifier, GlassPanelStyle.Bottom, shape = shape) { controls() }
+                } else Surface(modifier, shape = shape, color = AppColors.SurfaceGlass.copy(alpha = .88f)) { controls() }
             }
             if (report) AlertDialog(onDismissRequest = { report = false }, title = { Text("举报本题答案错误？") },
                 text = { Text("会向平台提交本题编号。每份题库只能举报一次。") },
@@ -184,106 +229,262 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                         } catch (e: Exception) { error = e.courseMessage() }
                     }
                 }) { Text("提交") } })
-            if (sheet) AlertDialog(onDismissRequest = { sheet = false }, title = { Text("答题卡 · 已答 ${answers.size}") },
-                text = {
-                    LazyVerticalGrid(GridCells.Adaptive(54.dp), Modifier.heightIn(max = 400.dp)) {
-                        items(questions.size) { n ->
-                            val attempt = answers[questions[n].id]
-                            TextButton(onClick = { sheet = false; scope.launch { pager.scrollToPage(n) } }) {
-                                Text("${n + 1}" + when (attempt?.correct) { true -> "✓"; false -> "×"; null -> "" },
-                                    color = if (attempt?.correct == false) AppColors.Danger else AppColors.TextPrimary)
-                            }
-                        }
-                    }
-                }, confirmButton = { TextButton(onClick = { sheet = false; summary = true }) { Text("结束本轮") } })
+            if (sheet) QuestionListSheet(round.copy(index = index), dismiss = { sheet = false },
+                jump = { page -> sheet = false; scope.launch { pager.scrollToPage(page) } },
+                restart = {
+                    sheet = false
+                    val fresh = round.restart()
+                    begin(requireNotNull(mode), fresh)
+                    pager.requestScrollToPage(fresh.index)
+                }, finish = { sheet = false; finishRound() })
         }
     }
+}
+
+@Composable
+private fun PracticeControls(index: Int, size: Int, enabled: Boolean, previous: () -> Unit,
+                             list: () -> Unit, next: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        @Composable fun RowScope.side(arrow: String, label: String, active: Boolean, action: () -> Unit) {
+            TextButton(action, Modifier.weight(1f), enabled = active, contentPadding = PaddingValues(0.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = AppColors.TextPrimary)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(arrow, fontSize = 20.sp, lineHeight = 22.sp)
+                    Text(label, fontSize = 11.sp)
+                }
+            }
+        }
+        side("‹", "上一题", enabled && index > 0, previous)
+        Button(list, Modifier.weight(2.3f), enabled = enabled, contentPadding = PaddingValues(horizontal = 4.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) {
+            Text("☰ 题目列表 ${index + 1}/$size", fontSize = 14.sp, textAlign = TextAlign.Center)
+        }
+        side("›", if (index == size - 1) "总结" else "下一题", enabled, next)
+    }
+}
+
+@Composable
+private fun TypeTag(type: String) {
+    Text(type, Modifier.background(AppColors.ChipIdle, RoundedCornerShape(6.dp)).padding(6.dp, 1.dp),
+        color = AppColors.TextSecondary, fontSize = 11.sp)
+}
+
+@Composable
+internal fun QuizFilterPill(label: String, selected: Boolean, click: () -> Unit) {
+    FilterChip(selected, click, label = { Text(label, fontSize = 12.sp) },
+        shape = RoundedCornerShape(50), border = null,
+        colors = FilterChipDefaults.filterChipColors(containerColor = AppColors.ChipIdle,
+            labelColor = AppColors.TextSecondary, selectedContainerColor = AppColors.Accent.copy(alpha = .18f),
+            selectedLabelColor = AppColors.AccentInk))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuestionListSheet(round: PracticeRound, dismiss: () -> Unit, jump: (Int) -> Unit,
+                              restart: () -> Unit, finish: () -> Unit) {
+    var filter by remember { mutableStateOf(PracticeFilter.All) }
+    var confirm by remember { mutableStateOf(false) }
+    val groups = remember(round) { PracticeFilter.entries.associateWith(round::numbers) }
+    val numbers = groups.getValue(filter)
+    ModalBottomSheet(onDismissRequest = dismiss, containerColor = AppColors.SurfaceOpaque,
+        contentColor = AppColors.TextPrimary, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxHeight(.85f)) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("题目列表", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text("已答 ${round.answers.size} / ${round.questions.size}", color = AppColors.TextSecondary)
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                groups.forEach { (option, group) ->
+                    val label = if (option == PracticeFilter.All) option.title else "${option.title} ${group.size}"
+                    QuizFilterPill(label, option == filter) { filter = option }
+                }
+            }
+            key(filter) {
+                val state = rememberLazyListState(numbers.indexOf(round.index + 1).coerceAtLeast(0))
+                LazyColumn(Modifier.weight(1f), state = state) {
+                    if (numbers.isEmpty()) item {
+                        Text("暂无符合条件的题目", Modifier.padding(16.dp), color = AppColors.TextSecondary)
+                    }
+                    items(numbers) { number ->
+                        val question = round.questions[number - 1]
+                        val row = question.practiceRow()
+                        val current = number == round.index + 1
+                        val correct = round.answers[question.id]?.correct
+                        val dot = when (correct) {
+                            true -> AppColors.AccentInk
+                            false -> AppColors.Danger
+                            null -> AppColors.Divider
+                        }
+                        Row(Modifier.fillMaxWidth().background(if (current) AppColors.Accent.copy(alpha = .12f)
+                            else AppColors.SurfaceOpaque).clickable { jump(number - 1) }.heightIn(min = 48.dp)
+                            .padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text("$number", Modifier.widthIn(min = 30.dp), color = AppColors.TextSecondary, fontSize = 13.sp)
+                            TypeTag(row.type)
+                            Text(row.prompt, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                            if (current) Text("当前", color = AppColors.AccentInk, fontSize = 12.sp)
+                            Spacer(Modifier.size(8.dp).background(dot, RoundedCornerShape(50)).semantics {
+                                contentDescription = when (correct) { true -> "答对"; false -> "答错"; null -> "未做" }
+                            })
+                        }
+                        HorizontalDivider(color = AppColors.Divider)
+                    }
+                }
+            }
+            Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton({ confirm = true }, Modifier.weight(1f)) { Text("↻ 全部重做") }
+                Button(finish, Modifier.weight(1f)) { Text("结束本轮") }
+            }
+        }
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("全部重做？") },
+        text = { Text("清空本轮作答，从第 1 题开始。历史记录会保留。") },
+        confirmButton = { TextButton(onClick = restart) { Text("全部重做", color = AppColors.Danger) } },
+        dismissButton = { TextButton(onClick = { confirm = false }) { Text("取消") } })
 }
 
 @Composable
 private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: AnswerInput,
-                       attempt: QuestionAttempt?, update: (AnswerInput) -> Unit, submit: (CourseResponse) -> Unit) {
+                       attempt: QuestionAttempt?, update: (AnswerInput) -> Unit, submit: (CourseResponse) -> Unit,
+                       favorite: Boolean, toggleFavorite: () -> Unit, starLabel: String?,
+                       toggleStar: (() -> Unit)?, report: () -> Unit) {
     var expanded by remember(q.id) { mutableStateOf(true) }
     val done = attempt != null
-    val success = noticeForeground(Color(0xFF12833B))
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("${courseTypes[q.type]}题    ${q.tags.joinToString(" · ")}", color = AppColors.AccentInk)
-        if (!q.gradable()) Text("无答案 · 不判对错", color = AppColors.TextSecondary)
-        if (material != null) CourseBankCard(Modifier.clickable { expanded = !expanded }) {
-            Text(if (expanded) "材料  ▴" else "展开材料  ▾", color = AppColors.AccentInk)
-            if (expanded) Text(material.content)
-        }
-        Text(q.prompt, style = MaterialTheme.typography.titleMedium)
-        when (q.type) {
-            "single", "multi", "judge" -> {
-                val judge = q.type == "judge"
-                val options = if (judge) listOf("错", "对") else q.options
-                options.forEachIndexed { i, option ->
-                    val right = if (judge) (i == 1) == q.judge else i in q.choices
-                    val selected = i in input.selected
-                    val ink = when {
-                        done && right -> success
-                        done && selected -> AppColors.Danger
-                        selected -> AppColors.AccentInk
-                        else -> AppColors.TextPrimary
+    var menu by remember(q.id) { mutableStateOf(false) }
+    val success = AppColors.AccentInk
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp, 12.dp, 12.dp, 112.dp)) {
+        CourseBankCard {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TypeTag(courseTypes[q.type] ?: "未知")
+                Text(q.tags.joinToString(" · "), Modifier.weight(1f).padding(start = 8.dp),
+                    color = AppColors.TextSecondary, fontSize = 12.sp)
+                Box {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.semantics { contentDescription = "更多操作" }) {
+                        Text("…", fontSize = 22.sp)
                     }
-                    Surface(onClick = {
-                        val selection = if (q.type != "multi") setOf(i)
-                            else if (selected) input.selected - i else input.selected + i
-                        update(input.copy(selected = selection))
-                        if (judge) submit(CourseResponse.Judge(i == 1))
-                        if (q.type == "single") submit(CourseResponse.Choice(selection))
-                    }, enabled = !done, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(),
-                        border = if (selected || done && right) BorderStroke(1.dp, ink) else null,
-                        color = if (selected || done && right) ink.copy(alpha = 0.09f) else AppColors.Surface) {
-                        Text(if (judge) option else "${if (i < 26) 'A' + i else i + 1}     $option",
-                            Modifier.padding(16.dp), color = ink)
-                    }
-                }
-                if (!done && q.type == "multi") Button(enabled = input.selected.isNotEmpty(),
-                    onClick = { submit(CourseResponse.Choice(input.selected)) }) { Text("选好了") }
-            }
-            "blank" -> {
-                input.blanks.forEachIndexed { i, value ->
-                    OutlinedTextField(value, { text ->
-                        update(input.copy(blanks = input.blanks.toMutableList().apply { this[i] = text }))
-                    }, Modifier.fillMaxWidth(), readOnly = done, label = { Text("第 ${i + 1} 空") })
-                }
-                if (!done) Button(onClick = { submit(CourseResponse.Blank(input.blanks)) }) { Text("提交答案") }
-            }
-            else -> {
-                OutlinedTextField(input.text, { update(input.copy(text = it)) }, Modifier.fillMaxWidth(),
-                    readOnly = input.revealed, minLines = 4, label = { Text("写下你的答案（可选）") })
-                if (!input.revealed) Button(onClick = { update(input.copy(revealed = true)) }) { Text("展开参考答案") }
-                else {
-                    CourseBankCard {
-                        q.reference?.let { Text("参考答案\n$it") }
-                        if (q.points.isNotEmpty()) Text("参考得分点")
-                        q.points.forEach { Text("• $it") }
-                        q.explanation?.let { Text(it) }
-                    }
-                    if (!done) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        SelfRating.entries.forEach { rating ->
-                            FilledTonalButton(onClick = { submit(CourseResponse.SelfRated(rating)) }) { Text(rating.label) }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(text = { Text(if (favorite) "取消收藏" else "收藏") },
+                            onClick = { menu = false; toggleFavorite() })
+                        if (starLabel != null) {
+                            DropdownMenuItem(text = { Text("题库 $starLabel") }, enabled = toggleStar != null,
+                                onClick = { menu = false; toggleStar?.invoke() })
+                            DropdownMenuItem(text = { Text("纠错") }, onClick = { menu = false; report() })
                         }
                     }
                 }
             }
-        }
-        if (attempt != null) CourseBankCard {
-            if (input.revealed) Text("自评 · ${SelfRating.entries[attempt.chosen].label}")
-            else {
-                Text(if (attempt.correct) "回答正确" else "回答错误", color = if (attempt.correct) success else AppColors.Danger)
-                Text("正确答案  ${q.answerText()}", fontWeight = FontWeight.Bold)
-                q.explanation?.let { Text(it) }
+            if (!q.gradable()) Text("无答案 · 不判对错", color = AppColors.TextSecondary)
+            if (material != null) CourseBankCard(Modifier.clickable { expanded = !expanded }) {
+                Text(if (expanded) "材料  ▴" else "展开材料  ▾", color = AppColors.AccentInk)
+                if (expanded) Text(material.content)
+            }
+            Text(q.prompt, style = MaterialTheme.typography.titleMedium)
+            when (q.type) {
+                "single", "multi", "judge" -> {
+                    val judge = q.type == "judge"
+                    val options = if (judge) listOf("错", "对") else q.options
+                    options.forEachIndexed { i, option ->
+                        val right = if (judge) (i == 1) == q.judge else i in q.choices
+                        val selected = i in input.selected
+                        val ink = when {
+                            done && right -> success
+                            done && selected -> AppColors.Danger
+                            selected -> AppColors.AccentInk
+                            else -> AppColors.TextPrimary
+                        }
+                        Surface(onClick = {
+                            val selection = if (q.type != "multi") setOf(i)
+                                else if (selected) input.selected - i else input.selected + i
+                            update(input.copy(selected = selection))
+                            if (judge) submit(CourseResponse.Judge(i == 1))
+                            if (q.type == "single") submit(CourseResponse.Choice(selection))
+                        }, enabled = !done, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                            border = if (selected || done && right) BorderStroke(1.dp, ink) else null,
+                            color = if (selected || done && right) ink.copy(alpha = 0.09f) else AppColors.ChipIdle) {
+                            Text(if (judge) option else "${if (i < 26) 'A' + i else i + 1}     $option",
+                                Modifier.padding(16.dp), color = ink)
+                        }
+                    }
+                    if (!done && q.type == "multi") Button(enabled = input.selected.isNotEmpty(),
+                        onClick = { submit(CourseResponse.Choice(input.selected)) }) { Text("选好了") }
+                }
+                "blank" -> {
+                    input.blanks.forEachIndexed { i, value ->
+                        AppTextField(value, { text ->
+                            update(input.copy(blanks = input.blanks.toMutableList().apply { this[i] = text }))
+                        }, Modifier.fillMaxWidth(), readOnly = done, label = { Text("第 ${i + 1} 空") })
+                    }
+                    if (!done) Button(onClick = { submit(CourseResponse.Blank(input.blanks)) }) { Text("提交答案") }
+                }
+                else -> {
+                    AppTextField(input.text, { update(input.copy(text = it)) }, Modifier.fillMaxWidth(),
+                        readOnly = input.revealed, minLines = 4, label = { Text("写下你的答案（可选）") })
+                    if (!input.revealed) Button(onClick = { update(input.copy(revealed = true)) }) { Text("展开参考答案") }
+                    else {
+                        CourseBankCard {
+                            q.reference?.let { Text("参考答案\n$it") }
+                            if (q.points.isNotEmpty()) Text("参考得分点")
+                            q.points.forEach { Text("• $it") }
+                            q.explanation?.let { Text(it) }
+                        }
+                        if (!done) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            SelfRating.entries.forEach { rating ->
+                                FilledTonalButton(onClick = { submit(CourseResponse.SelfRated(rating)) }) { Text(rating.label) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (attempt != null) CourseBankCard {
+                if (input.revealed) Text("自评 · ${SelfRating.entries[attempt.chosen].label}")
+                else {
+                    Text(if (attempt.correct) "回答正确" else "回答错误", color = if (attempt.correct) success else AppColors.Danger)
+                    Text("正确答案  ${q.answerText()}", fontWeight = FontWeight.Bold)
+                    q.explanation?.let { Text(it) }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun CourseSummaryPane(bank: CourseBank, stats: CourseSummary, wrong: () -> Unit, again: () -> Unit) {
+private fun RoundRing(round: PracticeRound, minutes: Long) {
+    val score = round.accuracy
+    val wrong = score.total - score.correct
+    val left = round.questions.size - score.total
+    val rightColor = AppColors.Accent
+    val wrongColor = AppColors.Danger
+    val restColor = AppColors.Divider
+    CourseBankCard {
+        Box(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 6.dp).size(170.dp),
+            contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize().padding(9.5.dp)) {
+                val stroke = Stroke(19.dp.toPx())
+                val degrees = 360f / round.questions.size
+                drawCircle(restColor, style = stroke)
+                drawArc(rightColor, -90f, degrees * score.correct, false, style = stroke)
+                drawArc(wrongColor, -90f + degrees * score.correct, degrees * wrong, false, style = stroke)
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${score.percent}%", fontSize = 38.sp, lineHeight = 44.sp, fontWeight = FontWeight.ExtraBold)
+                Text("本轮正确率", fontSize = 12.sp, color = AppColors.TextSecondary)
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+            Text("${score.correct} 对", color = AppColors.AccentInk, fontSize = 13.sp)
+            Text("$wrong 错", color = wrongColor, fontSize = 13.sp)
+            Text("$left 没做", color = AppColors.TextSecondary, fontSize = 13.sp)
+            Text("$minutes 分钟", fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun CourseSummaryPane(bank: CourseBank, stats: CourseSummary, round: PracticeRound?, minutes: Long,
+                              wrong: (List<CourseQuestion>) -> Unit, remaining: (List<CourseQuestion>) -> Unit,
+                              restart: () -> Unit, choose: () -> Unit) {
     val context = LocalContext.current
     val ai = remember { AiAccountStore(context) }
     var config by remember { mutableStateOf(ai.load()) }
@@ -291,26 +492,53 @@ private fun CourseSummaryPane(bank: CourseBank, stats: CourseSummary, wrong: () 
     val scope = rememberCoroutineScope()
     var advice by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    val missed = remember(stats) { bank.questions.filter { it.id in stats.wrongQuestionIds } }
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val missed = remember(round, stats) {
+        round?.questions?.filter { round.answers[it.id]?.correct == false }
+            ?: bank.questions.filter { it.id in stats.wrongQuestionIds }
+    }
+    val left = remember(round) { round?.questions?.filter { it.id !in round.answers }.orEmpty() }
+    val byType = remember(round, stats) { round?.byType ?: stats.byType }
+    LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (round != null) item { RoundRing(round, minutes) }
         item {
             CourseBankCard {
-                if (stats.round.total > 0) Text("本轮正确率 ${stats.round.percent}% · ${stats.round.correct} / ${stats.round.total}")
-                Text("累计正确率 ${stats.total.percent}% · ${stats.total.total} 次作答", style = MaterialTheme.typography.titleLarge)
-                stats.byType.forEach { entry -> Text("${courseTypes[entry.key]}  ${entry.value.percent}%") }
+                if (byType.isNotEmpty()) Text("按题型", fontWeight = FontWeight.Bold)
+                byType.forEach { (type, score) ->
+                    val color = when (practiceBand(score.percent)) {
+                        PracticeBand.Good -> AppColors.Accent
+                        PracticeBand.Medium -> AppColors.Warning
+                        PracticeBand.Poor -> AppColors.Danger
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(courseTypes[type].orEmpty(), Modifier.width(62.dp), fontSize = 13.sp)
+                        Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(50)).background(AppColors.Divider)) {
+                            Spacer(Modifier.fillMaxHeight().fillMaxWidth(score.percent / 100f).background(color))
+                        }
+                        Text("${score.percent}%", Modifier.width(42.dp), fontSize = 13.sp, textAlign = TextAlign.End)
+                    }
+                }
+                Text("累计正确率 ${stats.total.percent}% · ${stats.total.total} 次作答", color = AppColors.TextSecondary)
             }
         }
         if (stats.weakPoints.isNotEmpty()) item {
             CourseBankCard {
-                Text("薄弱点", fontWeight = FontWeight.Bold)
+                Text("薄弱章节", fontWeight = FontWeight.Bold)
                 stats.weakPoints.forEach { Text("${it.tag} · 错误率 ${it.wrong * 100 / it.total}%（${it.wrong}/${it.total}）") }
             }
         }
         item {
-            Row {
-                Button(onClick = wrong, enabled = missed.isNotEmpty()) { Text("刷错题") }
-                TextButton(onClick = again) { Text("再来一轮") }
+            Button(onClick = { wrong(missed) }, enabled = missed.isNotEmpty(), modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) {
+                Text("刷 ${missed.size} 道错题")
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (round != null) FilledTonalButton({ remaining(left) }, Modifier.weight(1.3f),
+                    enabled = left.isNotEmpty(), contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    Text("继续没做的 ${left.size} 题")
+                }
+                FilledTonalButton(restart, Modifier.weight(1f)) { Text("全部重做") }
+            }
+            TextButton(onClick = choose) { Text("选择练习方式") }
             if (missed.isNotEmpty()) {
                 Text(if (config.ready()) "将错题发给「我的 AI」，建议仅在本页显示。" else "请先去「我的 AI」设置",
                     color = AppColors.TextSecondary)

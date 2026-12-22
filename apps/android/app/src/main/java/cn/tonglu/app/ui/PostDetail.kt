@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.profile.publicProfileLink
 
@@ -55,7 +56,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1479,8 +1479,8 @@ private fun EditPostDialog(post: PostDetailDto, onDismiss: () -> Unit, onSave: (
         title = { Text("编辑帖子") },
         text = {
             Column {
-                OutlinedTextField(title, { title = it; failed = false }, modifier = Modifier.fillMaxWidth(), label = { Text("标题") }, singleLine = true)
-                OutlinedTextField(body, { body = it; failed = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("正文") }, minLines = 3, maxLines = 8)
+                AppTextField(title, { title = it; failed = false }, modifier = Modifier.fillMaxWidth(), label = { Text("标题") }, singleLine = true)
+                AppTextField(body, { body = it; failed = false }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("正文") }, minLines = 3, maxLines = 8)
                 if (failed) Text("保存失败，内容已保留，可以再试一次", color = AppColors.Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
             }
         },
@@ -1503,7 +1503,7 @@ private fun EditCommentDialog(comment: PostCommentDto, onDismiss: () -> Unit, on
         title = { Text("编辑回复") },
         text = {
             Column {
-                OutlinedTextField(body, { body = it; failed = false }, modifier = Modifier.fillMaxWidth(), label = { Text("回复内容") }, minLines = 2, maxLines = 8)
+                AppTextField(body, { body = it; failed = false }, modifier = Modifier.fillMaxWidth(), label = { Text("回复内容") }, minLines = 2, maxLines = 8)
                 if (failed) Text("保存失败，内容已保留，可以再试一次", color = AppColors.Danger, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
             }
         },

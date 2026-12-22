@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.readingimport
 
+import cn.tonglu.app.ui.components.AppTextField
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -79,7 +80,7 @@ fun ImportedPdfView(owner: String, filename: String, initialPage: Int, pageCount
             Text("第 $page / $pageCount 页", style = MaterialTheme.typography.labelLarge,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
             TextButton({ goTo(page + 1) }, enabled = page < pageCount) { Text("下一页") }
-            OutlinedTextField(jump, { jump = it.filter(Char::isDigit).take(4) }, singleLine = true,
+            AppTextField(jump, { jump = it.filter(Char::isDigit).take(4) }, singleLine = true,
                 modifier = Modifier.width(76.dp), label = { Text("页码") })
             TextButton({ goTo(jump.toIntOrNull() ?: page) }) { Text("跳转") }
         }

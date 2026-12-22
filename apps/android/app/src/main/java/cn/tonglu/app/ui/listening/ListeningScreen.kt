@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.listening
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -37,7 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -512,7 +512,7 @@ private fun ImportPane(onCancel: () -> Unit,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
-            OutlinedTextField(value = title, onValueChange = { title = it },
+            AppTextField(value = title, onValueChange = { title = it },
                 label = { Text("材料名") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
         item {
@@ -532,7 +532,7 @@ private fun ImportPane(onCancel: () -> Unit,
             }
         }
         item {
-            OutlinedTextField(value = text, onValueChange = { text = it },
+            AppTextField(value = text, onValueChange = { text = it },
                 label = { Text("文本（按句末标点或换行分句）") },
                 modifier = Modifier.fillMaxWidth(), minLines = 6, maxLines = 12)
         }

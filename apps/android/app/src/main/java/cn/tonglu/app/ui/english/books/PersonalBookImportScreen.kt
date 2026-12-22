@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.english.books
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -165,7 +166,7 @@ fun PersonalBookImportScreen(owner: String, onClose: () -> Unit) {
                         if (pasteOpen) {
                             OriginAlertDialog(onDismissRequest = { pasteOpen = false }, title = { Text("粘贴词单文本") },
                                 text = {
-                                    OutlinedTextField(value = pasteText, onValueChange = { pasteText = it },
+                                    AppTextField(value = pasteText, onValueChange = { pasteText = it },
                                         minLines = 4, maxLines = 10, modifier = Modifier.fillMaxWidth())
                                 },
                                 confirmButton = {
@@ -213,7 +214,7 @@ private fun ImportPreviewBody(rows: List<ImportRow>, skipped: List<Pair<Int, Str
                     }
                 }
             }
-            OutlinedTextField(value = newBookName, onValueChange = { if (it.length <= 40) onNewBookName(it) },
+            AppTextField(value = newBookName, onValueChange = { if (it.length <= 40) onNewBookName(it) },
                 label = { Text("或新建词书名") }, singleLine = true, enabled = targetBookId == null,
                 modifier = Modifier.fillMaxWidth())
         }
@@ -237,9 +238,9 @@ private fun ImportPreviewBody(rows: List<ImportRow>, skipped: List<Pair<Int, Str
                         if (isDuplicate) ElevatedAssistChip(onClick = {}, label = { Text("与第 ${row.duplicateOfLine} 行重复") })
                         if (row.needsMeaning && meaning.isBlank()) ElevatedAssistChip(onClick = {}, label = { Text("需补释义") })
                     }
-                    OutlinedTextField(value = surface, onValueChange = { surface = it; onEdit(row.lineNo, it, meaning) },
+                    AppTextField(value = surface, onValueChange = { surface = it; onEdit(row.lineNo, it, meaning) },
                         label = { Text("词") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = meaning, onValueChange = { meaning = it; onEdit(row.lineNo, surface, it) },
+                    AppTextField(value = meaning, onValueChange = { meaning = it; onEdit(row.lineNo, surface, it) },
                         label = { Text("释义（导入必填）") }, modifier = Modifier.fillMaxWidth())
                     Text("原始：${row.rawLine.take(80)}", style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)

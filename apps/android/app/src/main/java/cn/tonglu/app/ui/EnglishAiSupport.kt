@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.data.ai.WordAiThreads
 import cn.tonglu.app.data.ai.AiTurn
 import cn.tonglu.app.data.ai.AiChat
@@ -183,7 +184,7 @@ internal fun EnglishAiDialog(
                     }
                 } else Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
+                    AppTextField(input, onValueChange = { input = it }, modifier = Modifier.weight(1f),
                         placeholder = { Text(if (left > 0) "还能问 $left 条" else "本轮已用完") },
                         enabled = !busy && left > 0, maxLines = 3,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, keyboardType = KeyboardType.Text),

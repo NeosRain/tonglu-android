@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.data.ai.AiAccountStore
 import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import cn.tonglu.app.ui.glass.GlassTopBar
@@ -458,7 +459,7 @@ internal fun EnglishStudyScreen(
                                     EnglishChip(selected = effective.dailyGoal == 0, onClick = { saveGoal(0) }, label = { Text("不限") })
                                 }
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedTextField(goalDraft, onValueChange = { goalDraft = it.filter(Char::isDigit).take(4) },
+                                    AppTextField(goalDraft, onValueChange = { goalDraft = it.filter(Char::isDigit).take(4) },
                                         modifier = Modifier.weight(1f), singleLine = true, label = { Text("自定义 0~$MAX_GOAL") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                                     Button(onClick = {
@@ -806,7 +807,7 @@ private fun EnglishPractice(word: EnglishWord, mode: String, number: Int, total:
                 item { FilledTonalButton(onClick = { revealed = !revealed }, enabled = !saving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (revealed) "隐藏释义" else "查看释义") } }
             }
             "spelling", "cloze" -> {
-                item { OutlinedTextField(typed, onValueChange = { if (checked == null) typed = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                item { AppTextField(typed, onValueChange = { if (checked == null) typed = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text(if (mode == "cloze") "填入空缺的单词" else "输入英文") }, enabled = checked == null && !saving,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii)) }
                 item { Button(onClick = { checked = typed.trim().equals(word.english.trim(), ignoreCase = true); revealed = true },

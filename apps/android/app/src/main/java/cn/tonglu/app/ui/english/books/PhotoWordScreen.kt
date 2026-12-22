@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.english.books
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import android.Manifest
 import android.content.pm.PackageManager
@@ -283,9 +284,9 @@ private fun ProofBody(candidates: List<OcrCandidate>, books: List<Pair<String, S
                             modifier = Modifier.weight(1f))
                         TextButton(onClick = { onRemove(candidate.key) }) { Text("不导入") }
                     }
-                    OutlinedTextField(value = surface, onValueChange = { surface = it; onProofChange(candidate.key, it, meaning) },
+                    AppTextField(value = surface, onValueChange = { surface = it; onProofChange(candidate.key, it, meaning) },
                         label = { Text("词") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = meaning, onValueChange = { meaning = it; onProofChange(candidate.key, surface, it) },
+                    AppTextField(value = meaning, onValueChange = { meaning = it; onProofChange(candidate.key, surface, it) },
                         label = { Text("释义（加入必填）") }, modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -300,9 +301,9 @@ private fun ManualWordDialog(onDismiss: () -> Unit, onSubmit: (String, String) -
     OriginAlertDialog(onDismissRequest = onDismiss, title = { Text("手动输入词") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(value = surface, onValueChange = { surface = it }, label = { Text("词") },
+                AppTextField(value = surface, onValueChange = { surface = it }, label = { Text("词") },
                     singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = meaning, onValueChange = { meaning = it }, label = { Text("释义") },
+                AppTextField(value = meaning, onValueChange = { meaning = it }, label = { Text("释义") },
                     modifier = Modifier.fillMaxWidth())
             }
         },

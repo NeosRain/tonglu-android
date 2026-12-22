@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -235,13 +236,12 @@ internal fun EmailLoginScreen(
                 Spacer(Modifier.height(28.dp))
                 Surface(shape = RoundedCornerShape(28.dp), color = AppColors.SurfaceOpaque) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val fieldShape = RoundedCornerShape(16.dp)
-                        OutlinedTextField(
+                        AppTextField(
                             email, { email = it.trim(); edited() },
                             label = { Text(if (register) "邮箱" else "账号") },
                             placeholder = { Text(if (register) "输入常用邮箱" else "用户名 / 邮箱 / ID") },
                             singleLine = true, enabled = !state.busy && !sending,
-                            shape = fieldShape, modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth(),
                             keyboardOptions = KeyboardOptions(
                                 capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
                                 keyboardType = if (register) KeyboardType.Email else KeyboardType.Text,
@@ -250,11 +250,11 @@ internal fun EmailLoginScreen(
                             keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }),
                         )
                         if (register) {
-                            OutlinedTextField(
+                            AppTextField(
                                 newUsername, { newUsername = it.take(UsernamePolicy.MAX); edited() },
                                 label = { Text("用户名") },
                                 placeholder = { Text("${UsernamePolicy.MIN}–${UsernamePolicy.MAX} 位字母、数字或下划线") },
-                                singleLine = true, enabled = !state.busy && !sending, shape = fieldShape,
+                                singleLine = true, enabled = !state.busy && !sending,
                                 isError = localCode != UsernamePolicy.CODE_OK && newUsername.isNotBlank() || usernameAvailable == false,
                                 supportingText = {
                                     Text(if (checkingUsername) "正在检查用户名…" else usernameTip ?: "以后可用它登录")
@@ -267,7 +267,7 @@ internal fun EmailLoginScreen(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                        OutlinedTextField(
+                        AppTextField(
                             password, { password = it; edited() },
                             label = { Text(if (register) "密码（至少 8 位）" else "密码") },
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
@@ -277,7 +277,7 @@ internal fun EmailLoginScreen(
                                         if (passwordVisible) "隐藏密码" else "显示密码")
                                 }
                             },
-                            singleLine = true, enabled = !state.busy && !sending, shape = fieldShape,
+                            singleLine = true, enabled = !state.busy && !sending,
                             keyboardOptions = KeyboardOptions(
                                 keyboardType = KeyboardType.Password,
                                 imeAction = if (register) ImeAction.Next else ImeAction.Done,
@@ -306,9 +306,9 @@ internal fun EmailLoginScreen(
                             }, enabled = !state.busy && !sending) {
                                 Text(if (showNickname) "不设置昵称" else "设置昵称（选填）")
                             }
-                            if (showNickname) OutlinedTextField(
+                            if (showNickname) AppTextField(
                                 name, { name = it.take(24); edited() }, label = { Text("昵称（2–24 字）") },
-                                singleLine = true, enabled = !state.busy && !sending, shape = fieldShape,
+                                singleLine = true, enabled = !state.busy && !sending,
                                 isError = name.isNotBlank() && name.trim().length < 2,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                                 keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }),
@@ -317,9 +317,9 @@ internal fun EmailLoginScreen(
                             HorizontalDivider(Modifier.padding(vertical = 4.dp))
                             Text("验证邮箱", style = MaterialTheme.typography.titleSmall)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
+                                AppTextField(
                                     answer, { answer = it.take(4); edited() }, label = { Text("图形验证码") },
-                                    singleLine = true, enabled = !state.busy && !sending, shape = fieldShape,
+                                    singleLine = true, enabled = !state.busy && !sending,
                                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
                                     keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }),
                                     modifier = Modifier.weight(1f),
@@ -340,9 +340,9 @@ internal fun EmailLoginScreen(
                                 }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
+                                AppTextField(
                                     code, { code = it.filter(Char::isDigit).take(6); edited() }, label = { Text("邮箱验证码") },
-                                    singleLine = true, enabled = !state.busy && !sending, shape = fieldShape,
+                                    singleLine = true, enabled = !state.busy && !sending,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(onDone = { submit() }),
                                     modifier = Modifier.weight(1f),
@@ -453,7 +453,7 @@ internal fun UsernamePromptDialog(
                     "你现在用的 @${state.legacy ?: "?"} 是注册时自动生成的，不太好记。",
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                OutlinedTextField(
+                AppTextField(
                     input,
                     { input = it.take(UsernamePolicy.MAX); onCheck(it) },
                     label = { Text("用户名") },

@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -189,8 +190,8 @@ fun MyReadingScreen(owner: String, onClose: () -> Unit, onOpen: (LearningArticle
                     if (initialTags.isNotBlank()) Text(
                         "本次导入会归入「$initialTags」分类，可在考试精读里看到；仍只存本机，不上传、不公开发布。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    OutlinedTextField(source, { source = it }, label = { Text("来源 *") }, supportingText = { Text("例如：自己的笔记、购买的电子书") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(license, { license = it }, label = { Text("版权备注 *") }, supportingText = { Text("例如：本人原创、已购仅供个人阅读") }, modifier = Modifier.fillMaxWidth())
+                    AppTextField(source, { source = it }, label = { Text("来源 *") }, supportingText = { Text("例如：自己的笔记、购买的电子书") }, modifier = Modifier.fillMaxWidth())
+                    AppTextField(license, { license = it }, label = { Text("版权备注 *") }, supportingText = { Text("例如：本人原创、已购仅供个人阅读") }, modifier = Modifier.fillMaxWidth())
                     Text("单文件最多 50 MB。EPUB 导入文字与章节；PDF 可看原版，有文字的页面支持精读。" +
                         "扫描页或文字层乱码的页面，可在「查看 PDF 原版」里 OCR 识别并对照原图校对后精读；加密或 DRM 正文暂不支持。",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -478,16 +479,16 @@ private fun MyArticleForm(
     ) {
         Text(if (origin == null) "放进一篇想读的文章" else "编辑文章", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         Text("粘贴正文，留好来源，就能随时回来读。", style = MaterialTheme.typography.bodyMedium, color = AppColors.TextSecondary)
-        OutlinedTextField(title, { title = it }, label = { Text("标题 *") },
+        AppTextField(title, { title = it }, label = { Text("标题 *") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(body, { body = it }, label = { Text("正文 *（支持 Markdown）") },
+        AppTextField(body, { body = it }, label = { Text("正文 *（支持 Markdown）") },
             minLines = 8, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(tags, { tags = it }, label = { Text("分类标签") }, supportingText = { Text("用空格分隔，例如：四级 笔记") },
+        AppTextField(tags, { tags = it }, label = { Text("分类标签") }, supportingText = { Text("用空格分隔，例如：四级 笔记") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(sourceNote, { sourceNote = it },
+        AppTextField(sourceNote, { sourceNote = it },
             label = { Text("来源 *") }, supportingText = { Text("例如：自己的笔记、书名或原文出处") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(licenseNote, { licenseNote = it },
+        AppTextField(licenseNote, { licenseNote = it },
             label = { Text("版权备注 *") }, supportingText = { Text("例如：本人原创、已购仅供个人阅读") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         Text(

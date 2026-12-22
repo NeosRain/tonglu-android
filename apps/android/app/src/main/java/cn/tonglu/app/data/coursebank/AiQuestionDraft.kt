@@ -7,6 +7,7 @@ import com.google.gson.stream.JsonReader
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 data class ParsedChunk(val materials: List<CourseMaterial>, val drafts: List<DraftQuestion>, val concepts: List<CourseConcept>)
@@ -160,14 +161,24 @@ object AiQuestionDraft {
                 task = "从第 ${directory.heads.size + 1} 题起继续目录，从第 ${directory.concepts.size + 1} 个概念继续，不重复已列条目"
             }
         }
-        directory.heads.chunked(30).forEachIndexed { i, heads ->
-            val start = i * 30 + 1
+        // 一页回复被截断（半截 JSON）就对半拆开重出，拆到单题仍截断才记失败；网络与账号错误不拆（issue #083）。
+        suspend fun page(start: Int, heads: List<String>) {
             val range = "$start–${start + heads.lastIndex}"
             progress("AI 正在出第 $range 题 / 共 ${directory.heads.size} 题")
+            var truncated = false
             request("第 $range 题识别失败") {
                 val list = JSONArray()
                 heads.forEachIndexed { j, head -> list.put(JSONObject().put("n", start + j).put("head", head)) }
-                val parsed = parseChunk(ask("${prefix}只输出目录第 $range 题，题头：$list"))
+                val reply = ask("${prefix}只输出目录第 $range 题，题头：$list")
+                val parsed = try {
+                    parseChunk(reply)
+                } catch (e: JSONException) {
+                    // 以 { 开头却没收尾才算截断；整段不是 JSON 仍按格式错误记。
+                    val text = body(reply)
+                    if (!text.startsWith("{") || text.endsWith("}")) throw e
+                    truncated = true
+                    return@request
+                }
                 require(parsed.materials.distinctBy { it.id }.size == parsed.materials.size)
                 if (parsed.drafts.size != heads.size) {
                     failures += DraftFailure("题数不符", "第 $range 题应有 ${heads.size} 题，实际返回 ${parsed.drafts.size} 题")
@@ -180,10 +191,19 @@ object AiQuestionDraft {
                 parsed.drafts.forEach {
                     val q = it.question
                     drafts += DraftQuestion.of(q.copy(id = "q${drafts.size + 1}",
-                        materialId = q.materialId?.let { id -> mapping[id] ?: "missing_$i" }), ids)
+                        materialId = q.materialId?.let { id -> mapping[id] ?: "missing_$start" }), ids)
                 }
             }
+            if (!truncated) return
+            if (heads.size == 1) {
+                failures += DraftFailure("第 $range 题识别失败", "AI 输出太长被截断，这题请手动补")
+                return
+            }
+            val half = (heads.size + 1) / 2
+            page(start, heads.take(half))
+            page(start + half, heads.drop(half))
         }
+        directory.heads.chunked(30).forEachIndexed { i, heads -> page(i * 30 + 1, heads) }
         return AiDraftResult(materials.values.toList(), drafts, directory.concepts.values.toList(), failures)
     }
 }

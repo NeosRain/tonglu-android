@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.square
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.OriginAlertDialog
 
 import cn.tonglu.app.ui.profile.publicProfileLink
@@ -42,7 +43,6 @@ import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -529,8 +529,8 @@ internal fun ReportDialog(post: PostDto, onDismiss: () -> Unit, onSubmit: (Strin
         text = {
             Column {
                 Text(post.body, maxLines = 3, overflow = TextOverflow.Ellipsis, color = Muted)
-                OutlinedTextField(reason, { reason = it.take(40) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("举报原因") }, singleLine = true)
-                OutlinedTextField(details, { details = it.take(1000) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("补充说明（可选）") }, maxLines = 3)
+                AppTextField(reason, { reason = it.take(40) }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text("举报原因") }, singleLine = true)
+                AppTextField(details, { details = it.take(1000) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp), label = { Text("补充说明（可选）") }, maxLines = 3)
             }
         },
         confirmButton = { TextButton(onClick = { if (reason.trim().length >= 2) closeWith { onSubmit(reason.trim(), details.trim().ifBlank { null }) } }) { Text("提交") } },

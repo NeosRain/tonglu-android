@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.PageGutter
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -194,7 +195,7 @@ private fun StaffCampusDetails(
                         Checkbox(checked, onCheckedChange = { checked = it }, enabled = !busy)
                         Text("已核对学校、当前在读状态、材料有效性及与申请人的关联", color = AppColors.TextPrimary)
                     }
-                    OutlinedTextField(
+                    AppTextField(
                         decision, { decision = it.take(300) }, label = { Text("审核结论（必填）") },
                         maxLines = 4, enabled = !busy, modifier = Modifier.fillMaxWidth(),
                     )

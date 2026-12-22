@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.focus
 
+import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import android.content.Intent
 import android.net.Uri
@@ -196,7 +197,7 @@ internal fun PomodoroPanel(controller: PomodoroController,onClose:()->Unit,onHid
                 onFocusChange={focus=it},onRestChange={rest=it},onRoundsChange={rounds=it},
                 onScrollingChange={id,moving -> movingWheels=if(moving) movingWheels+id else movingWheels-id})
             Text("专注 5–120 分钟，休息 1–30 分钟，1–12 轮。每轮专注后自动休息，最后一轮休息后结束。",style=MaterialTheme.typography.bodySmall)
-            if(current?.unfinished!=true) OutlinedTextField(label,{label=it.take(80)},label={Text("这次学什么")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            if(current?.unfinished!=true) AppTextField(label,{label=it.take(80)},label={Text("这次学什么")},singleLine=true,modifier=Modifier.fillMaxWidth())
             Button(enabled=!busy && movingWheels.isEmpty() && loadError==null,modifier=Modifier.fillMaxWidth(),onClick={ action {
                 val preset=PomodoroPreset(focus,rest,rounds).validated()
                 controller.updateOptions(options.copy(preset=preset))

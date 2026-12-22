@@ -142,4 +142,35 @@ class AiQuestionDraftTest {
         assertEquals(listOf("题干1"), result.drafts.map { it.question.prompt })
         assertEquals(listOf("第 1–2 题应有 2 题，实际返回 1 题"), result.failures.map { it.reason })
     }
+
+    @Test fun `一批输出被截断时拆成两半重出不丢题`() = runTest {
+        // 场景：第 31–60 题答案很长，30 题一批的回复超长被截断成半截 JSON；拆成 15 题一批后都能完整返回，60 题一题不少且没有失败（issue #083）
+        val tasks = mutableListOf<String>()
+        val result = AiQuestionDraft.generate(listOf("资料")) { message ->
+            if ("整理目录" in message) outline(60) else {
+                val (a, b) = Regex("""只输出目录第 (\d+)–(\d+) 题""").find(message.substringAfterLast('\n'))!!.destructured
+                tasks += "$a–$b"
+                val full = page(a.toInt()..b.toInt())
+                if (a.toInt() >= 31 && b.toInt() - a.toInt() + 1 > 15) full.take(full.length / 2) else full
+            }
+        }
+        assertEquals(listOf("1–30", "31–60", "31–45", "46–60"), tasks)
+        assertEquals(60, result.drafts.size)
+        assertEquals((1..60).map { "题干$it" }, result.drafts.map { it.question.prompt })
+        assertEquals(emptyList<DraftFailure>(), result.failures)
+    }
+
+    @Test fun `拆到单题仍截断才记失败`() = runTest {
+        // 场景：第 2 题本身就超长，怎么拆都截断；只丢这一题并写明原因，其他题保留（issue #083）
+        val result = AiQuestionDraft.generate(listOf("资料")) { message ->
+            if ("整理目录" in message) outline(4) else {
+                val (a, b) = Regex("""只输出目录第 (\d+)–(\d+) 题""").find(message.substringAfterLast('\n'))!!.destructured
+                val full = page(a.toInt()..b.toInt())
+                if (2 in a.toInt()..b.toInt()) full.dropLast(5) else full
+            }
+        }
+        assertEquals(listOf("题干1", "题干3", "题干4"), result.drafts.map { it.question.prompt })
+        assertEquals(listOf("第 2–2 题识别失败"), result.failures.map { it.message })
+        assertEquals("AI 输出太长被截断，这题请手动补", result.failures.single().reason)
+    }
 }
