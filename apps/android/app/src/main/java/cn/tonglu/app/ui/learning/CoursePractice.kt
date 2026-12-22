@@ -286,7 +286,9 @@ private fun QuestionListSheet(round: PracticeRound, dismiss: () -> Unit, jump: (
     var filter by remember { mutableStateOf(PracticeFilter.All) }
     var confirm by remember { mutableStateOf(false) }
     val groups = remember(round) { PracticeFilter.entries.associateWith(round::numbers) }
-    val numbers = groups.getValue(filter)
+    var type by remember { mutableStateOf<String?>(null) }
+    val types = remember(round, filter) { round.typeCounts(filter) }
+    val numbers = remember(round, filter, type) { round.numbers(filter, type) }
     ModalBottomSheet(onDismissRequest = dismiss, containerColor = AppColors.SurfaceOpaque,
         contentColor = AppColors.TextPrimary, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxHeight(.85f)) {
@@ -301,7 +303,14 @@ private fun QuestionListSheet(round: PracticeRound, dismiss: () -> Unit, jump: (
                     QuizFilterPill(label, option == filter) { filter = option }
                 }
             }
-            key(filter) {
+            if (types.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                QuizFilterPill("全部题型", type == null) { type = null }
+                types.forEach { (key, count) ->
+                    QuizFilterPill("${courseTypes[key]} $count", type == key) { type = key }
+                }
+            }
+            key(filter, type) {
                 val state = rememberLazyListState(numbers.indexOf(round.index + 1).coerceAtLeast(0))
                 LazyColumn(Modifier.weight(1f), state = state) {
                     if (numbers.isEmpty()) item {

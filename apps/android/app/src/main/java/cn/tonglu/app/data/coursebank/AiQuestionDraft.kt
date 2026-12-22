@@ -28,19 +28,26 @@ object AiQuestionDraft {
         背诵版、名词解释只整理为 concepts，不出题、不作材料；概念只取自这些内容，每条含 term 和 definition。
         答案、解析、分点（1）（2）等一律归入所属题的答案，绝不单独成题。
         只有原文明确为材料、阅读或案例且被至少两题共用才建 material。跨页共用时每页重复给出相同材料全文。
-        目录按题目在原文中的顺序从 1 连续编号，head 取题干前 12 字。先列 outline 再列 concepts，全部完成时 done 为 true。
+        目录按题目在原文中的顺序从 1 连续编号，head 取题干前 20 字。先列 outline 再列 concepts，全部完成时 done 为 true。
         出题时按指定题头顺序逐题输出，不漏题、不增加范围外的题。出题示例 {"format":2,"materials":[{"id":"m1","content":"材料正文"}],"questions":[
         {"id":"q1","materialId":"m1","type":"single","prompt":"题干","options":["甲","乙"],"choices":[0],"explanation":"解析","tags":["第一章"]}]}
         每题 id 唯一，无材料时省略 materialId。single 单选、multi 多选的 choices 是从 0 开始的整数数组，多选至少两个。
         judge 判断用 judge 布尔值。blank 填空用 ____ 标每一空，blanks 如 [["答案","备选"],["第二空"]]。
         short 简答、essay 论述、open 开放用 reference 文本和 points 得分点字符串数组。答案不明则留空，勿编造。
+        公式写成纯文本（如 λ、ρ、×、^2），不用 LaTeX，不出现反斜杠。
         资料可能来自 Word：【标记：…】是原文高亮或彩色的字，常常就是答案；答案也可能集中在页末（如「01. B 解析」）或每几题后附一行，要按题号对回对应的题。
     """.trimIndent()
 
+    private val escape = Regex("""\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\""")
+
+    /** 去掉前后说明和代码围栏；公式里没转义的反斜杠补成合法 JSON（issue #107）。 */
     private fun body(reply: String): String {
         val text = reply.trim()
-        return if (text.startsWith("{")) text
-            else text.substringAfter("```").removePrefix("json").substringBeforeLast("```").trim()
+        val json = if (text.startsWith("{")) text else {
+            val start = text.indexOf('{')
+            if (start < 0) text else text.substring(start).substringBeforeLast("```").trim()
+        }
+        return json.replace(escape) { if (it.groupValues[1].isEmpty()) "\\\\" else it.value }
     }
 
     fun parseChunk(reply: String): ParsedChunk {
@@ -126,13 +133,38 @@ object AiQuestionDraft {
         }
     }
 
+    /** 一次整理目录和出题的范围；整份资料不长时只有一段，scope 为空。 */
+    internal class Segment(val scope: String, val text: String)
+
+    private const val SEGMENT = 9000
+    private const val PAGE = 30
+    private val boundary = Regex("""^\s*(\d{1,3}\s*[.．、)）]|第\s*\d+\s*题|[一二三四五六七八九十]+、).*""")
+
+    /** 长资料按题目边界切段。整门课只列一次目录时，AI 会漏掉大半却说列完了（issue #106）。 */
+    internal fun segments(files: List<String>): List<Segment> {
+        if (files.sumOf { it.length } <= SEGMENT) return listOf(Segment("", files.joinToString("\n\n")))
+        return files.flatMap { file ->
+            val parts = mutableListOf(StringBuilder())
+            file.lineSequence().forEach { line ->
+                val size = parts.last().length
+                if (size > SEGMENT && boundary.matches(line) || size > SEGMENT * 2) parts += StringBuilder()
+                parts.last().append(line).append('\n')
+            }
+            val name = file.lineSequence().first().removeSurrounding("=== 文件：", " ===")
+            parts.mapIndexed { i, part ->
+                val lines = part.trim().lines()
+                Segment("本次只处理文件「$name」第 ${i + 1}/${parts.size} 段（从「${lines.first().take(40)}」到「${lines.last().take(40)}」），" +
+                    "题干在这一段里的题一道不漏，其他段另行处理。", part.toString())
+            }
+        }
+    }
+
     suspend fun generate(
         files: List<String>,
         progress: (String) -> Unit = {},
         ask: suspend (String) -> String,
     ): AiDraftResult {
         val prefix = files.joinToString("\n\n") + "\n\n任务："
-        val directory = Directory()
         val materials = linkedMapOf<String, CourseMaterial>()
         val drafts = mutableListOf<DraftQuestion>()
         val failures = mutableListOf<DraftFailure>()
@@ -150,26 +182,58 @@ object AiQuestionDraft {
             }
         }
 
-        progress("AI 正在整理目录")
-        request("目录整理失败") {
-            var task = "整理目录"
-            while (true) {
-                val before = directory.heads.size + directory.concepts.size
-                val schema = """{"format":2,"outline":[{"n":${directory.heads.size + 1},"head":"题干前12字"}],"concepts":[{"term":"术语","definition":"解释"}],"done":true}"""
-                if (directory.append(ask("$prefix$task，输出 $schema"))) break
-                require(directory.heads.size + directory.concepts.size > before || task == "整理目录")
-                task = "从第 ${directory.heads.size + 1} 题起继续目录，从第 ${directory.concepts.size + 1} 个概念继续，不重复已列条目"
+        val parts = segments(files)
+        val directories = parts.mapIndexed { part, segment ->
+            val directory = Directory()
+            progress("AI 正在整理目录" + if (parts.size > 1) " ${part + 1} / ${parts.size}" else "")
+            request(if (parts.size > 1) "第 ${part + 1} / ${parts.size} 段目录整理失败" else "目录整理失败") {
+                var task = "整理目录"
+                var checks = if (parts.size > 1) 3 else 0
+                while (true) {
+                    val before = directory.heads.size + directory.concepts.size
+                    val schema = """{"format":2,"outline":[{"n":${directory.heads.size + 1},"head":"题干前20字"}],"concepts":[{"term":"术语","definition":"解释"}],"done":true}"""
+                    val done = directory.append(ask("$prefix${segment.scope}$task，输出 $schema"))
+                    val grown = directory.heads.size + directory.concepts.size > before
+                    if (done) {
+                        // 长资料里 AI 常提前说列完，再问一次；确实没有新条目才算完。
+                        if (!grown || checks-- == 0) break
+                    } else require(grown || task == "整理目录")
+                    task = "从第 ${directory.heads.size + 1} 题起继续目录，从第 ${directory.concepts.size + 1} 个概念继续，不重复已列条目" +
+                        if (done) "；这一段没有漏掉的就返回空的 outline 和 concepts" else ""
+                }
+            }
+            directory
+        }
+        val total = directories.sumOf { it.heads.size }
+        fun keep(parsed: ParsedChunk, start: Int) {
+            // 页内编号可能相同，跨页只有正文一致的共用材料才合并。
+            val mapping = parsed.materials.associate { m ->
+                m.id to materials.getOrPut(m.content) { m.copy(id = "m${materials.size + 1}") }.id
+            }
+            val ids = mapping.values.toSet()
+            parsed.drafts.forEach {
+                val q = it.question
+                drafts += DraftQuestion.of(q.copy(id = "q${drafts.size + 1}",
+                    materialId = q.materialId?.let { id -> mapping[id] ?: "missing_$start" }), ids)
             }
         }
+        // 没识别出来的题留一张只有题头的待确认题，校对时能直接跳过去补（issue #107）。
+        fun lose(item: IndexedValue<String>, reason: String) {
+            failures += DraftFailure("第 ${item.index} 题「${item.value}」没识别出来", reason)
+            drafts += DraftQuestion.of(CourseQuestion("q${drafts.size + 1}", "", item.value))
+        }
         // 一页回复被截断（半截 JSON）就对半拆开重出，拆到单题仍截断才记失败；网络与账号错误不拆（issue #083）。
-        suspend fun page(start: Int, heads: List<String>) {
-            val range = "$start–${start + heads.lastIndex}"
-            progress("AI 正在出第 $range 题 / 共 ${directory.heads.size} 题")
+        // 回复合法但少了题：只把缺的那几道再要一次。
+        suspend fun page(scope: String, items: List<IndexedValue<String>>, again: Boolean = false) {
+            val start = items.first().index
+            val range = "$start–${items.last().index}"
+            progress("AI 正在出第 $range 题 / 共 $total 题")
             var broken: String? = null
+            var missing = emptyList<IndexedValue<String>>()
             request("第 $range 题识别失败") {
                 val list = JSONArray()
-                heads.forEachIndexed { j, head -> list.put(JSONObject().put("n", start + j).put("head", head)) }
-                val reply = ask("${prefix}只输出目录第 $range 题，题头：$list")
+                items.forEach { list.put(JSONObject().put("n", it.index).put("head", it.value)) }
+                val reply = ask("$prefix$scope" + (if (again) "上次漏了下面几题，只输出它们" else "只输出目录第 $range 题") + "，题头：$list")
                 // 除网络/账号错误（ask 抛出，交给 request）外，解析或校验不过都拆开重出，单题仍不过才记失败（#083 #085 #096）。
                 val parsed = try {
                     parseChunk(reply).also { require(it.materials.distinctBy { m -> m.id }.size == it.materials.size) }
@@ -180,30 +244,39 @@ object AiQuestionDraft {
                     broken = if (text.startsWith("{") && !text.endsWith("}")) "AI 输出太长被截断，这题请手动补" else "AI 返回的内容不是题目格式"
                     return@request
                 }
-                if (parsed.drafts.size != heads.size) {
-                    failures += DraftFailure("题数不符", "第 $range 题应有 ${heads.size} 题，实际返回 ${parsed.drafts.size} 题")
-                }
-                // 页内编号可能相同，跨页只有正文一致的共用材料才合并。
-                val mapping = parsed.materials.associate { m ->
-                    m.id to materials.getOrPut(m.content) { m.copy(id = "m${materials.size + 1}") }.id
-                }
-                val ids = mapping.values.toSet()
-                parsed.drafts.forEach {
-                    val q = it.question
-                    drafts += DraftQuestion.of(q.copy(id = "q${drafts.size + 1}",
-                        materialId = q.materialId?.let { id -> mapping[id] ?: "missing_$start" }), ids)
-                }
+                missing = missingHeads(items, parsed.drafts.map { it.question.prompt }, drafts.map { it.question.prompt })
+                keep(parsed, start)
             }
-            val reason = broken ?: return
-            if (heads.size == 1) {
-                failures += DraftFailure("第 $range 题识别失败", reason)
-                return
+            val reason = broken
+            when {
+                reason == null && missing.isEmpty() -> Unit
+                reason == null && again -> missing.forEach { lose(it, "AI 没给出这道题，请手动补") }
+                reason == null -> page(scope, missing, again = true)
+                items.size == 1 -> lose(items.single(), reason)
+                else -> items.chunked((items.size + 1) / 2).forEach { page(scope, it, again) }
             }
-            val half = (heads.size + 1) / 2
-            page(start, heads.take(half))
-            page(start + half, heads.drop(half))
         }
-        directory.heads.chunked(30).forEachIndexed { i, heads -> page(i * 30 + 1, heads) }
-        return AiDraftResult(materials.values.toList(), drafts, directory.concepts.values.toList(), failures)
+        var next = 1
+        directories.forEachIndexed { part, directory ->
+            directory.heads.map { IndexedValue(next++, it) }.chunked(PAGE).forEach { page(parts[part].scope, it) }
+        }
+        // 一道都没转成时按整门失败处理，不拿一堆空题冒充结果。
+        if (drafts.all { it.question.type.isEmpty() }) drafts.clear()
+        val concepts = directories.flatMap { it.concepts.values }.distinctBy { it.term }
+            .mapIndexed { i, concept -> concept.copy(id = "c${i + 1}") }
+        return AiDraftResult(materials.values.toList(), drafts, concepts, failures)
+    }
+
+    /** 题头和题干对不上但数量够，当作 AI 改了措辞；重复给出已有的题不算数。 */
+    private fun missingHeads(items: List<IndexedValue<String>>, prompts: List<String>, known: List<String>): List<IndexedValue<String>> {
+        val seen = known.map(CourseDedupe::key).toSet()
+        val fresh = prompts.map(CourseDedupe::key).filterNot { it in seen }.toMutableList()
+        val unmatched = items.filter { item ->
+            val head = CourseDedupe.key(item.value)
+            val at = fresh.indexOfFirst { it.startsWith(head) || head.isNotEmpty() && it.contains(head) }
+            if (at >= 0) fresh.removeAt(at)
+            at < 0
+        }
+        return if (unmatched.size > fresh.size) unmatched else emptyList()
     }
 }

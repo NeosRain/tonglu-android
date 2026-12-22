@@ -3,6 +3,7 @@ package cn.tonglu.app.ui.community
 import cn.tonglu.app.ui.publishModifier
 import cn.tonglu.app.ui.PageGutter
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -211,6 +212,9 @@ internal fun CommunityHome(
         actions.navigate(CommunityDestination.Hot(range, boardNames, search))
     }
     val heightDp = LocalConfiguration.current.screenHeightDp
+    // 列表不在顶部时横幅必须收着，否则会盖住帖子（issue #105）。
+    val awayFromTop by remember { derivedStateOf { headlinesList.firstVisibleItemIndex > 0 } }
+    val bannerCollapse by animateFloatAsState(if (awayFromTop) 1f else 0f, label = "community banner")
     val headlineBanner: (@Composable () -> Unit)? = banner?.let { content ->
         { content(openHot) }
     }
@@ -219,6 +223,7 @@ internal fun CommunityHome(
             search, onSearchChange, closeSearch, tab, selectTab, openSearch, openHot,
             range, schoolId != null, onScope = { range = it },
             banner = headlineBanner.takeIf { showBannerBelowSearch(tab, search, heightDp) },
+            bannerCollapse = { bannerCollapse },
             backdrop = backdrop, topInset = topInset,
             showAvatar = showAvatar,
             avatarName = avatarName,
@@ -321,6 +326,7 @@ internal fun CommunityChannelHeader(
     openSearch: (() -> Unit)?, onHot: () -> Unit,
     range: CommunityScope, schoolSelected: Boolean, onScope: (CommunityScope) -> Unit,
     banner: (@Composable () -> Unit)?,
+    bannerCollapse: () -> Float = { 0f },
     backdrop: LayerBackdrop? = null, topInset: Dp = 0.dp,
     showAvatar: Boolean = false,
     avatarName: String? = null,
@@ -354,7 +360,7 @@ internal fun CommunityChannelHeader(
     Column(
         Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
             val p = measurable.measure(constraints)
-            val f = if (search.isEmpty()) hidden().coerceIn(0f, 1f) else 0f
+            val f = if (search.isEmpty()) maxOf(hidden(), bannerCollapse()).coerceIn(0f, 1f) else 0f
             val h = (p.height * (1f - f)).roundToInt()
             layout(p.width, h) { p.placeWithLayer(0, h - p.height) { alpha = 1f - f } }
         },

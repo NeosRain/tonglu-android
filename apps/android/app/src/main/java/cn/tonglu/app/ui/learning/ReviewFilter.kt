@@ -3,6 +3,12 @@ package cn.tonglu.app.ui.learning
 import cn.tonglu.app.data.coursebank.courseTypes
 import cn.tonglu.app.data.coursebank.DraftQuestion
 
+/** 「第 6 题「题头…」没识别出来」对应的待补题；补好或删掉后为 null。 */
+internal fun noticeTarget(notice: String, rows: List<DraftQuestion>): Int? = lostHead(notice)
+    ?.let { head -> rows.indexOfFirst { it.pending && it.question.prompt == head }.takeIf { it >= 0 } }
+
+internal fun lostHead(notice: String): String? = Regex("""^第 \d+ 题「(.*)」没识别出来""").find(notice)?.groupValues?.get(1)
+
 /** 人工核对进度只管当前编辑页。发布仍须检查原始题目，不能用确认代替补全答案。 */
 internal data class ReviewFilter(
     val pending: Set<String>,

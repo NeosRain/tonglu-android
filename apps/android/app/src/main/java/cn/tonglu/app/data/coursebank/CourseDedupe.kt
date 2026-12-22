@@ -27,6 +27,9 @@ object CourseDedupe {
             val old = picked[key]
             if (old == null || (!old.hasAnswer() && q.hasAnswer())) picked[key] = q
         }
+        // 别的文件里已经有完整的这道题，就不再留「没识别出来」的占位。
+        val lost = picked.filter { (key, q) -> q.type.isEmpty() && picked.keys.any { it != key && it.startsWith(key) } }.keys
+        picked.keys.removeAll(lost)
         val questions = picked.values.mapIndexed { i, q -> q.copy(id = "q${i + 1}") }
         val used = questions.mapNotNull { it.materialId }.toSet()
         val concepts = bank.concepts.distinctBy { it.term.trim() }.mapIndexed { i, c -> c.copy(id = "c${i + 1}") }

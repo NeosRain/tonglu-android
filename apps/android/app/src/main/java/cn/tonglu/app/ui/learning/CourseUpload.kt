@@ -311,7 +311,14 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
                     Text("改名称 ›", color = AppColors.AccentInk)
                 }
             }
-            draft.notices.forEach { Text(it, color = AppColors.Danger) }
+            draft.notices.forEach { notice ->
+                val target = noticeTarget(notice, rows)
+                if (target != null) Text("$notice，去补 ›", Modifier.fillMaxWidth().clickable {
+                    review = review.copy(pendingOnly = false, type = null)
+                    listState.requestScrollToItem(1 + target)
+                }.heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 4.dp), color = AppColors.Danger)
+                else if (lostHead(notice) == null) Text(notice, color = AppColors.Danger)
+            }
             val color = if (pending == 0 && invalid == 0) AppColors.AccentInk else AppColors.Warning
             val message = when {
                 pending > 0 -> "$pending 题待确认：AI 没把握答案的题。逐题看一眼，对就点「没问题」，不对点「修改」。"

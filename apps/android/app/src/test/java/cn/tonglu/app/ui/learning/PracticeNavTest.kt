@@ -17,7 +17,16 @@ class PracticeNavTest {
         val round = PracticeRound(questions, 6, answers)
         assertEquals(listOf(4, 5, 6, 7, 8, 9, 10), round.numbers(PracticeFilter.Unanswered))
         assertEquals(listOf(2), round.numbers(PracticeFilter.Wrong))
-        assertEquals(listOf(5, 9), round.numbers(PracticeFilter.Written))
+    }
+
+    @Test fun 题目列表能按题型筛选并与未做做错叠加() {
+        // 场景：十题中第 5、9 题是论述、其余单选，前三题已答；选论述只剩第 5、9 题，未做里单选有 5 道（issue #108）
+        val round = PracticeRound(questions, 6, answers)
+        assertEquals(mapOf("single" to 8, "essay" to 2), round.typeCounts(PracticeFilter.All))
+        assertEquals(listOf(5, 9), round.numbers(PracticeFilter.All, "essay"))
+        assertEquals(mapOf("single" to 5, "essay" to 2), round.typeCounts(PracticeFilter.Unanswered))
+        assertEquals(listOf(4, 6, 7, 8, 10), round.numbers(PracticeFilter.Unanswered, "single"))
+        assertEquals(emptyList<Int>(), round.numbers(PracticeFilter.Wrong, "essay"))
     }
 
     @Test fun 列表行显示题型和一行题干() {

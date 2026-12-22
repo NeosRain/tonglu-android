@@ -189,7 +189,8 @@ internal fun CommunityTopicList(
                 }
             }
         }
-        item("status") {
+        // 同 feedRows：空列表时状态行是第一行，不能让它带着列表跳到末尾。
+        item(if (topics.isEmpty()) "status:empty" else "status") {
             if (search.isNotBlank() && topics.isEmpty() && feed.items.isNotEmpty() && !feed.busy) {
                 CommunityStatus(empty = "当前列表没搜到相关话题")
             }

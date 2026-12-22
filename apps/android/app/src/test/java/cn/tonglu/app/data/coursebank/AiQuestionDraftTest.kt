@@ -135,12 +135,13 @@ class AiQuestionDraftTest {
     }
 
     @Test fun `出题页少回题目时保留已识别题并提示缺题`() = runTest {
-        // 场景：AI 返回合法 JSON 却少了一题，保留识别结果并标出缺题范围（issue #080）
+        // 场景：AI 返回合法 JSON 却少了一题，再要一次仍没有，保留识别结果并给缺的题留一张待补题（issue #080 #107）
         val result = AiQuestionDraft.generate(listOf("资料")) {
             if ("整理目录" in it) outline(2) else page(1..1)
         }
-        assertEquals(listOf("题干1"), result.drafts.map { it.question.prompt })
-        assertEquals(listOf("第 1–2 题应有 2 题，实际返回 1 题"), result.failures.map { it.reason })
+        assertEquals(listOf("题干1", "题干1", "题干2"), result.drafts.map { it.question.prompt })
+        assertEquals(listOf(false, false, true), result.drafts.map { it.pending })
+        assertEquals(listOf("第 2 题「题干2」没识别出来"), result.failures.map { it.message })
     }
 
     @Test fun `一批输出被截断时拆成两半重出不丢题`() = runTest {
@@ -169,21 +170,23 @@ class AiQuestionDraftTest {
                 if (2 in a.toInt()..b.toInt()) full.dropLast(5) else full
             }
         }
-        assertEquals(listOf("题干1", "题干3", "题干4"), result.drafts.map { it.question.prompt })
-        assertEquals(listOf("第 2–2 题识别失败"), result.failures.map { it.message })
+        assertEquals(listOf("题干1", "题干2", "题干3", "题干4"), result.drafts.map { it.question.prompt })
+        assertEquals(listOf(false, true, false, false), result.drafts.map { it.pending })
+        assertEquals(listOf("第 2 题「题干2」没识别出来"), result.failures.map { it.message })
         assertEquals("AI 输出太长被截断，这题请手动补", result.failures.single().reason)
     }
 
     @Test fun `批内一题转义非法时拆开只丢这一题`() = runTest {
-        // 场景：计量地理学第 2 题公式里带了未转义的反斜杠，整页 JSON 外形完整却解析失败；拆开后只丢这一题，原因写格式不对（issue #085）
+        // 场景：计量地理学第 2 题公式里少了一个引号，整页 JSON 外形完整却解析失败；拆开后只丢这一题，原因写格式不对（issue #085）
         val result = AiQuestionDraft.generate(listOf("资料")) { message ->
             if ("整理目录" in message) outline(4) else {
                 val (a, b) = Regex("""只输出目录第 (\d+)–(\d+) 题""").find(message.substringAfterLast('\n'))!!.destructured
-                page(a.toInt()..b.toInt()).replace("题干2\"", "题干2\\q\"")
+                page(a.toInt()..b.toInt()).replace("\"题干2\"", "题干2\"")
             }
         }
-        assertEquals(listOf("题干1", "题干3", "题干4"), result.drafts.map { it.question.prompt })
-        assertEquals(listOf("第 2–2 题识别失败"), result.failures.map { it.message })
+        assertEquals(listOf("题干1", "题干2", "题干3", "题干4"), result.drafts.map { it.question.prompt })
+        assertEquals(listOf(false, true, false, false), result.drafts.map { it.pending })
+        assertEquals(listOf("第 2 题「题干2」没识别出来"), result.failures.map { it.message })
         assertEquals("AI 返回的内容不是题目格式", result.failures.single().reason)
     }
 
@@ -196,8 +199,53 @@ class AiQuestionDraftTest {
                 if (3 in range) "好的，以下是题目：" + page(range).replace("\"format\":2", "\"format\":1") else page(range)
             }
         }
-        assertEquals(listOf("题干1", "题干2", "题干4"), result.drafts.map { it.question.prompt })
-        assertEquals(listOf("第 3–3 题识别失败"), result.failures.map { it.message })
+        assertEquals(listOf("题干1", "题干2", "题干3", "题干4"), result.drafts.map { it.question.prompt })
+        assertEquals(listOf(false, false, true, false), result.drafts.map { it.pending })
+        assertEquals(listOf("第 3 题「题干3」没识别出来"), result.failures.map { it.message })
         assertEquals("AI 返回的内容不是题目格式", result.failures.single().reason)
+    }
+
+    @Test fun `长资料分段列目录不会只列开头几题`() = runTest {
+        // 场景：遥感概论三份资料八万字四百多题，AI 每次最多肯列 60 题就说完了；分段并追问后 400 题一道不少（issue #106）
+        val file = (1..400).joinToString("\n", "=== 文件：汇总.docx ===\n") { "$it. 遥感题目编号$it 下列说法正确的是" + "选项".repeat(80) }
+        val listed = mutableMapOf<String, Int>()
+        val result = AiQuestionDraft.generate(listOf(file)) { message ->
+            val task = message.substringAfter("\n\n任务：")
+            if ("outline" in task) {
+                val (from, to) = Regex("""从「.*?编号(\d+) .*?到「.*?编号(\d+) """).find(task.replace("=== 文件：汇总.docx ===", "编号1 "))!!.destructured
+                val done = listed[from] ?: 0
+                val rest = ((from.toInt() + done)..to.toInt()).take(60)
+                listed[from] = done + rest.size
+                rest.withIndex().joinToString(",", """{"format":2,"outline":[""", """],"done":true}""") { (i, n) ->
+                    """{"n":${done + i + 1},"head":"遥感题目编号$n 下列"}"""
+                }
+            } else Regex("""遥感题目编号(\d+) """).findAll(task.substringAfter("题头：")).map { it.groupValues[1] }
+                .joinToString(",", """{"format":2,"questions":[""", "]}") { """{"type":"judge","prompt":"遥感题目编号$it 下列说法正确的是","judge":true}""" }
+        }
+        assertEquals((1..400).toList(), result.drafts.map { Regex("""编号(\d+)""").find(it.question.prompt)!!.groupValues[1].toInt() })
+        assertEquals(emptyList<DraftFailure>(), result.failures)
+    }
+
+    @Test fun `少给的题只把缺的再要一次`() = runTest {
+        // 场景：计量地理学第 121–123 题只返回 1 题，追问缺的两题后补齐，没有失败提示（issue #107）
+        val tasks = mutableListOf<String>()
+        val result = AiQuestionDraft.generate(listOf("资料")) { message ->
+            val task = message.substringAfterLast('\n')
+            when {
+                "整理目录" in task -> outline(3)
+                "上次漏了" in task -> { tasks += task.substringAfter("题头："); page(2..3) }
+                else -> page(1..1)
+            }
+        }
+        assertEquals(listOf("题干1", "题干2", "题干3"), result.drafts.map { it.question.prompt })
+        assertEquals(1, tasks.size)
+        assertEquals(false, "题干1" in tasks.single())
+        assertEquals(emptyList<DraftFailure>(), result.failures)
+    }
+
+    @Test fun `公式里没转义的反斜杠不算格式错`() {
+        // 场景：答案里写了 \lambda 和 \upsilon，反斜杠没转义，题目照样能读出来（issue #107）
+        val parsed = AiQuestionDraft.parseChunk("""{"format":2,"questions":[{"type":"short","prompt":"波长公式","reference":"c=\lambda\upsilon，第一行\n第二行"}]}""")
+        assertEquals("c=\\lambda\\upsilon，第一行\n第二行", parsed.drafts.single().question.reference)
     }
 }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -108,6 +109,17 @@ internal fun CommunityBannerFrame(banner: @Composable () -> Unit) {
     AppSurface(Modifier.fillMaxWidth().padding(horizontal = CommunityPostCardGap)) { banner() }
 }
 
+/**
+ * 帖子行加底部状态行。还没有帖子时状态行就是第一行，LazyColumn 按 key 记住第一行；
+ * 帖子到了 key 不变就会跟着它跳到列表末尾，所以空列表用另一个 key（issue #105）。
+ */
+internal fun <T> LazyListScope.feedRows(
+    rows: List<T>, key: (T) -> String, status: @Composable () -> Unit, row: @Composable (T) -> Unit,
+) {
+    items(rows, key = key) { row(it) }
+    item(if (rows.isEmpty()) "status:empty" else "status") { status() }
+}
+
 @Composable
 internal fun CommunityHeadlines(
     feed: CommunityList<PostDto>, state: LazyListState, top: Dp, bottom: Dp, search: String,
@@ -128,10 +140,9 @@ internal fun CommunityHeadlines(
             Text("仅在当前列表中查找，没找到可滑到底加载更多", color = AppColors.TextSecondary,
                 fontSize = 13.sp, modifier = Modifier.padding(horizontal = CommunityPostCardGap, vertical = 6.dp))
         }
-        items(posts, key = { "post:${it.id}" }) { post ->
+        feedRows(posts, { "post:${it.id}" }, { CommunityFeedStatus(feed, posts, search, empty, emptyAction) }) { post ->
             CommunityHeadlineCard(post, post.boardId?.let(boardNames::get), actions, authors, userId)
         }
-        item("status") { CommunityFeedStatus(feed, posts, search, empty, emptyAction) }
     }
 }
 
