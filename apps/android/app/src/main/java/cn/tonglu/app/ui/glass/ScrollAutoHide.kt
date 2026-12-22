@@ -30,14 +30,53 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** 往上滑多少才收起底栏（比显示阈值大，避免轻轻一碰就藏） */
+/** 收起阈值比露出阈值大，避免轻轻一碰就藏 */
 private val HideThreshold = 56.dp
 
-/** 往下滑多少就立刻放出底栏 */
+/** 手指下拉的露出阈值 */
 private val ShowThreshold = 20.dp
 
+/** 露出时累计内容上滚距离，收起时累计手指下拉距离，单位均为 px。 */
+internal class BarScrollGate(
+    private val hideThreshold: Float,
+    private val showThreshold: Float,
+) {
+    enum class Action { Hide, Show, None }
+
+    private var hidden = false
+    private var accumulated = 0f
+
+    fun onPreScroll(fingerY: Float): Action {
+        if (!hidden) {
+            if (fingerY > 0f) accumulated = 0f
+            return Action.None
+        }
+        accumulated = if (fingerY < 0f) 0f else accumulated + fingerY
+        if (accumulated <= showThreshold) return Action.None
+        reset()
+        return Action.Show
+    }
+
+    fun onPostScroll(consumedY: Float): Action {
+        if (hidden || consumedY >= 0f) return Action.None
+        accumulated -= consumedY
+        if (accumulated <= hideThreshold) return Action.None
+        hidden = true
+        accumulated = 0f
+        return Action.Hide
+    }
+
+    fun reset() {
+        hidden = false
+        accumulated = 0f
+    }
+}
+
 /**
- * 底栏「上滑隐藏 / 下滑出现」控制器。
+ * 底栏和联动顶栏共用的滚动控制器。
+ *
+ * 内容实际向上滚动超过 [HideThreshold] 才收起，手指下拉超过 [ShowThreshold] 就露出。
+ * 手指反向时重新累计。[connection] 只观察嵌套滚动，不消费位移。
  *
  * 用法：把 [connection] 挂到**页面滚动容器的祖先**上（`Modifier.nestedScroll(connection)`），
  * 再用 [hiddenFraction] 驱动底栏的 `translationY`：
@@ -50,20 +89,17 @@ private val ShowThreshold = 20.dp
  * )
  * ```
  *
- * 为什么不用 `LazyListState`：各页面滚动容器不统一（5 个页面各一个 LazyColumn，
- * 广场外面还套了下拉刷新），从 nested scroll 这一层统一拦最省事，也不用给每个页面传 state。
+ * 各页面的滚动容器不同，社区还套了下拉刷新，统一观察嵌套滚动就不用逐页传递 `LazyListState`。
  */
 class BarAutoHide internal constructor(
     private val scope: CoroutineScope,
-    private val hideThreshold: Float,
-    private val showThreshold: Float,
+    hideThreshold: Float,
+    showThreshold: Float,
 ) {
-    /** 0f = 完全露出，1f = 完全收起 */
+    private val gate = BarScrollGate(hideThreshold, showThreshold)
     private val animation = Animatable(0f)
 
-    /** 未达阈值前的位移累积；方向一变就清零重算 */
-    private var accumulated = 0f
-
+    /** 0f = 完全露出，1f = 完全收起 */
     val hiddenFraction: Float get() = animation.value
 
     val connection: NestedScrollConnection = object : NestedScrollConnection {
@@ -71,33 +107,35 @@ class BarAutoHide internal constructor(
             available: Offset,
             source: NestedScrollSource,
         ): Offset {
-            // Observe before a collapsing page header consumes the gesture. A short page
-            // may never scroll its list, but its header must still uncover the group tabs.
-            val dy = available.y
-            if (dy == 0f) return Offset.Zero
-
-            // 手指反向的瞬间就重新计步，否则「来回蹭」也能把位移攒够、出现误触发
-            accumulated = if (accumulated * dy < 0f) dy else accumulated + dy
-
-            if (accumulated > showThreshold && animation.targetValue > 0f) {
-                accumulated = 0f
-                scope.launch {
-                    animation.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
-                }
-            } else if (accumulated < -hideThreshold && animation.targetValue < 1f) {
-                accumulated = 0f
-                scope.launch {
-                    animation.animateTo(1f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
-                }
-            }
+            // 在可折叠页头消费手势前观察下拉，短页面或列表到顶滚不动时也能露出两栏。
+            animate(gate.onPreScroll(available.y))
             return Offset.Zero
+        }
+
+        override fun onPostScroll(
+            consumed: Offset,
+            available: Offset,
+            source: NestedScrollSource,
+        ): Offset {
+            animate(gate.onPostScroll(consumed.y))
+            return Offset.Zero
+        }
+    }
+
+    private fun animate(action: BarScrollGate.Action) {
+        val target = when (action) {
+            BarScrollGate.Action.Hide -> 1f
+            BarScrollGate.Action.Show -> 0f
+            BarScrollGate.Action.None -> return
+        }
+        scope.launch {
+            animation.animateTo(target, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow))
         }
     }
 
     /** 强制立刻放出底栏（换页、进全屏页返回等场景） */
     fun show() {
-        accumulated = 0f
-        if (animation.value == 0f) return
+        gate.reset()
         scope.launch {
             animation.animateTo(0f, spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMedium))
         }

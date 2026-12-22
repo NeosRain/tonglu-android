@@ -62,4 +62,18 @@ class CourseImportJobTest {
         assertEquals("遥感概论", draft.form.courseName)
         assertEquals("遥感是非接触探测", draft.bank.questions.single().prompt)
     }
+
+    @Test fun `删除本机题库后可以重新导入`() = runBlocking {
+        // 场景：导入遥感后删除，题库、草稿、上次练习都清掉，不访问服务器；别的课不受影响（issue #084）
+        run(mapOf("遥感.txt" to "遥感题目")) { judge }
+        run(mapOf("计量.txt" to "计量题目")) { judge }
+        store.lastPractice = LastPractice(bankId = "local:遥感", course = "遥感", number = 1, total = 1, time = 0)
+        store.removeDownload("local:遥感")
+        assertEquals(emptyList<SavedBank>(), store.downloads("遥感"))
+        assertEquals(null, store.readDraft(store.draftKey("遥感", null)))
+        assertEquals(null, store.lastPractice)
+        assertEquals(listOf("local:计量"), store.downloads().map { it.info.id })
+        store.renameLocal("计量", "遥感")
+        assertEquals("local:计量", store.downloads("遥感").single().info.id)
+    }
 }

@@ -6,8 +6,10 @@ import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -279,6 +281,7 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
     val blockers = remember(draft) { CourseBankPublish.blockers(rows, form, bank.materials, bank.concepts) }
     var review by remember { mutableStateOf(ReviewFilter.of(rows)) }
     var rename by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     val pending = review.pending.size
     val invalid = rows.count { it.pending }
     val listState = rememberLazyListState()
@@ -321,7 +324,18 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 QuizFilterPill("待确认 $pending", review.pendingOnly) { review = review.copy(pendingOnly = true) }
                 QuizFilterPill("全部 ${rows.size}", !review.pendingOnly) { review = review.copy(pendingOnly = false) }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { picking = true }) { Text("题目列表 ›", color = AppColors.AccentInk) }
             }
+            val types = remember(rows, review) { review.typeCounts(rows) }
+            if (types.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                QuizFilterPill("全部题型", review.type == null) { review = review.copy(type = null) }
+                types.forEach { (type, count) ->
+                    QuizFilterPill("${courseTypes[type]} $count", review.type == type) { review = review.copy(type = type) }
+                }
+            }
+            if (visible.isEmpty()) Text("这里没有题目，换个题型或点「全部」看看", Modifier.padding(16.dp), color = AppColors.TextSecondary)
         }
         items(visible, key = { rows[it].question.id }) { i ->
             val row = rows[i]
@@ -346,13 +360,31 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
             }
             if (invalid > 0) {
                 Text("有 $invalid 题需要补全，点此修改 ›", Modifier.clickable {
-                    review = review.copy(pendingOnly = false)
+                    review = review.copy(pendingOnly = false, type = null)
                     listState.requestScrollToItem(1 + rows.indexOfFirst { it.pending })
                 }.padding(vertical = 4.dp), color = AppColors.Danger, fontSize = 12.sp)
             } else blockers.firstOrNull()?.let { Text(it, color = AppColors.Danger, fontSize = 12.sp) }
             Button(enabled = review.canPublish(blockers), onClick = publish, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) {
                 Text(review.publishLabel(if (draft.editingId == null) "发布题库" else "发布新版本"))
+            }
+        }
+    }
+    if (picking) ModalBottomSheet(onDismissRequest = { picking = false }, containerColor = AppColors.SurfaceOpaque,
+        contentColor = AppColors.TextPrimary, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Text("选一题查看", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), fontWeight = FontWeight.Bold)
+        LazyColumn(Modifier.fillMaxHeight(.8f)) {
+            itemsIndexed(visible) { position, i ->
+                Row(Modifier.fillMaxWidth().clickable {
+                    picking = false
+                    listState.requestScrollToItem(1 + position)
+                }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${i + 1}", Modifier.widthIn(min = 30.dp), color = AppColors.TextSecondary, fontSize = 13.sp)
+                    Text(courseTypes[rows[i].question.type] ?: "未知", color = AppColors.TextSecondary, fontSize = 12.sp)
+                    Text(rows[i].question.prompt, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                }
+                HorizontalDivider(color = AppColors.Divider)
             }
         }
     }

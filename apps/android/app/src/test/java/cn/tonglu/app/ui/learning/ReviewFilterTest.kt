@@ -49,4 +49,23 @@ class ReviewFilterTest {
         assertFalse(review.canPublish(emptyList()))
         assertTrue(review.confirm("1").canPublish(emptyList()))
     }
+
+    @Test fun 按题型筛选只留该题型并保持原题号() {
+        // 场景：单选、简答混排，点「简答」只看到第 2、4 题；数量跟随待确认或全部范围（issue #097）
+        val mixed = listOf("single", "short", "single", "short").mapIndexed { i, type ->
+            DraftQuestion.of(CourseQuestion("$i", type, "题干", options = listOf("甲", "乙"), choices = listOf(0),
+                reference = if (i == 1) null else "答案"))
+        }
+        val all = ReviewFilter(setOf("1"), pendingOnly = false)
+        assertEquals(linkedMapOf("single" to 2, "short" to 2), all.typeCounts(mixed))
+        assertEquals(listOf(1, 3), all.copy(type = "short").indices(mixed))
+        assertEquals(linkedMapOf("single" to 0, "short" to 1), all.copy(pendingOnly = true).typeCounts(mixed))
+    }
+
+    @Test fun 筛选中改题型筛选跟着走() {
+        // 场景：在「简答」里把一题改成论述，筛选切到论述，编辑中的题不消失；没筛选时不受影响（issue #097）
+        val essay = DraftQuestion.of(CourseQuestion("1", "essay", "题干", reference = "答案"))
+        assertEquals("essay", ReviewFilter(emptySet(), type = "short").edited(essay).type)
+        assertNull(ReviewFilter(emptySet()).edited(essay).type)
+    }
 }

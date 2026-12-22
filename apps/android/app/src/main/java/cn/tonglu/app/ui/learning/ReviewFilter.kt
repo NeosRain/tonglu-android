@@ -1,17 +1,35 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.data.coursebank.courseTypes
 import cn.tonglu.app.data.coursebank.DraftQuestion
 
 /** 人工核对进度只管当前编辑页。发布仍须检查原始题目，不能用确认代替补全答案。 */
-internal data class ReviewFilter(val pending: Set<String>, val pendingOnly: Boolean = pending.isNotEmpty()) {
+internal data class ReviewFilter(
+    val pending: Set<String>,
+    val pendingOnly: Boolean = pending.isNotEmpty(),
+    /** 只看这一种题型；null 为不限（#097）。 */
+    val type: String? = null,
+) {
     companion object {
         fun of(rows: List<DraftQuestion>) = ReviewFilter(rows.filter { it.pending }.map { it.question.id }.toSet())
     }
 
-    fun indices(rows: List<DraftQuestion>) = rows.indices.filter { !pendingOnly || rows[it].question.id in pending }
+    private fun inScope(row: DraftQuestion) = !pendingOnly || row.question.id in pending
+
+    fun indices(rows: List<DraftQuestion>) =
+        rows.indices.filter { inScope(rows[it]) && (type == null || rows[it].question.type == type) }
+
+    /** 题库里有的题型，按固定顺序；数量按当前「待确认 / 全部」范围算。 */
+    fun typeCounts(rows: List<DraftQuestion>): Map<String, Int> = courseTypes.keys
+        .filter { key -> rows.any { it.question.type == key } }
+        .associateWith { key -> rows.count { it.question.type == key && inScope(it) } }
 
     // 不能在刚输入第一个字、校验转为通过时移走编辑中的题。
-    fun edited(row: DraftQuestion) = if (row.pending) copy(pending = pending + row.question.id) else this
+    // 改了题型也一样：筛选跟着换到新题型，编辑中的题留在眼前。
+    fun edited(row: DraftQuestion) = copy(
+        pending = if (row.pending) pending + row.question.id else pending,
+        type = type?.let { row.question.type },
+    )
 
     fun canPublish(blockers: List<String>) = pending.isEmpty() && blockers.isEmpty()
 

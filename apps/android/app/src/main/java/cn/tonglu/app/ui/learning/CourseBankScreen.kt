@@ -144,6 +144,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
     var uploading by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<SavedBank?>(null) }
     var mine by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<SavedBank?>(null) }
     val jobs by CourseImportJob.states.collectAsState()
     val importing = jobs[owner]?.running == true
 
@@ -227,6 +228,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
                             LinearProgressIndicator(progress = { done.toFloat() / saved.info.count }, modifier = Modifier.fillMaxWidth())
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("$done / ${saved.info.count} · 正确率 ${stats.total.percent}%", Modifier.weight(1f))
+                                TextButton(onClick = { removing = saved }, enabled = !busy) { Text("删除", color = AppColors.Danger) }
                                 TextButton(onClick = { open(saved, true) }) { Text("总结") }
                                 Button(onClick = { open(saved, false) }) { Text("刷题") }
                             }
@@ -284,6 +286,16 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
             runAction { store.api.reportBank(store.bearer, row.id, BankReport(reason)); message = "已提交举报" }
         })
     }
+    removing?.let { saved ->
+        RemoveBankDialog(saved, { removing = null }) {
+            removing = null
+            runAction {
+                store.removeDownload(saved.info.id)
+                local = local.filterNot { it.info.id == saved.info.id }
+                message = "已从本机删除"
+            }
+        }
+    }
     practice?.let { saved ->
         val current = remote.find { it.id == saved.info.id } ?: saved.info
         CoursePractice(store, saved.copy(info = current), summary, attempts, onPracticeChanged) {
@@ -297,6 +309,17 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
         message = "已提交到「$it」，审核通过后同学可见"
         refresh++
     })
+}
+
+@Composable
+internal fun RemoveBankDialog(saved: SavedBank, close: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(onDismissRequest = close, title = { Text("删除「${saved.info.title}」？") },
+        text = {
+            Text(if (saved.info.id.startsWith("local:")) "这份题库和它的校对草稿只存在本机，删除后不能恢复。已经发布给同学的不受影响。"
+                else "只删除本机的下载，之后可以重新下载。")
+        },
+        confirmButton = { TextButton(onClick = confirm) { Text("删除", color = AppColors.Danger) } },
+        dismissButton = { TextButton(onClick = close) { Text("取消") } })
 }
 
 internal suspend fun CourseBankStore.toggleStar(row: CourseBankInfo): CourseBankInfo {

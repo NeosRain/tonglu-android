@@ -124,12 +124,21 @@ internal class CourseBankStore(context: Context, val owner: String) {
         }
     }
 
-    suspend fun delete(id: String) {
-        if (!id.startsWith("local:")) api.deleteCourseBank(bearer, id)
+    /** 只删这台手机上的题库，不碰已发布的那份。本机导入的题库连同校对草稿一起删，否则同名课改不了名（#084）。 */
+    suspend fun removeDownload(id: String) {
         withContext(Dispatchers.IO) { file(id).delete() }
         if (lastPractice?.bankId == id) lastPractice = null
-        preferences.all.keys.filter { it.startsWith("mock:$id:") }.forEach { preferences.edit().remove(it).apply() }
-        preferences.edit().remove("bank:$id").remove("edit:$id").remove("favorites:$id").apply()
+        val edit = preferences.edit()
+        if (id.startsWith("local:")) preferences.getString("bank:$id", null)?.let { edit.remove("draft:$it") }
+        preferences.all.keys.filter { it.startsWith("mock:$id:") }.forEach(edit::remove)
+        edit.remove("bank:$id").remove("favorites:$id").apply()
+    }
+
+    /** 作者删除已发布的题库：服务器和本机都删。 */
+    suspend fun delete(id: String) {
+        api.deleteCourseBank(bearer, id)
+        removeDownload(id)
+        preferences.edit().remove("edit:$id").apply()
     }
 
     fun draftKey(course: String, id: String?) = if (id == null) "draft:${courseKeyOf(course)}" else "edit:$id"

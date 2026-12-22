@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.coursebank.*
+import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.data.exam.ExamCountdown
 import cn.tonglu.app.data.exam.ExamStore
 import cn.tonglu.app.data.listening.QuestionAttempt
@@ -93,6 +94,7 @@ internal fun QuizFloor(
     }
     val upcoming = remember(events, today) { floorExams(events, today) }
     var refresh by remember { mutableIntStateOf(0) }
+    var removing by remember { mutableStateOf<SavedBank?>(null) }
     var downloads by remember { mutableStateOf(emptyList<SavedBank>()) }
     var history by remember { mutableStateOf(emptyList<QuestionAttempt>()) }
     var last by remember { mutableStateOf<LastPractice?>(null) }
@@ -377,9 +379,20 @@ internal fun QuizFloor(
     if (browse) CourseBankPage("我的题库", { browse = false; refresh++ }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
             CourseBankEntry(owner, store.api, if (signedIn) store.bearer else null, course) { course = it }
-            banks.map { it.info.courseName }.distinctBy(::courseKeyOf).forEach { name ->
-                TextButton(onClick = { course = name }) { Text("$name · 已下载  ›") }
+            banks.forEach { bank ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${bank.info.title} · ${bank.info.count} 题  ›", Modifier.weight(1f)
+                        .clickable { course = bank.info.courseName }.padding(horizontal = 12.dp, vertical = 14.dp),
+                        color = AppColors.AccentInk)
+                    TextButton(onClick = { removing = bank }) { Text("删除", color = AppColors.Danger) }
+                }
             }
+        }
+    }
+    removing?.let { bank ->
+        RemoveBankDialog(bank, { removing = null }) {
+            removing = null
+            scope.launch { store.removeDownload(bank.info.id); refresh++ }
         }
     }
     if (upload) CourseUpload(store, "", null, close = { upload = false }, published = {
