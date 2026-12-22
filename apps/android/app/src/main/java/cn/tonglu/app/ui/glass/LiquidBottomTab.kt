@@ -78,6 +78,7 @@ fun RowScope.LiquidBottomTab(
     index: Int = 0,
     onClick: () -> Unit = {},
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scale = LocalLiquidBottomTabScale.current
@@ -103,6 +104,7 @@ fun RowScope.LiquidBottomTab(
         modifier
             .clip(Capsule())
             .then(if (inputEnabled) Modifier.clickable(
+                enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Tab,

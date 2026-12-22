@@ -19,6 +19,30 @@ class AiQuestionDraftTest {
         assertEquals(listOf("没找到答案，请补充"), parsed.drafts[1].problems)
     }
 
+    @Test fun 转题进度只增不减() = runTest {
+        // 场景：出题漏了一道，补问前不提前到顶，补齐才完成（issue #112）
+        val values = mutableListOf<Int>()
+        AiQuestionDraft.generate(listOf("资料"), onPercent = { values += it }) { message ->
+            when {
+                "整理目录" in message -> outline(3)
+                "上次漏了" in message -> page(3..3)
+                else -> page(1..2)
+            }
+        }
+        assertEquals(listOf(50, 66, 100), values)
+    }
+
+    @Test fun 续目录发现更多批次时保留已显示的进度() = runTest {
+        // 场景：续目录后请求总数从三增到七，第二次响应不能把进度从 33% 降到 28%（issue #112）
+        val values = mutableListOf<Int>()
+        val replies = ArrayDeque(listOf(
+            outline(1).dropLast(1) + ""","done":false}""", outline(121, start = 2),
+            page(1..30), page(31..60), page(61..90), page(91..120), page(121..121),
+        ))
+        AiQuestionDraft.generate(listOf("资料"), onPercent = { values += it }) { replies.removeFirst() }
+        assertEquals(listOf(33, 42, 57, 71, 85, 100), values)
+    }
+
     private fun outline(end: Int, start: Int = 1) = (start..end).joinToString(",",
         """{"format":2,"outline":[""", "]}") { """{"n":$it,"head":"题干$it"}""" }
 

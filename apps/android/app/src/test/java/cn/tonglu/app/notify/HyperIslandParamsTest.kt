@@ -4,6 +4,8 @@ import android.app.Notification
 import android.graphics.drawable.Icon
 import android.provider.Settings
 import cn.tonglu.app.R
+import cn.tonglu.app.data.coursebank.CourseImportRow
+import cn.tonglu.app.data.coursebank.ImportBatch
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -16,6 +18,65 @@ import org.robolectric.shadows.ShadowBuild
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [36])
 class HyperIslandParamsTest {
+    private fun importing(protocol: Int = 3): Notification {
+        val row = CourseImportRow("遥感", "AI 正在出题", progress = 40)
+        val spec = requireNotNull(IslandContent.courseImport(ImportBatch(listOf(row), emptyList(), true)))
+        return build(IslandScene.CourseImport, spec, protocol = protocol)
+    }
+
+    @Test fun 导入题库的小岛带进度环() {
+        // 场景：转题收起到小岛，图标外从顶部画进度环（issue #112）
+        val small = params(importing()).getJSONObject("param_island").getJSONObject("smallIslandArea")
+        val combined = small.getJSONObject("combinePicInfo")
+        assertEquals("miui.focus.pic_app", combined.getJSONObject("picInfo").getString("pic"))
+        val ring = combined.getJSONObject("progressInfo")
+        assertTrue(ring.getBoolean("isCCW"))
+        assertEquals(40, ring.getInt("progress"))
+        assertFalse(small.has("picInfo"))
+    }
+
+    @Test fun 导入题库的大岛只显示短名和百分比() {
+        // 场景：转题展开大岛，左边导题，右边进度环和百分比（issue #112）
+        val big = params(importing()).big()
+        assertEquals(2, big.length())
+        val left = big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo")
+        assertEquals("导题", left.getString("title"))
+        assertEquals("", left.optString("content"))
+        val right = big.getJSONObject("progressTextInfo")
+        assertEquals(40, right.getJSONObject("progressInfo").getInt("progress"))
+        assertEquals("40%", right.getJSONObject("textInfo").getString("title"))
+    }
+
+    @Test fun 导入题库展开卡不重复文字() {
+        // 场景：展开卡只留标题、课名和强调色进度条，不叠系统样式（issue #112）
+        val notification = importing()
+        val root = params(notification)
+        val base = root.getJSONObject("baseInfo")
+        assertEquals("正在导入题库", base.getString("title"))
+        assertEquals("遥感", base.getString("content"))
+        val bar = root.getJSONObject("progressInfo")
+        assertEquals(40, bar.getInt("progress"))
+        assertEquals("#%08X".format(notification.color), bar.getString("colorProgress"))
+        assertEquals(bar.getString("colorProgress"), bar.getString("colorProgressEnd"))
+        assertEquals(40, notification.extras.getInt(Notification.EXTRA_PROGRESS))
+        assertNull(notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
+        assertFalse(Notification.Builder.recoverBuilder(RuntimeEnvironment.getApplication(), notification).style is Notification.ProgressStyle)
+    }
+
+    @Test fun 旧协议仍用系统实时进度() {
+        // 场景：超级岛协议不支持时，导入沿用系统实时通知（issue #112）
+        val notification = importing(protocol = 2)
+        assertFalse(notification.extras.containsKey("miui.focus.param"))
+        assertTrue(Notification.Builder.recoverBuilder(RuntimeEnvironment.getApplication(), notification).style is Notification.ProgressStyle)
+    }
+
+    @Test fun 其他场景的小岛保持只有图标() {
+        // 场景：课前通知也有进度，小岛仍只有图标（issue #112）
+        val small = params(build(IslandScene.Course, course)).getJSONObject("param_island").getJSONObject("smallIslandArea")
+        assertEquals(1, small.length())
+        assertEquals("miui.focus.pic_app", small.getJSONObject("picInfo").getString("pic"))
+    }
+
     private val course = IslandSpec("10:10 上课", "3-201", "高等数学", "10:10 上课 · 3-201 · 王老师",
         progress = 40, deepLink = IslandLink("course"), endsAt = 1800000000000L)
 

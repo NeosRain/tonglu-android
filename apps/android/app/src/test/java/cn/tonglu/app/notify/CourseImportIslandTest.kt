@@ -10,32 +10,42 @@ class CourseImportIslandTest {
     private val reading = ImportBatch(emptyList(), listOf("正在读取文件"), true)
     private val done = CourseImportRow("计量", "已完成", running = false, count = 10)
 
-    @Test fun 转换中通知显示当前课和总进度() {
-        // 场景：第一门结束，第二门转题时通知显示课名、分块详情和总进度（issue #073）
-        val current = CourseImportRow("遥感", "AI 正在转第 3 / 12 块 · 已认出 40 题")
-        val spec = requireNotNull(IslandContent.courseImport(reading.copy(rows = listOf(done, current))))
-        assertEquals("导入题库", spec.chipLeft)
-        assertEquals("导入题库", spec.title)
-        assertEquals("1/2", spec.chipRight)
-        assertEquals("遥感 · AI 正在转第 3 / 12 块 · 已认出 40 题", spec.text)
+    @Test fun 只导一门课时进度随转题增长() {
+        // 场景：只导一门课，转到一半时只显示课名和真实进度（issue #112）
+        val row = CourseImportRow("遥感", "AI 出题", progress = 50)
+        val spec = requireNotNull(IslandContent.courseImport(reading.copy(rows = listOf(row))))
+        assertEquals("遥感", spec.text)
         assertEquals(50, spec.progress)
+    }
+
+    @Test fun 转换中通知显示当前课和总进度() {
+        // 场景：第一门结束，第二门转题时通知显示课名、门次和总进度（issue #112）
+        val current = CourseImportRow("遥感", "AI 正在转第 3 / 12 块 · 已认出 40 题", progress = 40)
+        val spec = requireNotNull(IslandContent.courseImport(reading.copy(rows = listOf(done, current))))
+        assertEquals("导题", spec.chipLeft)
+        assertEquals("正在导入题库", spec.title)
+        assertEquals("70%", spec.chipRight)
+        assertEquals("遥感 · 第 2/2 门", spec.text)
+        assertEquals(70, spec.progress)
         assertNull(spec.expiresAt)
     }
 
-    @Test fun 全部转完显示完成数和失败数() {
-        // 场景：三门中一门失败，结束后分列成功和失败数并在十分钟后过期（issue #073）
+    @Test fun 转完后只显示结果() {
+        // 场景：三门中一门失败，结束后分列成功和失败数且去掉进度，十分钟后过期（issue #112）
         val rows = listOf(done, done.copy(course = "统计"), CourseImportRow("遥感", "失败", false, failed = true))
         val spec = requireNotNull(IslandContent.courseImport(ImportBatch(rows, emptyList(), false), now = 1000L))
         assertEquals("2 门转完 · 1 门失败", spec.text)
-        assertEquals(100, spec.progress)
+        assertEquals("题库导入完成", spec.title)
+        assertNull(spec.progress)
+        assertNull(spec.chipRight)
         assertEquals(601000L, spec.expiresAt)
     }
 
     @Test fun 刚开始还没拆出课时显示读取提示() {
-        // 场景：尚无课程，开始读取后显示最新提示且不显示进度（issue #073）
+        // 场景：尚无课程，开始读取后显示读取提示和零进度（issue #112）
         val spec = requireNotNull(IslandContent.courseImport(reading))
         assertEquals("正在读取文件", spec.text)
-        assertNull(spec.progress)
+        assertEquals(0, spec.progress)
     }
 
     @Test fun 没有进行中的导入时服务应停() {

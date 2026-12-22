@@ -115,6 +115,10 @@ internal fun QuizFloor(
     val signedIn = owner != SessionStore.LOCAL_OWNER
     var loaded by remember { mutableStateOf(!signedIn) }
 
+    fun openImport() {
+        if (signedIn) upload = true else onLogin()
+    }
+
     LaunchedEffect(refresh, upcoming) {
         recommended.clear()
         if (!signedIn) return@LaunchedEffect
@@ -232,7 +236,7 @@ internal fun QuizFloor(
                             FloorAction(emptyAction.title) {
                                 when (emptyAction) {
                                     FloorEmptyAction.Login -> onLogin()
-                                    FloorEmptyAction.Browse -> browse = true
+                                    FloorEmptyAction.Browse -> openImport()
                                 }
                             }
                         }
@@ -315,35 +319,19 @@ internal fun QuizFloor(
         }
     }
     picking?.let { mode ->
-        PickBank(mode, banks, { picking = null }, { picking = null; browse = true }) {
+        PickBank(mode, banks, { picking = null }, { picking = null; openImport() }) {
             session = StudySession(mode, it)
             picking = null
         }
     }
-    if (browse) CourseBankPage("我的题库", { browse = false; refresh++ }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // 自己的题库排最前，课表里的课放后面（#101）。
-            if (banks.isNotEmpty()) CourseBankCard {
-                Text("我下载和导入的", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                banks.forEach { bank ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${bank.info.title} · ${bank.info.count} 题  ›", Modifier.weight(1f)
-                            .clickable { course = bank.info.courseName }.padding(vertical = 14.dp))
-                        TextButton(onClick = { removing = bank }) { Text("删除", color = AppColors.Danger) }
-                    }
-                }
-            }
-            CourseBankEntry(owner, store.api, if (signedIn) store.bearer else null, course) { course = it }
-        }
-    }
+    if (browse) MyBanksPage(banks, { browse = false; refresh++ }, { course = it }, { removing = it }, ::openImport)
     removing?.let { bank ->
         RemoveBankDialog(bank, { removing = null }) {
             removing = null
             scope.launch { store.removeDownload(bank.info.id); refresh++ }
         }
     }
-    if (upload) CourseUpload(store, "", null, close = { upload = false }, published = {
+    if (upload) CourseUpload(store, "", null, close = { upload = false; refresh++ }, onPracticeChanged = changed, published = {
         upload = false
         course = it
     })
@@ -517,7 +505,30 @@ private fun PickBank(mode: StudyMode, banks: List<SavedBank>, dismiss: () -> Uni
             }
         }
     }, confirmButton = {
-        if (selected == null) TextButton(onClick = browse) { Text("找题库") }
+        if (selected == null) TextButton(onClick = browse) { Text("导入题库") }
         else TextButton(onClick = { start(selected) }) { Text("开始") }
     }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
+}
+
+@Composable
+internal fun MyBanksPage(banks: List<SavedBank>, close: () -> Unit, open: (String) -> Unit,
+                         remove: (SavedBank) -> Unit, importBanks: () -> Unit) {
+    CourseBankPage("我的题库", close) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (banks.isNotEmpty()) CourseBankCard {
+                Text("我下载和导入的", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                banks.forEach { bank ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${bank.info.title} · ${bank.info.count} 题  ›", Modifier.weight(1f)
+                            .clickable { open(bank.info.courseName) }.padding(vertical = 14.dp))
+                        TextButton(onClick = { remove(bank) }) { Text("删除", color = AppColors.Danger) }
+                    }
+                }
+            } else CourseBankCard {
+                Text("还没有下载或导入的题库。")
+                Button(onClick = importBanks, modifier = Modifier.fillMaxWidth()) { Text("导入题库") }
+            }
+        }
+    }
 }

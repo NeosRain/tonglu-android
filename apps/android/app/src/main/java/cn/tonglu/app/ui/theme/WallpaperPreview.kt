@@ -30,27 +30,6 @@ import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 
 /** Both sizes use the real wallpaper host and the same Miuix card defaults as the app. */
-@Composable
-internal fun WallpaperPreviewCard(onExpand: () -> Unit, title: String = "实时预览") {
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = AppColors.TextSecondary, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.weight(1f))
-            TextButton(onClick = onExpand) { Text("全屏预览") }
-        }
-        val fontScale = LocalDensity.current.fontScale.coerceIn(1f, 1.5f)
-        ThemeWallpaperHost(
-            Modifier.fillMaxWidth().height((224 * fontScale).dp).clip(RoundedCornerShape(18.dp)),
-        ) {
-            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("示例 · 效果随设置同步", color = AppColors.TextSecondary,
-                    style = MaterialTheme.typography.labelSmall)
-                PreviewContentCard(compact = true)
-            }
-        }
-    }
-}
-
 /** Real settings, not a second set of preview-only values. */
 @Composable
 internal fun WallpaperAdjustmentControls(modifier: Modifier = Modifier) {
@@ -118,7 +97,7 @@ internal fun WallpaperPreviewDialog(onClose: () -> Unit) {
                         Text("课表、成绩与学习，清楚地放在一起", color = AppColors.TextSecondary,
                             style = MaterialTheme.typography.bodyMedium)
                     }
-                    item { PreviewContentCard(compact = false) }
+                    item { PreviewContentCard() }
 
                 }
                 Surface(color = AppColors.SurfaceOpaque, shadowElevation = 2.dp) {
@@ -139,13 +118,13 @@ internal fun WallpaperPreviewDialog(onClose: () -> Unit) {
 }
 
 @Composable
-private fun PreviewContentCard(compact: Boolean) {
-    MiuixCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(if (compact) 12.dp else 16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp)) {
+private fun PreviewContentCard() {
+    MiuixCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("今天的安排 · 示例", color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold,
-                style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium)
+                style = MaterialTheme.typography.titleMedium)
             Text("查看课程安排，留意今天的学习进度。", color = AppColors.TextSecondary,
-                style = MaterialTheme.typography.bodySmall, maxLines = if (compact) 2 else Int.MAX_VALUE)
+                style = MaterialTheme.typography.bodySmall)
             Text("辅助说明 · 壁纸、主题色和卡片透光会同步更新", color = AppColors.TextMuted,
                 style = MaterialTheme.typography.labelSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

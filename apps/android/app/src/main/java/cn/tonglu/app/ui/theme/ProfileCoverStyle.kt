@@ -78,7 +78,8 @@ internal object ProfileCoverStyle {
         customArgb = argb
     }
 
-    fun resolve(avatarColor: Color?, accent: Color, dark: Boolean): ProfileCoverColors {
+    fun resolve(avatarColor: Color?, accent: Color, dark: Boolean,
+                source: ProfileCoverSource = this.source, fill: ProfileCoverFill = this.fill): ProfileCoverColors {
         if (source == ProfileCoverSource.Default) {
             val seed = avatarColor ?: accent
             return ProfileCoverColors(

@@ -38,7 +38,7 @@ internal const val DESKTOP_UA =
 internal const val DESKTOP_LAYOUT_WIDTH = 1366
 
 internal const val JW_HOST = "jw.liaodongu.edu.cn"
-internal const val SSO_HOST = "sso.ldxy.cn"
+internal const val SSO_HOST = "sso.liaodongu.edu.cn"
 internal const val JW_BASE = "https://$JW_HOST"
 internal const val JW_APP = "/jwapp"
 

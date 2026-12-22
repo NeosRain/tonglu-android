@@ -173,6 +173,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -198,6 +199,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -330,6 +333,9 @@ internal fun TongluApp(
     val useGlassNav = remember(glassNavSetting, wallpaperActive) {
         canUseNavigationGlass(glassNavSetting, Build.VERSION.SDK_INT, wallpaperActive) { isRuntimeShaderSupported() }
     }
+    val liquidTabsEnabled = remember(glassNavSetting, useGlassNav) {
+        useGlassNav || canUseLiquidTabs(glassNavSetting, Build.VERSION.SDK_INT) { isRuntimeShaderSupported() }
+    }
     val startupState by viewModel.state.collectAsStateWithLifecycle()
     val launchOwner by viewModel.launchOwner.collectAsStateWithLifecycle()
     val schoolIdentity by viewModel.identity.state.collectAsStateWithLifecycle()
@@ -373,6 +379,7 @@ internal fun TongluApp(
     ) {
         CompositionLocalProvider(
             LocalGlassNavigationEnabled provides useGlassNav,
+            LocalLiquidTabsEnabled provides liquidTabsEnabled,
         LocalMainHeaderFades provides remember { MainHeaderFades() },
             LocalGlassScrimEnabled provides (glassNavSetting && wallpaperActive),
             LocalScrimUnderlay provides scrimUnderlay,
@@ -626,9 +633,7 @@ private fun TongluAppContent(
     var remindEnabled by remember { mutableStateOf(scheduleStore.remindEnabled) }
     var remindLead by remember { mutableIntStateOf(scheduleStore.remindLeadMinutes) }
     val useGlassNav = LocalGlassNavigationEnabled.current
-    val liquidTabsEnabled = remember(glassNavSetting, useGlassNav) {
-        useGlassNav || canUseLiquidTabs(glassNavSetting, Build.VERSION.SDK_INT) { isRuntimeShaderSupported() }
-    }
+    val liquidTabsEnabled = LocalLiquidTabsEnabled.current
     val darkGlassNav = useGlassNav && GlassTokens.DarkGlass
     if (!useGlassNav) {
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
@@ -1431,6 +1436,8 @@ private fun TongluAppContent(
             onLogin = viewModel::openLogin,
             onClose = { closeLayer { showProfileSettings = false } },
             onChangePassword = viewModel::changePassword,
+            passwordRecovery = cn.tonglu.app.ui.profile.PasswordRecovery(identityState.campusIdentity?.email,
+                viewModel::registrationCaptcha, viewModel::sendPasswordResetCode, viewModel::resetOwnPassword),
             onAcademicSync = schedule::syncAcademicNow,
             syncEnabled = profileSyncOn,
             onSyncEnabledChange = { enabled ->
@@ -1597,7 +1604,8 @@ private fun TongluAppContent(
     }
     if (showCourseImport) {
         val store = remember(diaryOwner) { CourseBankStore(context, diaryOwner) }
-        CourseUpload(store, "", null, close = { showCourseImport = false }, published = {
+        CourseUpload(store, "", null, close = { showCourseImport = false },
+            onPracticeChanged = viewModel.learning::schedulePracticeSync, published = {
             showCourseImport = false
             importedCourse = it
         })
@@ -1821,6 +1829,8 @@ private fun TongluAppContent(
             onCampusVerification = { showVerification = true },
             onOpenCampusEmail = { openVerificationEmail = true; showVerification = true },
             onChangePassword = viewModel::changePassword,
+            passwordRecovery = cn.tonglu.app.ui.profile.PasswordRecovery(identityState.campusIdentity?.email,
+                viewModel::registrationCaptcha, viewModel::sendPasswordResetCode, viewModel::resetOwnPassword),
             onLogin = viewModel::openLogin,
             onClose = { closeLayer { showAccountSettings = false } },
             forcePasswordChange = mustChangePassword,
@@ -1954,6 +1964,11 @@ internal fun TopBarAvatar(name: String?, path: String?, enabled: Boolean, size: 
     }
 }
 
+internal val LocalLiquidTabsEnabled = staticCompositionLocalOf { false }
+
+private fun Modifier.navigationSlot(active: Boolean, isSelected: Boolean): Modifier =
+    then(if (active) Modifier else Modifier.alpha(.38f)).semantics { selected = isSelected }
+
 @Composable
 internal fun CoolapkNavigationBar(
     tabs: List<String>,
@@ -1963,6 +1978,8 @@ internal fun CoolapkNavigationBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     material: BottomBarMaterial = BottomBarMaterial(false, AppColors.SurfaceOpaque, AppColors.Divider),
+    enabled: (Int) -> Boolean = { true },
+    descriptions: List<String> = tabs,
 ) {
     val appGlass = material.appGlass
     val dark = GlassTokens.DarkGlass
@@ -2004,11 +2021,14 @@ internal fun CoolapkNavigationBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEachIndexed { index, title ->
+                val active = enabled(index)
                 Column(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .navigationSlot(active, selectedTab == index)
                         .clickable(
+                            enabled = active,
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
                         ) { onSelect(index) },
@@ -2025,7 +2045,7 @@ internal fun CoolapkNavigationBar(
                     } else if (selected) NavAccent else NavInactive
                     Icon(
                         if (selected) filledIcons[index] else outlinedIcons[index],
-                        contentDescription = title,
+                        contentDescription = descriptions[index],
                         tint = tint,
                         modifier = Modifier.size(24.dp),
                     )
@@ -2052,12 +2072,17 @@ internal fun GlassBottomBar(
     backdrop: com.kyant.backdrop.Backdrop,
     hiddenFraction: () -> Float,
     modifier: Modifier = Modifier,
+    enabled: (Int) -> Boolean = { true },
+    fixedSelection: Boolean = false,
+    descriptions: List<String> = tabs,
 ) {
     LiquidBottomTabs(
         selectedTabIndex = { selectedTab },
         onTabSelected = onSelect,
         backdrop = backdrop,
         tabsCount = tabs.size,
+        fixedSelection = fixedSelection,
+        dragEnabled = tabs.indices.all(enabled),
         modifier = modifier
             .graphicsLayer {
                 // 上滑隐藏 / 下滑出现：整条往下推出屏幕（面板高 + 上下外边距，再留点余量）。
@@ -2081,7 +2106,9 @@ internal fun GlassBottomBar(
         val accent = GlassTokens.navigationGlassAccent(GlassTokens.AccentOnGlass, AppColors.TextPrimary)
         tabs.forEachIndexed { index, title ->
             val selected = (visualSelection ?: selectedTab) == index
-            LiquidBottomTab(index = index, onClick = { onSelect(index) }) {
+            val active = enabled(index)
+            LiquidBottomTab(index = index, onClick = { onSelect(index) }, enabled = active,
+                modifier = Modifier.navigationSlot(active, selected)) {
                 val tint = if (visualPosition != null) {
                     val animatedTint by remember(visualPosition, accent, index) {
                         derivedStateOf { GlassTokens.darkNavigationTabTint(accent, visualPosition(), index) }
@@ -2090,7 +2117,7 @@ internal fun GlassBottomBar(
                 } else if (selected) accent else AppColors.TextPrimary
                 Icon(
                     if (selected) filledIcons[index] else outlinedIcons[index],
-                    contentDescription = title,
+                    contentDescription = descriptions[index],
                     tint = tint,
                     modifier = Modifier.size(22.dp),
                 )

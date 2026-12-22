@@ -1,6 +1,5 @@
 package cn.tonglu.app.ui.profile
 
-import cn.tonglu.app.ui.glass.GlassTopBar
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
@@ -14,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalFocusManager
@@ -38,6 +38,14 @@ import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** 已登录时忘了旧密码：用绑定邮箱收验证码重设。email 为空表示没绑定或还没查到。 */
+internal class PasswordRecovery(
+    val email: String?,
+    val captcha: suspend () -> CaptchaDto,
+    val sendCode: suspend (String, String, String) -> ResetCodeResponse,
+    val reset: suspend (String, String, String) -> Unit,
+)
 
 @Composable
 internal fun PasswordResetDialog(
@@ -207,7 +215,9 @@ internal fun ChangePasswordDialog(
     /** 管理员重置密码后的强制改密：返回键/下滑都不能跳过。 */
     force: Boolean = false,
     onBlocked: () -> Unit = {},
+    recovery: PasswordRecovery? = null,
 ) {
+    var forgot by remember { mutableStateOf(false) }
     var oldPassword by remember { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -235,6 +245,9 @@ internal fun ChangePasswordDialog(
                 error = null
             }
             PasswordFormError(error)
+            if (recovery != null) TextButton(enabled = !busy, onClick = { focus.clearFocus(); forgot = true }) {
+                Text("忘记旧密码？用邮箱验证码重设", color = AppColors.AccentInk)
+            }
         }
         Button(
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
@@ -264,6 +277,15 @@ internal fun ChangePasswordDialog(
             },
         ) { Text(if (busy) "保存中…" else "保存新密码") }
     }
+    if (forgot && recovery != null) PasswordResetDialog(
+        initialEmail = recovery.email.orEmpty(),
+        origin = null,
+        onCaptcha = recovery.captcha,
+        onSendCode = recovery.sendCode,
+        onReset = recovery.reset,
+        onSuccess = {},
+        onClose = { forgot = false },
+    )
 }
 
 @Composable
@@ -286,13 +308,14 @@ private fun PasswordFormDialog(
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, containerColor = AppColors.CanvasOpaque),
             color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
             Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().fillMaxHeight().padding(horizontal = 24.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    GlassTopBar {
+                Column(Modifier.widthIn(max = 440.dp).fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
                         BackButton(onClick = { if (canClose()) motion.requestClose() else onBlocked() })
-                        Text(title, style = MaterialTheme.typography.headlineSmall)
+                        Text(title, style = MaterialTheme.typography.titleLarge)
                     }
-                    content { motion.requestClose() }
+                    Column(Modifier.weight(1f).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) { content { motion.requestClose() } }
                 }
             }
         }
@@ -314,6 +337,10 @@ private fun PasswordFormInput(
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = AppColors.SurfaceOpaque,
                 unfocusedContainerColor = AppColors.SurfaceOpaque,
+                disabledContainerColor = AppColors.SurfaceOpaque,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
             ),
             keyboardOptions = KeyboardOptions(keyboardType = type, autoCorrectEnabled = false),
             visualTransformation = if (type == KeyboardType.Password) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None)

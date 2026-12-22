@@ -1,9 +1,11 @@
 package cn.tonglu.app.ui.theme
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -23,300 +26,192 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.ui.AppPalette
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AppTheme
-import cn.tonglu.app.ui.paletteSwatch
 import kotlin.math.roundToInt
 
-/**
- * 个人页「外观」卡里的主题设置。
- *
- * 设计口径（用户 2026-10-18：「像酷安/B站那样可选主题色」「颜色可调」「模糊壁纸可调」）：
- * - 预设色是**一排圆形色块 + 选中勾**，点一下全局立即生效并持久化；
- * - 自定义色用 HSV 三根滑杆，实际应用色会自动夹到白字 ≥4.5:1 的亮度区间，
- *   预览里同时显示「所选」和「实际应用」，用户能看出安全校正做了什么；
- * - 壁纸有缩略图、模糊/压暗滑杆、更换/移除，全部只存本机；
- * - 顶部预览面板把当前主题色 + 当前壁纸（含模糊/压暗）合成一张小卡，改哪个都实时变。
+/*
+ * 「外观与动画」页的各块设置（样图 work/agy-runs/mockup-appearance 方案 A）：
+ * 顶上一张「我的」页小预览，下面全是色块，点了立即生效并只存本机。
+ * 自定义颜色会自动校正到白字清楚的亮度，编辑器同时显示「所选」和「实际应用」。
  */
+
+/** 缩小的「我的」页：封面、壁纸和主题色都取真实设置，改哪个都实时变。 */
 @Composable
-internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppearance: () -> Unit) {
-    val context = LocalContext.current
-    var customOpen by remember { mutableStateOf(false) }
-    var previewOpen by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<String?>(null) }
-
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Text("主题设置", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text(
-            "每套配色都支持浅色和深色，仅保存在本机",
-            color = AppColors.TextMuted,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-
-        WallpaperPreviewCard(onExpand = { previewOpen = true })
-
-        // ---------------------------------------------------------------- 主题色
-        Text(
-            "配色",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 14.dp),
-        )
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+internal fun AppearancePreview() {
+    val cover = ProfileCoverStyle.resolve(avatarColor = null, accent = AppColors.Accent, dark = AppTheme.darkState)
+    val description = if (cover.start == cover.end) {
+        "我的页顶部预览：纯色 #${cover.start.toHex()}"
+    } else {
+        "我的页顶部预览：渐变 #${cover.start.toHex()} 到 #${cover.end.toHex()}"
+    }
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            Modifier.width(180.dp).testTag("ProfileCoverPreview").semantics { contentDescription = description },
+            shape = RoundedCornerShape(20.dp), color = AppColors.CanvasOpaque,
+            border = BorderStroke(4.dp, AppColors.SurfaceOpaque), shadowElevation = 2.dp,
         ) {
-            AppPalette.entries.forEach { preset ->
-                val selected = !ThemeAccent.isCustom && ThemeAccent.palette == preset
-                val sample = paletteSwatch(preset, AppTheme.darkState, selected, AppColors.palette)
-                Column(
-                    Modifier.widthIn(min = 64.dp).heightIn(min = 48.dp)
-                        .selectable(selected, role = Role.RadioButton) {
-                            ThemeAccent.selectPalette(context, preset)
-                            notice = "已应用「${preset.label}」"
-                        },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(sample.fill)
-                            .border(
-                                width = sample.width,
-                                color = sample.outline,
-                                shape = CircleShape,
-                            ),
-                        contentAlignment = Alignment.Center,
+            Box {
+                val wallpaper = ThemeWallpaper.sourceImage
+                if (ThemeWallpaper.active && wallpaper != null) {
+                    Image(wallpaper, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                }
+                Column {
+                    Row(
+                        Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(cover.start, cover.end)))
+                            .padding(start = 14.dp, end = 14.dp, top = 26.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        if (selected) {
-                            Text("✓", color = sample.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = .28f))
+                            .border(2.dp, Color.White, CircleShape))
+                        Text("同学", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Text(
-                        preset.label,
-                        color = if (selected) AppColors.TextPrimary else AppColors.TextMuted,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
-        }
-
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { customOpen = !customOpen }) {
-                Text(if (customOpen) "收起自定义颜色" else "自定义颜色", color = AppColors.Accent)
-            }
-        }
-
-        if (customOpen) CustomAccentEditor(
-            initialColor = ThemeAccent.rawArgb?.let { Color(it) } ?: ThemeAccent.palette.colors(false).accent,
-            appliedColor = { ThemeAccent.safeAccent(it, dark = false) },
-            hint = "自定义颜色在浅色下生效，亮度会自动校正以保证按钮白字可读",
-            onColorChange = { ThemeAccent.select(context, it) },
-        )
-
-        // ---------------------------------------------------------------- 我的页顶部颜色
-        Spacer(Modifier.height(8.dp))
-        HorizontalDivider(color = AppColors.Divider)
-        Spacer(Modifier.height(12.dp))
-        ProfileCoverSettings()
-
-        // ---------------------------------------------------------------- 壁纸
-        Spacer(Modifier.height(8.dp))
-        HorizontalDivider(color = AppColors.Divider)
-        Spacer(Modifier.height(12.dp))
-        Text("背景壁纸", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Text(
-            "从相册选图，全 App 显示为模糊背景；大图会先缩小，图片只存本机、不上传",
-            color = AppColors.TextMuted,
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.padding(top = 4.dp),
-        )
-        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier
-                    .size(width = 96.dp, height = 64.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AppColors.ChipIdle),
-                contentAlignment = Alignment.Center,
-            ) {
-                val thumb = ThemeWallpaper.sourceImage
-                if (ThemeWallpaper.active && thumb != null) {
-                    Image(thumb, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    Text("未设置", color = AppColors.TextMuted, fontSize = 12.sp)
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row {
-                    TextButton(enabled = !ThemeWallpaper.busy, onClick = {
-                        notice = null
-                        onPickWallpaper()
-                    }) {
-                        Text(if (ThemeWallpaper.active) "更换壁纸" else "选择壁纸", color = AppColors.Accent)
-                    }
-                    if (ThemeWallpaper.active) {
-                        TextButton(enabled = !ThemeWallpaper.busy, onClick = {
-                            notice = null
-                            ThemeWallpaper.remove(context)
-                        }) {
-                            Text("移除", color = AppColors.Danger)
+                    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        repeat(3) { row ->
+                            Row(Modifier.fillMaxWidth().height(34.dp).clip(RoundedCornerShape(8.dp))
+                                .background(AppColors.SurfaceOpaque).padding(horizontal = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.width(if (row == 1) 72.dp else 52.dp).height(6.dp)
+                                    .clip(CircleShape).background(AppColors.ChipIdle))
+                                Spacer(Modifier.weight(1f))
+                                if (row == 0) Box(Modifier.size(width = 30.dp, height = 16.dp)
+                                    .clip(CircleShape).background(AppColors.Accent))
+                            }
                         }
                     }
                 }
-                Text(
-                    if (ThemeWallpaper.active) {
-                        "模糊 ${(ThemeWallpaper.blur * 100).roundToInt()}% · 压暗 ${(ThemeWallpaper.dim * 100).roundToInt()}% · 透光 ${(ThemeWallpaper.glass * 100).roundToInt()}%"
-                    } else "支持 JPG / PNG / WebP",
-                    color = AppColors.TextMuted,
-                    style = MaterialTheme.typography.bodySmall,
-                )
             }
-        }
-        if (ThemeWallpaper.busy) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-        }
-        if (ThemeWallpaper.active) {
-            WallpaperAdjustmentControls(Modifier.padding(top = 12.dp))
-            Text(
-                "往左更实、往右更透；可在全屏预览里边看边调，返回后保留设置。",
-                color = AppColors.TextMuted,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        (ThemeWallpaper.error ?: notice)?.let { message ->
-            Text(
-                message,
-                color = if (ThemeWallpaper.error != null) AppColors.Danger else AppColors.TextMuted,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-        TextButton(onClick = onOpenTimetableAppearance, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("课表外观", color = AppColors.Accent)
         }
     }
-    if (previewOpen) WallpaperPreviewDialog(onClose = { previewOpen = false })
-
 }
 
 @Composable
-private fun ProfileCoverSettings() {
+private fun PickerTitle(title: String, hint: String) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(hint, color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private val customBrush = Brush.sweepGradient(
+    listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red),
+)
+
+@Composable
+private fun ColorDot(brush: Brush, label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+    Column(
+        Modifier.widthIn(min = 60.dp).selectable(selected, role = Role.RadioButton, onClick = onClick).testTag(tag),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            Modifier.size(52.dp).border(2.dp, if (selected) AppColors.TextPrimary else Color.Transparent, CircleShape)
+                .padding(5.dp).border(1.dp, AppColors.Divider, CircleShape).clip(CircleShape).background(brush),
+        )
+        Text(label, color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary, fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
+    }
+}
+
+@Composable
+private fun ColorDots(content: @Composable RowScope.() -> Unit) = Row(
+    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    horizontalArrangement = Arrangement.spacedBy(10.dp), content = content,
+)
+
+@Composable
+internal fun AccentPicker() {
+    val context = LocalContext.current
+    PickerTitle("主题色", "按钮和选中项")
+    ColorDots {
+        AppPalette.entries.forEach { preset ->
+            ColorDot(SolidColor(preset.colors(AppTheme.darkState).accent), preset.label,
+                !ThemeAccent.isCustom && ThemeAccent.palette == preset, "AccentOption:${preset.name.lowercase()}") {
+                ThemeAccent.selectPalette(context, preset)
+            }
+        }
+        ColorDot(customBrush, "自选", ThemeAccent.isCustom, "AccentOption:custom") {
+            if (!ThemeAccent.isCustom) ThemeAccent.select(context, ThemeAccent.palette.colors(false).accent)
+        }
+    }
+    if (ThemeAccent.isCustom) CustomAccentEditor(
+        initialColor = ThemeAccent.rawArgb?.let { Color(it) } ?: ThemeAccent.palette.colors(false).accent,
+        appliedColor = { ThemeAccent.safeAccent(it, dark = false) },
+        hint = "自选颜色在浅色下生效，亮度会自动校正以保证按钮白字可读",
+        onColorChange = { ThemeAccent.select(context, it) },
+    )
+}
+
+@Composable
+internal fun ProfileCoverPicker() {
     val context = LocalContext.current
     val dark = AppTheme.darkState
-    val preview = ProfileCoverStyle.resolve(avatarColor = null, accent = AppColors.Accent, dark = dark)
-    val previewDescription = if (preview.start == preview.end) {
-        "我的页顶部预览：纯色 #${preview.start.toHex()}"
-    } else {
-        "我的页顶部预览：渐变 #${preview.start.toHex()} 到 #${preview.end.toHex()}"
-    }
+    val accent = AppColors.Accent
+    val source = ProfileCoverStyle.source
+    val solid = ProfileCoverStyle.fill == ProfileCoverFill.Solid
+    fun brush(option: ProfileCoverSource, fill: ProfileCoverFill) = ProfileCoverStyle
+        .resolve(null, accent, dark, option, fill).let { Brush.linearGradient(listOf(it.start, it.end)) }
 
-    Text("我的页顶部颜色", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-    Text(
-        "只改变「我的」页顶部封面；默认保留原来的渐变并跟随头像颜色",
-        color = AppColors.TextMuted,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(top = 4.dp),
-    )
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 10.dp)
-            .height(72.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.linearGradient(listOf(preview.start, preview.end)))
-            .testTag("ProfileCoverPreview")
-            .semantics { contentDescription = previewDescription }
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(
-                Modifier.size(34.dp).clip(CircleShape)
-                    .background(Color.White.copy(alpha = .28f))
-                    .border(2.dp, Color.White, CircleShape),
-            )
-            Text("同学", color = Color.White, fontWeight = FontWeight.SemiBold)
+    PickerTitle("「我的」页顶部", "默认跟随头像颜色")
+    ColorDots {
+        ColorDot(brush(ProfileCoverSource.Default, ProfileCoverFill.Gradient), "默认",
+            source == ProfileCoverSource.Default, "ProfileCoverOption:default") {
+            ProfileCoverStyle.selectSource(context, ProfileCoverSource.Default)
         }
-    }
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(
-            ProfileCoverSource.Default to "默认",
-            ProfileCoverSource.FollowTheme to "跟随主题色",
-            ProfileCoverSource.Custom to "自定义颜色",
-        ).forEach { (option, label) ->
-            val selected = ProfileCoverStyle.source == option
-            Box(
-                Modifier.weight(1f).heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (selected) AppColors.Accent else AppColors.ChipIdle)
-                    .selectable(selected, role = Role.RadioButton) {
-                        if (option == ProfileCoverSource.Custom && ProfileCoverStyle.customArgb == null) {
-                            ProfileCoverStyle.selectCustom(context, AppColors.Accent)
-                        } else {
-                            ProfileCoverStyle.selectSource(context, option)
-                        }
-                    }
-                    .testTag("ProfileCoverOption:${option.name.lowercase()}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    color = if (selected) AppColors.OnAccent else AppColors.TextPrimary,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                )
+        listOf(ProfileCoverFill.Gradient to "主题渐变", ProfileCoverFill.Solid to "主题纯色").forEach { (fill, label) ->
+            ColorDot(brush(ProfileCoverSource.FollowTheme, fill), label,
+                source == ProfileCoverSource.FollowTheme && ProfileCoverStyle.fill == fill,
+                "ProfileCoverOption:theme-${fill.name.lowercase()}") {
+                ProfileCoverStyle.selectSource(context, ProfileCoverSource.FollowTheme)
+                ProfileCoverStyle.selectFill(context, fill)
             }
         }
-    }
-    val fillEnabled = ProfileCoverStyle.source != ProfileCoverSource.Default
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(
-            ProfileCoverFill.Gradient to "渐变",
-            ProfileCoverFill.Solid to "纯色",
-        ).forEach { (fill, label) ->
-            val selected = ProfileCoverStyle.fill == fill && fillEnabled
-            Box(
-                Modifier.weight(1f).heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(if (selected) AppColors.Accent else AppColors.ChipIdle)
-                    .selectable(selected, enabled = fillEnabled, role = Role.RadioButton) {
-                        ProfileCoverStyle.selectFill(context, fill)
-                    }
-                    .testTag("ProfileCoverFill:${fill.name.lowercase()}"),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    color = when {
-                        !fillEnabled -> AppColors.TextMuted
-                        selected -> AppColors.OnAccent
-                        else -> AppColors.TextPrimary
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                )
-            }
+        ColorDot(customBrush, "自选", source == ProfileCoverSource.Custom, "ProfileCoverOption:custom") {
+            ProfileCoverStyle.selectCustom(context, ProfileCoverStyle.customArgb?.let { Color(it) } ?: accent)
         }
     }
-    if (ProfileCoverStyle.source == ProfileCoverSource.Custom) {
+    if (source == ProfileCoverSource.Custom) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 48.dp).testTag("ProfileCoverGradient")
+            .toggleable(!solid, role = Role.Switch) {
+                ProfileCoverStyle.selectFill(context, if (it) ProfileCoverFill.Gradient else ProfileCoverFill.Solid)
+            }, verticalAlignment = Alignment.CenterVertically) {
+            Text("渐变", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = !solid, onCheckedChange = null)
+        }
         CustomAccentEditor(
-            initialColor = ProfileCoverStyle.customArgb?.let { Color(it) } ?: AppColors.Accent,
+            initialColor = ProfileCoverStyle.customArgb?.let { Color(it) } ?: accent,
             appliedColor = { ThemeAccent.safeAccent(it, dark) },
-            hint = "顶部颜色会自动校正明暗，保证封面上的白字始终清楚",
+            hint = "颜色会自动校正明暗，保证封面上的白字始终清楚",
             onColorChange = { ProfileCoverStyle.selectCustom(context, it) },
         )
     }
+}
+
+@Composable
+internal fun WallpaperSettings(onPickWallpaper: () -> Unit) {
+    val context = LocalContext.current
+    var previewOpen by remember { mutableStateOf(false) }
+    Text("全 App 显示为模糊背景；大图会先缩小，只存本机、不上传", color = AppColors.TextSecondary,
+        style = MaterialTheme.typography.bodySmall)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(enabled = !ThemeWallpaper.busy, onClick = onPickWallpaper) {
+            Text(if (ThemeWallpaper.active) "更换" else "从相册选", color = AppColors.AccentInk)
+        }
+        if (ThemeWallpaper.active) {
+            TextButton(onClick = { previewOpen = true }) { Text("全屏预览", color = AppColors.AccentInk) }
+            TextButton(enabled = !ThemeWallpaper.busy, onClick = { ThemeWallpaper.remove(context) }) {
+                Text("移除", color = AppColors.Danger)
+            }
+        }
+    }
+    if (ThemeWallpaper.active) WallpaperAdjustmentControls()
+    else if (ThemeWallpaper.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+    ThemeWallpaper.error?.let {
+        Text(it, color = AppColors.Danger, style = MaterialTheme.typography.bodySmall)
+    }
+    if (previewOpen) WallpaperPreviewDialog(onClose = { previewOpen = false })
 }
 
 @Composable

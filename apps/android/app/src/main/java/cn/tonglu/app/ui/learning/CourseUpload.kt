@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.ai.AiAccountStore
 import cn.tonglu.app.data.coursebank.*
 import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
@@ -37,8 +38,8 @@ import kotlinx.coroutines.withContext
 /** editing 为空：导入题库（选文件 → 我的 AI 转题 → 本机题库）；否则编辑已发布题库的新版本。 */
 @Composable
 internal fun CourseUpload(store: CourseBankStore, course: String, editing: SavedBank?,
-                          close: () -> Unit, published: (String) -> Unit) {
-    if (editing == null) CourseImport(store, close, published)
+                          close: () -> Unit, onPracticeChanged: () -> Unit = {}, published: (String) -> Unit) {
+    if (editing == null) CourseImport(store, close, onPracticeChanged, published)
     else CourseDraftPage(store, course, editing, close, published)
 }
 
@@ -106,6 +107,7 @@ internal fun CourseDraftPage(store: CourseBankStore, course: String, editing: Sa
 @Composable
 internal fun ImportPicker(ready: Boolean, running: Boolean, pick: () -> Unit, configure: () -> Unit) {
     CourseBankCard {
+        Text("选择文件导入", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text("把题目文件交给「我的 AI」，转成题库，转完马上能刷。", fontWeight = FontWeight.Bold)
         Text("支持 Word(.docx)、TXT、Markdown，以及 zip / 7z 压缩包：压缩包里一个文件夹算一门课。" +
             "本 App 导出的 Excel 直接读，不经过 AI。文字会发送到你配置的模型，费用由你的账号承担。",
@@ -122,7 +124,7 @@ internal fun ImportPicker(ready: Boolean, running: Boolean, pick: () -> Unit, co
 internal fun publishableCourses(rows: List<CourseImportRow>) = rows.filter { it.ready && it.pending == 0 && !it.published }
 
 @Composable
-internal fun CourseImport(store: CourseBankStore, close: () -> Unit, published: (String) -> Unit) {
+internal fun CourseImport(store: CourseBankStore, close: () -> Unit, onPracticeChanged: () -> Unit, published: (String) -> Unit) {
     val context = LocalContext.current
     val ai = remember { AiAccountStore(context) }
     var config by remember { mutableStateOf(ai.load()) }
@@ -159,7 +161,6 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, published: 
     CourseBankPage("导入题库", close) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            ImportPicker(config.ready(), batch?.running == true, { pick.launch(arrayOf("*/*")) }) { settings = true }
             if (batch?.running == true) LinearProgressIndicator(Modifier.fillMaxWidth())
             batch?.notices?.forEach { Text(it, color = AppColors.TextSecondary) }
             message?.let { Text(it, color = AppColors.AccentInk) }
@@ -214,6 +215,9 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, published: 
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("全部发布（${ready.size} 门）") }
             }
+            ImportPicker(config.ready(), batch?.running == true, { pick.launch(arrayOf("*/*")) }) { settings = true }
+            CourseBankEntry(store.owner, store.api,
+                if (store.owner == SessionStore.LOCAL_OWNER) null else store.bearer, onPracticeChanged)
         }
     }
     renaming?.let { original ->

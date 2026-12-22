@@ -99,6 +99,8 @@ fun LiquidBottomTabs(
     backdrop: Backdrop,
     tabsCount: Int,
     modifier: Modifier = Modifier,
+    fixedSelection: Boolean = false,
+    dragEnabled: Boolean = true,
     content: @Composable RowScope.(visualSelection: Int?, visualPosition: (() -> Float)?) -> Unit
 ) {
     val isLightTheme = !GlassTokens.DarkGlass
@@ -205,9 +207,9 @@ fun LiquidBottomTabs(
         // 点击标签时的平滑滑行动画。
         // 注意：这里不再回调 onTabSelected —— 点击路径由 LiquidBottomTab 的 onClick 负责，
         // 拖拽路径在 onDragStopped 里单独回调。
-        val selectTab: (Int) -> Unit = remember(dampedDragAnimation) {
+        val selectTab: (Int) -> Unit = remember(dampedDragAnimation, fixedSelection) {
             { index ->
-                if (currentIndex != index) {
+                if (!fixedSelection && currentIndex != index) {
                     currentIndex = index
                     dampedDragAnimation.animateToValue(index.toFloat(), morph = !latestIsLightTheme)
                 }
@@ -252,7 +254,9 @@ fun LiquidBottomTabs(
 
         // 手势坐标固定在整条底栏上；按下任何标签就把胶囊移到手指处。
         // 不能挂在会平移、形变的胶囊上，否则其他标签只在松手点击后才移动。
-        Box(Modifier.fillMaxWidth().then(dampedDragAnimation.modifier), contentAlignment = Alignment.CenterStart) {
+        // 动作栏只处理各格点击，不让父层手势移动胶囊或重复触发动作。
+        val drag = if (fixedSelection || !dragEnabled) Modifier else dampedDragAnimation.modifier
+        Box(Modifier.fillMaxWidth().then(drag), contentAlignment = Alignment.CenterStart) {
         // ---------- 第 1 层：底层玻璃面板 ----------
         CompositionLocalProvider(
             LocalSelectTab provides selectTab,
@@ -308,7 +312,7 @@ fun LiquidBottomTabs(
                         vertical = GlassTokens.BarCapsulePaddingVerticalDp.dp,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
-                content = { content(if (isLightTheme) null else visualSelection, if (isLightTheme) null else visualPosition) },
+                content = { content(if (isLightTheme && !fixedSelection) null else visualSelection, if (isLightTheme) null else visualPosition) },
             )
         }
 
@@ -341,7 +345,7 @@ fun LiquidBottomTabs(
                     .padding(horizontal = GlassTokens.BarCapsulePaddingHorizontalDp.dp)
                     .then(if (isLightTheme) Modifier.graphicsLayer(colorFilter = ColorFilter.tint(accentColor)) else Modifier),
                 verticalAlignment = Alignment.CenterVertically,
-                content = { content(if (isLightTheme) null else visualSelection, if (isLightTheme) null else visualPosition) },
+                content = { content(if (isLightTheme && !fixedSelection) null else visualSelection, if (isLightTheme) null else visualPosition) },
             )
         }
 

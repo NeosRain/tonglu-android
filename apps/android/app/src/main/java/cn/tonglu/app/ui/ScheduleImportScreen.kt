@@ -81,7 +81,7 @@ import java.util.Locale
  *  · 教务（jw.liaodongu.edu.cn）按 UA 分流：手机 UA 只回「请从企业微信进入」；桌面 UA 才给登录页。
  *    而登录页唯一的方式就是**企业微信扫码**（页面里是 Tencent 的 wwLogin 二维码组件）。
  *    所以「直接做企业微信登录」= 跳过教务首页，直接打开统一身份认证的企业微信扫码页：
- *      https://sso.ldxy.cn/sso/cas3/APP028/login?service=<课表查询页>
+ *      https://sso.liaodongu.edu.cn/sso/cas3/APP028/login?service=<课表查询页>
  *    登录成功后 CAS 直接把我们送回课表查询页，一步到位。
  *  · 教务页面自带 `body{min-width:1366px}` 和 `maximum-scale=1.0;user-scalable=0` 的 viewport，
  *    这就是「电脑模式又大又缩不动」的根因。这里在页面加载后重写 viewport（width=1366 + 适配缩放
@@ -233,7 +233,7 @@ internal fun LiaodongScheduleImportScreen(
 
             /**
              * 页面探针（主框架里每 1.2 秒上报一次）：
-             *  · href/host → 判断是否已登录（离开 sso.ldxy.cn、落到 jw.liaodongu.edu.cn 即成功）
+             *  · href/host → 判断是否已登录（离开 sso.liaodongu.edu.cn、落到 jw.liaodongu.edu.cn 即成功）
              *  · qr → 二维码区域在可视口里的位置，用它从窗口里截出二维码
              */
             @JavascriptInterface

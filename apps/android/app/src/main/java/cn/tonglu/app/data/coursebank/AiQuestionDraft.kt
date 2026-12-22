@@ -162,6 +162,7 @@ object AiQuestionDraft {
     suspend fun generate(
         files: List<String>,
         progress: (String) -> Unit = {},
+        onPercent: (Int) -> Unit = {},
         ask: suspend (String) -> String,
     ): AiDraftResult {
         val prefix = files.joinToString("\n\n") + "\n\n任务："
@@ -183,25 +184,45 @@ object AiQuestionDraft {
         }
 
         val parts = segments(files)
+        // 先计每段一次目录请求。每次响应先计入新发现的工作，再更新进度。
+        var known = parts.size
+        var completed = 0
+        var percent = 0
+        fun advance(extra: Int) {
+            known += extra
+            completed++
+            val next = completed * 100 / known
+            if (next > percent) {
+                percent = next
+                onPercent(next)
+            }
+        }
         val directories = parts.mapIndexed { part, segment ->
             val directory = Directory()
             progress("AI 正在整理目录" + if (parts.size > 1) " ${part + 1} / ${parts.size}" else "")
-            request(if (parts.size > 1) "第 ${part + 1} / ${parts.size} 段目录整理失败" else "目录整理失败") {
-                var task = "整理目录"
-                var checks = if (parts.size > 1) 3 else 0
-                while (true) {
+            var task = "整理目录"
+            var checks = if (parts.size > 1) 3 else 0
+            var pages = 0
+            var more: Boolean
+            do {
+                more = false
+                request(if (parts.size > 1) "第 ${part + 1} / ${parts.size} 段目录整理失败" else "目录整理失败") {
                     val before = directory.heads.size + directory.concepts.size
                     val schema = """{"format":2,"outline":[{"n":${directory.heads.size + 1},"head":"题干前20字"}],"concepts":[{"term":"术语","definition":"解释"}],"done":true}"""
                     val done = directory.append(ask("$prefix${segment.scope}$task，输出 $schema"))
                     val grown = directory.heads.size + directory.concepts.size > before
                     if (done) {
                         // 长资料里 AI 常提前说列完，再问一次；确实没有新条目才算完。
-                        if (!grown || checks-- == 0) break
+                        if (!grown || checks-- == 0) return@request
                     } else require(grown || task == "整理目录")
                     task = "从第 ${directory.heads.size + 1} 题起继续目录，从第 ${directory.concepts.size + 1} 个概念继续，不重复已列条目" +
                         if (done) "；这一段没有漏掉的就返回空的 outline 和 concepts" else ""
+                    more = true
                 }
-            }
+                val batches = (directory.heads.size + PAGE - 1) / PAGE
+                advance(batches - pages + if (more) 1 else 0)
+                pages = batches
+            } while (more)
             directory
         }
         val total = directories.sumOf { it.heads.size }
@@ -248,12 +269,16 @@ object AiQuestionDraft {
                 keep(parsed, start)
             }
             val reason = broken
+            val followUps = when {
+                reason != null && items.size > 1 -> items.chunked((items.size + 1) / 2)
+                reason == null && missing.isNotEmpty() && !again -> listOf(missing)
+                else -> emptyList()
+            }
+            advance(followUps.size)
             when {
-                reason == null && missing.isEmpty() -> Unit
-                reason == null && again -> missing.forEach { lose(it, "AI 没给出这道题，请手动补") }
-                reason == null -> page(scope, missing, again = true)
-                items.size == 1 -> lose(items.single(), reason)
-                else -> items.chunked((items.size + 1) / 2).forEach { page(scope, it, again) }
+                followUps.isNotEmpty() -> followUps.forEach { page(scope, it, again || reason == null) }
+                reason != null -> lose(items.single(), reason)
+                else -> missing.forEach { lose(it, "AI 没给出这道题，请手动补") }
             }
         }
         var next = 1

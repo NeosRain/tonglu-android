@@ -1,7 +1,11 @@
 package cn.tonglu.app.ui.learning
 
 import cn.tonglu.app.ui.components.AppTextField
-import android.os.Build
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.List as QuestionList
+import androidx.compose.material.icons.filled.Assessment
 import android.os.SystemClock
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -32,14 +36,15 @@ import cn.tonglu.app.data.coursebank.*
 import cn.tonglu.app.data.listening.QuestionAttempt
 import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.glass.GlassActionPanel
-import cn.tonglu.app.ui.glass.GlassBottomTokens
-import cn.tonglu.app.ui.glass.GlassPanelStyle
-import cn.tonglu.app.ui.glass.canUseLiquidTabs
-import cn.tonglu.app.ui.glass.rememberBottomBackdrop
+import cn.tonglu.app.ui.CoolapkNavigationBar
+import cn.tonglu.app.ui.GlassBottomBar
+import cn.tonglu.app.ui.LocalLiquidTabsEnabled
+import cn.tonglu.app.ui.bottomBarMaterial
+import cn.tonglu.app.ui.nav.MainTab
+import cn.tonglu.app.ui.theme.ThemeCanvas
+import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -203,19 +208,12 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                         }, starLabel = starLabel, toggleStar = if (starring) null else ::toggleStar,
                         report = { report = true })
                 }
-                val shape = RoundedCornerShape(GlassBottomTokens.CornerDp.dp)
-                val modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 14.dp, vertical = 18.dp)
-                val controls: @Composable () -> Unit = {
-                    PracticeControls(index, questions.size, !saving,
-                        previous = { scope.launch { pager.animateScrollToPage(index - 1) } },
-                        list = { sheet = true }, next = {
-                            if (index == questions.lastIndex) finishRound()
-                            else scope.launch { pager.animateScrollToPage(index + 1) }
-                        })
-                }
-                if (remember { canUseLiquidTabs(true, Build.VERSION.SDK_INT) { isRuntimeShaderSupported() } }) {
-                    GlassActionPanel(rememberBottomBackdrop(backdrop), modifier, GlassPanelStyle.Bottom, shape = shape) { controls() }
-                } else Surface(modifier, shape = shape, color = AppColors.SurfaceGlass.copy(alpha = .88f)) { controls() }
+                PracticeBar(index, questions.size, saving, backdrop,
+                    previous = { scope.launch { pager.animateScrollToPage(index - 1) } },
+                    list = { sheet = true },
+                    next = { scope.launch { pager.animateScrollToPage(index + 1) } },
+                    finish = ::finishRound,
+                    modifier = Modifier.align(Alignment.BottomCenter))
             }
             if (report) AlertDialog(onDismissRequest = { report = false }, title = { Text("举报本题答案错误？") },
                 text = { Text("会向平台提交本题编号。每份题库只能举报一次。") },
@@ -242,25 +240,24 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
 }
 
 @Composable
-private fun PracticeControls(index: Int, size: Int, enabled: Boolean, previous: () -> Unit,
-                             list: () -> Unit, next: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 62.dp).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        @Composable fun RowScope.side(arrow: String, label: String, active: Boolean, action: () -> Unit) {
-            TextButton(action, Modifier.weight(1f), enabled = active, contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = AppColors.TextPrimary)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(arrow, fontSize = 20.sp, lineHeight = 22.sp)
-                    Text(label, fontSize = 11.sp)
-                }
-            }
-        }
-        side("‹", "上一题", enabled && index > 0, previous)
-        Button(list, Modifier.weight(2.3f), enabled = enabled, contentPadding = PaddingValues(horizontal = 4.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) {
-            Text("☰ 题目列表 ${index + 1}/$size", fontSize = 14.sp, textAlign = TextAlign.Center)
-        }
-        side("›", if (index == size - 1) "总结" else "下一题", enabled, next)
+internal fun PracticeBar(index: Int, size: Int, saving: Boolean, backdrop: Backdrop,
+                         previous: () -> Unit, list: () -> Unit, next: () -> Unit, finish: () -> Unit,
+                         modifier: Modifier = Modifier) {
+    val last = index == size - 1
+    val tabs = listOf("上一题", "${index + 1}/$size", if (last) "总结" else "下一题")
+    val descriptions = listOf(tabs.first(), "题目列表", tabs.last())
+    val icons = listOf(Icons.Filled.ChevronLeft, Icons.Filled.QuestionList,
+        if (last) Icons.Filled.Assessment else Icons.Filled.ChevronRight)
+    val actions = listOf(previous, list, if (last) finish else next)
+    val enabled: (Int) -> Boolean = { !saving && (it != 0 || index > 0) }
+    val select: (Int) -> Unit = { if (enabled(it)) actions[it]() }
+    if (LocalLiquidTabsEnabled.current) {
+        GlassBottomBar(tabs, icons, icons, 1, select, backdrop, { 0f }, modifier,
+            enabled = enabled, fixedSelection = true, descriptions = descriptions)
+    } else {
+        CoolapkNavigationBar(tabs, icons, icons, 1, select, modifier,
+            material = bottomBarMaterial(MainTab.Home, ThemeCanvas.wallpaperActive, AppColors.palette),
+            enabled = enabled, descriptions = descriptions)
     }
 }
 

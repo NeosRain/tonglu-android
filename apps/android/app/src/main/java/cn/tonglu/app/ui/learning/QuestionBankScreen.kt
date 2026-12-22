@@ -248,7 +248,6 @@ internal fun QuestionBankScreen(
         openBankId = id
     }
     var diagnosisOpen by rememberSaveable(owner) { mutableStateOf(false) }
-    var course by rememberSaveable(owner) { mutableStateOf<String?>(null) }
     var realPaperSite by remember(owner) { mutableStateOf<RealPaperSite?>(null) }
 
     // 弹层自识别左边缘拖动（Dialog 收不到系统进度，见 EnglishHubScreen 里的说明）。
@@ -274,7 +273,7 @@ internal fun QuestionBankScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item("course-banks") {
-                        CourseBankEntry(owner, api, bearer, course) { course = it }
+                        CourseBankEntry(owner, api, bearer, onPracticeChanged)
                     }
                     item {
                         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -522,9 +521,6 @@ internal fun QuestionBankScreen(
                 }
             }
         }
-    }
-    course?.let { name ->
-        CourseBankScreen(owner, name, onPracticeChanged) { course = null }
     }
     // 原站也是目录的子层，关层后仍回到题库；不抓取或再分发第三方试卷。
     // 两个入口都只做导航（plan/58 L1 + HANDOFF §六）：新东方 cet4-6.xdf.cn 收录到

@@ -25,25 +25,13 @@ class BottomBarMaterialTest {
 
 class PaletteSwatchTest {
     @Test fun `色样在深浅色下可辨`() {
-        // 场景：切换深浅模式与选中态，墨黑深色反白，三色对当前卡片对比度至少 3 且描边可辨（#038）
-        for (dark in listOf(true, false)) for (host in AppPalette.entries) {
-            val colors = host.colors(dark)
-            for (preset in AppPalette.entries) for (selected in listOf(false, true)) {
-                val sample = paletteSwatch(preset, dark, selected, colors)
-                if (preset == AppPalette.Ink && dark) assertEquals(Color(0xFFEDEDED), sample.fill)
-                val a = sample.fill.luminance()
-                val b = colors.surface.luminance()
-                assertTrue("$preset on $host dark=$dark", (maxOf(a, b) + .05f) / (minOf(a, b) + .05f) >= 3f)
-                assertEquals(if (selected) 2.dp else 1.dp, sample.width)
-                if (host == AppPalette.WeChat) {
-                    val outline = if (dark) {
-                        if (selected) 0xFFE6E6E6 else 0xFF2A2A2A
-                    } else {
-                        if (selected) 0xFF191919 else 0xFFE5E5E5
-                    }
-                    assertEquals(Color(outline), sample.outline)
-                }
-            }
+        // 场景：切换深浅模式，墨黑深色反白，三个主题色圆点对当前卡片对比度至少 3（#038 #109）
+        for (dark in listOf(true, false)) for (host in AppPalette.entries) for (preset in AppPalette.entries) {
+            val fill = preset.colors(dark).accent
+            if (preset == AppPalette.Ink && dark) assertEquals(Color(0xFFEDEDED), fill)
+            val a = fill.luminance()
+            val b = host.colors(dark).surface.luminance()
+            assertTrue("$preset on $host dark=$dark", (maxOf(a, b) + .05f) / (minOf(a, b) + .05f) >= 3f)
         }
     }
 }

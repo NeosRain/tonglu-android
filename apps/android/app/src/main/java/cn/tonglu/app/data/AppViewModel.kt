@@ -221,7 +221,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             owner = ::ownerKey,
             session = { mutableState.value.session },
             isPreview = { mutableState.value.previewMode },
-            onSessionExpired = ::expireSession,
+            onSessionExpired = { expireSession(it) },
             onLearnReport = { notices.applyLearnReport(it) },
             onNotice = { notice -> mutableState.update { it.copy(notice = notice) } },
             scope = viewModelScope,
@@ -544,6 +544,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun resetPassword(email: String, code: String, newPassword: String) =
         api.resetPassword(ResetPasswordRequest(email, code, newPassword))
+
+    /** 已登录时用邮箱重设密码。服务端会让全部登录失效，本机也随之退出，再用新密码登录。 */
+    suspend fun resetOwnPassword(email: String, code: String, newPassword: String) {
+        val sessionId = mutableState.value.session?.sessionId
+        resetPassword(email, code, newPassword)
+        if (sessionId != null) expireSession(sessionId, "密码已重置，请使用新密码登录")
+    }
 
     suspend fun changePassword(sessionId: String, oldPassword: String, newPassword: String) {
         try {
@@ -1012,7 +1019,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** 令牌失效：清掉登录态回登录页并说明原因。课表不动 —— 用户只是掉线，不是要删数据。 */
-    private fun expireSession(sessionId: String) {
+    private fun expireSession(sessionId: String, message: String = "登录已过期，请重新登录") {
         if (mutableState.value.session?.sessionId != sessionId) return
       refreshJob?.cancel()
         schedule.resetOwner(resetCloudVersion = false)
@@ -1024,7 +1031,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         notices.reset()
         identity.reset()
         staff.reset()
-        mutableState.value = AppUiState(ready = true, error = "登录已过期，请重新登录")
+        mutableState.value = AppUiState(ready = true, error = message)
     }
 }
 

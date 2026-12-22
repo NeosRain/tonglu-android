@@ -26,12 +26,17 @@ private fun shortName(title: String): String =
 
 private fun picInfo() = JSONObject().put("type", 1).put("pic", FOCUS_PIC)
 
+private fun ring(percent: Int, accent: Int) = JSONObject().put("progress", percent)
+    .put("colorReach", String.format(Locale.ROOT, "#%08X", accent))
+    .put("colorUnReach", String.format(Locale.ROOT, "#4D%06X", accent and 0xFFFFFF))
+
 private fun bigIslandArea(scene: IslandScene, spec: IslandSpec, now: Long, accent: Int): JSONObject {
     val course = scene == IslandScene.Course
     val title = when (scene) {
         IslandScene.Course, IslandScene.Pomodoro -> spec.chipLeft.substringBefore(' ')
         IslandScene.BookTrade -> shortName(spec.chipLeft.substringBeforeLast(' '))
         IslandScene.Recording -> "录音"
+        IslandScene.CourseImport -> spec.chipLeft
         else -> shortName(spec.title)
     }
     val small = when (scene) {
@@ -60,9 +65,8 @@ private fun bigIslandArea(scene: IslandScene, spec: IslandSpec, now: Long, accen
         }
         !course && spec.progress != null -> {
             val percent = (spec.progress * 100L / spec.progressMax).coerceIn(0, 100).toInt()
-            val progress = JSONObject().put("progress", percent)
-                .put("colorReach", String.format(Locale.ROOT, "#%08X", accent))
-                .put("colorUnReach", String.format(Locale.ROOT, "#4D%06X", accent and 0xFFFFFF))
+            val progress = ring(percent, accent)
+            if (scene == IslandScene.CourseImport) progress.put("isCCW", true)
             big.put("progressTextInfo", JSONObject().put("progressInfo", progress)
                 .put("textInfo", JSONObject().put("title", right.ifBlank { "$percent%" })))
         }
@@ -82,8 +86,14 @@ internal fun hyperIslandParams(scene: IslandScene, spec: IslandSpec, now: Long, 
         IslandScene.CourseImport -> "course-import"
         IslandScene.Listening -> return null
     }
+    val importProgress = spec.progress.takeIf { scene == IslandScene.CourseImport }
+    val small = if (importProgress == null) JSONObject().put("picInfo", picInfo()) else {
+        val combined = JSONObject().put("picInfo", picInfo())
+            .put("progressInfo", ring(importProgress, accent).put("isCCW", true))
+        JSONObject().put("combinePicInfo", combined)
+    }
     val island = JSONObject().put("islandProperty", 1)
-        .put("smallIslandArea", JSONObject().put("picInfo", picInfo()))
+        .put("smallIslandArea", small)
         .put("bigIslandArea", bigIslandArea(scene, spec, now, accent))
     val param = JSONObject().put("protocol", 1).put("business", business)
         .put("updatable", true).put("enableFloat", false)
@@ -92,5 +102,10 @@ internal fun hyperIslandParams(scene: IslandScene, spec: IslandSpec, now: Long, 
         .put("tickerPic", FOCUS_PIC).put("aodPic", FOCUS_PIC)
         .put("param_island", island)
         .put("baseInfo", JSONObject().put("type", 2).put("title", spec.title).put("content", spec.text))
+    if (importProgress != null) {
+        val color = String.format(Locale.ROOT, "#%08X", accent)
+        param.put("progressInfo", JSONObject().put("progress", importProgress)
+            .put("colorProgress", color).put("colorProgressEnd", color))
+    }
     return JSONObject().put("param_v2", param).takeIf { it.toString().toByteArray().size <= 3072 }
 }

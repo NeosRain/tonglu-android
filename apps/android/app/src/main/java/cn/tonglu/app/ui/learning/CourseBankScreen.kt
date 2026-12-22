@@ -46,14 +46,15 @@ internal fun Exception.courseMessage(): String = when (this) {
 }
 
 @Composable
-internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?, opened: String?, open: (String) -> Unit) {
+internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?, onPracticeChanged: () -> Unit) {
+    val opened = remember(owner) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var query by rememberSaveable(owner) { mutableStateOf("") }
     var names by remember(owner) { mutableStateOf(emptyList<String>()) }
     var counts by remember(owner) { mutableStateOf(emptyMap<String, Int>()) }
     var error by remember(owner) { mutableStateOf<String?>(null) }
-    LaunchedEffect(owner, query, opened) {
-        if (opened != null || bearer == null) return@LaunchedEffect
+    LaunchedEffect(owner, query, opened.value) {
+        if (opened.value != null || bearer == null) return@LaunchedEffect
         error = null
         val term = query.trim()
         names = listOf(term).filter(String::isNotBlank)
@@ -81,19 +82,28 @@ internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
         }
     }
     CourseBankCard {
-        Text("课程刷题", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("从全校分享导入", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (bearer == null) Text("登录并绑定本校后可使用课程题库") else {
             AppTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("搜索课程名") })
             error?.let { Text(it, color = AppColors.Danger) }
             if (names.isEmpty()) Text("输入任意课程名开始刷题或导入题库", color = AppColors.TextSecondary)
-            names.forEach { name ->
-                Row(Modifier.fillMaxWidth().clickable { open(name) }.padding(vertical = 10.dp)) {
-                    Text(name, Modifier.weight(1f))
-                    Text("本校 ${counts[courseKeyOf(name)] ?: "—"} 份  ›", color = AppColors.TextSecondary)
-                }
-            }
+            SharedCourses(owner, names, counts, opened, onPracticeChanged)
         }
+    }
+}
+
+@Composable
+internal fun SharedCourses(owner: String, names: List<String>, counts: Map<String, Int>,
+                           opened: MutableState<String?>, onPracticeChanged: () -> Unit) {
+    names.forEach { name ->
+        Row(Modifier.fillMaxWidth().clickable { opened.value = name }.padding(vertical = 10.dp)) {
+            Text(name, Modifier.weight(1f))
+            Text("本校 ${counts[courseKeyOf(name)] ?: "—"} 份  ›", color = AppColors.TextSecondary)
+        }
+    }
+    opened.value?.let { course ->
+        CourseBankScreen(owner, course, onPracticeChanged) { opened.value = null }
     }
 }
 
@@ -315,7 +325,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
             refresh++
         }
     }
-    if (uploading) CourseUpload(store, course, editing, close = { uploading = false }, published = {
+    if (uploading) CourseUpload(store, course, editing, close = { uploading = false; refresh++ }, onPracticeChanged = onPracticeChanged, published = {
         uploading = false
         message = "已提交到「$it」，审核通过后同学可见"
         refresh++

@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 internal data class CourseImportRow(
     val course: String, val message: String, val running: Boolean = true,
     val count: Int = 0, val pending: Int = 0, val failed: Boolean = false, val published: Boolean = false,
+    val progress: Int = if (running) 0 else 100,
 ) {
     val ready get() = !running && !failed && count > 0
 }
@@ -77,7 +78,9 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
                 var reason = notes.lastOrNull()
                 if (texts.isNotEmpty()) {
                     val result = AiQuestionDraft.generate(texts, progress = { message ->
-                        show(CourseImportRow(course.name, message))
+                        show(rows[index].copy(message = message))
+                    }, onPercent = { percent ->
+                        show(rows[index].copy(progress = percent))
                     }, ask = ask)
                     notes += result.failures.map { it.message + "（${it.reason}）" }
                     result.failures.lastOrNull()?.let { reason = it.reason }

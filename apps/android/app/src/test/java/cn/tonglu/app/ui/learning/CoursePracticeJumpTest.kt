@@ -35,7 +35,7 @@ class CoursePracticeJumpTest {
 
     @Test fun 题目列表点第二十五题后翻到第二十五题且弹层关闭() {
         // 场景：顺序练习停在第 18 题，点列表第 25 行，弹层关闭并显示第 25 题（issue #086）
-        compose.onNodeWithText("题目列表 18/409", substring = true).performClick()
+        compose.onNodeWithText("18/409").performClick()
         compose.onNodeWithText("25").assertIsDisplayed().performTouchInput { click() }
         compose.onNodeWithText("题目列表").assertDoesNotExist()
         compose.onNodeWithText("第 25 / 409 题", substring = true).assertIsDisplayed()
@@ -46,7 +46,7 @@ class CoursePracticeJumpTest {
         // 场景：第 18 题做错后翻到第 19 题，点做错列表首行，应回到第 18 题（issue #086）
         answerWrong()
         compose.onNodeWithText("下一题").performClick()
-        compose.onNodeWithText("题目列表 19/409", substring = true).performClick()
+        compose.onNodeWithText("19/409").performClick()
         compose.onNodeWithText("做错 1").performClick()
         compose.onNodeWithText("18").performTouchInput { click() }
         compose.onNodeWithText("题目列表").assertDoesNotExist()
@@ -57,7 +57,7 @@ class CoursePracticeJumpTest {
         // 场景：第 18 题已答，在未做列表点第 25 题，上次练习应记原题号 25（issue #086）
         answerWrong()
         assertEquals(18, store.lastPractice?.number)
-        compose.onNodeWithText("题目列表 18/409", substring = true).performClick()
+        compose.onNodeWithText("18/409").performClick()
         compose.onNodeWithText("未做 408").performClick()
         compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasContentDescription("未做")))
             .performScrollToNode(hasText("25"))
@@ -73,7 +73,7 @@ class CoursePracticeJumpTest {
             down(center)
             moveBy(Offset(-60f, 0f))
         }
-        compose.onNodeWithText("题目列表 18/409", substring = true).performTouchInput {
+        compose.onNodeWithText("18/409").performTouchInput {
             down(1, center)
             up(1)
         }

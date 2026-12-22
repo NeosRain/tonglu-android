@@ -56,6 +56,7 @@ internal fun AccountSettingsScreen(
     onCampusVerification: () -> Unit,
     onOpenCampusEmail: () -> Unit,
     onChangePassword: suspend (String, String, String) -> Unit,
+    passwordRecovery: PasswordRecovery,
     onLogin: () -> Unit,
     onClose: () -> Unit,
     /** 管理员重置密码后的强制改密：进页即打开改密弹窗，且不能跳过。 */
@@ -245,6 +246,7 @@ internal fun AccountSettingsScreen(
                 origin = passwordOrigin,
                 onChangePassword = { old, new -> onChangePassword(session.sessionId, old, new) },
                 onSuccess = { passwordChanged = true },
+                recovery = passwordRecovery,
                 onClose = { showPassword = false; passwordOrigin = null },
                 force = forcePasswordChange,
                 onBlocked = onForcedBack,

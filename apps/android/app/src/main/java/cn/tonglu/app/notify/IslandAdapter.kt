@@ -72,23 +72,26 @@ object IslandAdapter {
         val course = scene == IslandScene.Course
         val completedImport = scene == IslandScene.CourseImport && spec.expiresAt != null
         val live = channel == CHANNEL_ID && !completedImport
+        val importing = scene == IslandScene.CourseImport
+        val params = if ((!importing || live) && hyperIslandSupported(context))
+            hyperIslandParams(scene, spec, System.currentTimeMillis(), accent) else null
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icon)
             .setColor(accent)
-            .setContentTitle(if (course) spec.title else spec.chipLeft)
+            .setContentTitle(if (course || importing) spec.title else spec.chipLeft)
             .setContentText(spec.text)
             .setContentIntent(open(context, spec.deepLink))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(!completedImport)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-        if (!course && spec.title != spec.chipLeft) builder.setSubText(spec.title)
+        if (!course && !importing && spec.title != spec.chipLeft) builder.setSubText(spec.title)
         val timerAt = spec.endsAt ?: spec.startedAt
         if (!course && timerAt != null) builder.setWhen(timerAt).setShowWhen(true)
             .setUsesChronometer(true).setChronometerCountDown(spec.endsAt != null)
         spec.expiresAt?.let { builder.setTimeoutAfter((it - System.currentTimeMillis()).coerceAtLeast(1L)) }
 
-        if (Build.VERSION.SDK_INT >= 36 && live) {
+        if (Build.VERSION.SDK_INT >= 36 && live && !(importing && params != null)) {
             builder.setRequestPromotedOngoing(true)
             // HyperOS 的标准实时通知摘要优先取短文本，未提供时才回退到标题。
             val critical = if (course && identifyWidgetRom(Build.MANUFACTURER, emptyMap()) == WidgetRom.HyperOS)
@@ -118,16 +121,14 @@ object IslandAdapter {
                 else actionIntent(action)
             if (pending != null) builder.addAction(0, action.label, pending)
         }
-        if ((scene != IslandScene.CourseImport || live) && hyperIslandSupported(context)) {
-            hyperIslandParams(scene, spec, System.currentTimeMillis(), accent)?.let { params ->
-                val pics = Bundle().apply {
-                    putParcelable(FOCUS_PIC, Icon.createWithResource(context, R.drawable.ic_stat_pinggai))
-                }
-                builder.addExtras(Bundle().apply {
-                    putString("miui.focus.param", params.toString())
-                    putBundle("miui.focus.pics", pics)
-                })
+        if (params != null) {
+            val pics = Bundle().apply {
+                putParcelable(FOCUS_PIC, Icon.createWithResource(context, R.drawable.ic_stat_pinggai))
             }
+            builder.addExtras(Bundle().apply {
+                putString("miui.focus.param", params.toString())
+                putBundle("miui.focus.pics", pics)
+            })
         }
         return builder.build()
     }

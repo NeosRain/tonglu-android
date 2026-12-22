@@ -77,21 +77,25 @@ object IslandContent {
         batch ?: return null
         val total = batch.rows.size
         val finished = batch.rows.count { !it.running }
+        val progress = if (!batch.running) null else if (total == 0) 0 else
+            batch.rows.sumOf { if (it.running) it.progress else 100 } / total
         val text = if (batch.running) {
-            val current = batch.rows.firstOrNull { it.running } ?: batch.rows.lastOrNull()
-            current?.let { "${it.course} · ${it.message}" } ?: batch.notices.lastOrNull() ?: "正在读取文件"
+            val index = batch.rows.indexOfFirst { it.running }.let { if (it < 0) batch.rows.lastIndex else it }
+            val current = batch.rows.getOrNull(index)
+            when {
+                current == null -> "正在读取文件"
+                total == 1 -> current.course
+                else -> "${current.course} · 第 ${index + 1}/$total 门"
+            }
         } else {
             val failed = batch.rows.count { it.failed }
             "${finished - failed} 门转完" + if (failed > 0) " · $failed 门失败" else ""
         }
         return IslandSpec(
-            chipLeft = "导入题库", chipRight = "$finished/$total",
-            title = "导入题库", text = text,
-            progress = when {
-                !batch.running -> 100
-                total == 0 -> null
-                else -> finished * 100 / total
-            },
+            chipLeft = if (batch.running) "导题" else "题库导入完成",
+            chipRight = progress?.let { "$it%" },
+            title = if (batch.running) "正在导入题库" else "题库导入完成", text = text,
+            progress = progress,
             deepLink = IslandLink("course-import"),
             expiresAt = if (batch.running) null else now + 10 * 60_000L,
         )

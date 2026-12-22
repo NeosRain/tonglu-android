@@ -371,6 +371,7 @@ internal fun ProfileSettingsScreen(
     onLogin: () -> Unit,
     onClose: () -> Unit,
     onChangePassword: suspend (String, String, String) -> Unit,
+    passwordRecovery: PasswordRecovery,
     onAcademicSync: () -> Unit,
     /** 课表/成绩是否跟随账号同步。0.6.47 起缺省 true（用户要求默认开启）。 */
     syncEnabled: Boolean,
@@ -779,14 +780,49 @@ internal fun ProfileSettingsScreen(
                     }
                 }
                 "外观与动画" -> {
+                    item { cn.tonglu.app.ui.theme.AppearancePreview() }
                     item {
-                        ProfileCard(insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)) {
+                        ProfileCard(insideMargin = PaddingValues(16.dp)) { cn.tonglu.app.ui.theme.AccentPicker() }
+                    }
+                    item {
+                        ProfileCard(insideMargin = PaddingValues(16.dp)) { cn.tonglu.app.ui.theme.ProfileCoverPicker() }
+                    }
+                    item {
+                        ProfileCard(insideMargin = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
+                            ProfileSettingsDetail("背景壁纸",
+                                if (cn.tonglu.app.ui.theme.ThemeWallpaper.active) "已设置" else "未设置") {
+                                cn.tonglu.app.ui.theme.WallpaperSettings { wallpaperPicker.launch("image/*") }
+                            }
+                            HorizontalDivider(color = AppColors.Divider)
+                            Row(Modifier.fillMaxWidth().clickable { timetableAppearanceOpen = true }.padding(vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("课表外观", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                    Text("课表的背景、颜色和格子", style = MaterialTheme.typography.bodySmall,
+                                        color = AppColors.TextSecondary)
+                                }
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(22.dp),
+                                    tint = AppColors.TextSecondary)
+                            }
+                            HorizontalDivider(color = AppColors.Divider)
+                            ProfileSettingsDetail("启动与动画", "开屏预览与播放开关") {
+                                cn.tonglu.app.ui.startup.StartupSettingsCard(
+                                    session?.userId?.takeIf { it.isNotBlank() }
+                                        ?: session?.username?.takeIf { it.isNotBlank() }
+                                        ?: cn.tonglu.app.data.SessionStore.LOCAL_OWNER,
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        ProfileCard(insideMargin = PaddingValues(16.dp)) {
+                            ThemeModePicker()
+                            Spacer(Modifier.height(10.dp))
                             ProfileSwitchRow(
                                 title = "液态玻璃界面",
                                 summary = "支持的设备可在首页和社区使用玻璃顶栏和底栏。设置壁纸后，弹出界面时虚化背景",
                                 checked = glassNav,
                                 onCheckedChange = onGlassNavChange,
-                                modifier = Modifier.padding(top = 10.dp),
                             )
                             Spacer(Modifier.height(10.dp))
                             ProfileSwitchRow(
@@ -795,22 +831,6 @@ internal fun ProfileSettingsScreen(
                                 checked = predictiveBack,
                                 onCheckedChange = onPredictiveBackChange,
                             )
-                            Spacer(Modifier.height(10.dp))
-                            ThemeModePicker()
-                            ProfileSettingsDetail("主题与壁纸", "主题色、背景与透明度") {
-                                cn.tonglu.app.ui.theme.ThemeSettingsCard(
-                                    onPickWallpaper = { wallpaperPicker.launch("image/*") },
-                                    onOpenTimetableAppearance = { timetableAppearanceOpen = true },
-                                )
-                            }
-                            ProfileSettingsDetail("启动与动画", "开屏预览与播放开关") {
-                            cn.tonglu.app.ui.startup.StartupSettingsCard(
-                                session?.userId?.takeIf { it.isNotBlank() }
-                                    ?: session?.username?.takeIf { it.isNotBlank() }
-                                    ?: cn.tonglu.app.data.SessionStore.LOCAL_OWNER,
-                            )
-                            }
-                            Spacer(Modifier.height(8.dp))
                         }
                     }
                 }
@@ -932,6 +952,7 @@ internal fun ProfileSettingsScreen(
         origin = passwordOrigin,
         onChangePassword = { old, new -> onChangePassword(session.sessionId, old, new) },
         onSuccess = { passwordChanged = true },
+        recovery = passwordRecovery,
         onClose = { showPasswordChange = false; passwordOrigin = null },
     )
     if (showFeedback) FeedbackDialog(onClose = { OverlayDismissGuard.arm(); showFeedback = false })
