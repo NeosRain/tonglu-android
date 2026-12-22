@@ -155,7 +155,7 @@ internal fun jwCaptureWindowRegion(activity: Activity, view: WebView, region: Re
     if (Build.VERSION.SDK_INT >= 26) {
         val bitmap = Bitmap.createBitmap(clipped.width(), clipped.height(), Bitmap.Config.ARGB_8888)
         runCatching {
-            PixelCopy.request(activity.window, clipped, bitmap, { result ->
+            PixelCopy.request(view.dialogWindow() ?: activity.window, clipped, bitmap, { result ->
                 if (result == PixelCopy.SUCCESS) process(bitmap) else { bitmap.recycle(); onResult(null) }
             }, handler)
         }.onFailure { bitmap.recycle(); onResult(null) }

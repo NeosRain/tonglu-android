@@ -6,11 +6,20 @@ import androidx.core.util.writeBytes
 import cn.tonglu.app.data.ApiFactory
 import cn.tonglu.app.data.listening.PracticeStore
 import cn.tonglu.app.data.SessionStore
+import cn.tonglu.app.data.school.*
 import com.google.gson.Gson
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+internal data class CampusScan(val schoolId: String, val time: Long)
+internal data class GuestAccess(val canScan: Boolean, val schoolId: String?)
+
+internal fun guestAccess(school: SchoolInfo?, scan: CampusScan?): GuestAccess {
+    val supported = school.usesLiaodongData() && school.featureAvailability(SchoolFeature.JW).canOpen
+    return GuestAccess(supported, scan?.schoolId?.takeIf { supported && it == school?.id })
+}
 
 data class SavedBank(val info: CourseBankInfo, val bank: CourseBank)
 data class LocalDraft(
@@ -22,10 +31,10 @@ data class LocalDraft(
 
 private fun ByteArray.sha256() = MessageDigest.getInstance("SHA-256").digest(this).joinToString("") { "%02x".format(it) }
 
-internal class CourseBankStore(context: Context, val owner: String) {
+internal class CourseBankStore(context: Context, val owner: String, client: CourseBankApi? = null) {
     val app = context.applicationContext
-    val api: CourseBankApi = ApiFactory.create(readTimeoutSeconds = 90)
-    val practice = PracticeStore.of(app, owner)
+    val api: CourseBankApi by lazy { client ?: ApiFactory.create(readTimeoutSeconds = 90) }
+    val practice by lazy { PracticeStore.of(app, owner) }
     private val session = SessionStore(app)
     private val gson = Gson()
     private val namespace = owner.toByteArray().sha256()
@@ -33,6 +42,7 @@ internal class CourseBankStore(context: Context, val owner: String) {
     private val directory = File(app.noBackupFilesDir, "course-banks/$namespace")
     private fun file(id: String) = AtomicFile(File(directory, id.toByteArray().sha256() + ".json"))
     val bearer: String get() {
+        check(owner != SessionStore.LOCAL_OWNER) { "请先登录" }
         val current = session.read()
         check(current != null && current.userId.ifBlank { current.username } == owner && current.token.isNotBlank()) {
             "请先登录当前账号"
@@ -40,15 +50,65 @@ internal class CourseBankStore(context: Context, val owner: String) {
         return "Bearer ${current.token}"
     }
 
-    suspend fun download(info: CourseBankInfo): SavedBank = withContext(Dispatchers.IO) {
-        val bytes = api.downloadCourseBank(bearer, info.id).use { it.bytes() }
+    fun readBearer(guestSchool: String?): String? =
+        if (owner == SessionStore.LOCAL_OWNER && guestSchool != null) null else bearer
+
+    suspend fun download(info: CourseBankInfo, guestSchool: String? = null): SavedBank = withContext(Dispatchers.IO) {
+        val bytes = api.downloadCourseBank(readBearer(guestSchool), info.id, guestSchool).use { it.bytes() }
         check(bytes.sha256().equals(info.sha256, ignoreCase = true)) { "题库校验失败，请刷新列表" }
         val parsed = AiQuestionDraft.parseChunk(bytes.decodeToString())
         check(parsed.drafts.size == info.count && parsed.drafts.none { it.pending }) { "题库内容不完整" }
         val saved = SavedBank(info, CourseBank(parsed.materials, parsed.drafts.map { it.question }, concepts = parsed.concepts))
-        file(info.id).writeBytes(gson.toJson(saved).toByteArray())
-        preferences.edit().putString("bank:${info.id}", courseKeyOf(info.courseName)).apply()
+        saveDownload(saved)
         saved
+    }
+
+    internal fun saveDownload(saved: SavedBank) {
+        val info = saved.info
+        file(info.id).writeBytes(gson.toJson(saved).toByteArray())
+        if (!preferences.edit().putString("bank:${info.id}", courseKeyOf(info.courseName)).commit()) {
+            throw java.io.IOException("题库索引保存失败")
+        }
+    }
+
+    /** 登录后逐份认领。先写账号，再清访客，重跑按题库和作答 ID 去重。 */
+    suspend fun claimGuest() = withContext(Dispatchers.IO) {
+        if (owner == SessionStore.LOCAL_OWNER) return@withContext
+        val guest = CourseBankStore(app, SessionStore.LOCAL_OWNER)
+        val ids = guest.downloadedIds().filterNot { it.startsWith("local:") }.toSet()
+        if (ids.isEmpty()) return@withContext
+        val rows = guest.practice.courseAttemptsForClaim(ids)
+        val existing = downloadedIds()
+        val copied = mutableSetOf<String>()
+        val progress = guest.preferences.all
+        for (id in ids) {
+            try {
+                if (id !in existing) {
+                    val saved = gson.fromJson(guest.file(id).readFully().decodeToString(), SavedBank::class.java)
+                    if (saved == null || saved.info?.id != id) throw java.io.IOException("题库索引不匹配")
+                    saveDownload(saved)
+                }
+                val edit = preferences.edit().putStringSet("favorites:$id", favorites(id) + guest.favorites(id))
+                progress.forEach { (key, value) ->
+                    if (key.startsWith("mock:$id:") && !preferences.contains(key)) edit.putString(key, value as String)
+                }
+                if (lastPractice == null && guest.lastPractice?.bankId == id) {
+                    edit.putString("lastPractice", guest.preferences.getString("lastPractice", null))
+                }
+                if (!edit.commit()) throw java.io.IOException("题库进度保存失败")
+                copied += id
+            } catch (e: java.io.IOException) {
+                android.util.Log.w("CourseBank", "访客题库读写失败，保留原件", e)
+            } catch (e: com.google.gson.JsonParseException) {
+                android.util.Log.w("CourseBank", "访客题库格式损坏，保留原件", e)
+            }
+        }
+        val attempts = rows.filter { it.materialId in copied }
+        if (attempts.isNotEmpty()) {
+            practice.recordExam(attempts)
+            guest.practice.removeByIds(attempts.map { it.id })
+        }
+        copied.forEach { guest.removeDownload(it) }
     }
 
     fun downloadedIds(course: String? = null): Set<String> {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
+import cn.tonglu.app.data.coursebank.CampusScan
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.CampusIdentityDto
 import cn.tonglu.app.data.LocalSession
@@ -13,7 +14,22 @@ import cn.tonglu.app.data.community.communityResult
 
 internal val LocalSchoolNavigation = staticCompositionLocalOf<SchoolNavigation?> { null }
 
-internal class SchoolNavigation(private val preferences: SharedPreferences, private val owner: String) {
+internal class SchoolNavigation(
+    private val preferences: SharedPreferences, private val owner: String, val login: () -> Unit = {},
+) {
+    var requestScan by mutableStateOf(false)
+    var scan by mutableStateOf(preferences.getString("scanSchool:$owner", null)?.let {
+        CampusScan(it, preferences.getLong("scanTime:$owner", 0))
+    })
+        private set
+
+    fun recordScan(schoolId: String) {
+        if (school?.id != schoolId) return
+        val result = CampusScan(schoolId, System.currentTimeMillis())
+        preferences.edit().putString("scanSchool:$owner", schoolId).putLong("scanTime:$owner", result.time).apply()
+        scan = result
+    }
+
     var assignment by mutableStateOf(SchoolAssignment())
         private set
     var assignmentReady by mutableStateOf(false)
@@ -70,7 +86,7 @@ internal fun rememberSchoolNavigation(
     val prefs = remember(context) { context.getSharedPreferences("tonglu_school", Context.MODE_PRIVATE) }
     val owner = session?.let { it.userId.ifBlank { it.username } } ?: "@local"
     val sessionId = session?.sessionId
-    val schools = remember(prefs, owner, sessionId) { SchoolNavigation(prefs, owner) }
+    val schools = remember(prefs, owner, sessionId) { SchoolNavigation(prefs, owner, viewModel::openLogin) }
     LaunchedEffect(schools, ready, identity, schools.refresh) {
         if (!ready) return@LaunchedEffect
         if (sessionId == null) schools.applyAssignment(SchoolAssignment())

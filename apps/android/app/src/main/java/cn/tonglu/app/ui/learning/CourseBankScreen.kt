@@ -23,6 +23,7 @@ import cn.tonglu.app.data.coursebank.*
 import cn.tonglu.app.data.listening.QuestionAttempt
 import cn.tonglu.app.data.ScheduleStore
 import cn.tonglu.app.data.SessionStore
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.CancellationException
@@ -46,15 +47,33 @@ internal fun Exception.courseMessage(): String = when (this) {
 }
 
 @Composable
+internal fun courseGuestAccess(owner: String): GuestAccess {
+    val schools = LocalSchoolNavigation.current
+    return if (owner == SessionStore.LOCAL_OWNER) guestAccess(schools?.school, schools?.scan)
+    else GuestAccess(false, null)
+}
+
+@Composable
+internal fun GuestBankActions(access: GuestAccess) {
+    val schools = LocalSchoolNavigation.current ?: return
+    if (access.canScan) Button(onClick = { schools.requestScan = true }) {
+        Text("企业微信扫码，免注册使用")
+    }
+    OutlinedButton(onClick = schools.login) { Text("去登录") }
+}
+
+@Composable
 internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?, onPracticeChanged: () -> Unit) {
-    val opened = remember(owner) { mutableStateOf<String?>(null) }
+    val access = courseGuestAccess(owner)
+    val schoolId = access.schoolId
+    val opened = remember(owner, schoolId) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var query by rememberSaveable(owner) { mutableStateOf("") }
     var names by remember(owner) { mutableStateOf(emptyList<String>()) }
     var counts by remember(owner) { mutableStateOf(emptyMap<String, Int>()) }
     var error by remember(owner) { mutableStateOf<String?>(null) }
-    LaunchedEffect(owner, query, opened.value) {
-        if (opened.value != null || bearer == null) return@LaunchedEffect
+    LaunchedEffect(owner, query, opened.value, schoolId, bearer) {
+        if (opened.value != null || (bearer == null && schoolId == null)) return@LaunchedEffect
         error = null
         val term = query.trim()
         names = listOf(term).filter(String::isNotBlank)
@@ -63,7 +82,7 @@ internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
             if (term.isEmpty()) {
                 names = ScheduleStore(context, owner).loadCourses().map { it.name }.distinctBy(::courseKeyOf)
             } else delay(300)
-            val rows = api.bankCourses(bearer, term)
+            val rows = api.bankCourses(bearer, term, schoolId)
             counts = rows.associate { courseKeyOf(it.courseName) to it.count }
             if (term.isNotEmpty()) names = (names + rows.map { it.courseName }).distinctBy(::courseKeyOf)
             // 联想最多返回 50 门。超出首屏时按课查，不能把被截断的结果当成零。
@@ -71,7 +90,7 @@ internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
                 val key = courseKeyOf(name)
                 if (key in counts) continue
                 try {
-                    val count = if (rows.size < 50) 0 else api.courseBanks(bearer, name).size
+                    val count = if (rows.size < 50) 0 else api.courseBanks(bearer, name, schoolId).size
                     counts = counts + (key to count)
                 } catch (e: Exception) {
                     error = e.courseMessage()
@@ -83,7 +102,7 @@ internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
     }
     CourseBankCard {
         Text("从全校分享导入", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (bearer == null) Text("登录并绑定本校后可使用课程题库") else {
+        if (bearer == null && schoolId == null) GuestBankActions(access) else {
             AppTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                 label = { Text("搜索课程名") })
             error?.let { Text(it, color = AppColors.Danger) }
@@ -139,6 +158,20 @@ private fun CourseBankInfo.distribution() = typeCounts.entries.joinToString("  "
 
 @Composable
 internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: () -> Unit, close: () -> Unit) {
+    val access = courseGuestAccess(owner)
+    if (owner == SessionStore.LOCAL_OWNER && access.schoolId == null) {
+        CourseBankPage(course, close) {
+            CourseBankCard(Modifier.padding(16.dp)) { GuestBankActions(access) }
+        }
+        return
+    }
+    key(owner, course, access.schoolId) {
+        ReadableCourseBank(owner, course, access.schoolId, onPracticeChanged, close)
+    }
+}
+
+@Composable
+private fun ReadableCourseBank(owner: String, course: String, schoolId: String?, onPracticeChanged: () -> Unit, close: () -> Unit) {
     val context = LocalContext.current
     val store = remember(owner) { CourseBankStore(context, owner) }
     val scope = rememberCoroutineScope()
@@ -177,14 +210,10 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
     LaunchedEffect(refresh) {
         busy = true
         try {
-            if (owner == SessionStore.LOCAL_OWNER) {
-                message = "请先登录并绑定本校"
-                return@LaunchedEffect
-            }
             attempts = withContext(Dispatchers.IO) { store.practice.attempts() }
             val downloads = store.downloads(course)
             remote = try {
-                store.api.courseBanks(store.bearer, course)
+                store.api.courseBanks(store.readBearer(schoolId), course, schoolId)
             } catch (e: java.io.IOException) {
                 local = downloads
                 message = "网络不可用，显示本机下载的题库（${e.javaClass.simpleName}）"
@@ -203,7 +232,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
     }
 
     fun download(row: CourseBankInfo, edit: Boolean = false) = runAction {
-        val saved = store.download(row)
+        val saved = store.download(row, schoolId)
         local = local.filterNot { it.info.id == row.id } + saved
         remote = remote.map { if (it.id == row.id) it.copy(downloadCount = it.downloadCount + 1) else it }
         if (edit) { editing = saved; uploading = true }
@@ -215,7 +244,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
     }
 
     CourseBankPage(course, close, actions = {
-        TextButton(onClick = { mine = !mine }) { Text(if (mine) "全部" else "我的上传") }
+        TextButton(onClick = { if (schoolId == null) mine = !mine else message = "请先登录" }) { Text(if (mine) "全部" else "我的上传") }
         TextButton(onClick = { message = null; refresh++ }, enabled = !busy) { Text("刷新") }
     }) {
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -272,7 +301,9 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
                     }
                 }
             }
-            if (owner != SessionStore.LOCAL_OWNER) Button(onClick = { editing = null; uploading = true },
+            Button(onClick = {
+                if (schoolId != null) message = "请先登录" else { editing = null; uploading = true }
+            },
                 modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
                 Text(if (importing) "查看导入进度" else "＋ 导入题库")
             }

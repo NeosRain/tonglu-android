@@ -3,6 +3,8 @@ package cn.tonglu.app.ui
 import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
+import cn.tonglu.app.data.school.SchoolInfo
+import cn.tonglu.app.data.school.featureAvailability
 import cn.tonglu.app.data.school.SchoolFeature
 import cn.tonglu.app.data.school.usesLiaodongData
 
@@ -30,6 +32,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal data class ScheduleImportOptions(
+    val pickSchool: (() -> Unit)?, val showJw: Boolean, val showLegacy: Boolean,
+)
+
+internal fun scheduleImportOptions(school: SchoolInfo?, select: () -> Unit): ScheduleImportOptions {
+    val jw = school.featureAvailability(SchoolFeature.JW).canOpen
+    return ScheduleImportOptions(select.takeIf { school == null }, jw, jw && school.usesLiaodongData())
+}
+
 /** 学校入口和文件导入共用预览；仅用户确认后保存，不安装/执行远端适配脚本。 */
 @Composable
 fun ScheduleImportScreen(
@@ -38,6 +49,7 @@ fun ScheduleImportScreen(
     onSaveExternal: (ExternalSchedule, Boolean, (Boolean, String) -> Unit) -> Unit,
     onChildVisibilityChanged: (Boolean) -> Unit = {},
     startWithWakeUp: Boolean = false,
+    startWithScan: Boolean = false,
     session: ScheduleImportSession = remember { ScheduleImportSession() },
     onMetadata: () -> Unit = {},
     onFailure: (String) -> Unit = {},
@@ -47,10 +59,9 @@ fun ScheduleImportScreen(
     val schools = LocalSchoolNavigation.current
     val schoolContext = schools?.school
     val accountSchoolName = schoolContext?.name
-    val showJw = schools?.access(SchoolFeature.JW)?.canOpen != false
-    val showLegacy = showJw && schoolContext.usesLiaodongData()
+    val (pickSchool, showJw, showLegacy) = scheduleImportOptions(schoolContext) { schools?.changeOpen = true }
     val prefs = remember { context.getSharedPreferences("schedule_school", android.content.Context.MODE_PRIVATE) }
-    var route by rememberSaveable { mutableStateOf("home") }
+    var route by rememberSaveable { mutableStateOf(if (startWithScan && showLegacy) "liaodong" else "home") }
     var browserUrl by rememberSaveable { mutableStateOf("") }
     var browserTitle by rememberSaveable { mutableStateOf("") }
     var browserSystem by rememberSaveable { mutableStateOf<String?>(null) }
@@ -76,7 +87,7 @@ fun ScheduleImportScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     LaunchedEffect(parsed) {
-        if (parsed != null) listState.animateScrollToItem(3 + listOf(showJw, showLegacy).count { it })
+        if (parsed != null) listState.animateScrollToItem(3 + listOf(showJw, showLegacy, pickSchool != null).count { it })
     }
     fun parse(text: String, read: (String) -> ExternalSchedule = ExternalScheduleParser::parse) {
         scope.launch {
@@ -160,6 +171,11 @@ fun ScheduleImportScreen(
                         Text("选择适合你的导入方式", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         Text(if (showJw) "课程、周次与作息先预览，再保存。学校登录只在本机网页完成。"
                             else "课程、周次与作息先预览，再保存。", color = AppColors.TextSecondary)
+                    }
+                    if (pickSchool != null) item {
+                        OutlinedCard(onClick = pickSchool, modifier = Modifier.fillMaxWidth()) {
+                            Text("先选择学校，再从教务导入", Modifier.padding(18.dp), fontWeight = FontWeight.SemiBold)
+                        }
                     }
                     if (showLegacy) item {
                         OutlinedCard(onClick = { route = "liaodong" }, modifier = Modifier.fillMaxWidth()) {
@@ -258,10 +274,11 @@ fun ScheduleImportScreen(
         }
         when (route) {
             "liaodong" -> if (showLegacy) ScheduleImportChild(
-                onClose = { route = "home" },
+                onClose = { if (startWithScan) onClose() else route = "home" },
                 hidden = session.hidden,
             ) { requestClose ->
                 LiaodongScheduleImportScreen(
+                    allowBackground = !startWithScan,
                     onClose = requestClose,
                     session = session,
                     onMetadata = onMetadata,

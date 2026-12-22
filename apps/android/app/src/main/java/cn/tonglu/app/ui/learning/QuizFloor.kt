@@ -82,9 +82,11 @@ private data class StudySession(val mode: StudyMode, val saved: SavedBank, val r
 @Composable
 internal fun QuizFloor(
     owner: String, exams: ExamStore, pulled: Boolean, floorState: HomeFloorState,
-    changed: () -> Unit, onLogin: () -> Unit, close: () -> Unit,
+    changed: () -> Unit, close: () -> Unit,
 ) {
     val context = LocalContext.current
+    val access = courseGuestAccess(owner)
+    val schoolId = access.schoolId
     val store = remember(owner) { CourseBankStore(context, owner) }
     val scope = rememberCoroutineScope()
     val motion = rememberOverlayMotionImpl(close, predictive = OverlayMotion.enabledState, selfDrag = false,
@@ -100,28 +102,27 @@ internal fun QuizFloor(
     }
     val upcoming = remember(events, today) { floorExams(events, today) }
     var refresh by remember { mutableIntStateOf(0) }
-    var removing by remember { mutableStateOf<SavedBank?>(null) }
-    var downloads by remember { mutableStateOf(emptyList<SavedBank>()) }
+    var removing by remember(schoolId) { mutableStateOf<SavedBank?>(null) }
+    var downloads by remember(schoolId) { mutableStateOf(emptyList<SavedBank>()) }
     var history by remember { mutableStateOf(emptyList<QuestionAttempt>()) }
     var last by remember { mutableStateOf<LastPractice?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    var picking by remember { mutableStateOf<StudyMode?>(null) }
-    var session by remember { mutableStateOf<StudySession?>(null) }
+    var picking by remember(schoolId) { mutableStateOf<StudyMode?>(null) }
+    var session by remember(schoolId) { mutableStateOf<StudySession?>(null) }
     var browse by remember { mutableStateOf(false) }
     var course by remember { mutableStateOf<String?>(null) }
     var upload by remember { mutableStateOf(false) }
     val loading = remember { mutableStateMapOf<String, Boolean>() }
-    val recommended = remember { mutableStateMapOf<String, CourseBankInfo>() }
+    val recommended = remember(schoolId) { mutableStateMapOf<String, CourseBankInfo>() }
     val signedIn = owner != SessionStore.LOCAL_OWNER
-    var loaded by remember { mutableStateOf(!signedIn) }
+    val readable = signedIn || schoolId != null
+    var loaded by remember { mutableStateOf(!readable) }
 
-    fun openImport() {
-        if (signedIn) upload = true else onLogin()
-    }
+    fun openImport() { upload = true }
 
-    LaunchedEffect(refresh, upcoming) {
+    LaunchedEffect(refresh, upcoming, owner, schoolId) {
         recommended.clear()
-        if (!signedIn) return@LaunchedEffect
+        if (!readable) return@LaunchedEffect
         history = withContext(Dispatchers.IO) { store.practice.attempts() }
         val local = store.downloads()
         last = store.lastPractice
@@ -134,7 +135,7 @@ internal fun QuizFloor(
                 val key = courseKeyOf(name)
                 val cached = local.filter { courseKeyOf(it.info.courseName) == key }
                 val visible = try {
-                    val remote = store.api.courseBanks(store.bearer, name)
+                    val remote = store.api.courseBanks(store.readBearer(schoolId), name, schoolId)
                     topCourseBank(remote)?.let { recommended[key] = it }
                     val ids = remote.mapTo(mutableSetOf()) { it.id }
                     cached.filter { it.info.id in ids || it.info.id.startsWith("local:") }
@@ -155,7 +156,7 @@ internal fun QuizFloor(
         message = null
         scope.launch {
             try {
-                val saved = store.download(row)
+                val saved = store.download(row, schoolId)
                 downloads = downloads.filterNot { it.info.id == row.id } + saved
             } catch (e: Exception) {
                 message = e.courseMessage()
@@ -171,7 +172,7 @@ internal fun QuizFloor(
     val ids = remember(banks) { banks.mapTo(mutableSetOf()) { it.info.id } }
     val stats = remember(history, ids, today) { quizFloorStats(history, ids, today) }
     val progress = last?.available(ids)
-    val emptyAction = floorEmptyAction(signedIn, banks.isNotEmpty())
+    val emptyAction = floorEmptyAction(readable, banks.isNotEmpty())
     val papers = remember(banks, refresh) { banks.mapNotNull { bank -> store.mockExam(bank.info)?.let { bank to it } } }
     val list = rememberLazyListState()
     val exit = motion::requestClose
@@ -220,7 +221,7 @@ internal fun QuizFloor(
         Column(Modifier.fillMaxSize().background(floorGradient)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             FloorTitleRow(back = exit, browse = { browse = true }) {
-                if (signedIn) upload = true else message = "登录并绑定本校后可导入题库"
+                openImport()
             }
             QuizFloorExitList(list, exitState, pulled, isClosing = { motion.isClosing }, exit = exit) {
                 item { FloorStatsRow(if (pulled && (!entered || !loaded)) floorState.overview.stats else stats) }
@@ -232,13 +233,10 @@ internal fun QuizFloor(
                             verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("📚", fontSize = 30.sp)
                             Text("还没有题库", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            FloorLabel(if (signedIn) "按课程下载同学分享的题库" else "登录并绑定本校后，下载同学分享的题库")
-                            FloorAction(emptyAction.title) {
-                                when (emptyAction) {
-                                    FloorEmptyAction.Login -> onLogin()
-                                    FloorEmptyAction.Browse -> openImport()
-                                }
-                            }
+                            if (readable) {
+                                FloorLabel("按课程下载同学分享的题库")
+                                FloorAction(emptyAction.title) { openImport() }
+                            } else GuestBankActions(access)
                         }
                     }
                 }
@@ -331,7 +329,12 @@ internal fun QuizFloor(
             scope.launch { store.removeDownload(bank.info.id); refresh++ }
         }
     }
-    if (upload) CourseUpload(store, "", null, close = { upload = false; refresh++ }, onPracticeChanged = changed, published = {
+    if (upload && !signedIn) CourseBankPage("导入题库", { upload = false; refresh++ }) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+            CourseBankEntry(owner, store.api, null, changed)
+        }
+    }
+    if (upload && signedIn) CourseUpload(store, "", null, close = { upload = false; refresh++ }, onPracticeChanged = changed, published = {
         upload = false
         course = it
     })

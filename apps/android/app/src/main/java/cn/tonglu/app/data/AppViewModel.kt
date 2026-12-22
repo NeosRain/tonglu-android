@@ -525,6 +525,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             mutableLaunchOwner.value = owner
             runCatching {
                 schedule.load(owner)
+                claimGuestBanks(owner)
                 mutableState.update { it.copy(ready = true, session = session, previewMode = session == null) }
                 if (session != null) { refreshAll(); identity.loadCampusIdentity(); schedule.syncProfileFromCloud(); learning.syncReadingFromCloud(); learning.syncPracticeFromCloud(); learning.syncPracticeEvents() }
             }.onFailure { error ->
@@ -532,6 +533,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 mutableState.update { it.copy(ready = true, session = session,
                     error = "本机数据未能载入，原始数据已保留：${error.toFriendlyMessage()}") }
             }
+        }
+    }
+
+    private suspend fun claimGuestBanks(owner: String) {
+        if (owner == SessionStore.LOCAL_OWNER) return
+        try {
+            cn.tonglu.app.data.coursebank.CourseBankStore(getApplication(), owner).claimGuest()
+        } catch (e: java.io.IOException) {
+            android.util.Log.w("CourseBank", "访客题库并入失败，保留未并入的数据", e)
         }
     }
 
@@ -619,6 +629,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 loginStage = "save-session"
                 sessions.signIn(response).also { issuedResponse = null }
             }.onSuccess { session ->
+                claimGuestBanks(ownerKey(session))
                 if (mutableState.value.session?.sessionId != session.sessionId) {
                     community.reset()
                     clubs.reset()

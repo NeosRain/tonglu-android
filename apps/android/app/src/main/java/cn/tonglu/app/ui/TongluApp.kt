@@ -815,6 +815,14 @@ private fun TongluAppContent(
         else scheduleImportSession.hidden = false
         showScheduleImport = true
     }
+    var scanImport by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(schools?.requestScan) {
+        if (schools?.requestScan == true) {
+            schools.requestScan = false
+            scanImport = true
+            openScheduleImport()
+        }
+    }
     val openWakeUpImport: () -> Unit = {
         openScheduleImport()
         startScheduleWithWakeUp = true
@@ -1591,7 +1599,7 @@ private fun TongluAppContent(
     when (val destination = learningTool) {
         ToolDestination.Page.Questions -> key(diaryOwner) {
             QuizFloor(diaryOwner, examStore, pulledQuizFloor, floorState, viewModel.learning::schedulePracticeSync,
-                onLogin = viewModel::openLogin, close = closeLearningTool)
+                close = closeLearningTool)
         }
         ToolDestination.Page.Library, ToolDestination.Page.ResumeReading -> OverlayLayerHost(onClose = closeLearningTool) { requestClose ->
             learningScreen(destination, requestClose)
@@ -1647,12 +1655,14 @@ private fun TongluAppContent(
             }
         }
         OverlayLayerHost(
+            dialog = scanImport,
             backEnabled = !scheduleImportChildOpen && !scheduleImportSession.hidden,
             hidden = scheduleImportSession.hidden,
             onClose = {
                 closeLayer {
                     schedule.reloadLocal()
                     showScheduleImport = false
+                    scanImport = false
                     if (importBoth && jointScheduleSaved) showScoreImport = true else importBoth = false
                 }
             },
@@ -1674,6 +1684,7 @@ private fun TongluAppContent(
                 },
                 onChildVisibilityChanged = { scheduleImportChildOpen = it },
                 startWithWakeUp = startScheduleWithWakeUp,
+                startWithScan = scanImport,
                 onSave = { courses, replace, done ->
                     schedule.importCourses(courses, replace) { ok, message ->
                         if (ok) {

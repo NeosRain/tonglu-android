@@ -412,6 +412,12 @@ class PracticeStore internal constructor(private val root: File, owner: String) 
         return update { current -> (listOf(attempt) + current) to attempt }
     }
 
+    /** 访客并入不能把读取失败当成空历史，否则会提前清掉题库索引。 */
+    internal fun courseAttemptsForClaim(ids: Set<String>) = synchronized(writeLock) {
+        val modes = setOf("course", "mock", "flashcard")
+        loadStrict().filter { it.materialId in ids && it.mode in modes }
+    }
+
     /** 同一张试卷再次打开时沿用作答 ID，整卷只读写一次历史。 */
     internal fun recordExam(rows: List<QuestionAttempt>) = update { current ->
         val existing = current.mapTo(mutableSetOf()) { it.id }

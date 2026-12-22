@@ -27,13 +27,16 @@ data class BankStar(val starred: Boolean, val starCount: Int)
 
 interface CourseBankApi {
     @GET("question-banks/course/courses")
-    suspend fun bankCourses(@Header("Authorization") bearer: String, @Query("q") q: String): List<CourseCount>
+    suspend fun bankCourses(@Header("Authorization") bearer: String?, @Query("q") q: String,
+        @Query("schoolId") schoolId: String? = null): List<CourseCount>
 
     @GET("question-banks/course")
-    suspend fun courseBanks(@Header("Authorization") bearer: String, @Query("course") course: String): List<CourseBankInfo>
+    suspend fun courseBanks(@Header("Authorization") bearer: String?, @Query("course") course: String,
+        @Query("schoolId") schoolId: String? = null): List<CourseBankInfo>
 
     @GET("question-banks/course/{id}/download")
-    suspend fun downloadCourseBank(@Header("Authorization") bearer: String, @Path("id") id: String): ResponseBody
+    suspend fun downloadCourseBank(@Header("Authorization") bearer: String?, @Path("id") id: String,
+        @Query("schoolId") schoolId: String? = null): ResponseBody
 
     @POST("question-banks/course")
     suspend fun publishCourseBank(@Header("Authorization") bearer: String, @Body upload: BankUpload)

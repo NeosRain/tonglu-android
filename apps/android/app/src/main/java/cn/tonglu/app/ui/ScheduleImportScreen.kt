@@ -127,12 +127,15 @@ class ScheduleImportSession {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 internal fun LiaodongScheduleImportScreen(
+    allowBackground: Boolean,
     onClose: () -> Unit,
     session: ScheduleImportSession,
     onMetadata: () -> Unit,
     onFailure: (String) -> Unit,
     onSave: (courses: List<ParsedCourse>, replace: Boolean, done: (Boolean, String) -> Unit) -> Unit,
 ) {
+    val schools = cn.tonglu.app.ui.school.LocalSchoolNavigation.current
+    val scanSchool = remember { schools?.school?.id }
     val appContext = LocalContext.current.applicationContext
     val activity = jwFindActivity(LocalContext.current)
     val activityState = rememberUpdatedState(activity)
@@ -266,10 +269,13 @@ internal fun LiaodongScheduleImportScreen(
 
                 // 离开 SSO = 登录成功
                 if (host.contains(JW_HOST)) {
-                    android.util.Log.d(TAG, "probe JW host=" + host + " href=" + href)
+                    android.util.Log.d(TAG, "probe JW host=" + host)
                     mainHandler.post {
                         if (disposed) return@post
                         if (!autoArmed) {
+                            if (scanSchool != null && isJwUrl(href) && isJwUrl(webView?.url)) {
+                                schools?.recordScan(scanSchool)
+                            }
                             autoArmed = true
                             loginAtMs = SystemClock.uptimeMillis()
                             stage = "fetching"
@@ -428,7 +434,7 @@ internal fun LiaodongScheduleImportScreen(
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        if (loading && !session.hidden) {
+        if (allowBackground && loading && !session.hidden) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("可以先离开，导好会提醒你", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = { session.hidden = true }) { Text("后台导入") }
