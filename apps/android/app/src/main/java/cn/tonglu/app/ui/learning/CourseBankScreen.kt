@@ -145,6 +145,7 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
     var editing by remember { mutableStateOf<SavedBank?>(null) }
     var mine by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<SavedBank?>(null) }
+    var proofing by remember { mutableStateOf<SavedBank?>(null) }
     val jobs by CourseImportJob.states.collectAsState()
     val importing = jobs[owner]?.running == true
 
@@ -226,9 +227,12 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
                         CourseBankCard {
                             Text(saved.info.title + if (saved.info.id.startsWith("local:")) " · 本机" else "", fontWeight = FontWeight.Bold)
                             LinearProgressIndicator(progress = { done.toFloat() / saved.info.count }, modifier = Modifier.fillMaxWidth())
+                            Text("$done / ${saved.info.count} · 正确率 ${stats.total.percent}%")
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("$done / ${saved.info.count} · 正确率 ${stats.total.percent}%", Modifier.weight(1f))
                                 TextButton(onClick = { removing = saved }, enabled = !busy) { Text("删除", color = AppColors.Danger) }
+                                // 导入结果只在内存里；草稿还在就能从这里回去校对和发布（#101）。
+                                if (!importing && store.canReview(saved.info)) TextButton(onClick = { proofing = saved }, enabled = !busy) { Text("校对") }
+                                Spacer(Modifier.weight(1f))
                                 TextButton(onClick = { open(saved, true) }) { Text("总结") }
                                 Button(onClick = { open(saved, false) }) { Text("刷题") }
                             }
@@ -284,6 +288,13 @@ internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: 
         }, report = { reason ->
             detail = null
             runAction { store.api.reportBank(store.bearer, row.id, BankReport(reason)); message = "已提交举报" }
+        })
+    }
+    proofing?.let { saved ->
+        CourseDraftPage(store, saved.info.courseName, null, close = { proofing = null; refresh++ }, published = {
+            proofing = null
+            message = "已提交到「$it」，审核通过后同学可见"
+            refresh++
         })
     }
     removing?.let { saved ->

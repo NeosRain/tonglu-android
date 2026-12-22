@@ -143,6 +143,10 @@ internal class CourseBankStore(context: Context, val owner: String) {
 
     fun draftKey(course: String, id: String?) = if (id == null) "draft:${courseKeyOf(course)}" else "edit:$id"
 
+    /** 导入的课还留着草稿，可以继续校对和发布。已发布或放弃草稿后为 false。 */
+    fun canReview(info: CourseBankInfo) =
+        info.id.startsWith("local:") && preferences.contains(draftKey(info.courseName, null))
+
     fun readDraft(key: String): LocalDraft? =
         preferences.getString(key, null)?.let { gson.fromJson(it, LocalDraft::class.java) }
 

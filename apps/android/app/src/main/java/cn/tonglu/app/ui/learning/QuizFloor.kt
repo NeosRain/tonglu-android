@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui.learning
 
 import android.util.Log
+import android.view.ViewConfiguration
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -12,6 +13,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +37,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +63,7 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -165,17 +171,14 @@ internal fun QuizFloor(
     val papers = remember(banks, refresh) { banks.mapNotNull { bank -> store.mockExam(bank.info)?.let { bank to it } } }
     val list = rememberLazyListState()
     val exit = motion::requestClose
-    val threshold = with(LocalDensity.current) { 96.dp.toPx() }
-    val push = remember(threshold) { FloorExit(threshold) }
-    var shift by remember(push) { mutableFloatStateOf(0f) }
-    var rebound by remember(push) { mutableStateOf<Job?>(null) }
+    val exitState = remember { FloorExitState() }
     val edge = rememberEdgeBackProgressState(motion.edge, holdOnCommit = true)
     val releasePx = remember { floorState.heldFrame?.paperPx ?: 0f }
     var entered by remember { mutableStateOf(false) }
     var interruptedAt by remember { mutableFloatStateOf(0f) }
     SideEffect {
         motion.beforeClose = {
-            rebound?.cancel()
+            exitState.rebound?.cancel()
             if (pulled && !entered) interruptedAt = motion.enterState.value
             true
         }
@@ -192,7 +195,7 @@ internal fun QuizFloor(
         when {
             interruptedAt > 0f -> floorReverse(releasePx, height, interruptedAt, progress)
             !entered -> floorEnter(pulled, releasePx, height, progress)
-            else -> floorReturn(height, maxOf(shift, edge.value * height), 1f - progress)
+            else -> floorReturn(height, maxOf(exitState.shift, edge.value * height), 1f - progress)
         }
     }
     DisposableEffect(floorState, behind) {
@@ -200,59 +203,6 @@ internal fun QuizFloor(
         onDispose {
             floorState.transition = null
             floorState.heldFrame = null
-        }
-    }
-    val exitScroll = remember(list, push, motion) {
-        object : NestedScrollConnection {
-            private fun drag(delta: Float, source: NestedScrollSource): Offset {
-                if (source != NestedScrollSource.UserInput || motion.isClosing) return Offset.Zero
-                val consumed = push.drag(delta, list.canScrollForward)
-                if (consumed != 0f) {
-                    rebound?.cancel()
-                    rebound = null
-                    shift = push.offsetPx
-                }
-                return Offset(0f, consumed)
-            }
-
-            // 下拉先还原页面，只有剩余距离才能滚动列表。
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
-                drag(available.y.coerceAtLeast(0f), source)
-
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-                drag(available.y.coerceAtMost(0f), source)
-
-            override suspend fun onPreFling(available: Velocity): Velocity =
-                if (shift > 0f) Velocity(0f, available.y) else Velocity.Zero
-        }
-    }
-    val exitGesture = Modifier.nestedScroll(exitScroll).pointerInput(push, list, motion) {
-        awaitEachGesture {
-            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            push.start(list.canScrollForward)
-            var cancelled = true
-            try {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    if (event.changes.none { it.pressed }) {
-                        cancelled = event.changes.any { it.isConsumed }
-                        break
-                    }
-                }
-            } finally {
-                val moved = push.offsetPx > 0f
-                val commit = push.release()
-                if (commit && !cancelled) {
-                    // 保留松手帧的位移，首页从这里继续上升。
-                    exit()
-                } else if (moved) {
-                    rebound = scope.launch {
-                        Animatable(shift).animateTo(0f, spring(
-                            dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow,
-                        )) { shift = value }
-                    }
-                }
-            }
         }
     }
     Surface(Modifier.fillMaxSize().zIndex(if (behind) -1f else 0f)
@@ -263,13 +213,12 @@ internal fun QuizFloor(
             translationY = current.floorPx
             alpha = current.floorAlpha
         }, color = floorInk, contentColor = floorColors.textPrimary) {
-        Column(Modifier.fillMaxSize().background(floorGradient).safeDrawingPadding()) {
+        Column(Modifier.fillMaxSize().background(floorGradient)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
             FloorTitleRow(back = exit, browse = { browse = true }) {
                 if (signedIn) upload = true else message = "登录并绑定本校后可导入题库"
             }
-            LazyColumn(Modifier.weight(1f).fillMaxWidth().then(exitGesture), state = list,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+            QuizFloorExitList(list, exitState, pulled, isClosing = { motion.isClosing }, exit = exit) {
                 item { FloorStatsRow(if (pulled && (!entered || !loaded)) floorState.overview.stats else stats) }
                 message?.let { item { Text(it, color = floorColors.textPrimary) } }
                 if (emptyAction != null) item {
@@ -363,11 +312,6 @@ internal fun QuizFloor(
                     }
                 }
             }
-            Column(Modifier.fillMaxWidth().clickable { exit() }.padding(vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.size(44.dp, 4.dp).background(floorColors.textSecondary, RoundedCornerShape(2.dp)))
-                FloorLabel(if (pulled) "上推回到首页" else "上推返回")
-            }
         }
     }
     picking?.let { mode ->
@@ -377,16 +321,20 @@ internal fun QuizFloor(
         }
     }
     if (browse) CourseBankPage("我的题库", { browse = false; refresh++ }) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-            CourseBankEntry(owner, store.api, if (signedIn) store.bearer else null, course) { course = it }
-            banks.forEach { bank ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${bank.info.title} · ${bank.info.count} 题  ›", Modifier.weight(1f)
-                        .clickable { course = bank.info.courseName }.padding(horizontal = 12.dp, vertical = 14.dp),
-                        color = AppColors.AccentInk)
-                    TextButton(onClick = { removing = bank }) { Text("删除", color = AppColors.Danger) }
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // 自己的题库排最前，课表里的课放后面（#101）。
+            if (banks.isNotEmpty()) CourseBankCard {
+                Text("我下载和导入的", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                banks.forEach { bank ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${bank.info.title} · ${bank.info.count} 题  ›", Modifier.weight(1f)
+                            .clickable { course = bank.info.courseName }.padding(vertical = 14.dp))
+                        TextButton(onClick = { removing = bank }) { Text("删除", color = AppColors.Danger) }
+                    }
                 }
             }
+            CourseBankEntry(owner, store.api, if (signedIn) store.bearer else null, course) { course = it }
         }
     }
     removing?.let { bank ->
@@ -407,6 +355,116 @@ internal fun QuizFloor(
             StudyMode.Flash -> FlashcardScreen(store, round.saved, changed, done)
             StudyMode.Exam -> MockExamScreen(store, round.saved, changed, done)
         }
+    }
+}
+
+private fun LazyListState.remainingToBottomPx(): Float {
+    if (!canScrollForward) return 0f
+    val layout = layoutInfo
+    val last = layout.visibleItemsInfo.lastOrNull()
+    if (last == null || last.index != layout.totalItemsCount - 1) return Float.POSITIVE_INFINITY
+    return (last.offset + last.size + layout.afterContentPadding - layout.viewportEndOffset).toFloat()
+}
+
+internal class FloorExitState {
+    var shift by mutableFloatStateOf(0f)
+    var rebound: Job? = null
+}
+
+@Composable
+internal fun ColumnScope.QuizFloorExitList(
+    list: LazyListState, state: FloorExitState, pulled: Boolean,
+    isClosing: () -> Boolean, exit: () -> Unit, content: LazyListScope.() -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val velocityThreshold = ViewConfiguration.get(LocalContext.current).scaledMinimumFlingVelocity * 4f
+    val push = remember(density, velocityThreshold) {
+        with(density) { FloorExit(48.dp.toPx(), velocityThreshold, 24.dp.toPx()) }
+    }
+    val closing by rememberUpdatedState(isClosing)
+    val onExit by rememberUpdatedState(exit)
+
+    fun drag(delta: Float, canScrollForward: Boolean): Float {
+        if (closing()) return 0f
+        val consumed = push.drag(delta, canScrollForward)
+        if (consumed != 0f) {
+            state.rebound?.cancel()
+            state.rebound = null
+            state.shift = push.offsetPx
+        }
+        return consumed
+    }
+
+    val exitScroll = remember(list, push, state) {
+        object : NestedScrollConnection {
+            // 下拉先还原首页，上推只接列表滚到底后的余量。
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset =
+                if (source == NestedScrollSource.UserInput && available.y > 0f)
+                    Offset(0f, drag(available.y, list.canScrollForward)) else Offset.Zero
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+                if (source == NestedScrollSource.UserInput && available.y < 0f)
+                    Offset(0f, drag(available.y, list.canScrollForward)) else Offset.Zero
+
+            override suspend fun onPreFling(available: Velocity): Velocity =
+                if (state.shift > 0f) Velocity(0f, available.y) else Velocity.Zero
+        }
+    }
+
+    fun Modifier.exitGesture(fromBar: Boolean) = pointerInput(push, list, state, fromBar) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val tracker = VelocityTracker()
+            tracker.addPointerInputChange(down)
+            push.start(if (fromBar) 0f else list.remainingToBottomPx())
+            var dragging = false
+            var cancelled = true
+            try {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+                    if (change.isConsumed) break
+                    tracker.addPointerInputChange(change)
+                    if (!change.pressed) {
+                        cancelled = false
+                        break
+                    }
+                    if (fromBar) {
+                        // 越过触摸容差后接管点击，并把起推的那段距离一起交给首页。
+                        val origin = if (dragging) change.previousPosition else down.position
+                        val delta = change.position.y - origin.y
+                        if (!dragging && abs(delta) <= viewConfiguration.touchSlop) continue
+                        dragging = true
+                        change.consume()
+                        drag(delta, canScrollForward = false)
+                    }
+                }
+            } finally {
+                val moved = push.offsetPx > 0f
+                val velocityY = if (moved && !cancelled) tracker.calculateVelocity().y else 0f
+                val commit = push.release(velocityY)
+                if (commit && !cancelled && !closing()) {
+                    // 保留松手帧的位移，首页从这里继续上升。
+                    onExit()
+                } else if (moved && !closing()) {
+                    state.rebound = scope.launch {
+                        Animatable(state.shift).animateTo(0f, spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium,
+                        )) { state.shift = value }
+                    }
+                }
+            }
+        }
+    }
+    LazyColumn(Modifier.weight(1f).fillMaxWidth().nestedScroll(exitScroll).exitGesture(fromBar = false),
+        state = list, verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), content = content)
+    Column(Modifier.fillMaxWidth().exitGesture(fromBar = true).clickable(onClick = exit)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+        .heightIn(min = 56.dp).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Box(Modifier.size(44.dp, 4.dp).background(floorColors.textSecondary, RoundedCornerShape(2.dp)))
+        FloorLabel(if (pulled) "上推回到首页" else "上推返回")
     }
 }
 

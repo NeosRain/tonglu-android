@@ -81,6 +81,7 @@ import cn.tonglu.app.ui.glass.appSurface
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import cn.tonglu.app.ui.glass.topEdgeFade
 import cn.tonglu.app.ui.launchOrigin
+import cn.tonglu.app.ui.nav.settleOnRelease
 import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.profile.LocalOpenPublicProfile
 import com.kyant.backdrop.backdrops.LayerBackdrop
@@ -228,6 +229,7 @@ internal fun CommunityHome(
                 HorizontalPager(
                     state = pager,
                     modifier = Modifier.fillMaxSize().nestedScroll(fabScroll).topEdgeFade(top)
+                        .settleOnRelease(pager)
                         .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
                         .background(AppColors.Canvas),
                     key = { communityFeedTabs[it].savedValue },

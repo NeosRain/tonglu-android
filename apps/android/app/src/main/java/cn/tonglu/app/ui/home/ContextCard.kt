@@ -141,7 +141,10 @@ internal fun ContextCard(pages: List<ContextPage>, mapAvailable: Boolean, onOpen
     key(pages.first().kind, pages.first().title) {
         val pager = rememberPagerState { pages.size }
         AppSurface(Modifier.fillMaxWidth()) {
-            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), beyondViewportPageCount = pages.lastIndex) { index ->
+            HorizontalPager(
+                state = pager, modifier = Modifier.fillMaxWidth(),
+                beyondViewportPageCount = pages.lastIndex, userScrollEnabled = pages.size > 1,
+            ) { index ->
                 ContextPanel(pages[index], index, pages.size, mapAvailable, onOpen)
             }
         }

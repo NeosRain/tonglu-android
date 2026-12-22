@@ -9,7 +9,7 @@ internal fun floorEnter(pulled: Boolean, releasePx: Float, heightPx: Float, prog
         FloorTransition(0f, heightPx * (progress - 1f), 1f)
     }
 
-// shiftPx 已由 FloorExit 按半速换算。松手从这一帧续播，不再扣一次手指距离。
+// shiftPx 是首页跟手上移的实际距离。松手从这一帧继续上升。
 internal fun floorReturn(heightPx: Float, shiftPx: Float, progress: Float): FloorTransition =
     FloorTransition((heightPx - shiftPx).coerceAtLeast(0f) * (1f - progress), 0f, 1f)
 

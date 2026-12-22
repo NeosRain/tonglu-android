@@ -11,27 +11,35 @@ import cn.tonglu.app.data.listening.QuestionAttempt
 internal data class FloorExam(val course: String, val days: Int, val time: String? = null)
 internal data class FloorStats(val wrong: Int, val streak: Int, val weekly: String)
 
-internal class FloorExit(private val thresholdPx: Float) {
+internal class FloorExit(
+    private val thresholdPx: Float,
+    private val velocityThreshold: Float,
+    private val bottomTolerancePx: Float,
+) {
     private var eligible = false
     var offsetPx = 0f
         private set
 
-    fun start(canScrollForward: Boolean) {
-        eligible = !canScrollForward
+    fun start(remainingPx: Float) {
+        eligible = remainingPx < bottomTolerancePx
         offsetPx = 0f
     }
 
-    // 返回给嵌套滚动的是手指距离，页面只移动一半。
     fun drag(remainingY: Float, canScrollForward: Boolean): Float {
         if (!eligible || canScrollForward) return 0f
-        val consumed = remainingY.coerceAtMost(offsetPx * 2f)
-        offsetPx -= consumed * .5f
+        val consumed = remainingY.coerceAtMost(offsetPx)
+        offsetPx -= consumed
         if (remainingY > 0f && offsetPx == 0f) eligible = false
         return consumed
     }
 
-    fun release(): Boolean {
-        val exit = offsetPx > thresholdPx
+    fun release(velocityY: Float = 0f): Boolean {
+        val exit = when {
+            offsetPx == 0f -> false
+            velocityY < -velocityThreshold -> true
+            velocityY > velocityThreshold -> false
+            else -> offsetPx > thresholdPx
+        }
         eligible = false
         offsetPx = 0f
         return exit

@@ -65,12 +65,12 @@ internal data class ProfileActivityPost(
 internal class ProfileActivityState {
     var posts by mutableStateOf(emptyList<ProfileActivityPost>())
     var cursor by mutableStateOf<String?>(null)
-    var loading by mutableStateOf(true)
+    var loading by mutableStateOf(false)
     var loadError by mutableStateOf<String?>(null)
     var deleting by mutableStateOf(false)
     var request by mutableIntStateOf(0)
     var handledRequest = 0
-    var loadedRevision: Int? = null
+    var loadedRevision by mutableStateOf<Int?>(null)
 }
 
 private fun PersonalPostDto.toActivityPost(time: String?): ProfileActivityPost {
@@ -83,24 +83,39 @@ private fun PersonalPostDto.toActivityPost(time: String?): ProfileActivityPost {
 @Composable
 internal fun rememberProfileActivity(
     viewModel: AppViewModel, session: LocalSession, active: Boolean, kind: ProfileActivityKind, revision: Int,
+): ProfileActivityState = rememberProfileActivity(session.sessionId, active, kind, revision) { cursor ->
+    viewModel.communityAuthorized(session.sessionId) { bearer ->
+        when (kind) {
+            ProfileActivityKind.History -> postHistory(bearer, cursor).let { page ->
+                page.items.map { it.toActivityPost(it.viewedAt) } to page.nextCursor
+            }
+            ProfileActivityKind.Likes -> myLikedPosts(bearer).map { it.toActivityPost(it.likedAt) } to null
+        }
+    }
+}
+
+@Composable
+internal fun rememberProfileActivity(
+    sessionId: String, active: Boolean, kind: ProfileActivityKind, revision: Int,
+    loadPage: suspend (String?) -> Pair<List<ProfileActivityPost>, String?>,
 ): ProfileActivityState {
-    val list = remember(session.sessionId, kind, active) { ProfileActivityState() }
+    val list = remember(sessionId, kind) { ProfileActivityState() }
     LaunchedEffect(list, active, revision, list.request, list.deleting) {
-        if (!active || list.deleting) return@LaunchedEffect
+        if (!active) {
+            // 保留旧列表，回来时即使版本没变也从第一页刷新。
+            list.loadedRevision = null
+            return@LaunchedEffect
+        }
+        if (list.deleting) return@LaunchedEffect
         val refresh = list.loadedRevision != revision
         val request = list.request
         if (!refresh && list.handledRequest == request) return@LaunchedEffect
         list.loading = true
         list.loadError = null
-        val result = communityResult {
-            viewModel.communityAuthorized(session.sessionId) { bearer ->
-                when (kind) {
-                    ProfileActivityKind.History -> postHistory(bearer, list.cursor.takeUnless { refresh }).let { page ->
-                        page.items.map { it.toActivityPost(it.viewedAt) } to page.nextCursor
-                    }
-                    ProfileActivityKind.Likes -> myLikedPosts(bearer).map { it.toActivityPost(it.likedAt) } to null
-                }
-            }
+        val result = try {
+            communityResult { loadPage(list.cursor.takeUnless { refresh }) }
+        } finally {
+            list.loading = false
         }
         result.onSuccess { (posts, nextCursor) ->
             list.posts = if (refresh) posts else (list.posts + posts).distinctBy { it.id }
@@ -108,7 +123,6 @@ internal fun rememberProfileActivity(
             list.loadedRevision = revision
         }.onFailure { list.loadError = communityErrorMessage(it, "${kind.label}加载失败") }
         list.handledRequest = request
-        list.loading = false
     }
     return list
 }
@@ -125,7 +139,7 @@ internal fun ProfileHistoryCard(
         if (list.posts.isEmpty()) {
             if (list.loading || list.loadError != null) {
                 CommunityStatus(busy = list.loading, error = list.loadError) { list.request++ }
-            } else {
+            } else if (list.loadedRevision != null) {
                 Text(ProfileActivityKind.History.empty, color = AppColors.TextSecondary,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
@@ -172,10 +186,11 @@ internal fun ProfileActivityPage(
                     ProfileActivityRow(post, onOpenPost, remove)
                 }
             }
-            if (list.loading || list.loadError != null || list.cursor != null || list.posts.isEmpty()) {
+            val empty = list.posts.isEmpty() && list.loadedRevision != null
+            if (list.loading || list.loadError != null || list.cursor != null || empty) {
                 item("profile-activity-status") {
                     CommunityStatus(busy = list.loading, error = list.loadError,
-                        empty = kind.empty.takeIf { list.posts.isEmpty() }, more = list.cursor != null) {
+                        empty = kind.empty.takeIf { empty }, more = list.cursor != null) {
                         if (!list.deleting) list.request++
                     }
                 }

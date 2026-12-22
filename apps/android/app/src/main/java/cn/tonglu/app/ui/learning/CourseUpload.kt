@@ -43,7 +43,7 @@ internal fun CourseUpload(store: CourseBankStore, course: String, editing: Saved
 }
 
 @Composable
-private fun CourseDraftPage(store: CourseBankStore, course: String, editing: SavedBank?,
+internal fun CourseDraftPage(store: CourseBankStore, course: String, editing: SavedBank?,
                             close: () -> Unit, published: (String) -> Unit) {
     val key = store.draftKey(course, editing?.info?.id)
     val scope = rememberCoroutineScope()

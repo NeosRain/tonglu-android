@@ -43,6 +43,7 @@ import cn.tonglu.app.ui.home.homeCommunityHighlights
 import cn.tonglu.app.ui.learning.CourseNotesPicker
 import cn.tonglu.app.ui.nav.MainTab
 import cn.tonglu.app.ui.nav.restoreMainTab
+import cn.tonglu.app.ui.nav.settleOnRelease
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.diary.DiaryOpenRequest
 import cn.tonglu.app.data.diary.DiaryReminderKind
@@ -1135,6 +1136,7 @@ private fun TongluAppContent(
             ) {
                 androidx.compose.runtime.key(tabs) {
                 HorizontalPager(state = mainPager, modifier = Modifier.weight(1f).fillMaxWidth()
+                    .settleOnRelease(mainPager)
                     .then(if (useLiquidTabs || useGlassNav) Modifier.layerBackdrop(viewportBackdrop) else Modifier),
                     userScrollEnabled = !communityInDetail && !editingHomeWidgets && !homeWidgetShopOpen,
                     beyondViewportPageCount = BEYOND_PAGES, key = { tabs[it] }) { page ->

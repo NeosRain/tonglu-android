@@ -76,4 +76,14 @@ class CourseImportJobTest {
         store.renameLocal("计量", "遥感")
         assertEquals("local:计量", store.downloads("遥感").single().info.id)
     }
+
+    @Test fun `重启后导入的课仍能校对直到放弃草稿`() = runBlocking {
+        // 场景：导入遥感后重启 App（重新建 store），本机题库仍可校对；放弃草稿后不再显示校对入口（issue #101）
+        run(mapOf("遥感.txt" to "遥感题目")) { judge }
+        val reopened = CourseBankStore(ApplicationProvider.getApplicationContext(), "u1")
+        val info = reopened.downloads("遥感").single().info
+        assertEquals(true, reopened.canReview(info))
+        reopened.discardDraft(reopened.draftKey("遥感", null))
+        assertEquals(false, reopened.canReview(info))
+    }
 }
