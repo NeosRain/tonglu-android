@@ -5,8 +5,8 @@ import cn.tonglu.app.ui.glass.GlassTopBar
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -25,9 +25,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -40,6 +47,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import cn.tonglu.app.R
 import cn.tonglu.app.data.*
 import cn.tonglu.app.ui.components.BackButton
@@ -201,43 +209,53 @@ internal fun EmailLoginScreen(
         val bytes = Base64.decode(captcha?.image?.substringAfter(',') ?: "", Base64.DEFAULT)
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
     }.getOrNull() }
+    val dark = AppTheme.darkState
+    val green = AppPalette.WeChat.colors(dark).accent
+    val fieldFill = if (dark) AppColors.ChipIdle else AppColors.SurfaceOpaque
+    val linkColors = ButtonDefaults.textButtonColors(contentColor = AppColors.AccentInk)
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding().imePadding(),
+        Modifier.fillMaxSize().loginBackdrop(green, dark).safeDrawingPadding().imePadding(),
     ) {
+        val wide = maxWidth >= 600.dp
         val viewportHeight = maxHeight
         Column(
-            Modifier.align(Alignment.TopCenter).widthIn(max = 440.dp).fillMaxWidth()
-                .verticalScroll(scroll).heightIn(min = viewportHeight).padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            Modifier.fillMaxWidth().verticalScroll(scroll).heightIn(min = viewportHeight),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            GlassTopBar(horizontalArrangement = Arrangement.SpaceBetween) {
+            GlassTopBar(
+                modifier = Modifier.padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                containerColor = Color.Transparent,
+            ) {
                 BackButton(onClick = { back() }, enabled = !state.busy && !sending, contentDescription = if (register) "返回登录" else "返回")
-                TextButton(onClick = onPreview, enabled = !state.busy && !sending) { Text("暂不登录") }
+                TextButton(onClick = onPreview, enabled = !state.busy && !sending, colors = linkColors) { Text("暂不登录") }
             }
-            Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-                Box(
-                    Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(AppColors.SurfaceOpaque),
-                    contentAlignment = Alignment.Center,
+            if (wide) Spacer(Modifier.weight(1f))
+            LoginPanels(wide) { cardModifier ->
+                val shape = RoundedCornerShape(24.dp)
+                val shadow = green.copy(alpha = .24f)
+                Surface(
+                    modifier = cardModifier.testTag("EmailLoginCard")
+                        .shadow(10.dp, shape, clip = false, ambientColor = shadow, spotColor = shadow),
+                    shape = shape, color = AppColors.SurfaceOpaque.copy(alpha = .72f),
+                    contentColor = AppColors.TextPrimary,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = if (dark) .14f else 1f)),
                 ) {
-                    // 启动器前景自带安全区；放大已有素材，避免在页面里显示成很小的头像。
-                    Image(painterResource(R.drawable.ic_launcher_portrait), contentDescription = null,
-                        modifier = Modifier.requiredSize(112.dp))
-                }
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    if (register) "创建账号" else "欢迎回来",
-                    style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    if (register) "普通邮箱即可，校园认证可稍后完成" else "让学习和生活，轻松一点",
-                    style = MaterialTheme.typography.bodyMedium, color = AppColors.TextSecondary,
-                )
-                Spacer(Modifier.height(28.dp))
-                Surface(shape = RoundedCornerShape(28.dp), color = AppColors.SurfaceOpaque) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        Modifier.padding(horizontal = if (wide) 22.dp else 18.dp).padding(top = 22.dp, bottom = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            if (register) "创建账号" else "欢迎回来",
+                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
+                        )
+                        if (register) Text(
+                            "普通邮箱即可，校园认证可稍后完成",
+                            style = MaterialTheme.typography.bodyMedium, color = AppColors.TextSecondary,
+                        )
                         AppTextField(
                             email, { email = it.trim(); edited() },
+                            fill = fieldFill,
                             label = { Text(if (register) "邮箱" else "账号") },
                             placeholder = { Text(if (register) "输入常用邮箱" else "用户名 / 邮箱 / ID") },
                             singleLine = true, enabled = !state.busy && !sending,
@@ -252,6 +270,7 @@ internal fun EmailLoginScreen(
                         if (register) {
                             AppTextField(
                                 newUsername, { newUsername = it.take(UsernamePolicy.MAX); edited() },
+                                fill = fieldFill,
                                 label = { Text("用户名") },
                                 placeholder = { Text("${UsernamePolicy.MIN}–${UsernamePolicy.MAX} 位字母、数字或下划线") },
                                 singleLine = true, enabled = !state.busy && !sending,
@@ -269,6 +288,7 @@ internal fun EmailLoginScreen(
                         }
                         AppTextField(
                             password, { password = it; edited() },
+                            fill = fieldFill,
                             label = { Text(if (register) "密码（至少 8 位）" else "密码") },
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
@@ -288,16 +308,6 @@ internal fun EmailLoginScreen(
                             ),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        if (!register) TextButton(
-                            enabled = !state.busy,
-                            onClick = {
-                                focus.clearFocus()
-                                keyboard?.hide()
-                                resetOrigin = forgotSource.capture()
-                                showReset = true
-                            },
-                            modifier = Modifier.align(Alignment.End).launchOrigin(forgotSource),
-                        ) { Text("忘记密码？") }
                         if (register) {
                             TextButton(onClick = {
                                 if (showNickname) name = ""
@@ -308,6 +318,7 @@ internal fun EmailLoginScreen(
                             }
                             if (showNickname) AppTextField(
                                 name, { name = it.take(24); edited() }, label = { Text("昵称（2–24 字）") },
+                                fill = fieldFill,
                                 singleLine = true, enabled = !state.busy && !sending,
                                 isError = name.isNotBlank() && name.trim().length < 2,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -319,6 +330,7 @@ internal fun EmailLoginScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 AppTextField(
                                     answer, { answer = it.take(4); edited() }, label = { Text("图形验证码") },
+                                    fill = fieldFill,
                                     singleLine = true, enabled = !state.busy && !sending,
                                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
                                     keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }),
@@ -342,6 +354,7 @@ internal fun EmailLoginScreen(
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 AppTextField(
                                     code, { code = it.filter(Char::isDigit).take(6); edited() }, label = { Text("邮箱验证码") },
+                                    fill = fieldFill,
                                     singleLine = true, enabled = !state.busy && !sending,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -389,7 +402,12 @@ internal fun EmailLoginScreen(
                         }
                         Button(
                             onClick = { submit() }, enabled = canSubmit,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(50),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AppColors.Accent, contentColor = AppColors.OnAccent,
+                                disabledContainerColor = AppColors.Accent.copy(alpha = .76f),
+                                disabledContentColor = AppColors.OnAccent,
+                            ),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         ) {
                             if (state.busy) {
@@ -399,13 +417,29 @@ internal fun EmailLoginScreen(
                             Text(if (state.busy) "正在处理…" else if (register) "注册并登录" else "登录",
                                 style = MaterialTheme.typography.titleMedium)
                         }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (register) Arrangement.Center else Arrangement.SpaceBetween,
+                        ) {
+                            if (!register) TextButton(
+                                enabled = !state.busy,
+                                colors = linkColors,
+                                onClick = {
+                                    focus.clearFocus()
+                                    keyboard?.hide()
+                                    resetOrigin = forgotSource.capture()
+                                    showReset = true
+                                },
+                                modifier = Modifier.launchOrigin(forgotSource),
+                            ) { Text("忘记密码") }
+                            TextButton(onClick = { switchMode() }, enabled = !state.busy && !sending, colors = linkColors) {
+                                Text(if (register) "已有账号？登录" else "注册")
+                            }
+                        }
                     }
                 }
-                TextButton(
-                    onClick = { switchMode() }, enabled = !state.busy && !sending,
-                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp),
-                ) { Text(if (register) "已有账号？登录" else "没有账号？注册") }
             }
+            Spacer(Modifier.weight(1f))
             if (!register) LegalDocumentLinks(Modifier.padding(top = 8.dp, bottom = 16.dp))
         }
     }
@@ -424,6 +458,69 @@ internal fun EmailLoginScreen(
         },
         onClose = { showReset = false; resetOrigin = null },
     )
+}
+
+private fun Modifier.loginBackdrop(green: Color, dark: Boolean): Modifier {
+    val canvas = AppColors.CanvasOpaque
+    val gradient = Brush.linearGradient(
+        if (dark) listOf(green.copy(alpha = .13f).compositeOver(canvas), canvas)
+        else listOf(Color(0xFFDDF5E6), Color(0xFFF7F4EC)),
+    )
+    return drawBehind {
+        drawRect(gradient)
+        val radius = (size.minDimension * .24f).coerceAtMost(168.dp.toPx())
+        drawCircle(green.copy(alpha = .09f), radius, Offset(radius * .48f, radius * .32f))
+        drawCircle(green.copy(alpha = .07f), radius * .8f, Offset(size.width - radius * .45f, size.height - radius * .22f))
+    }
+}
+
+@Composable
+private fun LoginPanels(wide: Boolean, card: @Composable (Modifier) -> Unit) {
+    if (wide) {
+        Row(
+            Modifier.widthIn(max = 960.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(.44f).padding(start = 16.dp)) {
+                LoginIcon(Modifier.size(84.dp))
+                Spacer(Modifier.height(20.dp))
+                LoginName(wide = true)
+            }
+            card(Modifier.weight(.56f))
+        }
+    } else {
+        Column(
+            Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(26.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                LoginIcon(Modifier.size(56.dp))
+                LoginName(wide = false)
+            }
+            card(Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun LoginIcon(modifier: Modifier) {
+    val icon = R.drawable.ic_launcher_portrait
+    Image(painterResource(icon), contentDescription = null, modifier = modifier.testTag("LoginIcon:$icon"))
+}
+
+@Composable
+private fun LoginName(wide: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 2.dp)) {
+        Text(
+            AppBrand.CHINESE_NAME, color = AppColors.TextPrimary, fontWeight = FontWeight.Bold,
+            fontSize = if (wide) 32.sp else 22.sp, lineHeight = if (wide) 40.sp else 28.sp,
+        )
+        Text(
+            AppBrand.LOGIN_SLOGAN, color = AppColors.TextSecondary,
+            style = if (wide) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium,
+        )
+    }
 }
 
 /**

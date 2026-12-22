@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "8a6c8cfe22a6eabcc81a67c95c0f1937ed96c0be",
+  "sourceCommit": "d68e7d5871bdc5ab8a70f0d0dc99ff003e5ddaa0",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26761,
-      "sha256": "4a2ac6084728468d368448b482d1e26f77a20a2c5423e5c77502d0e8d6a9e1c9"
+      "sha256": "3b80d605506e2020bfbf66257f3de8de0230a79f1c030b5b767ce5f61bab3845"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -401,8 +401,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/AppBrand.kt",
-      "bytes": 644,
-      "sha256": "db9158f20ccbcffc8bc29f32ed149a915ad3d9777bbf69ebb4ff9df9af739786"
+      "bytes": 710,
+      "sha256": "f1205c3ce4adae4367f9f305986efea5d54631712dc23b49f982197b1fcd4f50"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/AppViewModel.kt",
@@ -561,8 +561,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/AiQuestionDraft.kt",
-      "bytes": 12075,
-      "sha256": "11418d466a87d81b4d0fb5fc55f9fefd2c83a0583650a5d5eefc41518306d009"
+      "bytes": 12103,
+      "sha256": "244d183efddb15c39e5f08e522734402d5414cb0909a60ba209c5b346d1dd013"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/CourseAnswers.kt",
@@ -1806,8 +1806,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/components/AppTextField.kt",
-      "bytes": 4214,
-      "sha256": "95fac2a20a0f25cabe7cb8ecd650ec13d827fe9cae5c24eddb4b760c43351025"
+      "bytes": 4218,
+      "sha256": "ab376e48658116972fc04d1021c5a6ebc6869133884b93ce8481238aaf28870f"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/components/BackButton.kt",
@@ -1861,8 +1861,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/EmailLoginScreen.kt",
-      "bytes": 28988,
-      "sha256": "9954df3b45b8028b11e4d8aee515e917c8266ca71c478aae32427880f3833db6"
+      "bytes": 33303,
+      "sha256": "9a0f1ec9401a433ebd87aff72d7a21d23b199b4f4dd042982252231953093198"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/english/books/BookArticleScreen.kt",
@@ -3566,8 +3566,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/AiQuestionDraftTest.kt",
-      "bytes": 11647,
-      "sha256": "e8d571c3546668ab846023ec8f37742a864a5691bdf698bd0c2c41ad10ab0ba0"
+      "bytes": 12685,
+      "sha256": "83a4fc23559ef9f01d52ff6b401a2853ec86cc21bc4ad70c55afb91fcffb0988"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/CourseArchiveTest.kt",
@@ -4278,6 +4278,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ContainerEnterTimelineTest.kt",
       "bytes": 3942,
       "sha256": "b731380f03e05a294da20b040d9bbcf487488a6ddab7cf3d991512afca632cac"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/EmailLoginLayoutTest.kt",
+      "bytes": 3474,
+      "sha256": "08297b7ef96e7b2bd5475ae83906e66f5101dc6a12ba3460104aa4d094db4e50"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/english/contextword/ContextWordRulesTest.kt",

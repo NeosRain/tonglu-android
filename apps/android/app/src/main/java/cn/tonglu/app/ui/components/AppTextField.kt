@@ -38,11 +38,11 @@ internal fun AppTextField(
     singleLine: Boolean = false,
     maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
     minLines: Int = 1,
+    fill: Color = AppColors.ChipIdle,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val shape = RoundedCornerShape(14.dp)
-    val fill = AppColors.ChipIdle
     val field: @Composable (Modifier) -> Unit = { fieldModifier ->
         TextField(
             value = value, onValueChange = onValueChange,

@@ -186,4 +186,18 @@ class AiQuestionDraftTest {
         assertEquals(listOf("第 2–2 题识别失败"), result.failures.map { it.message })
         assertEquals("AI 返回的内容不是题目格式", result.failures.single().reason)
     }
+
+    @Test fun `批内校验不过也拆开只丢坏题`() = runTest {
+        // 场景：区域分析第 31–60 题整页回复 JSON 合法但某题缺题干、或回复前带一句说明，校验不过；拆开后只丢那一题（issue #096）
+        val result = AiQuestionDraft.generate(listOf("资料")) { message ->
+            if ("整理目录" in message) outline(4) else {
+                val (a, b) = Regex("""只输出目录第 (\d+)–(\d+) 题""").find(message.substringAfterLast('\n'))!!.destructured
+                val range = a.toInt()..b.toInt()
+                if (3 in range) "好的，以下是题目：" + page(range).replace("\"format\":2", "\"format\":1") else page(range)
+            }
+        }
+        assertEquals(listOf("题干1", "题干2", "题干4"), result.drafts.map { it.question.prompt })
+        assertEquals(listOf("第 3–3 题识别失败"), result.failures.map { it.message })
+        assertEquals("AI 返回的内容不是题目格式", result.failures.single().reason)
+    }
 }
