@@ -173,4 +173,17 @@ class AiQuestionDraftTest {
         assertEquals(listOf("第 2–2 题识别失败"), result.failures.map { it.message })
         assertEquals("AI 输出太长被截断，这题请手动补", result.failures.single().reason)
     }
+
+    @Test fun `批内一题转义非法时拆开只丢这一题`() = runTest {
+        // 场景：计量地理学第 2 题公式里带了未转义的反斜杠，整页 JSON 外形完整却解析失败；拆开后只丢这一题，原因写格式不对（issue #085）
+        val result = AiQuestionDraft.generate(listOf("资料")) { message ->
+            if ("整理目录" in message) outline(4) else {
+                val (a, b) = Regex("""只输出目录第 (\d+)–(\d+) 题""").find(message.substringAfterLast('\n'))!!.destructured
+                page(a.toInt()..b.toInt()).replace("题干2\"", "题干2\\q\"")
+            }
+        }
+        assertEquals(listOf("题干1", "题干3", "题干4"), result.drafts.map { it.question.prompt })
+        assertEquals(listOf("第 2–2 题识别失败"), result.failures.map { it.message })
+        assertEquals("AI 返回的内容不是题目格式", result.failures.single().reason)
+    }
 }

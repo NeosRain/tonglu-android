@@ -165,7 +165,7 @@ object AiQuestionDraft {
         suspend fun page(start: Int, heads: List<String>) {
             val range = "$start–${start + heads.lastIndex}"
             progress("AI 正在出第 $range 题 / 共 ${directory.heads.size} 题")
-            var truncated = false
+            var broken: String? = null
             request("第 $range 题识别失败") {
                 val list = JSONArray()
                 heads.forEachIndexed { j, head -> list.put(JSONObject().put("n", start + j).put("head", head)) }
@@ -173,10 +173,10 @@ object AiQuestionDraft {
                 val parsed = try {
                     parseChunk(reply)
                 } catch (e: JSONException) {
-                    // 以 { 开头却没收尾才算截断；整段不是 JSON 仍按格式错误记。
+                    // JSON 外形的回复坏了（没收尾=截断，收了尾=某题转义非法）就拆开重出；整段不是 JSON 仍按格式错误记（#083 #085）。
                     val text = body(reply)
-                    if (!text.startsWith("{") || text.endsWith("}")) throw e
-                    truncated = true
+                    if (!text.startsWith("{")) throw e
+                    broken = if (text.endsWith("}")) "AI 返回的内容不是题目格式" else "AI 输出太长被截断，这题请手动补"
                     return@request
                 }
                 require(parsed.materials.distinctBy { it.id }.size == parsed.materials.size)
@@ -194,9 +194,9 @@ object AiQuestionDraft {
                         materialId = q.materialId?.let { id -> mapping[id] ?: "missing_$start" }), ids)
                 }
             }
-            if (!truncated) return
+            val reason = broken ?: return
             if (heads.size == 1) {
-                failures += DraftFailure("第 $range 题识别失败", "AI 输出太长被截断，这题请手动补")
+                failures += DraftFailure("第 $range 题识别失败", reason)
                 return
             }
             val half = (heads.size + 1) / 2
