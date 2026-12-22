@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
@@ -222,6 +223,7 @@ internal fun MainTopBar(
     contentPadding: Dp = 12.dp,
     progress: Float = 1f,
     actions: @Composable RowScope.() -> Unit = {},
+    below: (@Composable () -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     Box(modifier.fillMaxWidth()) {
@@ -233,11 +235,14 @@ internal fun MainTopBar(
                 }
             Box(Modifier.matchParentSize().graphicsLayer { alpha = progress }.then(background))
         }
-        Row(Modifier.fillMaxWidth().padding(top = topInset).height(MainTopBarHeight)
-            .padding(horizontal = contentPadding), verticalAlignment = Alignment.CenterVertically) {
-            content()
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically, content = actions)
+        Column {
+            Row(Modifier.fillMaxWidth().padding(top = topInset).height(MainTopBarHeight)
+                .padding(horizontal = contentPadding), verticalAlignment = Alignment.CenterVertically) {
+                content()
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically, content = actions)
+            }
+            below?.invoke()
         }
     }
 }

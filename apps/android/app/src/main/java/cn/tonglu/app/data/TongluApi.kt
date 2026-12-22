@@ -49,7 +49,7 @@ interface TongluApi : BooksApi, CourseBankApi {
     ): GlobalSearchResponse
 
     @GET("community/quickchat")
-    suspend fun quickChat(@Header("Authorization") bearer: String): QuickChatFeed
+    suspend fun quickChat(@Header("Authorization") bearer: String, @Query("limit") limit: Int): QuickChatFeed
 
     @POST("community/quickchat")
     suspend fun publishQuickChat(@Header("Authorization") bearer: String, @Body body: QuickChatRequest): QuickChatReceipt

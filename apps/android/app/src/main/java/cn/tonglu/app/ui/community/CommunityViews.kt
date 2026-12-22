@@ -179,7 +179,7 @@ internal fun CommunityGrid(
     gridState: LazyGridState = rememberLazyGridState(),
     fixedColumns: Int? = null,
     modifier: Modifier = Modifier,
-    sidePadding: Dp = 14.dp,
+    sidePadding: Dp = CommunityPostCardGap,
     itemSpacing: Dp = 8.dp,
     content: LazyGridScope.() -> Unit,
 ) {

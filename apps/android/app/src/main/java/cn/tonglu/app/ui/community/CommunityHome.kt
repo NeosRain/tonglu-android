@@ -16,8 +16,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.saveable.rememberSaveable
 import cn.tonglu.app.data.school.CommunityScope
 import cn.tonglu.app.data.school.defaultCommunityScope
-import androidx.compose.ui.platform.testTag
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.school.SchoolVisitorBanner
 
@@ -38,7 +36,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -47,8 +44,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalConfiguration
 import kotlin.math.roundToInt
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -68,11 +63,10 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.PullRefreshQuote
-import cn.tonglu.app.ui.SearchField
-import cn.tonglu.app.ui.glass.MainTopBar
-import cn.tonglu.app.ui.glass.MainTopBarAction
+import cn.tonglu.app.ui.glass.MainSearchBar
+import cn.tonglu.app.ui.glass.MainSearchMode
+import cn.tonglu.app.ui.glass.SearchScopeButton
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.Search
 import cn.tonglu.app.ui.UserAvatar
 import cn.tonglu.app.ui.glass.AppSurfaceCapsule
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
@@ -108,7 +102,14 @@ internal fun CommunityHome(
     followingRevision: Int,
     wide: Boolean,
     visible: Boolean,
-    notifications: (@Composable () -> Unit)?,
+    covered: Boolean,
+    showAvatar: Boolean = false,
+    avatarName: String? = null,
+    avatarPath: String? = null,
+    onAvatarClick: () -> Unit = {},
+    showNotifications: Boolean = false,
+    notificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     backdrop: LayerBackdrop? = null,
     headerBackdrop: LayerBackdrop? = null,
     openSearch: (() -> Unit)? = null,
@@ -215,10 +216,18 @@ internal fun CommunityHome(
     }
     val header: @Composable () -> Unit = {
         CommunityChannelHeader(
-            search, onSearchChange, closeSearch, tab, selectTab, notifications, openSearch, openHot,
+            search, onSearchChange, closeSearch, tab, selectTab, openSearch, openHot,
             range, schoolId != null, onScope = { range = it },
             banner = headlineBanner.takeIf { showBannerBelowSearch(tab, search, heightDp) },
             backdrop = backdrop, topInset = topInset,
+            showAvatar = showAvatar,
+            avatarName = avatarName,
+            avatarPath = avatarPath,
+            onAvatarClick = onAvatarClick,
+            showNotifications = showNotifications,
+            notificationCount = notificationCount,
+            onOpenNotifications = onOpenNotifications,
+            onChangeSchool = { schools?.sheetOpen = true },
         )
     }
     val headerModifier = Modifier.mainHeaderFade()
@@ -250,15 +259,6 @@ internal fun CommunityHome(
                                         showBannerBelowSearch(CommunityHomeTab.Recommended, search, heightDp)
                                     },
                                     bannerStatus = bannerStatus,
-                                    quickChat = if (sessionId != null && schoolId != null && postRestriction == null &&
-                                        scopeQuery == CommunityScope.SCHOOL.query) {
-                                        {
-                                            key(sessionId, schoolId) {
-                                                QuickChatCard(viewModel, sessionId, schoolId, headlinesList,
-                                                    visible && tab == CommunityHomeTab.Recommended)
-                                            }
-                                        }
-                                    } else null,
                                 )
                             }
                         }
@@ -287,7 +287,8 @@ internal fun CommunityHome(
                         CommunityHomeTab.Circles -> {
                             val inset = if (wide) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
                                 else bottomBarInset
-                            CommunityCircles(circles, joined, actions, sessionId, viewModel, search,
+                            CommunityCircles(circles, joined, actions, session, viewModel, search, scopeQuery,
+                                visible && !covered && tab == CommunityHomeTab.Circles,
                                 circleGrid, top, PaddingValues(bottom = inset + 16.dp))
                         }
                     }
@@ -316,56 +317,38 @@ internal fun CommunityHome(
 @Composable
 internal fun CommunityChannelHeader(
     search: String, onSearchChange: (String) -> Unit, onClear: () -> Unit,
-    tab: CommunityHomeTab, onSelect: (CommunityHomeTab) -> Unit, notifications: (@Composable () -> Unit)?,
+    tab: CommunityHomeTab, onSelect: (CommunityHomeTab) -> Unit,
     openSearch: (() -> Unit)?, onHot: () -> Unit,
     range: CommunityScope, schoolSelected: Boolean, onScope: (CommunityScope) -> Unit,
     banner: (@Composable () -> Unit)?,
     backdrop: LayerBackdrop? = null, topInset: Dp = 0.dp,
+    showAvatar: Boolean = false,
+    avatarName: String? = null,
+    avatarPath: String? = null,
+    onAvatarClick: () -> Unit = {},
+    showNotifications: Boolean = false,
+    notificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
+    onChangeSchool: () -> Unit = {},
 ) {
-    val enabled = !OverlayDismissGuard.cooling()
-    MainTopBar(backdrop, topInset, actions = {
-        CommunityScopePicker(range, schoolSelected, enabled, onScope)
-        MainTopBarAction(Modifier.clickable(enabled, role = Role.Button, onClick = onHot)) {
-            Icon(Icons.Rounded.LocalFireDepartment, "热榜", tint = AppColors.Danger, modifier = Modifier.size(22.dp))
-        }
-        if (openSearch != null) MainTopBarAction(Modifier.clickable(enabled, role = Role.Button, onClick = openSearch)) {
-            Icon(Icons.Rounded.Search, "搜索", tint = AppColors.TextPrimary, modifier = Modifier.size(22.dp))
-        }
-        if (notifications != null) MainTopBarAction { notifications() }
-    }) {
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup().padding(end = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            communityFeedTabs.forEach { channel ->
-                val selected = channel == tab
-                val reveal = remember { BringIntoViewRequester() }
-                LaunchedEffect(selected) { if (selected) reveal.bringIntoView() }
-                Box(
-                    Modifier.bringIntoViewRequester(reveal).sizeIn(minWidth = 44.dp, minHeight = 48.dp)
-                        .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onSelect(channel) }),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(stringResource(channel.label), Modifier.padding(horizontal = 3.dp, vertical = 9.dp),
-                        color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
-                        fontSize = if (selected) 18.sp else 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        maxLines = 1)
-                    if (selected) Box(Modifier.align(Alignment.BottomCenter).size(width = 24.dp, height = 3.dp)
-                        .background(AppColors.Accent, AppSurfaceCapsule))
-                }
-            }
-        }
-    }
-    if (openSearch == null || search.isNotEmpty()) {
-        Row(Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            SearchField(search, onSearchChange, modifier = Modifier.weight(1f), enabled = enabled,
-                hint = "搜索帖子、话题、圈子", appGlass = true)
-            if (search.isNotEmpty()) IconButton(onClick = onClear, enabled = enabled) {
-                Icon(Icons.Rounded.Close, stringResource(R.string.community_close_search), tint = AppColors.TextSecondary)
-            }
-        }
-    }
+    MainSearchBar(
+        backdrop = backdrop,
+        topInset = topInset,
+        showAvatar = showAvatar,
+        avatarName = avatarName,
+        avatarPath = avatarPath,
+        onAvatarClick = onAvatarClick,
+        showNotifications = showNotifications,
+        notificationCount = notificationCount,
+        onOpenNotifications = onOpenNotifications,
+        scope = { enabled ->
+            CommunityScopePicker(range, schoolSelected, enabled, onScope, onChangeSchool)
+        },
+        searchMode = if (openSearch != null) MainSearchMode.Open(openSearch)
+            else MainSearchMode.Edit(search, onSearchChange),
+        searchHint = "搜帖子、话题",
+        below = { enabled -> CommunityChannelTabs(tab, onSelect, onHot, enabled) },
+    )
     val hidden = cn.tonglu.app.ui.glass.LocalBarHiddenFraction.current
     // 轮播随上滑收起，范围和频道仍可操作。
     Column(
@@ -384,18 +367,16 @@ internal fun CommunityChannelHeader(
 @Composable
 private fun CommunityScopePicker(
     range: CommunityScope, schoolSelected: Boolean, enabled: Boolean, onScope: (CommunityScope) -> Unit,
+    onChangeSchool: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        Row(
-            Modifier.testTag("CommunityScopePicker").height(32.dp).clip(AppSurfaceCapsule)
-                .background(AppColors.ChipIdle).clickable(enabled = enabled, role = Role.Button) { expanded = true }
-                .padding(start = 10.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(range.label, color = AppColors.TextPrimary, fontSize = 13.sp, maxLines = 1)
-            Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(16.dp), tint = AppColors.TextSecondary)
-        }
+        SearchScopeButton(
+            label = range.label,
+            enabled = enabled,
+            onClick = { expanded = true },
+            testTag = "CommunityScopePicker",
+        )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             CommunityScope.entries.forEach { option ->
                 DropdownMenuItem(
@@ -407,6 +388,60 @@ private fun CommunityScopePicker(
                     },
                 )
             }
+            DropdownMenuItem(
+                text = { Text("换学校…") },
+                enabled = enabled,
+                onClick = {
+                    expanded = false
+                    onChangeSchool()
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun CommunityChannelTabs(
+    tab: CommunityHomeTab, onSelect: (CommunityHomeTab) -> Unit, onHot: () -> Unit, enabled: Boolean,
+) {
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup().padding(end = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            communityFeedTabs.forEach { channel ->
+                val selected = channel == tab
+                val reveal = remember { BringIntoViewRequester() }
+                LaunchedEffect(selected) { if (selected) reveal.bringIntoView() }
+                Box(
+                    Modifier.bringIntoViewRequester(reveal).sizeIn(minWidth = 44.dp, minHeight = 48.dp)
+                        .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onSelect(channel) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(stringResource(channel.label), Modifier.padding(horizontal = 3.dp, vertical = 9.dp),
+                        color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
+                        fontSize = if (selected) 18.sp else 15.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        maxLines = 1)
+                    if (selected) Box(Modifier.align(Alignment.BottomCenter).size(width = 24.dp, height = 3.dp)
+                        .background(AppColors.Accent, AppSurfaceCapsule))
+                }
+            }
+        }
+        Row(
+            Modifier.heightIn(min = 48.dp)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onHot)
+                .semantics { contentDescription = "热榜" }
+                .padding(start = 8.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(18.dp), tint = AppColors.Danger)
+            Text("热榜", color = AppColors.TextPrimary, fontSize = 13.sp, maxLines = 1)
         }
     }
 }

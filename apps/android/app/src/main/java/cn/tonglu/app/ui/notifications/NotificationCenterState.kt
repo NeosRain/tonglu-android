@@ -94,16 +94,16 @@ internal class NotificationInbox(private val viewModel: AppViewModel, private va
 }
 
 @Composable
-internal fun rememberNotificationInbox(viewModel: AppViewModel, sessionId: String?, communityVisible: Boolean): NotificationInbox? {
+internal fun rememberNotificationInbox(viewModel: AppViewModel, sessionId: String?, mainVisible: Boolean): NotificationInbox? {
     val inbox = remember(viewModel, sessionId) { sessionId?.let { NotificationInbox(viewModel, it) } }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val visible = rememberUpdatedState(communityVisible)
+    val visible = rememberUpdatedState(mainVisible)
     LaunchedEffect(inbox, lifecycle) {
         if (inbox == null) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             var initial = true
-            snapshotFlow { visible.value }.collect { inCommunity ->
-                if (initial || inCommunity) inbox.refresh()
+            snapshotFlow { visible.value }.collect { inMain ->
+                if (initial || inMain) inbox.refresh()
                 initial = false
             }
         }

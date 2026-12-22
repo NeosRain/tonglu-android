@@ -176,7 +176,7 @@ internal fun ProfileCategoryPage(
                         if (!dark) header()
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(),
                             state = listState,
-                            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = topInset, bottom = 24.dp),
+                            contentPadding = PaddingValues(start = ProfileCardGutter, end = ProfileCardGutter, top = topInset, bottom = 24.dp),
                             verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             item {
                                 Text(title, style = MaterialTheme.typography.headlineLarge,
@@ -254,7 +254,7 @@ internal fun ProfileScreen(
             ProfileHeader(state, studentVerified, onLogin = onLogin, onEdit = onOpenAccountSettings,
                 myLevel = myLevel, onOpenMyLevel = onOpenMyLevel, coverInset = topInset,
                 onCoverHeight = { coverPx = it })
-            Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.padding(horizontal = ProfileCardGutter), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 ProfileShortcutGrid(buildList {
                     if (session != null) {
                         add(ProfileShortcut("我的帖子", Icons.AutoMirrored.Rounded.Article, ProfileTint.Posts.color, onOpen = onOpenMyPosts))

@@ -47,7 +47,7 @@ private enum class CourierList(val key: String, val label: String) {
 
 @Composable
 internal fun CourierHome(
-    repository: BooksRepository?,
+    repository: BooksMarketSource?,
     onLogin: () -> Unit,
     onBooks: () -> Unit,
     topInset: Dp,

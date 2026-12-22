@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.compositeOver
 import cn.tonglu.app.ui.TongluApp
 import cn.tonglu.app.ui.startup.LocalStartupSplashHandoff
 import cn.tonglu.app.ui.theme.ThemeAccent
+import cn.tonglu.app.ui.theme.ProfileCoverStyle
 import cn.tonglu.app.ui.theme.ThemeWallpaper
 import cn.tonglu.app.ui.theme.ThemeWallpaperHost
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
@@ -247,6 +248,7 @@ class MainActivity : ComponentActivity() {
         cn.tonglu.app.ui.AppTheme.syncFrom(this)
         // 主题色/壁纸同样要在第一帧之前读好：否则会先按默认蓝、无壁纸画一帧再跳变。
         ThemeAccent.load(this)
+        ProfileCoverStyle.load(this)
         ThemeWallpaper.load(this)
         setContent {
             // 读全局开关：用户在外观页一拨，这里重组 —— 页面配色 / Miuix / 顶栏底栏玻璃一起变。
@@ -336,4 +338,3 @@ class MainActivity : ComponentActivity() {
         ClassReminder.scheduleAllAsync(this)
     }
 }
-

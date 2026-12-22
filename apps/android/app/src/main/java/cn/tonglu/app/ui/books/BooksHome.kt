@@ -2,12 +2,11 @@ package cn.tonglu.app.ui.books
 
 import cn.tonglu.app.ui.publishModifier
 import cn.tonglu.app.ui.mainHeaderFade
-import cn.tonglu.app.ui.OverlayDismissGuard
-import cn.tonglu.app.ui.glass.MainTopBar
-import cn.tonglu.app.ui.glass.MainTopBarAction
+import cn.tonglu.app.ui.glass.MainSearchBar
+import cn.tonglu.app.ui.glass.MainSearchMode
+import cn.tonglu.app.ui.glass.SearchScopeButton
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -16,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -24,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,7 +45,7 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun BooksHome(
-    repository: BooksRepository?,
+    repository: BooksMarketSource?,
     course: String?,
     revision: Int,
     onBack: (() -> Unit)?,
@@ -59,6 +60,12 @@ internal fun BooksHome(
     onScan: (() -> Unit)? = null,
     backdrop: LayerBackdrop? = null,
     headerBackdrop: LayerBackdrop? = null,
+    showAvatar: Boolean = true,
+    avatarName: String? = null,
+    avatarPath: String? = null,
+    onAvatarClick: () -> Unit = {},
+    notificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
 ) {
     val schools = LocalSchoolNavigation.current
     val referenceSchoolId = schools?.school?.id
@@ -159,8 +166,10 @@ internal fun BooksHome(
         }
     }
     val filters: @Composable (Modifier) -> Unit = { modifier ->
+        val openCourier: (() -> Unit)? = if (mainMarket) ({ courier = true }) else null
         BooksFilters(mine, officialOnly, matchCount.takeIf { matches?.value != null || examples != null },
-            openCourses, openAll, condition, { condition = it }, sort, { sort = it }, modifier)
+            openCourses, openAll, condition, { condition = it }, sort, { sort = it }, modifier,
+            showFilters = hasBooksAccess, courier = openCourier)
     }
     val onQuery: (String) -> Unit = { if (it.length <= 200) query = it }
     val search: @Composable (Modifier) -> Unit = { modifier ->
@@ -170,6 +179,21 @@ internal fun BooksHome(
         if (scanAction != null) BookChip(
             stringResource(R.string.book_scan_sell), { scanOrigin.launch(scanAction) }, Modifier.launchOrigin(scanOrigin),
             leading = { Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(16.dp)) },
+        )
+    }
+    val rangeSelector: @Composable (Boolean) -> Unit = { enabled ->
+        BooksScopePicker(
+            hasRange = repository != null && referenceSchoolId != null,
+            range = range,
+            schoolName = schools?.school?.name,
+            enabled = enabled,
+            onRange = { choice ->
+                if (choice != range) {
+                    selectedRange = choice
+                    scope.launch { scroll.scrollToItem(0) }
+                }
+            },
+            onChangeSchool = { schools?.sheetOpen = true },
         )
     }
     val rangeChips: @Composable (Dp) -> Unit = { gutter ->
@@ -182,10 +206,6 @@ internal fun BooksHome(
                         scope.launch { scroll.scrollToItem(0) }
                     }
                 })
-            }
-            if (mainMarket) {
-                BookChip("快递员", { courier = true })
-                if (repository != null) SchoolLabel()
             }
         }
     }
@@ -222,19 +242,36 @@ internal fun BooksHome(
             TopEdgeContentLayout(underlap, header = {
                 val header = if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier
                 if (mainMarket) {
-                    val enabled = !OverlayDismissGuard.cooling()
-                    MainTopBar(backdrop, topInset, Modifier.mainHeaderFade().then(header), actions = {
-                        if (scanAction != null) MainTopBarAction(Modifier.launchOrigin(scanOrigin)
-                            .clickable(enabled, role = Role.Button) { scanOrigin.launch(scanAction) }) {
-                            Icon(Icons.Rounded.QrCodeScanner, stringResource(R.string.book_scan_sell),
-                                Modifier.size(21.dp), tint = BooksColors.ink)
-                        }
-                    }) {
-                        Text("二手书", color = BooksColors.ink, style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold, maxLines = 1)
-                        BooksSearch(query, onQuery,
-                            Modifier.weight(1f).padding(horizontal = 10.dp), main = true, enabled = enabled)
-                    }
+                    MainSearchBar(
+                        backdrop = backdrop,
+                        topInset = topInset,
+                        modifier = Modifier.mainHeaderFade().then(header),
+                        showAvatar = showAvatar,
+                        avatarName = avatarName,
+                        avatarPath = avatarPath,
+                        onAvatarClick = onAvatarClick,
+                        showNotifications = true,
+                        notificationCount = notificationCount,
+                        onOpenNotifications = onOpenNotifications,
+                        scope = rangeSelector,
+                        searchMode = MainSearchMode.Edit(query, onQuery),
+                        searchHint = "搜书名",
+                        trailing = scanAction?.let { action ->
+                            { enabled ->
+                                Box(
+                                    Modifier.size(40.dp).clip(CircleShape)
+                                        .launchOrigin(scanOrigin)
+                                        .clickable(enabled = enabled, role = Role.Button) {
+                                            scanOrigin.launch(action)
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.QrCodeScanner, stringResource(R.string.book_scan_sell),
+                                        Modifier.size(20.dp), tint = BooksColors.ink)
+                                }
+                            }
+                        },
+                    )
                 } else Column(Modifier.fillMaxWidth().padding(top = topInset).then(header)) {
                     BooksTopBar(stringResource(R.string.book_market_title), onBack, compactTitle = wide && hasBooksAccess) {
                         if (wide && hasBooksAccess) {
@@ -261,11 +298,10 @@ internal fun BooksHome(
                         ),
                         verticalArrangement = Arrangement.spacedBy(BookSize.gap),
                     ) {
-                        if (mainMarket) item(key = "range") { rangeChips(gutter) }
                         if (hasBooksAccess) item(key = "shortcuts") {
                             BooksShortcuts(onMine, openWanted, Modifier.padding(horizontal = gutter))
                         }
-                        if ((mainMarket || !wide) && hasBooksAccess) item(key = "controls") {
+                        if ((mainMarket || !wide) && (hasBooksAccess || mainMarket)) item(key = "controls") {
                             Column {
                                 if (!mainMarket) Row(Modifier.fillMaxWidth().padding(horizontal = gutter),
                                     horizontalArrangement = Arrangement.spacedBy(BookSize.small),
@@ -375,21 +411,70 @@ private fun BooksFilters(
     mine: Boolean, official: Boolean, count: String?, onMine: () -> Unit, onAll: () -> Unit,
     condition: BookCondition?, onCondition: (BookCondition?) -> Unit,
     sort: String, onSort: (String) -> Unit, modifier: Modifier,
+    showFilters: Boolean = true, courier: (() -> Unit)? = null,
 ) {
     Row(
         modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(BookSize.small),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(BookSize.small)) {
-            BookChip(if (count == null) "我的课程" else stringResource(R.string.book_my_courses_count, count),
-                onMine, selected = mine && !official)
-            BookChip("全部", onAll, selected = !mine && !official)
+        if (showFilters) {
+            Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(BookSize.small)) {
+                BookChip(if (count == null) "我的课程" else stringResource(R.string.book_my_courses_count, count),
+                    onMine, selected = mine && !official)
+                BookChip("全部", onAll, selected = !mine && !official)
+            }
+            BookFilterMenu(condition?.let { bookConditionLabel(it.name) } ?: "全部成色", listOf(null) + BookCondition.entries,
+                { it?.let { grade -> bookConditionLabel(grade.name) } ?: "全部成色" }, onCondition)
+            BookFilterMenu(if (sort == "new") "最新上架" else "价格优先", listOf("new", "price"),
+                { if (it == "new") "最新上架" else "价格从低到高" }, onSort)
         }
-        BookFilterMenu(condition?.let { bookConditionLabel(it.name) } ?: "全部成色", listOf(null) + BookCondition.entries,
-            { it?.let { grade -> bookConditionLabel(grade.name) } ?: "全部成色" }, onCondition)
-        BookFilterMenu(if (sort == "new") "最新上架" else "价格优先", listOf("new", "price"),
-            { if (it == "new") "最新上架" else "价格从低到高" }, onSort)
+        if (courier != null) BookChip("快递员", courier)
+    }
+}
+
+@Composable
+private fun BooksScopePicker(
+    hasRange: Boolean, range: BookRange, schoolName: String?, enabled: Boolean,
+    onRange: (BookRange) -> Unit, onChangeSchool: () -> Unit,
+) {
+    if (!hasRange) {
+        SearchScopeButton(
+            label = schoolName ?: "选择学校",
+            enabled = enabled,
+            onClick = onChangeSchool,
+            testTag = "BooksScopePicker",
+        )
+        return
+    }
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        SearchScopeButton(
+            label = range.label,
+            enabled = enabled,
+            onClick = { expanded = true },
+            testTag = "BooksScopePicker",
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            BookRange.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    enabled = enabled,
+                    onClick = {
+                        expanded = false
+                        onRange(option)
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text("换学校…") },
+                enabled = enabled,
+                onClick = {
+                    expanded = false
+                    onChangeSchool()
+                },
+            )
+        }
     }
 }
 

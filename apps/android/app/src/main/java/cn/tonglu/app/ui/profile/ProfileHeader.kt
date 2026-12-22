@@ -13,7 +13,6 @@ import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.onSizeChanged
 import cn.tonglu.app.ui.glass.MainTopBarHeight
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
@@ -30,9 +29,14 @@ import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.AppUiState
 import cn.tonglu.app.data.MyLevelDto
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.UserAvatar
 import cn.tonglu.app.ui.glass.AppSurface
 import cn.tonglu.app.ui.launchClickable
+import cn.tonglu.app.ui.theme.ProfileCoverStyle
+
+/** 「我的」大卡片离屏幕两边的距离，和社区帖子卡片一致。 */
+internal val ProfileCardGutter = 10.dp
 
 @Composable
 internal fun ProfileHeader(
@@ -102,9 +106,9 @@ internal fun ProfileHeader(
         }
     }
     if (coverInset != null) {
-        val seed = profile?.avatarColor?.let { Color(android.graphics.Color.parseColor(it)) } ?: AppColors.Accent
-        val gradient = Brush.linearGradient(listOf(lerp(seed, Color(0xFF285C9D), .58f),
-            lerp(seed, Color(0xFF784883), .68f)))
+        val avatarColor = profile?.avatarColor?.let { Color(android.graphics.Color.parseColor(it)) }
+        val coverColors = ProfileCoverStyle.resolve(avatarColor, AppColors.Accent, AppTheme.darkState)
+        val gradient = Brush.linearGradient(listOf(coverColors.start, coverColors.end))
         Column(Modifier.fillMaxWidth().onSizeChanged { onCoverHeight(it.height) }.heightIn(min = 250.dp)
             .background(gradient).padding(start = 18.dp, end = 18.dp,
                 top = coverInset + MainTopBarHeight + 6.dp, bottom = 14.dp),
@@ -113,7 +117,7 @@ internal fun ProfileHeader(
             counts()
         }
     }
-    Box(if (cover) Modifier.padding(horizontal = 18.dp, vertical = 12.dp) else Modifier) {
+    Box(if (cover) Modifier.padding(horizontal = ProfileCardGutter, vertical = 12.dp) else Modifier) {
         ProfileGroup(glass = !cover) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!cover) identity()

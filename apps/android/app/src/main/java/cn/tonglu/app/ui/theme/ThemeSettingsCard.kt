@@ -18,7 +18,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -113,7 +116,18 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
             }
         }
 
-        if (customOpen) CustomAccentEditor(notice = { notice = it })
+        if (customOpen) CustomAccentEditor(
+            initialColor = ThemeAccent.rawArgb?.let { Color(it) } ?: ThemeAccent.palette.colors(false).accent,
+            appliedColor = { ThemeAccent.safeAccent(it, dark = false) },
+            hint = "自定义颜色在浅色下生效，亮度会自动校正以保证按钮白字可读",
+            onColorChange = { ThemeAccent.select(context, it) },
+        )
+
+        // ---------------------------------------------------------------- 我的页顶部颜色
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(color = AppColors.Divider)
+        Spacer(Modifier.height(12.dp))
+        ProfileCoverSettings()
 
         // ---------------------------------------------------------------- 壁纸
         Spacer(Modifier.height(8.dp))
@@ -196,18 +210,130 @@ internal fun ThemeSettingsCard(onPickWallpaper: () -> Unit, onOpenTimetableAppea
 }
 
 @Composable
-private fun CustomAccentEditor(notice: (String) -> Unit) {
+private fun ProfileCoverSettings() {
     val context = LocalContext.current
-    val base = ThemeAccent.rawArgb?.let { Color(it) } ?: ThemeAccent.palette.colors(false).accent
-    val initial = ThemeAccent.hsvOf(base)
+    val dark = AppTheme.darkState
+    val preview = ProfileCoverStyle.resolve(avatarColor = null, accent = AppColors.Accent, dark = dark)
+    val previewDescription = if (preview.start == preview.end) {
+        "我的页顶部预览：纯色 #${preview.start.toHex()}"
+    } else {
+        "我的页顶部预览：渐变 #${preview.start.toHex()} 到 #${preview.end.toHex()}"
+    }
+
+    Text("我的页顶部颜色", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    Text(
+        "只改变「我的」页顶部封面；默认保留原来的渐变并跟随头像颜色",
+        color = AppColors.TextMuted,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .height(72.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Brush.linearGradient(listOf(preview.start, preview.end)))
+            .testTag("ProfileCoverPreview")
+            .semantics { contentDescription = previewDescription }
+            .padding(horizontal = 14.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                Modifier.size(34.dp).clip(CircleShape)
+                    .background(Color.White.copy(alpha = .28f))
+                    .border(2.dp, Color.White, CircleShape),
+            )
+            Text("同学", color = Color.White, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            ProfileCoverSource.Default to "默认",
+            ProfileCoverSource.FollowTheme to "跟随主题色",
+            ProfileCoverSource.Custom to "自定义颜色",
+        ).forEach { (option, label) ->
+            val selected = ProfileCoverStyle.source == option
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (selected) AppColors.Accent else AppColors.ChipIdle)
+                    .selectable(selected, role = Role.RadioButton) {
+                        if (option == ProfileCoverSource.Custom && ProfileCoverStyle.customArgb == null) {
+                            ProfileCoverStyle.selectCustom(context, AppColors.Accent)
+                        } else {
+                            ProfileCoverStyle.selectSource(context, option)
+                        }
+                    }
+                    .testTag("ProfileCoverOption:${option.name.lowercase()}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = if (selected) AppColors.OnAccent else AppColors.TextPrimary,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+    val fillEnabled = ProfileCoverStyle.source != ProfileCoverSource.Default
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            ProfileCoverFill.Gradient to "渐变",
+            ProfileCoverFill.Solid to "纯色",
+        ).forEach { (fill, label) ->
+            val selected = ProfileCoverStyle.fill == fill && fillEnabled
+            Box(
+                Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (selected) AppColors.Accent else AppColors.ChipIdle)
+                    .selectable(selected, enabled = fillEnabled, role = Role.RadioButton) {
+                        ProfileCoverStyle.selectFill(context, fill)
+                    }
+                    .testTag("ProfileCoverFill:${fill.name.lowercase()}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    color = when {
+                        !fillEnabled -> AppColors.TextMuted
+                        selected -> AppColors.OnAccent
+                        else -> AppColors.TextPrimary
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+    if (ProfileCoverStyle.source == ProfileCoverSource.Custom) {
+        CustomAccentEditor(
+            initialColor = ProfileCoverStyle.customArgb?.let { Color(it) } ?: AppColors.Accent,
+            appliedColor = { ThemeAccent.safeAccent(it, dark) },
+            hint = "顶部颜色会自动校正明暗，保证封面上的白字始终清楚",
+            onColorChange = { ProfileCoverStyle.selectCustom(context, it) },
+        )
+    }
+}
+
+@Composable
+private fun CustomAccentEditor(
+    initialColor: Color,
+    appliedColor: (Color) -> Color,
+    hint: String,
+    onColorChange: (Color) -> Unit,
+) {
+    val initial = ThemeAccent.hsvOf(initialColor)
     var hue by remember { mutableFloatStateOf(initial.hue) }
     var saturation by remember { mutableFloatStateOf(initial.saturation) }
     var value by remember { mutableFloatStateOf(initial.value.coerceIn(0.04f, 1f)) }
 
     // 点预设 / 恢复默认后滑杆要跟上；拖动滑杆自己写的值与这里一致，不会来回跳。
-    LaunchedEffect(ThemeAccent.rawArgb, ThemeAccent.palette) {
-        val color = ThemeAccent.rawArgb?.let { Color(it) } ?: ThemeAccent.palette.colors(false).accent
-        val hsv = ThemeAccent.hsvOf(color)
+    LaunchedEffect(initialColor) {
+        val hsv = ThemeAccent.hsvOf(initialColor)
         hue = hsv.hue
         saturation = hsv.saturation
         value = hsv.value.coerceIn(0.04f, 1f)
@@ -217,13 +343,14 @@ private fun CustomAccentEditor(notice: (String) -> Unit) {
         val safeHue = newHue.coerceIn(0f, 360f)
         val safeSaturation = newSaturation.coerceIn(0f, 1f)
         val color = Color.hsv(safeHue, safeSaturation, newValue.coerceIn(0.04f, 1f))
-        ThemeAccent.select(context, color)
+        onColorChange(color)
     }
 
-    val applied = ThemeAccent.safeAccent(Color.hsv(hue, saturation, value), dark = false)
+    val current = Color.hsv(hue, saturation, value)
+    val applied = appliedColor(current)
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Swatch(color = Color.hsv(hue, saturation, value), label = "所选")
+            Swatch(color = current, label = "所选")
             Spacer(Modifier.width(10.dp))
             Swatch(color = applied, label = "实际应用")
             Spacer(Modifier.width(10.dp))
@@ -234,7 +361,7 @@ private fun CustomAccentEditor(notice: (String) -> Unit) {
             )
         }
         Text(
-            "自定义颜色在浅色下生效，亮度会自动校正以保证按钮白字可读",
+            hint,
             color = AppColors.TextMuted,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 4.dp),

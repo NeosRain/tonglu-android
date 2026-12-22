@@ -9,7 +9,6 @@ import cn.tonglu.app.data.school.usesLiaodongData
 import cn.tonglu.app.data.school.hasCampusSites
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.school.SchoolFeaturePage
-import cn.tonglu.app.ui.school.SchoolLabel
 import cn.tonglu.app.ui.school.SchoolOverlays
 import cn.tonglu.app.ui.school.SchoolRequestScreen
 import cn.tonglu.app.ui.school.rememberSchoolNavigation
@@ -29,7 +28,6 @@ import cn.tonglu.app.notify.IslandOpenRequest
 import cn.tonglu.app.notify.ClassReminder
 import cn.tonglu.app.notify.DeadlineReminder
 import cn.tonglu.app.data.books.BookTradeActivities
-import cn.tonglu.app.ui.notifications.NotificationBell
 import cn.tonglu.app.ui.notifications.NotificationCenter
 import cn.tonglu.app.ui.notifications.rememberNotificationInbox
 import cn.tonglu.app.ui.profile.StaffReviewScreen
@@ -199,6 +197,7 @@ import androidx.compose.ui.graphics.lerp as lerpColor
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -247,8 +246,10 @@ import cn.tonglu.app.ui.books.BooksEntry
 import cn.tonglu.app.ui.books.BooksHome
 import cn.tonglu.app.ui.books.BooksHost
 import cn.tonglu.app.ui.books.LocalBooksAccess
-import cn.tonglu.app.ui.glass.MainTopBar
 import cn.tonglu.app.ui.glass.MainTopBarHeight
+import cn.tonglu.app.ui.glass.MainSearchBar
+import cn.tonglu.app.ui.glass.MainSearchMode
+import cn.tonglu.app.ui.glass.SearchScopeButton
 import cn.tonglu.app.ui.glass.AppSurfaceCapsule
 import cn.tonglu.app.ui.glass.appSurface
 import androidx.compose.ui.focus.FocusRequester
@@ -658,7 +659,7 @@ private fun TongluAppContent(
     val settledTab = tabs[mainPager.settledPage]
     var notificationsOpen by remember(state.session?.sessionId) { mutableStateOf(false) }
     val notificationInbox = rememberNotificationInbox(viewModel, state.session?.sessionId,
-        settledTab == MainTab.Community && !communityInDetail && !notificationsOpen)
+        settledTab != MainTab.Profile && !communityInDetail && !notificationsOpen)
     val openNotifications = {
         if (notificationInbox == null) viewModel.openLogin() else notificationsOpen = true
     }
@@ -1100,25 +1101,64 @@ private fun TongluAppContent(
                     layout(bar.width, bar.height) { if (!navigationImeVisible) bar.placeRelative(0, 0) }
                 }
                 .graphicsLayer { alpha = bottomBarAlpha }
-            val mainSearchHeader: @Composable (MainTab) -> Unit = { tab ->
-                    TopActionRow(
-                        search = if (tab == MainTab.Community) communitySearch else "",
-                        searchHint = if (tab == MainTab.Community) stringResource(R.string.community_search) else null,
-                        onSearchChange = { if (tab == MainTab.Community) communitySearch = it },
+            val openProfile = {
+                if (state.session == null) viewModel.openLogin() else showAccountSettings = true
+            }
+            val homeScope: @Composable (Boolean) -> Unit = { enabled ->
+                SearchScopeButton(
+                    label = schools?.school?.name ?: "选择学校",
+                    enabled = enabled,
+                    onClick = { schools?.sheetOpen = true },
+                    testTag = "HomeSchoolScope",
+                )
+            }
+            val homeSearchReplacement: (@Composable (Modifier) -> Unit)? = if (editingHomeWidgets) {
+                { modifier -> HomeWidgetEditBar({ setWidgetEditing(false) }, modifier) }
+            } else null
+            val homeSearchBar: @Composable (Modifier, Backdrop?, Dp, Dp) -> Unit =
+                { modifier, backdrop, topInset, contentPadding ->
+                    MainSearchBar(
+                        backdrop = backdrop,
+                        topInset = topInset,
+                        modifier = modifier,
+                        contentPadding = contentPadding,
+                        showAvatar = !useRail,
                         avatarName = state.session?.displayName,
                         avatarPath = state.session?.avatarUrl,
-                        onOpenProfile = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
-                        enabled = !OverlayDismissGuard.cooling(),
-                        appGlass = tab == MainTab.Home,
-                        onGlobalSearch = { showGlobalSearch = true },
-                        searchReplacement = if (tab == MainTab.Home && editingHomeWidgets) {
-                            { HomeWidgetEditBar({ setWidgetEditing(false) }, Modifier.weight(1f)) }
-                        } else null,
-                        trailing = if (tab == MainTab.Community && !communityInDetail) {
-                            { NotificationBell(notificationInbox?.unread?.total ?: 0, !OverlayDismissGuard.cooling(),
-                                AppColors.OnHeader, openNotifications) }
-                        } else null,
+                        onAvatarClick = openProfile,
+                        scope = homeScope,
+                        searchMode = MainSearchMode.Open { showGlobalSearch = true },
+                        searchHint = "搜课程、教室",
+                        searchReplacement = homeSearchReplacement,
+                        notificationCount = notificationInbox?.unread?.total ?: 0,
+                        onOpenNotifications = openNotifications,
                     )
+                }
+            val mainSearchHeader: @Composable (MainTab) -> Unit = { tab ->
+                if (tab == MainTab.Home) {
+                    homeSearchBar(Modifier.mainHeaderFade(), null, 0.dp, 12.dp)
+                } else {
+                    MainSearchBar(
+                        backdrop = null,
+                        topInset = 0.dp,
+                        modifier = Modifier.mainHeaderFade(),
+                        showAvatar = !useRail,
+                        avatarName = state.session?.displayName,
+                        avatarPath = state.session?.avatarUrl,
+                        onAvatarClick = openProfile,
+                        scope = { enabled ->
+                            SearchScopeButton(
+                                label = schools?.school?.name ?: "选择学校",
+                                enabled = enabled,
+                                onClick = { schools?.sheetOpen = true },
+                            )
+                        },
+                        searchMode = MainSearchMode.Open { showGlobalSearch = true },
+                        searchHint = "搜帖子、话题",
+                        notificationCount = notificationInbox?.unread?.total ?: 0,
+                        onOpenNotifications = openNotifications,
+                    )
+                }
             }
             val barHiddenFraction = remember(barAutoHide) { { barAutoHide.hiddenFraction } }
             CompositionLocalProvider(LocalMainNavigationBottomPadding provides
@@ -1222,10 +1262,8 @@ private fun TongluAppContent(
                         onWidgetShopChange = { if (it) widgetFocus.clearFocus(); homeWidgetShopOpen = it },
                     ) } } }
                         // 顶栏和首页一起翻页，避免压住相邻页面自己的搜索栏。
-                        if (glassHeader && !homeWidgetShopOpen) MainTopBar(
-                            topInset = statusBarTop,
-                            backdrop = homeBackdrop,
-                            modifier = Modifier
+                        if (glassHeader && !homeWidgetShopOpen) homeSearchBar(
+                            Modifier
                                 .align(Alignment.TopCenter)
                                 .mainHeaderFade()
                                 .graphicsLayer {
@@ -1234,33 +1272,10 @@ private fun TongluAppContent(
                                     translationY = -glassTopInset.toPx() * f
                                     alpha = 1f - f
                                 },
-                            contentPadding = if (useRail) 24.dp else 12.dp,
-                        ) {
-                            // 返回穿透冷却期：整条顶栏这一小会儿点不动（见 OverlayDismissGuard）。
-                            // 判一次、传给三个控件，而不是各自去读 —— 免得出现「搜索框解禁了、头像还没有」的错位。
-                            val topBarCooling = OverlayDismissGuard.cooling()
-                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                            Row(Modifier.widthIn(max = if (useRail) 720.dp else Dp.Unspecified).fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically) {
-                            // 手机保留个人资料快捷操作；平板头像在侧栏顶部。
-                            if (!useRail) TopBarAvatar(
-                                name = state.session?.displayName,
-                                path = state.session?.avatarUrl,
-                                enabled = !topBarCooling,
-                                size = 34.dp,
-                                onClick = { if (state.session == null) viewModel.openLogin() else showAccountSettings = true },
-                            )
-                            if (!useRail) Spacer(Modifier.width(8.dp))
-                            if (editingHomeWidgets) {
-                                HomeWidgetEditBar({ setWidgetEditing(false) }, Modifier.weight(1f))
-                            } else {
-                                GlobalSearchEntry(Modifier.weight(1f), !topBarCooling) { showGlobalSearch = true }
-                                Spacer(Modifier.width(8.dp))
-                                SchoolLabel(enabled = !topBarCooling)
-                            }
-                            }
-                            }
-                        }
+                            homeBackdrop,
+                            statusBarTop,
+                            if (useRail) 24.dp else 12.dp,
+                        )
                     }
                     MainTab.Community -> LaboratoryCommunityScreen(
                         state = state, viewModel = viewModel,
@@ -1270,10 +1285,13 @@ private fun TongluAppContent(
                         mainHeader = { mainSearchHeader(MainTab.Community) },
                         onMainSearchChange = { communitySearch = it },
                         openMainSearch = { showGlobalSearch = true },
-                        mainNotification = {
-                            NotificationBell(notificationInbox?.unread?.total ?: 0, !OverlayDismissGuard.cooling(),
-                                AppColors.TextPrimary, openNotifications)
-                        },
+                        showAvatar = !useRail,
+                        avatarName = state.session?.displayName,
+                        avatarPath = state.session?.avatarUrl,
+                        onAvatarClick = openProfile,
+                        showNotifications = true,
+                        notificationCount = notificationInbox?.unread?.total ?: 0,
+                        onOpenNotifications = openNotifications,
                         wideCommunity = useRail,
                         initialPostId = deepLinkPostId.takeIf { mainPager.settledPage == page },
                         onInitialPostOpened = { deepLinkPostId = null },
@@ -1302,6 +1320,12 @@ private fun TongluAppContent(
                                 navigationBottomInset = if (useRail) 0.dp else bottomBarClearance,
                                 backdrop = booksBackdrop.takeIf { glassHeader },
                                 headerBackdrop = booksHeaderBackdrop.takeIf { glassHeader },
+                                showAvatar = !useRail,
+                                avatarName = state.session?.displayName,
+                                avatarPath = state.session?.avatarUrl,
+                                onAvatarClick = openProfile,
+                                notificationCount = notificationInbox?.unread?.total ?: 0,
+                                onOpenNotifications = openNotifications,
                             )
                         }
                     }
@@ -1932,37 +1956,6 @@ internal fun TopBarAvatar(name: String?, path: String?, enabled: Boolean, size: 
     }
 }
 
-/** 非玻璃模式的顶栏：头像与搜索框。 */
-@Composable
-private fun TopActionRow(
-    search: String,
-    onSearchChange: (String) -> Unit,
-    searchHint: String? = null,
-    avatarName: String? = null,
-    avatarPath: String? = null,
-    onOpenProfile: () -> Unit = {},
-    enabled: Boolean = true,
-    appGlass: Boolean = false,
-    onGlobalSearch: (() -> Unit)? = null,
-    searchReplacement: (@Composable RowScope.() -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null,
-) {
-    MainTopBar(null, 0.dp, Modifier.mainHeaderFade()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            TopBarAvatar(avatarName, avatarPath, enabled = enabled, size = 34.dp, onClick = onOpenProfile)
-            if (searchReplacement != null) searchReplacement()
-            else if (onGlobalSearch != null) GlobalSearchEntry(Modifier.weight(1f), enabled, onGlobalSearch)
-            else SearchField(value = search, onValueChange = onSearchChange,
-                hint = searchHint ?: "搜索当前页面", enabled = enabled, modifier = Modifier.weight(1f),
-                headerColors = if (appGlass) null else headerSearchColors(AppColors.Header, AppTheme.darkState),
-                appGlass = appGlass)
-            if (searchReplacement == null) SchoolLabel(enabled)
-            trailing?.invoke()
-        }
-    }
-}
-
 @Composable
 internal fun CoolapkNavigationBar(
     tabs: List<String>,
@@ -2145,6 +2138,10 @@ internal fun SearchField(
     headerColors: HeaderSearchColors? = null,
     appGlass: Boolean = false,
     focusOnOpen: Boolean = false,
+    leading: (@Composable RowScope.() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+    minHeight: Dp? = null,
 ) {
     // 聚焦时把占位文案收掉，否则光标会压在第一个字上
     var focused by remember { mutableStateOf(false) }
@@ -2173,67 +2170,92 @@ internal fun SearchField(
         }
     }
     val canSubmit = onSubmit != null
+    val rowHeight = when {
+        canSubmit -> 48.dp
+        minHeight != null -> maxOf(GlassTokens.TopControlDp.dp, minHeight)
+        else -> GlassTokens.TopControlDp.dp
+    }
     Box(modifier, contentAlignment = Alignment.Center) {
         val controlHeight = GlassTokens.TopControlDp.dp
-        if (canSubmit) Box(Modifier.matchParentSize().padding(vertical = (48.dp - controlHeight) / 2).then(decor))
+        // 点击区可以比看得见的框高：底框按主题控件高度居中画。
+        val inset = rowHeight > controlHeight
+        if (inset) Box(Modifier.matchParentSize().padding(vertical = (rowHeight - controlHeight) / 2).then(decor))
         Row(
-            Modifier.then(if (canSubmit) Modifier else decor)
-                .fillMaxWidth().height(if (canSubmit) 48.dp else controlHeight)
-                .padding(start = if (canSubmit) 1.dp else 12.dp, end = 12.dp),
+            Modifier.then(if (inset) Modifier else decor)
+                .fillMaxWidth().height(rowHeight)
+                .padding(start = if (canSubmit) 1.dp else if (leading != null) 0.dp else 12.dp,
+                    end = if (trailing != null) 2.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 提交按钮有独立点击区，背景使用主题控件高度。
-            Box(
-                if (onSubmit != null) Modifier.size(48.dp).clip(CircleShape)
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onSubmit)
-                else Modifier.size(26.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Outlined.Search, contentDescription = if (canSubmit) "搜索" else null,
-                    modifier = Modifier.size(18.dp), tint = hintInk)
-            }
-            if (!canSubmit) Spacer(Modifier.width(6.dp))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (value.isEmpty() && !focused) {
-                    Text(hint, color = hintInk, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            leading?.invoke(this)
+            if (onClick != null) {
+                Row(
+                    Modifier.weight(1f).fillMaxHeight().testTag("MainSearchOpen")
+                        .launchClickable("global-search", 20.dp, enabled, onClick),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp), tint = hintInk)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(hint, color = hintInk, fontSize = 13.sp, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis)
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    // enabled=false → 这一小会儿点不进去、也拿不到焦点（返回穿透那一下落空）
-                    enabled = enabled,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(focusRequester)
-                        .onFocusChanged { focused = it.isFocused }
-                        .semantics { if (value.isEmpty()) contentDescription = hint },
-                    singleLine = true,
-                    textStyle = TextStyle(color = headerColors?.ink ?: NavInk, fontSize = 13.sp),
-                    cursorBrush = SolidColor(headerColors?.ink ?: if (onGlass) GlassTokens.AccentOnGlass else Accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
-                        onSubmit?.invoke(); focusManager.clearFocus()
-                    }),
-                )
-            }
-            if (value.isNotEmpty()) {
-                Spacer(Modifier.width(6.dp))
-                // 清除按钮：原来 16dp / 浅灰底 / 11dp 白叉，几乎看不见（用户点名）。加大加深。
+            } else {
+                // 提交按钮有独立点击区，背景使用主题控件高度。
                 Box(
-                    Modifier
-                        .size(GlassTokens.SearchClearSizeDp.dp)
-                        .clip(CircleShape)
-                        .then(if (headerColors == null && !appGlass) Modifier.background(
-                            if (dark) Color(0xFF4A4E57) else Color(0xFF9AA1AC),
-                        ) else Modifier)
-                        .clickable(enabled = enabled) { onValueChange("") },
+                    if (onSubmit != null) Modifier.size(48.dp).clip(CircleShape)
+                        .clickable(enabled = enabled, role = Role.Button, onClick = onSubmit)
+                    else Modifier.size(26.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Close, contentDescription = "清空",
-                        modifier = Modifier.size(GlassTokens.SearchClearIconDp.dp),
-                        tint = headerColors?.ink ?: if (appGlass) AppColors.TextSecondary else Color.White)
+                    Icon(Icons.Outlined.Search, contentDescription = if (canSubmit) "搜索" else null,
+                        modifier = Modifier.size(18.dp), tint = hintInk)
+                }
+                if (!canSubmit) Spacer(Modifier.width(6.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty() && !focused) {
+                        Text(hint, color = hintInk, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        // enabled=false → 这一小会儿点不进去、也拿不到焦点（返回穿透那一下落空）
+                        enabled = enabled,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { focused = it.isFocused }
+                            .semantics { if (value.isEmpty()) contentDescription = hint },
+                        singleLine = true,
+                        textStyle = TextStyle(color = headerColors?.ink ?: NavInk, fontSize = 13.sp),
+                        cursorBrush = SolidColor(headerColors?.ink ?: if (onGlass) GlassTokens.AccentOnGlass else Accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = {
+                            onSubmit?.invoke(); focusManager.clearFocus()
+                        }),
+                    )
+                }
+                if (value.isNotEmpty()) {
+                    Spacer(Modifier.width(6.dp))
+                    // 清除按钮：原来 16dp / 浅灰底 / 11dp 白叉，几乎看不见（用户点名）。加大加深。
+                    Box(
+                        Modifier
+                            .size(GlassTokens.SearchClearSizeDp.dp)
+                            .clip(CircleShape)
+                            .then(if (headerColors == null && !appGlass) Modifier.background(
+                                if (dark) Color(0xFF4A4E57) else Color(0xFF9AA1AC),
+                            ) else Modifier)
+                            .clickable(enabled = enabled) { onValueChange("") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Outlined.Close, contentDescription = "清空",
+                            modifier = Modifier.size(GlassTokens.SearchClearIconDp.dp),
+                            tint = headerColors?.ink ?: if (appGlass) AppColors.TextSecondary else Color.White)
+                    }
                 }
             }
+            trailing?.invoke()
         }
     }
 }

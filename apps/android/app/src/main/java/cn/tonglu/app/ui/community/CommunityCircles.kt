@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.R
 import cn.tonglu.app.data.AppViewModel
+import cn.tonglu.app.data.LocalSession
 import cn.tonglu.app.data.community.BoardDto
 import cn.tonglu.app.data.community.communityResult
 import cn.tonglu.app.ui.AppColors
@@ -34,17 +35,22 @@ import cn.tonglu.app.ui.glass.AppSurfaceCorner
 import cn.tonglu.app.ui.headerForeground
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun CommunityCircles(
     circles: CommunityList<BoardDto>, joined: LoadableCommunityResource<List<BoardDto>>?, actions: CommunityActions,
-    sessionId: String?, viewModel: AppViewModel, search: String,
+    session: LocalSession?, viewModel: AppViewModel, search: String, scopeQuery: String?, visible: Boolean,
     grid: LazyGridState, headerHeight: Dp, bottom: PaddingValues,
 ) {
+    val sessionId = session?.sessionId
     var expanded by rememberSaveable(sessionId) { mutableStateOf(false) }
     var refresh by remember { mutableIntStateOf(0) }
+    val schools = LocalSchoolNavigation.current
+    val entry = rememberQuickChatEntry(session, schools?.school?.id, schools?.postRestriction, scopeQuery,
+        visible, refresh, viewModel::loadQuickChat, actions.navigate)
     val titles = remember(joined, refresh) { mutableStateMapOf<String, String?>() }
     val sections = remember(circles.items, joined?.value, expanded, search) {
         circleSections(circles.items, joined?.value, expanded, search)
@@ -59,7 +65,7 @@ internal fun CommunityCircles(
     }, topInset = headerHeight) {
         CommunityGrid(bottom, headerHeight, grid, fixedColumns = 2) {
             communityFullRow("joined") {
-                JoinedHeading(sections.total, expanded) { expanded = !expanded }
+                CircleHeader(sections.total, expanded, { expanded = !expanded }, search, entry)
                 when {
                     sessionId == null -> TextButton(onClick = viewModel::openLogin, contentPadding = PaddingValues(0.dp)) {
                         Text(stringResource(R.string.community_joined_boards_guest))
@@ -116,7 +122,10 @@ private suspend fun AppViewModel.latestCircleTitle(sessionId: String, boardId: S
     }.getOrNull()
 
 @Composable
-private fun JoinedHeading(total: Int, expanded: Boolean, toggle: () -> Unit) {
+internal fun CircleHeader(
+    total: Int, expanded: Boolean, toggle: () -> Unit, search: String, entry: (@Composable () -> Unit)?,
+) {
+    if (search.isEmpty() && entry != null) entry()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(stringResource(R.string.community_joined_boards), Modifier.weight(1f), color = AppColors.TextPrimary,
             fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

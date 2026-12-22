@@ -184,7 +184,13 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     mainHeader: (@Composable () -> Unit)? = null,
     onMainSearchChange: ((String) -> Unit)? = null,
     openMainSearch: (() -> Unit)? = null,
-    mainNotification: (@Composable () -> Unit)? = null,
+    showAvatar: Boolean = false,
+    avatarName: String? = null,
+    avatarPath: String? = null,
+    onAvatarClick: () -> Unit = {},
+    showNotifications: Boolean = false,
+    notificationCount: Int = 0,
+    onOpenNotifications: () -> Unit = {},
     /** App Links / taimilin:// 带进来的帖子 id；打开后回调 [onInitialPostOpened]。 */
     initialPostId: String? = null,
     onInitialPostOpened: () -> Unit = {},
@@ -485,7 +491,12 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                         onMainSearchChange ?: { search = it }, feedRevision, actions,
                         banner, bannerStatus, refreshBanner, bottomBarInset,
                         topInset = if (modernMainFeed) topInset else 0.dp, followingRevision = followingRevision,
-                        wide = wideCommunity, visible = visible, notifications = mainNotification,
+                        wide = wideCommunity, visible = visible,
+                        showAvatar = showAvatar, avatarName = avatarName, avatarPath = avatarPath,
+                        onAvatarClick = onAvatarClick,
+                        showNotifications = showNotifications,
+                        notificationCount = notificationCount, onOpenNotifications = onOpenNotifications,
+                        covered = destinations.isNotEmpty() || showingOtherLayer || showingComposer,
                         backdrop = mainBackdrop, headerBackdrop = mainHeaderBackdrop, openSearch = openMainSearch)
                 }
                 null -> CommunityStatus(busy = capabilityError == null, error = capabilityError) { capabilityAttempt++ }
@@ -563,7 +574,8 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                 modifier = Modifier.blurScrimUnderlay(detailUnderlay::progress)
                     .hideCoveredCommunityLayer(destination != destinations.lastOrNull() || showingOtherLayer),
             ) { requestClose ->
-                CommunityPage(destination, viewModel, sessionId, state.session?.userId, feedRevision, actions, requestClose)
+                CommunityPage(destination, viewModel, state.session, feedRevision, actions, requestClose,
+                    visible = visible && destination == destinations.lastOrNull() && !showingOtherLayer && !showingComposer)
             }
         }
     }

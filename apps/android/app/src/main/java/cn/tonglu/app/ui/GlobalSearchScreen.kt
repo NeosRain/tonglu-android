@@ -27,14 +27,6 @@ import cn.tonglu.app.ui.tools.ToolCatalog
 import cn.tonglu.app.ui.tools.ToolEntry
 import kotlinx.coroutines.delay
 
-@Composable
-internal fun GlobalSearchEntry(modifier: Modifier, enabled: Boolean, open: () -> Unit) {
-    Box(modifier.heightIn(min = 48.dp).launchClickable("global-search", 20.dp, enabled, open),
-        contentAlignment = Alignment.Center) {
-        SearchField("", {}, enabled = false, hint = "搜课程、教室、老师、工具、书、帖", appGlass = true)
-    }
-}
-
 private fun searchFailure(label: String): (Exception) -> Unit = { error ->
     Log.w("GlobalSearch", "$label 加载失败（${error.javaClass.simpleName}）")
 }

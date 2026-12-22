@@ -1,6 +1,5 @@
 package cn.tonglu.app.ui.community
 
-import cn.tonglu.app.ui.PageGutter
 import android.content.Context
 import android.util.Log
 import android.widget.Toast
@@ -106,7 +105,7 @@ internal class CommunityFeedAuthors(
 
 @Composable
 internal fun CommunityBannerFrame(banner: @Composable () -> Unit) {
-    AppSurface(Modifier.fillMaxWidth().padding(horizontal = PageGutter)) { banner() }
+    AppSurface(Modifier.fillMaxWidth().padding(horizontal = CommunityPostCardGap)) { banner() }
 }
 
 @Composable
@@ -115,7 +114,6 @@ internal fun CommunityHeadlines(
     actions: CommunityActions, authors: CommunityFeedAuthors, userId: String?, boardNames: Map<String, String>,
     empty: String, banner: (@Composable () -> Unit)? = null, bannerStatus: (@Composable () -> Unit)? = null,
     emptyAction: (@Composable () -> Unit)? = null,
-    quickChat: (@Composable () -> Unit)? = null,
 ) {
     val posts = visibleCommunityPosts(feed.items, actions, search)
     LazyColumn(
@@ -126,10 +124,9 @@ internal fun CommunityHeadlines(
         if (search.isBlank()) {
             if (banner != null) item("banner") { CommunityBannerFrame(banner) }
             if (bannerStatus != null) item("bannerStatus") { bannerStatus() }
-            if (quickChat != null) item("quickChat") { quickChat() }
         } else item("searchHint") {
             Text("仅在当前列表中查找，没找到可滑到底加载更多", color = AppColors.TextSecondary,
-                fontSize = 13.sp, modifier = Modifier.padding(horizontal = PageGutter, vertical = 6.dp))
+                fontSize = 13.sp, modifier = Modifier.padding(horizontal = CommunityPostCardGap, vertical = 6.dp))
         }
         items(posts, key = { "post:${it.id}" }) { post ->
             CommunityHeadlineCard(post, post.boardId?.let(boardNames::get), actions, authors, userId)
@@ -180,7 +177,7 @@ private fun CommunityHeadlineCard(
     val like = interactions.likes[post.id]
     val liked = like?.liked == true
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = PageGutter).launchOrigin(origin)
+        Modifier.fillMaxWidth().padding(horizontal = CommunityPostCardGap).launchOrigin(origin)
             .clip(CommunityPostCardShape).background(AppColors.SurfaceOpaque).clickable(onClick = open)
             .padding(start = 16.dp, end = 16.dp, top = 10.dp),
     ) {

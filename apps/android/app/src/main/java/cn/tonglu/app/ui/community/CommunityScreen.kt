@@ -24,12 +24,14 @@ import androidx.compose.ui.unit.sp
 import cn.tonglu.app.R
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.LinkedPackDto
+import cn.tonglu.app.data.LocalSession
 import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.school.CommunityScope
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.AppSurfaceCapsule
+import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,6 +39,7 @@ import kotlinx.coroutines.withContext
 internal sealed interface CommunityDestination {
     data class Board(val id: String) : CommunityDestination
     data class Topic(val id: String) : CommunityDestination
+    data class QuickChat(val schoolId: String) : CommunityDestination
     data class Hot(val range: CommunityScope, val boardNames: Map<String, String>, val search: String) : CommunityDestination
     data object Rules : CommunityDestination
     data object Apply : CommunityDestination
@@ -66,13 +69,27 @@ internal data class CommunityActions(
 
 @Composable
 internal fun CommunityPage(
-    destination: CommunityDestination, viewModel: AppViewModel, sessionId: String?, userId: String?,
-    revision: Int, actions: CommunityActions, onBack: () -> Unit,
+    destination: CommunityDestination, viewModel: AppViewModel, session: LocalSession?,
+    revision: Int, actions: CommunityActions, onBack: () -> Unit, visible: Boolean,
 ) {
+    val sessionId = session?.sessionId
     Column(Modifier.fillMaxSize().then(if (destination == CommunityDestination.Rules) Modifier else Modifier.safeDrawingPadding())) {
         when (destination) {
             is CommunityDestination.Board -> key(destination.id, sessionId) {
-                BoardHome(destination.id, viewModel, sessionId, userId, revision, actions, onBack)
+                BoardHome(destination.id, viewModel, sessionId, session?.userId, revision, actions, onBack)
+            }
+            is CommunityDestination.QuickChat -> {
+                val schools = LocalSchoolNavigation.current
+                if (session != null && schools?.school?.id == destination.schoolId && schools.postRestriction == null) {
+                    QuickChatPage(session, destination.schoolId, visible, onBack, viewModel::loadQuickChat) { body ->
+                        viewModel.communityAuthorized(session.sessionId) {
+                            publishQuickChat(it, QuickChatRequest(destination.schoolId, body))
+                        }
+                    }
+                } else {
+                    CommunityPageHeader("# 校园快聊", onBack)
+                    CommunityStatus(empty = "学校已变更，请刷新社区")
+                }
             }
             is CommunityDestination.Topic -> TopicPage(destination.id, viewModel, sessionId, revision, actions, onBack)
             is CommunityDestination.Hot -> CommunityHotPage(destination, viewModel, revision, actions, onBack)

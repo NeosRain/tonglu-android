@@ -14,11 +14,8 @@ import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
 import java.io.IOException
 
-internal class BooksRepository(private val viewModel: AppViewModel, private val sessionId: String) {
-    private val photoUrls = mutableMapOf<String, String>()
-
-    suspend fun <T> call(block: suspend TongluApi.(String) -> T): T =
-        viewModel.communityAuthorized(sessionId, block)
+internal interface BooksMarketSource {
+    suspend fun <T> call(block: suspend TongluApi.(String) -> T): T
 
     suspend fun list(
         myCourses: Boolean = false,
@@ -31,6 +28,28 @@ internal class BooksRepository(private val viewModel: AppViewModel, private val 
         limit: Int = 20,
         range: BookRange = DEFAULT_BOOK_RANGE,
         schoolId: String? = null,
+    ): BookPage
+
+    suspend fun listBuybackSessions(): List<BuybackSession>
+}
+
+internal class BooksRepository(private val viewModel: AppViewModel, private val sessionId: String) : BooksMarketSource {
+    private val photoUrls = mutableMapOf<String, String>()
+
+    override suspend fun <T> call(block: suspend TongluApi.(String) -> T): T =
+        viewModel.communityAuthorized(sessionId, block)
+
+    override suspend fun list(
+        myCourses: Boolean,
+        course: String?,
+        query: String,
+        condition: BookCondition?,
+        sort: String,
+        cursor: String?,
+        includeReserved: Boolean,
+        limit: Int,
+        range: BookRange,
+        schoolId: String?,
     ): BookPage {
         val filters = buildMap {
             put("sort", sort)
@@ -69,7 +88,7 @@ internal class BooksRepository(private val viewModel: AppViewModel, private val 
 
     suspend fun quoteBuyback(isbn: String): BuybackQuote = call { buybackQuote(it, isbn) }
 
-    suspend fun listBuybackSessions(): List<BuybackSession> = call { buybackSessions(it) }
+    override suspend fun listBuybackSessions(): List<BuybackSession> = call { buybackSessions(it) }
 
     suspend fun bookBuyback(input: CreateBuybackOrder): BuybackOrder = call { createBuybackOrder(it, input) }
 
