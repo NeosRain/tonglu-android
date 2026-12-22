@@ -1115,13 +1115,12 @@ private fun TongluAppContent(
             val homeSearchReplacement: (@Composable (Modifier) -> Unit)? = if (editingHomeWidgets) {
                 { modifier -> HomeWidgetEditBar({ setWidgetEditing(false) }, modifier) }
             } else null
-            val homeSearchBar: @Composable (Modifier, Backdrop?, Dp, Dp) -> Unit =
-                { modifier, backdrop, topInset, contentPadding ->
+            val homeSearchBar: @Composable (Modifier, Backdrop?, Dp) -> Unit =
+                { modifier, backdrop, topInset ->
                     MainSearchBar(
                         backdrop = backdrop,
                         topInset = topInset,
                         modifier = modifier,
-                        contentPadding = contentPadding,
                         showAvatar = !useRail,
                         avatarName = state.session?.displayName,
                         avatarPath = state.session?.avatarUrl,
@@ -1134,13 +1133,13 @@ private fun TongluAppContent(
                         onOpenNotifications = openNotifications,
                     )
                 }
-            val mainSearchHeader: @Composable (MainTab) -> Unit = { tab ->
+            val mainSearchHeader: @Composable (MainTab, Dp) -> Unit = { tab, topInset ->
                 if (tab == MainTab.Home) {
-                    homeSearchBar(Modifier.mainHeaderFade(), null, 0.dp, 12.dp)
+                    homeSearchBar(Modifier.mainHeaderFade(), null, topInset)
                 } else {
                     MainSearchBar(
                         backdrop = null,
-                        topInset = 0.dp,
+                        topInset = topInset,
                         modifier = Modifier.mainHeaderFade(),
                         showAvatar = !useRail,
                         avatarName = state.session?.displayName,
@@ -1200,7 +1199,7 @@ private fun TongluAppContent(
                         Column(Modifier.fillMaxSize()) {
                         if (!glassHeader) {
                             if (homeWidgetShopOpen) Spacer(Modifier.height(MainHeaderRowHeight))
-                            else mainSearchHeader(MainTab.Home)
+                            else mainSearchHeader(MainTab.Home, 0.dp)
                         }
                         var visited by remember { mutableStateOf(selectedTab == page) }
                         if (selectedTab == page && !visited) SideEffect { visited = true }
@@ -1274,7 +1273,6 @@ private fun TongluAppContent(
                                 },
                             homeBackdrop,
                             statusBarTop,
-                            if (useRail) 24.dp else 12.dp,
                         )
                     }
                     MainTab.Community -> LaboratoryCommunityScreen(
@@ -1282,7 +1280,7 @@ private fun TongluAppContent(
                         onClose = { selectMainTab(MainTab.Home) }, onOpenMaterial = openListeningMaterial,
                         topInset = if (glassHeader) statusBarTop else 0.dp,
                         mainSearch = communitySearch, visible = selectedTab == page,
-                        mainHeader = { mainSearchHeader(MainTab.Community) },
+                        mainHeader = { inset -> mainSearchHeader(MainTab.Community, inset) },
                         onMainSearchChange = { communitySearch = it },
                         openMainSearch = { showGlobalSearch = true },
                         showAvatar = !useRail,

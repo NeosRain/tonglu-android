@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "6c0c4f1a5a1dfddddbaa745326dc6721e0f577d0",
+  "sourceCommit": "eddc64cd6c22e83054f716aad0ca50cbffb8cb5c",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26761,
-      "sha256": "79599adbd8b8060cfa4d08cb3af51e2b1e611604a2f0f20df3ead16cc1e65ea3"
+      "sha256": "b63527600c1076d3e587666f75fa228ad0ec055fda43d7390891eb28dbc49217"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -2106,8 +2106,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/MainSearchBar.kt",
-      "bytes": 5698,
-      "sha256": "ddae76340ee6cd3d22787c9ddfbcb37dd80be63efba81a7e8c1af898eee1bab3"
+      "bytes": 5623,
+      "sha256": "e80885714b86af7c04b2d2e71bf8e0940abaa84804e75463fe404542e4097987"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/ScrollAutoHide.kt",
@@ -2201,8 +2201,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/LaboratoryScreen.kt",
-      "bytes": 45502,
-      "sha256": "d7643cbce8056c7a471b5eb03218b586f4d6d1ed40d53e93b8905dde62cace95"
+      "bytes": 45672,
+      "sha256": "9db5bccb625c27ae57cecd4dbad58b04a104dedf55b53b026f93023a002c4df9"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/LaunchOrigin.kt",
@@ -3076,8 +3076,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 139507,
-      "sha256": "ffc0d9c12078341809e737024c8ab6b263302be3ed6e873907170e6ba1b6bae6"
+      "bytes": 139406,
+      "sha256": "54c3be70299993bd77e0519f647d9e4f14bb368734b9b691efc0828c18d3c4ed"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",

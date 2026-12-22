@@ -181,7 +181,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     onCommunityNavigate: ((CommunityDestination) -> Unit)? = null,
     onLayerVisibilityChanged: ((Boolean) -> Unit)? = null,
     glassUnderlap: Boolean = false,
-    mainHeader: (@Composable () -> Unit)? = null,
+    mainHeader: (@Composable (topInset: Dp) -> Unit)? = null,
     onMainSearchChange: ((String) -> Unit)? = null,
     openMainSearch: (() -> Unit)? = null,
     showAvatar: Boolean = false,
@@ -440,7 +440,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     val modernMainFeed = mainSearch != null && legacy == false
     val legacyMainUnderlap = legacy == true && mainBackdrop != null
     val overlayHeader: (@Composable () -> Unit)? = when {
-        legacyMainUnderlap -> { { mainHeader?.invoke(); header() } }
+        legacyMainUnderlap -> { { mainHeader?.invoke(0.dp); header() } }
         glassUnderlap && legacy != null && !modernMainFeed -> header
         else -> null
     }
@@ -449,13 +449,14 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         .hideCoveredCommunityLayer(destinations.isNotEmpty() || showingOtherLayer || showingComposer)
         .then(if (!modernMainFeed && !legacyMainUnderlap && mainBackdrop != null) Modifier.layerBackdrop(mainBackdrop) else Modifier)
         .background(if (modernMainFeed) Color.Transparent else if (mainSearch != null) AppColors.Canvas else AppColors.CanvasOpaque)
-        .padding(top = if (overlayHeader == null && !modernMainFeed) topInset else 0.dp)
+        // 主搜索栏自己把底色铺到状态栏，外层不再留白，否则加载时顶上会露出一条灰底。
+        .padding(top = if (overlayHeader == null && !modernMainFeed && mainHeader == null) topInset else 0.dp)
         .then(when {
             modernMainFeed -> Modifier
             mainSearch != null -> Modifier.navigationBarsPadding()
             else -> Modifier.safeDrawingPadding()
         })) {
-        if (!modernMainFeed && !legacyMainUnderlap) mainHeader?.invoke()
+        if (!modernMainFeed && !legacyMainUnderlap) mainHeader?.invoke(topInset)
         if (overlayHeader == null) header()
         Box(Modifier.weight(1f)) {
             if (!clubsOnly) when (legacy) {

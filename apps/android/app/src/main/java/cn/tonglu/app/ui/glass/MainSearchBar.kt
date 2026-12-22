@@ -83,7 +83,6 @@ internal fun MainSearchBar(
     backdrop: Backdrop?,
     topInset: Dp,
     modifier: Modifier = Modifier,
-    contentPadding: Dp = 12.dp,
     showAvatar: Boolean = true,
     avatarName: String? = null,
     avatarPath: String? = null,
@@ -103,7 +102,6 @@ internal fun MainSearchBar(
         backdrop = backdrop,
         topInset = topInset,
         modifier = modifier,
-        contentPadding = contentPadding,
         below = below?.let { content -> { content(enabled) } },
     ) {
         if (showAvatar) {
