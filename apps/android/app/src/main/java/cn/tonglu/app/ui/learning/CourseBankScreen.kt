@@ -46,6 +46,12 @@ internal fun Exception.courseMessage(): String = when (this) {
     else -> "操作失败（${javaClass.simpleName}）"
 }
 
+/** 没输搜索词时列出本机课表和本校有题库的课，有题库的在前。 */
+internal fun sharedCourseNames(schedule: List<String>, shared: List<String>): List<String> {
+    val keys = shared.mapTo(mutableSetOf(), ::courseKeyOf)
+    return (schedule + shared).distinctBy(::courseKeyOf).sortedByDescending { courseKeyOf(it) in keys }
+}
+
 @Composable
 internal fun courseGuestAccess(owner: String): GuestAccess {
     val schools = LocalSchoolNavigation.current
@@ -59,7 +65,10 @@ internal fun GuestBankActions(access: GuestAccess) {
     if (access.canScan) Button(onClick = { schools.requestScan = true }) {
         Text("企业微信扫码，免注册使用")
     }
-    OutlinedButton(onClick = schools.login) { Text("去登录") }
+    // 刷题室是深色面板，默认的灰字在浅色主题下看不见（#120）。
+    OutlinedButton(onClick = schools.login, colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current)) {
+        Text("去登录")
+    }
 }
 
 @Composable
@@ -79,12 +88,12 @@ internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
         names = listOf(term).filter(String::isNotBlank)
         counts = emptyMap()
         try {
-            if (term.isEmpty()) {
-                names = ScheduleStore(context, owner).loadCourses().map { it.name }.distinctBy(::courseKeyOf)
-            } else delay(300)
+            val schedule = if (term.isEmpty()) ScheduleStore(context, owner).loadCourses().map { it.name } else emptyList()
+            if (term.isEmpty()) names = schedule.distinctBy(::courseKeyOf) else delay(300)
             val rows = api.bankCourses(bearer, term, schoolId)
             counts = rows.associate { courseKeyOf(it.courseName) to it.count }
-            if (term.isNotEmpty()) names = (names + rows.map { it.courseName }).distinctBy(::courseKeyOf)
+            names = if (term.isEmpty()) sharedCourseNames(schedule, rows.map { it.courseName })
+                else (names + rows.map { it.courseName }).distinctBy(::courseKeyOf)
             // 联想最多返回 50 门。超出首屏时按课查，不能把被截断的结果当成零。
             for (name in names) {
                 val key = courseKeyOf(name)

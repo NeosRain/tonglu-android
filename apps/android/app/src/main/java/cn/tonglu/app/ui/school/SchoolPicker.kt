@@ -52,7 +52,8 @@ internal fun SchoolLabel(enabled: Boolean = true) {
 @Composable
 internal fun SchoolVisitorBanner(modifier: Modifier = Modifier) {
     val nav = LocalSchoolNavigation.current ?: return
-    if (nav.postRestriction == null) return
+    // 没登录或没绑定学校的人没有「本校」，选了学校不算逛别校（#120）。
+    if (nav.postRestriction == null || nav.assignment.school == null) return
     val ink = noticeForeground(Color(0xFF864500))
     Row(modifier.fillMaxWidth().background(noticeBackground(Color(0xFFFFF0DC)), RoundedCornerShape(12.dp))
         .padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {

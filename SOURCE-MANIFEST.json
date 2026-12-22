@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "3fb31b729af4db4a27281f80f5a68b39471fe60e",
+  "sourceCommit": "cf82728e3d38d5e3695d86dc80e04e7cc30fdd1b",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26761,
-      "sha256": "98d5aa5ab41bcc16a26d976a1239957f858aa91e976a7b6b293c01de5ba78370"
+      "sha256": "e3533da3cfedab9fccd52961a0aa5a4700a4c8d008eafd8e212489cf64faac50"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -2221,8 +2221,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/CourseBankScreen.kt",
-      "bytes": 21015,
-      "sha256": "a8201318a7f269782a746a46d6370e6d4eb79bccda03ad176464bbf353bd37c3"
+      "bytes": 21680,
+      "sha256": "6dfeaf61e60c4f3779c3e7c085ea7fc08b240bce260a12f9cb2c24737998e1c2"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/CourseNotesPicker.kt",
@@ -2801,8 +2801,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/school/SchoolPicker.kt",
-      "bytes": 16358,
-      "sha256": "bf118eec98d44e72b17bd34a7d73e382af89dc14cb48f3c1ead9b9ff43aac540"
+      "bytes": 16494,
+      "sha256": "eb0532c3cb34a63eea93706bcb7213c44c441625c751c0776b9848e5fa31151c"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/school/SchoolRequestScreen.kt",
@@ -4451,8 +4451,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/CourseImportEntryTest.kt",
-      "bytes": 3569,
-      "sha256": "76c161f96e6df52ddaa4596352c7a7473478026df1ff311751a55c4dd9cbfe89"
+      "bytes": 5595,
+      "sha256": "1867bf7de2cae5905c69405921598c8c805f59918e7a778b23ff700ab64a8d94"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/CourseImportScreenTest.kt",

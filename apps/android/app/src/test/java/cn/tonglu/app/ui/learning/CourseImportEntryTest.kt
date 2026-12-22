@@ -9,11 +9,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.ai.AiAccountStore
+import cn.tonglu.app.data.coursebank.CourseBankApi
 import cn.tonglu.app.data.coursebank.CourseBankStore
+import cn.tonglu.app.data.coursebank.CourseCount
 import cn.tonglu.app.data.coursebank.CourseImportJob
 import cn.tonglu.app.data.school.SchoolInfo
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.school.SchoolNavigation
+import cn.tonglu.app.ui.school.SchoolVisitorBanner
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +53,33 @@ class CourseImportEntryTest {
         compose.onNodeWithText("遥感概论").performClick()
         compose.onNodeWithText("刷新").assertIsDisplayed()
         compose.onNode(hasText("遥感概论") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+    }
+
+    @Test fun 课表还没存完时也列出本校有题库的课() {
+        // 场景：刚扫完码、本机还没有课表，打开全校分享，直接看到本校有题库的课（issue #120）
+        val api = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(CourseBankApi::class.java)) { _, method, _ ->
+            check(method.name == "bankCourses")
+            listOf(CourseCount("遥感概论", 1))
+        } as CourseBankApi
+        compose.setContent { CourseBankEntry("student-120", api, "Bearer x") {} }
+        // 课表在 IO 线程读库，等列表出来再断言。
+        compose.waitUntil(5000) { compose.onAllNodesWithText("遥感概论").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("遥感概论").assertIsDisplayed()
+    }
+
+    @Test fun 有题库的课排在课表其他课前面() {
+        // 场景：课表有三门课，只有一门有题库，另有一门课表外的题库，有题库的都在前（issue #120）
+        assertEquals(listOf("遥感概论", "城市地理学", "英语", "体育"),
+            sharedCourseNames(listOf("英语", "遥感概论", "体育"), listOf("城市地理学", "遥感概论")))
+    }
+
+    @Test fun 没有本校的访客不提示在逛别校() {
+        // 场景：未登录选了学校，不显示逛别校横幅（issue #120）
+        val prefs = ApplicationProvider.getApplicationContext<android.app.Application>().getSharedPreferences("banner", 0)
+        val nav = SchoolNavigation(prefs, "@local")
+        nav.visit(SchoolInfo("a", "辽东学院", "丹东"))
+        compose.setContent { CompositionLocalProvider(LocalSchoolNavigation provides nav) { SchoolVisitorBanner() } }
+        compose.onNodeWithText("正在逛别的学校", substring = true).assertDoesNotExist()
     }
 
     @Test fun 没扫码的访客点进课程看到扫码和登录两个入口() {
