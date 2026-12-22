@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -22,11 +27,14 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.SearchField
 import cn.tonglu.app.ui.ToolEntryManagement
 import cn.tonglu.app.ui.ToolPreferences
 import cn.tonglu.app.ui.components.BackButton
+import cn.tonglu.app.ui.glass.AppSurface
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
@@ -55,12 +63,14 @@ internal fun AllToolsScreen(
     onClose: () -> Unit,
     openingServiceId: String?,
     onAiSearch: (String) -> Unit,
+    onLaboratory: () -> Unit,
 ) {
     var managing by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf("") }
     val searchOrigin = rememberLaunchSource("tools-ai-search", 10.dp, AppColors.ChipIdle)
     val managementOrigin = rememberLaunchSource("manage-entries", 12.dp, AppColors.CanvasOpaque)
     val entries = preferences.search(search)
+    val labCardText = preferences.labCardText
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
             GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
@@ -100,29 +110,34 @@ internal fun AllToolsScreen(
                             Text(group.title, Modifier.padding(top = 8.dp).semantics { heading() },
                                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
-                        items(rows, key = { it.first().id }) { row ->
-                            Row(Modifier.fillMaxWidth()) {
-                                row.forEach { entry -> key(entry.id) {
-                                    Box(Modifier.weight(1f)) {
-                                        var expanded by remember { mutableStateOf(false) }
-                                        ToolTile(entry, onOpen, Modifier.fillMaxWidth(), openingServiceId == entry.id,
-                                            onLongClick = { expanded = true })
-                                        val context = LocalContext.current
-                                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                            DropdownMenuItem(
-                                                text = { Text(if (preferences.isShortcut(entry)) "从首页移除" else "固定到首页") },
-                                                onClick = {
-                                                    expanded = false
-                                                    preferences.toggleShortcut(entry)?.let { message ->
-                                                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-                                                    }
-                                                },
-                                            )
+                        item(key = "tools-${group.name}") {
+                            AppSurface(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(vertical = 8.dp)) {
+                                    rows.forEach { row ->
+                                        Row(Modifier.fillMaxWidth()) {
+                                            row.forEach { entry -> key(entry.id) {
+                                                ToolCell(entry, preferences, onOpen, openingServiceId == entry.id)
+                                            } }
+                                            repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                                         }
                                     }
-                                } }
-                                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
+                        }
+                    }
+                }
+                if (labCardText != null && search.isBlank()) item(key = "laboratory") {
+                    val origin = rememberLaunchSource("laboratory", 12.dp)
+                    AppSurface(Modifier.fillMaxWidth().launchOrigin(origin), onClick = { origin.launch(onLaboratory) }) {
+                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ToolIcon(Icons.Outlined.Science, ToolCatalog.laboratoryTint)
+                            Column(Modifier.weight(1f)) {
+                                Text("实验室", fontWeight = FontWeight.SemiBold)
+                                Text(labCardText, color = AppColors.TextSecondary,
+                                    style = MaterialTheme.typography.bodySmall)
+                            }
+                            Icon(Icons.Outlined.ChevronRight, null, tint = AppColors.TextSecondary)
                         }
                     }
                 }
@@ -133,18 +148,48 @@ internal fun AllToolsScreen(
 }
 
 @Composable
+private fun RowScope.ToolCell(entry: ToolEntry, preferences: ToolPreferences, onOpen: (ToolEntry) -> Unit, opening: Boolean) {
+    val label = preferences.labLabel(entry)
+    Box(Modifier.weight(1f)) {
+        var expanded by remember { mutableStateOf(false) }
+        ToolTile(entry, onOpen, Modifier.fillMaxWidth(), opening, label,
+            onLongClick = if (label == null) ({ expanded = true }) else null)
+        val context = LocalContext.current
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text(if (preferences.isShortcut(entry)) "从首页移除" else "固定到首页") },
+                onClick = {
+                    expanded = false
+                    preferences.toggleShortcut(entry)?.let { message ->
+                        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ToolIcon(icon: ImageVector, tint: Color, modifier: Modifier = Modifier, size: Dp = 44.dp) {
+    Box(modifier.size(size).background(toolIconColor(tint, AppTheme.darkState), RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center) {
+        Icon(icon, null, tint = Color.White, modifier = Modifier.size(size * .5f))
+    }
+}
+
+@Composable
 internal fun ToolTile(
     entry: ToolEntry,
     onOpen: (ToolEntry) -> Unit,
     modifier: Modifier,
     opening: Boolean = false,
+    labLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(12.dp)
     val schools = LocalSchoolNavigation.current
-    val status = entry.destination.schoolFeature?.let { schools?.access(it)?.label }
-    val tile = AppColors.iconTile
-    val source = rememberLaunchSource(entry.id, 12.dp, tile.fill)
+    val status = labLabel ?: entry.destination.schoolFeature?.let { schools?.access(it)?.label }
+    val source = rememberLaunchSource(entry.id, 12.dp, toolIconColor(entry.tint, AppTheme.darkState))
     Column(
         modifier.heightIn(min = 48.dp).clip(shape)
             .combinedClickable(enabled = !opening, role = Role.Button, onLongClick = onLongClick,
@@ -154,13 +199,7 @@ internal fun ToolTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(
-            Modifier.size(44.dp).launchOrigin(source).background(tile.fill, shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(entry.icon, contentDescription = null, tint = tile.ink,
-                modifier = Modifier.size(22.dp))
-        }
+        ToolIcon(entry.icon, entry.tint, Modifier.launchOrigin(source))
         Text(entry.title, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, color = AppColors.TextPrimary)
         status?.let { Text(it, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, color = AppColors.TextSecondary) }
     }

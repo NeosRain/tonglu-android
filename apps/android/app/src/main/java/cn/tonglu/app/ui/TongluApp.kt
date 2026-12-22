@@ -894,6 +894,13 @@ private fun TongluAppContent(
     var showTopicHistory by rememberSaveable { mutableStateOf(false) }
     var showProfileSettings by rememberSaveable { mutableStateOf(false) }
     var showLaboratory by rememberSaveable { mutableStateOf(false) }
+    var laboratoryFocusId by rememberSaveable { mutableStateOf<String?>(null) }
+    fun openCatalogTool(entry: ToolEntry) {
+        if (toolPreferences.labLabel(entry) != null) {
+            laboratoryFocusId = entry.id
+            showLaboratory = true
+        } else openTool(entry)
+    }
     var labListeningMaterial by remember { mutableStateOf<String?>(null) }
     var showNotices by rememberSaveable { mutableStateOf(false) }
     val staffSessionId = state.session?.takeIf { it.canReviewCommunity }?.sessionId
@@ -1515,13 +1522,13 @@ private fun TongluAppContent(
             val sessionId = state.session?.sessionId
             GlobalSearchScreen(
                 owner = diaryOwner, courses = scheduleState.courses, week = scheduleState.currentWeek,
-                tools = toolPreferences.visibleEntries,
+                preferences = toolPreferences,
                 classroomsEnabled = schools?.school.usesLiaodongData() && schools?.access(SchoolFeature.CLASSROOM)?.canOpen == true,
                 remote = if (sessionId == null || state.previewMode || schools?.assignmentReady != true ||
                     schools.assignment.school == null || schools.school?.id != schools.assignment.school?.id) null
                     else { q -> viewModel.communityAuthorized(sessionId) { globalSearch(it, q) } },
                 onClose = requestClose,
-                onTool = { closeLayer { showGlobalSearch = false; openTool(it) } },
+                onTool = { closeLayer { showGlobalSearch = false; openCatalogTool(it) } },
                 onCourse = { closeLayer {
                     showGlobalSearch = false
                     timetableCourseId = it
@@ -1536,7 +1543,8 @@ private fun TongluAppContent(
     if (showAllTools) {
         OverlayLayerHost(onClose = { closeLayer { showAllTools = false } },
             modifier = Modifier.homeFloorPaper(floorState)) { requestClose ->
-            AllToolsScreen(toolPreferences, openTool, requestClose, openingServiceId, onAiSearch = { toolsAiQuery = it })
+            AllToolsScreen(toolPreferences, ::openCatalogTool, requestClose, openingServiceId,
+                onAiSearch = { toolsAiQuery = it }, onLaboratory = { showLaboratory = true })
         }
     }
     if (showCampusWebsites && schools?.school.hasCampusSites()) {
@@ -1841,8 +1849,8 @@ private fun TongluAppContent(
         )
     } }
     if (showLaboratory) {
-        OverlayLayerHost(onClose = { closeLayer { showLaboratory = false } }) { requestClose ->
-            LaboratoryScreen(requestClose)
+        OverlayLayerHost(onClose = { closeLayer { showLaboratory = false; laboratoryFocusId = null } }) { requestClose ->
+            LaboratoryScreen(toolPreferences, laboratoryFocusId, requestClose)
         }
     }
     if (staffReviewOpen && staffSessionId != null) {

@@ -28,10 +28,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -62,7 +58,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -81,17 +76,13 @@ import cn.tonglu.app.ui.TopBarAvatar
 import cn.tonglu.app.ui.glass.GlassTokens
 import cn.tonglu.app.ui.glass.mainHeaderGlass
 import cn.tonglu.app.ui.UserAvatar
-import cn.tonglu.app.ui.glass.AppSurface
 import cn.tonglu.app.ui.glass.AppSurfaceCapsule
-import cn.tonglu.app.ui.glass.AppSurfaceCorner
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
 import cn.tonglu.app.ui.glass.LocalMainTopBarScroll
 import cn.tonglu.app.ui.glass.appSurface
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import cn.tonglu.app.ui.glass.topEdgeFade
-import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.profile.LocalOpenPublicProfile
-import cn.tonglu.app.ui.rememberLaunchSource
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import kotlinx.coroutines.async
@@ -308,15 +299,10 @@ internal fun CommunityHome(
                             }
                         }
                         CommunityHomeTab.Circles -> {
-                            PullRefreshQuote(onRefresh = {
-                                coroutineScope {
-                                    joined?.let { launch { it.load() } }
-                                    circles.load(reset = true)
-                                }
-                            }, topInset = top) {
-                                CommunityCircles(circles, joined, actions, sessionId, viewModel::openLogin, search,
-                                    circleGrid, top, PaddingValues(bottom = bottom), wide)
-                            }
+                            val inset = if (wide) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
+                                else bottomBarInset
+                            CommunityCircles(circles, joined, actions, sessionId, viewModel, search,
+                                circleGrid, top, PaddingValues(bottom = inset + 16.dp))
                         }
                     }
                 }
@@ -470,80 +456,6 @@ private fun rememberFollowingPosts(
             if (cursor == null) followedAuthors.clear()
             followedAuthors.putAll(statuses)
             page
-        }
-    }
-}
-
-@Composable
-private fun CommunityCircles(
-    circles: CommunityList<BoardDto>, joined: CommunityResource<List<BoardDto>>?, actions: CommunityActions,
-    sessionId: String?, login: () -> Unit, search: String,
-    grid: LazyGridState, headerHeight: Dp, bottom: PaddingValues, wide: Boolean,
-) {
-    val boards = circles.items.filter { it.name.contains(search, true) || it.description.contains(search, true) }
-    CommunityGrid(bottom, headerHeight, grid, fixedColumns = if (wide) 3 else 2) {
-        communityFullRow("joined") { JoinedBoards(joined, login, actions) }
-        items(boards, key = BoardDto::id) { board ->
-            val origin = rememberLaunchSource(board.id, AppSurfaceCorner, AppColors.SurfaceOpaque)
-            AppSurface(
-                onClick = { origin.launch { actions.navigate(CommunityDestination.Board(board.id)) } },
-                modifier = Modifier.fillMaxWidth().launchOrigin(origin),
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    BoardIdentityIcon(board)
-                    Text(board.name, color = AppColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(board.description, color = AppColors.TextSecondary, fontSize = 12.sp,
-                        minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    BoardStats(board)
-                }
-            }
-        }
-        communityFullRow {
-            if (search.isNotBlank() && boards.isEmpty() && circles.items.isNotEmpty() && !circles.busy) {
-                CommunityStatus(empty = stringResource(R.string.community_circles_no_match))
-            }
-            CommunityListStatus(circles, "暂无开放的圈子")
-            TextButton(onClick = { if (sessionId == null) login() else actions.navigate(CommunityDestination.Apply) }) {
-                Text("申请建圈")
-            }
-            if (sessionId != null) TextButton(onClick = actions.createClub) { Text("创建社团") }
-            CommunityRulesLink { actions.navigate(CommunityDestination.Rules) }
-        }
-    }
-}
-
-@Composable
-private fun JoinedBoards(joined: CommunityResource<List<BoardDto>>?, login: () -> Unit, actions: CommunityActions) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(stringResource(R.string.community_joined_boards), color = AppColors.TextPrimary,
-            fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        val boards = joined?.value
-        if (joined == null) {
-            TextButton(onClick = login, contentPadding = PaddingValues(0.dp)) {
-                Text(stringResource(R.string.community_joined_boards_guest))
-            }
-        } else if (boards.isNullOrEmpty()) {
-            CommunityStatus(busy = boards == null && joined.error == null, error = joined.error,
-                empty = stringResource(R.string.community_joined_boards_empty)) { joined.attempt++ }
-        } else {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(boards, key = BoardDto::id) { board ->
-                    val origin = rememberLaunchSource(board.id, AppSurfaceCorner, AppColors.SurfaceOpaque)
-                    AppSurface(
-                        onClick = { origin.launch { actions.navigate(CommunityDestination.Board(board.id)) } },
-                        modifier = Modifier.width(86.dp).launchOrigin(origin),
-                    ) {
-                        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            BoardIdentityIcon(board)
-                            Text(board.name, color = AppColors.TextPrimary, fontSize = 12.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
-            joined.error?.let { CommunityStatus(error = it) { joined.attempt++ } }
         }
     }
 }

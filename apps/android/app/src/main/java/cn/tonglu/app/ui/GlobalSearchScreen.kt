@@ -41,7 +41,7 @@ private fun searchFailure(label: String): (Exception) -> Unit = { error ->
 
 @Composable
 internal fun GlobalSearchScreen(
-    owner: String, courses: List<CourseDto>, week: Int?, tools: List<ToolEntry>, classroomsEnabled: Boolean,
+    owner: String, courses: List<CourseDto>, week: Int?, preferences: ToolPreferences, classroomsEnabled: Boolean,
     remote: (suspend (String) -> GlobalSearchResponse)?,
     onClose: () -> Unit, onTool: (ToolEntry) -> Unit, onCourse: (String) -> Unit,
     onBook: (String) -> Unit, onPost: (String) -> Unit,
@@ -98,13 +98,13 @@ internal fun GlobalSearchScreen(
             loading = false
         }
     }
-    val local = remember(ready, q, courses, free, tools) {
+    val tools = if (ready) preferences.search(q) else emptyList()
+    val local = remember(ready, q, courses, free, tools, preferences.labEnabled) {
         if (!ready) emptyList() else {
             val lessons = courses.map { SearchItem(SearchGroup.Course, it.id, it.name, it.teacher.orEmpty(), it.location.orEmpty()) }
             searchCourses(q, lessons) +
                 free.map { it.first }.filter { it.title.contains(q, true) } +
-                tools.filter { it.title.contains(q, true) || (it == ToolCatalog.classroom && ToolCatalog.classroomMatch(q)) }
-                    .map { SearchItem(SearchGroup.Tool, it.id, it.title) }
+                tools.map { SearchItem(SearchGroup.Tool, it.id, it.title, preferences.labLabel(it).orEmpty()) }
         }
     }
     val results = remember(local, hits) { SearchResults(local, hits) }

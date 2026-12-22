@@ -9,6 +9,9 @@ import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -16,7 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.unit.dp
@@ -28,13 +31,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Groups
-import cn.tonglu.app.R
 import cn.tonglu.app.data.*
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.ui.components.BackButton
+import cn.tonglu.app.ui.glass.AppSurface
+import cn.tonglu.app.ui.tools.ToolCatalog
+import cn.tonglu.app.ui.tools.ToolIcon
+import cn.tonglu.app.ui.tools.ToolLab
 import cn.tonglu.app.ui.glass.LocalScrimUnderlay
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.glass.ScrimUnderlay
@@ -96,16 +104,71 @@ private fun ShortcutPill(label: String, icon: ImageVector, onClick: () -> Unit) 
 }
 
 @Composable
-internal fun LaboratoryScreen(onClose: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding()
-        .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        BackButton(onClick = onClose)
-        Column(Modifier.widthIn(max = 720.dp).fillMaxWidth().align(Alignment.CenterHorizontally).padding(horizontal = 4.dp)) {
-            Text("实验室", color = AppColors.TextPrimary, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 4.dp))
-            Text(stringResource(R.string.laboratory_empty), color = AppColors.TextSecondary,
-                fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 6.dp))
+internal fun LaboratoryScreen(preferences: ToolPreferences, focusId: String?, onClose: () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val enabled = preferences.labEnabled
+    val opened = ToolLab.items.filter { it.id in enabled }
+    Box(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
+            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
+                BackButton(onClick = onClose)
+                Text("实验室", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            }
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("这些功能还在打磨，开启后会出现在全部工具里。", color = AppColors.TextSecondary,
+                    style = MaterialTheme.typography.bodyMedium)
+                ToolLab.groups.forEach { group ->
+                    val closed = group.items.filter { ToolLab.isClosed(it.id, enabled) }
+                    if (closed.isNotEmpty()) {
+                        Text(group.title, Modifier.padding(top = 6.dp), color = AppColors.TextPrimary,
+                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        LabItems(closed, false, focusId, preferences::setLabEnabled)
+                    }
+                }
+                if (opened.isNotEmpty()) {
+                    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
+                        Text("已开启 ${opened.size} 项", color = AppColors.TextPrimary)
+                        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            if (expanded) "收起" else "展开", tint = AppColors.TextSecondary)
+                    }
+                    if (expanded) LabItems(opened, true, null, preferences::setLabEnabled)
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun LabItems(items: List<ToolLab.Item>, enabled: Boolean, focusId: String?, onChange: (String, Boolean) -> Unit) {
+    AppSurface(Modifier.fillMaxWidth()) {
+        items.forEachIndexed { index, item -> key(item.id) {
+            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = AppColors.Divider)
+            val entry = ToolCatalog.entries.first { it.id == item.id }
+            val focus = if (item.id == focusId) {
+                val requester = remember { BringIntoViewRequester() }
+                LaunchedEffect(requester) {
+                    withFrameNanos { }
+                    requester.bringIntoView()
+                }
+                Modifier.bringIntoViewRequester(requester).background(AppColors.Accent.copy(alpha = .12f))
+            } else Modifier
+            Row(focus.fillMaxWidth().toggleable(enabled, role = Role.Switch, onValueChange = { onChange(item.id, it) })
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ToolIcon(entry.icon, entry.tint, size = 36.dp)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(entry.title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                        Text("测试中", Modifier.background(AppColors.Warning.copy(alpha = .1f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                            color = AppColors.Warning, style = MaterialTheme.typography.labelSmall)
+                    }
+                    Text(item.description, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = enabled, onCheckedChange = null)
+            }
+        } }
     }
 }
 

@@ -27,6 +27,7 @@ class ToolPreferencesTest {
     fun hidingPinnedEntryFreesASlotForAnotherTool() {
         val storage = memoryPreferences()
         val preferences = ToolPreferences(storage, school)
+        preferences.setLabEnabled(library.id, true)
         preferences.setShortcut(books, true)
         assertTrue(preferences.isShortcut(books))
         assertFalse(preferences.canPin(library))
@@ -42,6 +43,7 @@ class ToolPreferencesTest {
     fun showingHiddenEntryAgainKeepsTheFourVisiblePins() {
         val storage = memoryPreferences()
         val preferences = ToolPreferences(storage, school)
+        preferences.setLabEnabled(library.id, true)
         preferences.setShortcut(books, true)
         preferences.setVisible(books, false)
         preferences.setShortcut(library, true)
@@ -72,6 +74,7 @@ class ToolPreferencesTest {
         val storage = memoryPreferences(mapOf("home_shortcuts" to
             setOf("personal-library", "resume-reading", "jw", "portal", "timetable")))
         val preferences = ToolPreferences(storage, school)
+        preferences.setLabEnabled(library.id, true)
         assertEquals(setOf("library", "campus-websites"), preferences.shortcuts.map { it.id }.toSet())
         assertTrue(preferences.canPin(books))
     }
@@ -100,6 +103,7 @@ class ToolPreferencesTest {
         // 场景：切换到未开通地图与空教室的学校，搜索和已固定的入口均不暴露功能。
         val storage = memoryPreferences(mapOf("home_shortcuts" to setOf("campus-map", "empty-classroom", "library")))
         val preferences = ToolPreferences(storage, school.copy(features = emptyList()))
+        preferences.setLabEnabled(library.id, true)
         assertTrue(preferences.search("自习").isEmpty())
         assertTrue(preferences.search("地图").isEmpty())
         assertEquals(listOf("library"), preferences.shortcuts.map { it.id })
@@ -109,7 +113,9 @@ class ToolPreferencesTest {
     @Test fun `在别校调整常用时保留本校专属入口`() {
         // 场景：逛别校时移除书库，切回本校后原来固定的地图还在。
         val storage = memoryPreferences(mapOf("home_shortcuts" to setOf("campus-map", "library")))
-        ToolPreferences(storage, school.copy(features = emptyList())).toggleShortcut(library)
+        val preferences = ToolPreferences(storage, school.copy(features = emptyList()))
+        preferences.setLabEnabled(library.id, true)
+        preferences.toggleShortcut(library)
         assertEquals(listOf("校园地图"), ToolPreferences(storage, school).shortcuts.map { it.title })
     }
 
@@ -123,34 +129,34 @@ class ToolPreferencesTest {
         preferences.toggleShortcut(ToolCatalog.classroom)
         assertEquals(listOf("考试日历", "竞赛", "校园地图", "空教室"), ToolPreferences(storage, school).shortcuts.map { it.title })
     }
+}
 
-    private fun memoryPreferences(initial: Map<String, Any> = emptyMap()): SharedPreferences {
-        val values = initial.toMutableMap<String, Any?>()
-        return proxy { _, method, args ->
-            when (method) {
-                "getBoolean", "getStringSet" -> values[args[0]] ?: args[1]
-                "edit" -> {
-                    val changes = mutableMapOf<String, Any?>()
-                    proxy<SharedPreferences.Editor> { editor, editMethod, editArgs ->
-                        when (editMethod) {
-                            "putBoolean", "putStringSet" -> {
-                                changes[editArgs[0] as String] = editArgs[1]
-                                editor
-                            }
-                            "apply" -> values.putAll(changes)
-                            else -> error("Unexpected editor method $editMethod")
+internal fun memoryPreferences(initial: Map<String, Any> = emptyMap()): SharedPreferences {
+    val values = initial.toMutableMap<String, Any?>()
+    return proxy { _, method, args ->
+        when (method) {
+            "getBoolean", "getStringSet" -> values[args[0]] ?: args[1]
+            "edit" -> {
+                val changes = mutableMapOf<String, Any?>()
+                proxy<SharedPreferences.Editor> { editor, editMethod, editArgs ->
+                    when (editMethod) {
+                        "putBoolean", "putStringSet" -> {
+                            changes[editArgs[0] as String] = editArgs[1]
+                            editor
                         }
+                        "apply" -> values.putAll(changes)
+                        else -> error("Unexpected editor method $editMethod")
                     }
                 }
-                else -> error("Unexpected preferences method $method")
             }
+            else -> error("Unexpected preferences method $method")
         }
     }
+}
 
-    private inline fun <reified T : Any> proxy(crossinline invoke: (Any, String, Array<out Any?>) -> Any?): T {
-        val type = T::class.java
-        return Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { instance, method, args ->
-            invoke(instance, method.name, args.orEmpty())
-        } as T
-    }
+private inline fun <reified T : Any> proxy(crossinline invoke: (Any, String, Array<out Any?>) -> Any?): T {
+    val type = T::class.java
+    return Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { instance, method, args ->
+        invoke(instance, method.name, args.orEmpty())
+    } as T
 }

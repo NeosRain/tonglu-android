@@ -230,7 +230,7 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                     }
                 }) { Text("提交") } })
             if (sheet) QuestionListSheet(round.copy(index = index), dismiss = { sheet = false },
-                jump = { page -> sheet = false; scope.launch { pager.scrollToPage(page) } },
+                jump = { page -> sheet = false; pager.requestScrollToPage(page) },
                 restart = {
                     sheet = false
                     val fresh = round.restart()

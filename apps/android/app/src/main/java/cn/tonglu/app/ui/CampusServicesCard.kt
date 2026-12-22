@@ -27,6 +27,7 @@ import cn.tonglu.app.ui.tools.ToolCatalog
 import cn.tonglu.app.ui.tools.ToolDestination
 import cn.tonglu.app.ui.tools.ToolEntry
 import cn.tonglu.app.ui.tools.ToolGroup
+import cn.tonglu.app.ui.tools.ToolLab
 
 @Composable
 internal fun rememberToolPreferences(): ToolPreferences {
@@ -38,7 +39,7 @@ internal fun rememberToolPreferences(): ToolPreferences {
 }
 
 internal class ToolPreferences(private val prefs: SharedPreferences, school: SchoolInfo? = null) {
-    val entries = ToolCatalog.entriesFor(school).filter { entry ->
+    private val schoolEntries = ToolCatalog.entriesFor(school).filter { entry ->
         entry.destination.schoolFeature?.let { school.featureAvailability(it).canOpen } ?: true
     }
     val websites = ToolCatalog.websitesFor(school)
@@ -46,6 +47,19 @@ internal class ToolPreferences(private val prefs: SharedPreferences, school: Sch
         CampusServices.all.associate { it.id to prefs.getBoolean(it.id, it.defaultVisible) },
     )
     private var savedShortcuts by mutableStateOf(prefs.getStringSet(SHORTCUTS_KEY, null)?.toSet())
+    var labEnabled by mutableStateOf(prefs.getStringSet(LAB_KEY, null).orEmpty().toSet())
+        private set
+    val labCardText: String? get() = ToolLab.labItems(labEnabled).size.takeIf { it > 0 }
+        ?.let { "$it 个还在打磨的功能，抢先试" }
+    val entries: List<ToolEntry> get() = ToolLab.visibleTools(schoolEntries, labEnabled)
+
+    fun setLabEnabled(id: String, enabled: Boolean) {
+        val updated = if (enabled) labEnabled + id else labEnabled - id
+        prefs.edit().putStringSet(LAB_KEY, updated).apply()
+        labEnabled = updated
+    }
+
+    fun labLabel(entry: ToolEntry): String? = "实验室".takeIf { ToolLab.isClosed(entry.id, labEnabled) }
 
     fun isVisible(entry: ToolEntry): Boolean = visibility[entry.id] != false
     fun canHide(entry: ToolEntry): Boolean = entry.id in visibility
@@ -54,8 +68,10 @@ internal class ToolPreferences(private val prefs: SharedPreferences, school: Sch
 
     fun search(query: String): List<ToolEntry> {
         val keyword = query.trim()
-        return visibleEntries.filter {
-            it.title.contains(keyword, ignoreCase = true) || (it == ToolCatalog.classroom && ToolCatalog.classroomMatch(keyword))
+        if (keyword.isEmpty()) return visibleEntries
+        return schoolEntries.filter {
+            isVisible(it) && (it.title.contains(keyword, ignoreCase = true) ||
+                (it == ToolCatalog.classroom && ToolCatalog.classroomMatch(keyword)))
         }
     }
 
@@ -74,8 +90,9 @@ internal class ToolPreferences(private val prefs: SharedPreferences, school: Sch
         }.filter { it in visibleIds }.toCollection(linkedSetOf())
     }
     val shortcuts: List<ToolEntry> get() {
-        val selected = shortcutIds
-        return visibleEntries.filter { it.id in selected }.take(ToolCatalog.maxShortcuts)
+        // 仅在展示时过滤，修改别的快捷入口仍保留关闭项。
+        val selected = ToolLab.shortcuts(shortcutIds, labEnabled)
+        return schoolEntries.filter { it.id in selected }.take(ToolCatalog.maxShortcuts)
     }
 
     fun isShortcut(entry: ToolEntry): Boolean = entry in shortcuts
@@ -111,6 +128,7 @@ internal class ToolPreferences(private val prefs: SharedPreferences, school: Sch
 
     private companion object {
         const val SHORTCUTS_KEY = "home_shortcuts"
+        const val LAB_KEY = "lab_enabled"
     }
 }
 
