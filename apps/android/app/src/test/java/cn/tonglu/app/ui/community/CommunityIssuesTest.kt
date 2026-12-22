@@ -48,11 +48,6 @@ class CommunityIssuesTest {
         assertEquals(0f, machine.state.offsetPx, 0f)
     }
 
-    @Test fun `顶部标签是关注头条热榜圈子`() {
-        // 场景：移除顶部话题后，左右滑动依次经过四个频道。
-        assertEquals(listOf("following", "recommended", "hot", "circles"), communityFeedTabs.map { it.savedValue })
-    }
-
     @Test fun `发帖范围只有本校和辽宁`() {
         // 场景：发帖和筛选使用同一份范围，只允许本校和辽宁。
         assertEquals(listOf("本校", "辽宁"), CommunityScope.entries.map { it.label })

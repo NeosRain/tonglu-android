@@ -21,17 +21,8 @@ class CommunityHomeTest {
     @Test fun restoresCurrentCommunityTabs() {
         assertEquals(CommunityHomeTab.Following, restoreCommunityHomeTab("following"))
         assertEquals(CommunityHomeTab.Recommended, restoreCommunityHomeTab("recommended"))
-        assertEquals(CommunityHomeTab.Hot, restoreCommunityHomeTab("hot"))
         assertEquals(CommunityHomeTab.Recommended, restoreCommunityHomeTab("topics"))
         assertEquals(CommunityHomeTab.Circles, restoreCommunityHomeTab("circles"))
-    }
-
-    @Test fun channelsUseTheRequestedSwipeOrder() {
-        assertEquals(
-            listOf(CommunityHomeTab.Following, CommunityHomeTab.Recommended, CommunityHomeTab.Hot,
-                CommunityHomeTab.Circles),
-            communityFeedTabs,
-        )
     }
 
     @Test fun newCommunityHomeStartsOnHeadlines() {

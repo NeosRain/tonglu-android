@@ -246,10 +246,10 @@ import cn.tonglu.app.ui.books.BooksEntry
 import cn.tonglu.app.ui.books.BooksHome
 import cn.tonglu.app.ui.books.BooksHost
 import cn.tonglu.app.ui.books.LocalBooksAccess
-import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.glass.MainTopBar
+import cn.tonglu.app.ui.glass.MainTopBarHeight
 import cn.tonglu.app.ui.glass.AppSurfaceCapsule
 import cn.tonglu.app.ui.glass.appSurface
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import cn.tonglu.app.ui.glass.GlassBottomTokens
@@ -652,7 +652,7 @@ private fun TongluAppContent(
     val viewportBackdrop = rememberLiquidLayerBackdrop()
     val communityLiquid = rememberCombinedBackdrop(communityBackdrop, communityHeaderBackdrop)
     val barAutoHide = rememberBarAutoHide()
-    val glassTopInset = statusBarTop + GlassTokens.TopBarInsetDp.dp
+    val glassTopInset = statusBarTop + MainTopBarHeight
     LaunchedEffect(currentTab) { barAutoHide.show() }
     val settledTab = tabs[mainPager.settledPage]
     var notificationsOpen by remember(state.session?.sessionId) { mutableStateOf(false) }
@@ -1142,7 +1142,7 @@ private fun TongluAppContent(
                 Box(Modifier.fillMaxSize().graphicsLayer().padding(start = if (useGlassNav) railSpace else 0.dp),
                     contentAlignment = Alignment.TopCenter) {
                 val tab = tabs[page]
-                val glassHeader = useGlassNav || (useLiquidTabs && (tab == MainTab.Home || tab == MainTab.Community))
+                val glassHeader = liquidTabsEnabled
                 // 状态栏随当前页移动，不能在翻页中途按选中索引突然切色。
                 if (!glassHeader) {
                     val fill = mainStatusFill(tab, ThemeCanvas.wallpaperActive, AppColors.SurfaceOpaque)
@@ -1220,7 +1220,8 @@ private fun TongluAppContent(
                         onWidgetShopChange = { if (it) widgetFocus.clearFocus(); homeWidgetShopOpen = it },
                     ) } } }
                         // 顶栏和首页一起翻页，避免压住相邻页面自己的搜索栏。
-                        if (glassHeader && !homeWidgetShopOpen) GlassTopBar(
+                        if (glassHeader && !homeWidgetShopOpen) MainTopBar(
+                            topInset = statusBarTop,
                             backdrop = homeBackdrop,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
@@ -1232,8 +1233,6 @@ private fun TongluAppContent(
                                     alpha = 1f - f
                                 },
                             contentPadding = if (useRail) 24.dp else 12.dp,
-                            scrollOffsetPx = { topBarScroll[page].readOffset?.invoke() ?: 0f },
-                            floating = true,
                         ) {
                             // 返回穿透冷却期：整条顶栏这一小会儿点不动（见 OverlayDismissGuard）。
                             // 判一次、传给三个控件，而不是各自去读 —— 免得出现「搜索框解禁了、头像还没有」的错位。
@@ -1299,8 +1298,8 @@ private fun TongluAppContent(
                                 },
                                 // 书市处理系统安全区，这里只预留应用底栏本身。
                                 navigationBottomInset = if (useRail) 0.dp else bottomBarClearance,
-                                backdrop = booksBackdrop.takeIf { useGlassNav },
-                                headerBackdrop = booksHeaderBackdrop.takeIf { useGlassNav },
+                                backdrop = booksBackdrop.takeIf { glassHeader },
+                                headerBackdrop = booksHeaderBackdrop.takeIf { glassHeader },
                             )
                         }
                     }
@@ -1331,8 +1330,8 @@ private fun TongluAppContent(
                         onOpenScores = { showScores = true },
                         onCampusVerification = { showVerification = true },
                         onOpenStaffReview = if (staffSessionId != null) ({ staffReviewOpen = true }) else null,
-                        topInset = if (useGlassNav) statusBarTop else 0.dp,
-                        backdrop = profileBackdrop.takeIf { useGlassNav },
+                        topInset = if (glassHeader) statusBarTop else 0.dp,
+                        backdrop = profileBackdrop.takeIf { glassHeader },
                     )
                 }
                 }
@@ -1946,22 +1945,19 @@ private fun TopActionRow(
     searchReplacement: (@Composable RowScope.() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    Row(
-        Modifier.fillMaxWidth().mainHeaderFade().then(if (appGlass) Modifier.appSurface(RectangleShape, backdrop = null)
-            else Modifier.background(AppColors.Header)).heightIn(min = MainHeaderRowHeight)
-            .padding(horizontal = 12.dp, vertical = if (trailing == null) 6.dp else 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TopBarAvatar(avatarName, avatarPath, enabled = enabled, size = 38.dp, onClick = onOpenProfile)
-        if (searchReplacement != null) searchReplacement()
-        else if (onGlobalSearch != null) GlobalSearchEntry(Modifier.weight(1f), enabled, onGlobalSearch)
-        else SearchField(value = search, onValueChange = onSearchChange,
-            hint = searchHint ?: "搜索当前页面", enabled = enabled, modifier = Modifier.weight(1f),
-            headerColors = if (appGlass) null else headerSearchColors(AppColors.Header, AppTheme.darkState),
-            appGlass = appGlass)
-        if (searchReplacement == null) SchoolLabel(enabled)
-        trailing?.invoke()
+    MainTopBar(null, 0.dp, Modifier.mainHeaderFade()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            TopBarAvatar(avatarName, avatarPath, enabled = enabled, size = 34.dp, onClick = onOpenProfile)
+            if (searchReplacement != null) searchReplacement()
+            else if (onGlobalSearch != null) GlobalSearchEntry(Modifier.weight(1f), enabled, onGlobalSearch)
+            else SearchField(value = search, onValueChange = onSearchChange,
+                hint = searchHint ?: "搜索当前页面", enabled = enabled, modifier = Modifier.weight(1f),
+                headerColors = if (appGlass) null else headerSearchColors(AppColors.Header, AppTheme.darkState),
+                appGlass = appGlass)
+            if (searchReplacement == null) SchoolLabel(enabled)
+            trailing?.invoke()
+        }
     }
 }
 

@@ -10,7 +10,6 @@ class CommunityBannerTest {
         // 场景：社区默认打开头条，顶部轮播在搜索下方，切换频道或搜索后不占位（用户需求 banner-up）
         assertEquals(true, showBannerBelowSearch(CommunityHomeTab.Recommended, "", 800))
         assertEquals(false, showBannerBelowSearch(CommunityHomeTab.Following, "", 800))
-        assertEquals(false, showBannerBelowSearch(CommunityHomeTab.Hot, "", 800))
         assertEquals(false, showBannerBelowSearch(CommunityHomeTab.Circles, "", 800))
         assertEquals(false, showBannerBelowSearch(CommunityHomeTab.Recommended, "社团", 800))
     }

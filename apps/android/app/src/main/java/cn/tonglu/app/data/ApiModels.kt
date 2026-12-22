@@ -271,6 +271,7 @@ data class PostDto(
     val school: SchoolBadge? = null,
     val scope: String? = null,
     val city: String? = null,
+    val score: Double? = null,
 )
 
 /**

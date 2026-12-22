@@ -19,10 +19,8 @@ import cn.tonglu.app.data.school.defaultCommunityScope
 import androidx.compose.ui.platform.testTag
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
-import cn.tonglu.app.ui.school.SchoolLabel
 import cn.tonglu.app.ui.school.SchoolVisitorBanner
 
-import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,7 +29,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -71,10 +69,10 @@ import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.PullRefreshQuote
 import cn.tonglu.app.ui.SearchField
-import cn.tonglu.app.ui.GlobalSearchEntry
-import cn.tonglu.app.ui.TopBarAvatar
-import cn.tonglu.app.ui.glass.GlassTokens
-import cn.tonglu.app.ui.glass.mainHeaderGlass
+import cn.tonglu.app.ui.glass.MainTopBar
+import cn.tonglu.app.ui.glass.MainTopBarAction
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Search
 import cn.tonglu.app.ui.UserAvatar
 import cn.tonglu.app.ui.glass.AppSurfaceCapsule
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
@@ -82,6 +80,8 @@ import cn.tonglu.app.ui.glass.LocalMainTopBarScroll
 import cn.tonglu.app.ui.glass.appSurface
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import cn.tonglu.app.ui.glass.topEdgeFade
+import cn.tonglu.app.ui.launchOrigin
+import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.profile.LocalOpenPublicProfile
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -116,10 +116,15 @@ internal fun CommunityHome(
     if (visible && !visited) SideEffect { visited = true }
     if (!visible && !visited) return
 
-    val pager = rememberPagerState(
-        initialPage = communityFeedTabs.indexOf(restoreCommunityHomeTab(null)),
-        pageCount = { communityFeedTabs.size },
-    )
+    // 旧 Pager 按下标保存，位置 2 以前是热榜。新状态按频道名恢复，避免误进圈子。
+    var savedTab by rememberSaveable { mutableStateOf<String?>(null) }
+    val pager = remember {
+        PagerState(
+            currentPage = communityFeedTabs.indexOf(restoreCommunityHomeTab(savedTab)),
+            pageCount = { communityFeedTabs.size },
+        )
+    }
+    LaunchedEffect(pager.settledPage) { savedTab = communityFeedTabs[pager.settledPage].savedValue }
     val tab = communityFeedTabs[pager.currentPage]
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -172,27 +177,17 @@ internal fun CommunityHome(
             rememberFollowingPosts(viewModel, sessionId, userId, scopeQuery, schoolId)
         }
     } else null
-    val hot = if (requested(CommunityHomeTab.Hot)) key(revision, scopeQuery, schoolId) {
-        rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "热榜加载失败", moreAvailable = { false }) { _, _ ->
-            loadHotWithFallback({ api.communityHotToday(scopeQuery, schoolId) }, {
-                loadCommunityFeedPage(loadScopedFeed, "recommended", null, 0)
-            }) { failure -> Log.w("Community", "今日热榜加载失败，退回推荐流", failure) }
-        }
-    } else null
-    val online = if (hot != null) rememberCommunityResource("在线人数加载失败") { api.communityPublicStats() } else null
     val joinedError = stringResource(R.string.community_joined_boards_failed)
     val joined = if (requested(CommunityHomeTab.Circles) && sessionId != null) key(sessionId, revision) {
         rememberCommunityResource(joinedError) { viewModel.communityAuthorized(sessionId) { communityJoinedBoards(it) } }
     } else null
 
     val headlinesList = rememberLazyListState()
-    val hotList = rememberLazyListState()
     val followingList = rememberLazyListState()
     val circleGrid = rememberLazyGridState()
     BindMainTopBarScroll {
         when (communityFeedTabs[pager.currentPage]) {
             CommunityHomeTab.Recommended -> headlinesList.topBarScrollPx()
-            CommunityHomeTab.Hot -> hotList.topBarScrollPx()
             CommunityHomeTab.Following -> followingList.topBarScrollPx()
             CommunityHomeTab.Circles -> circleGrid.topBarScrollPx()
         }
@@ -209,26 +204,25 @@ internal fun CommunityHome(
     }
     val navigation = LocalMainNavigationBottomPadding.current
     val bottom = communityBottomPadding(navigation, bottomBarInset)
-    val openProfile = LocalOpenPublicProfile.current
+    val openHot = {
+        focus.clearFocus()
+        actions.navigate(CommunityDestination.Hot(range, boardNames, search))
+    }
     val heightDp = LocalConfiguration.current.screenHeightDp
     val headlineBanner: (@Composable () -> Unit)? = banner?.let { content ->
-        { content { selectTab(CommunityHomeTab.Hot) } }
+        { content(openHot) }
     }
     val header: @Composable () -> Unit = {
         CommunityChannelHeader(
-            session, search, onSearchChange, closeSearch, tab, selectTab, notifications, openSearch,
+            search, onSearchChange, closeSearch, tab, selectTab, notifications, openSearch, openHot,
             range, schoolId != null, onScope = { range = it },
             banner = headlineBanner.takeIf { showBannerBelowSearch(tab, search, heightDp) },
-            onProfile = {
-                if (session == null) viewModel.openLogin()
-                else openProfile?.invoke(session.userId.ifBlank { session.username })
-            },
+            backdrop = backdrop, topInset = topInset,
         )
     }
-    val headerModifier = Modifier.mainHeaderFade().then(if (backdrop == null) Modifier.background(AppColors.SurfaceOpaque)
-        else Modifier.mainHeaderGlass(backdrop))
+    val headerModifier = Modifier.mainHeaderFade()
         .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)
-    CommunityFeedLayout(topInset, header, headerModifier = headerModifier, underlap = backdrop != null, content = { top ->
+    CommunityFeedLayout(0.dp, header, headerModifier = headerModifier, underlap = backdrop != null, content = { top ->
         Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalMainTopBarScroll provides null) {
                 HorizontalPager(
@@ -288,16 +282,6 @@ internal fun CommunityHome(
                                 }
                             }
                         }
-                        CommunityHomeTab.Hot -> if (hot != null && online != null) {
-                            PullRefreshQuote(onRefresh = {
-                                coroutineScope {
-                                    launch { online.load() }
-                                    hot.load(reset = true)
-                                }
-                            }, topInset = top) {
-                                CommunityHotList(hot, online, hotList, top, bottom, search, actions)
-                            }
-                        }
                         CommunityHomeTab.Circles -> {
                             val inset = if (wide) WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()
                                 else bottomBarInset
@@ -329,48 +313,26 @@ internal fun CommunityHome(
 
 @Composable
 internal fun CommunityChannelHeader(
-    session: LocalSession?, search: String, onSearchChange: (String) -> Unit, onClear: () -> Unit,
+    search: String, onSearchChange: (String) -> Unit, onClear: () -> Unit,
     tab: CommunityHomeTab, onSelect: (CommunityHomeTab) -> Unit, notifications: (@Composable () -> Unit)?,
-    openSearch: (() -> Unit)?,
+    openSearch: (() -> Unit)?, onHot: () -> Unit,
     range: CommunityScope, schoolSelected: Boolean, onScope: (CommunityScope) -> Unit,
-    onProfile: () -> Unit,
     banner: (@Composable () -> Unit)?,
+    backdrop: LayerBackdrop? = null, topInset: Dp = 0.dp,
 ) {
     val enabled = !OverlayDismissGuard.cooling()
-    val hidden = cn.tonglu.app.ui.glass.LocalBarHiddenFraction.current
-    // 搜索和轮播一同收起，范围和频道仍可操作。
-    Column(
-        Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
-            val p = measurable.measure(constraints)
-            val f = if (search.isEmpty()) hidden().coerceIn(0f, 1f) else 0f
-            val h = (p.height * (1f - f)).roundToInt()
-            layout(p.width, h) { p.placeWithLayer(0, h - p.height) { alpha = 1f - f } }
-        },
-    ) {
-        Row(
-            Modifier.fillMaxWidth()
-                .padding(top = GlassTokens.TopBarVerticalMarginDp.dp, start = 12.dp, end = 12.dp)
-                .height(GlassTokens.TopBarHeightDp.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            TopBarAvatar(session?.displayName, session?.avatarUrl, enabled, 34.dp, onProfile)
-            if (openSearch != null) GlobalSearchEntry(Modifier.weight(1f), enabled, openSearch)
-            else SearchField(
-                search, onSearchChange, modifier = Modifier.weight(1f), enabled = enabled,
-                hint = "搜索帖子、话题、圈子", appGlass = true,
-            )
-            if (search.isNotEmpty()) IconButton(onClick = onClear) {
-                Icon(Icons.Rounded.Close, stringResource(R.string.community_close_search), tint = AppColors.TextSecondary)
-            }
-            SchoolLabel(enabled)
+    MainTopBar(backdrop, topInset, actions = {
+        CommunityScopePicker(range, schoolSelected, enabled, onScope)
+        MainTopBarAction(Modifier.clickable(enabled, role = Role.Button, onClick = onHot)) {
+            Icon(Icons.Rounded.LocalFireDepartment, "热榜", tint = AppColors.Danger, modifier = Modifier.size(22.dp))
         }
-        if (banner != null) CommunityBannerFrame(banner)
-    }
-    SchoolVisitorBanner(Modifier.padding(horizontal = 12.dp))
-    Row(Modifier.fillMaxWidth().padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (openSearch != null) MainTopBarAction(Modifier.clickable(enabled, role = Role.Button, onClick = openSearch)) {
+            Icon(Icons.Rounded.Search, "搜索", tint = AppColors.TextPrimary, modifier = Modifier.size(22.dp))
+        }
+        if (notifications != null) MainTopBarAction { notifications() }
+    }) {
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup().padding(start = 12.dp, end = 4.dp),
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup().padding(end = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             communityFeedTabs.forEach { channel ->
@@ -378,11 +340,11 @@ internal fun CommunityChannelHeader(
                 val reveal = remember { BringIntoViewRequester() }
                 LaunchedEffect(selected) { if (selected) reveal.bringIntoView() }
                 Box(
-                    Modifier.bringIntoViewRequester(reveal).sizeIn(minWidth = 58.dp, minHeight = 48.dp)
+                    Modifier.bringIntoViewRequester(reveal).sizeIn(minWidth = 44.dp, minHeight = 48.dp)
                         .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onSelect(channel) }),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(stringResource(channel.label), Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
+                    Text(stringResource(channel.label), Modifier.padding(horizontal = 3.dp, vertical = 9.dp),
                         color = if (selected) AppColors.TextPrimary else AppColors.TextSecondary,
                         fontSize = if (selected) 18.sp else 15.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1)
@@ -391,10 +353,30 @@ internal fun CommunityChannelHeader(
                 }
             }
         }
-        CommunityScopePicker(range, schoolSelected, enabled, onScope)
-        notifications?.invoke()
     }
-    HorizontalDivider(color = AppColors.Divider)
+    if (openSearch == null || search.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().background(AppColors.SurfaceOpaque).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            SearchField(search, onSearchChange, modifier = Modifier.weight(1f), enabled = enabled,
+                hint = "搜索帖子、话题、圈子", appGlass = true)
+            if (search.isNotEmpty()) IconButton(onClick = onClear, enabled = enabled) {
+                Icon(Icons.Rounded.Close, stringResource(R.string.community_close_search), tint = AppColors.TextSecondary)
+            }
+        }
+    }
+    val hidden = cn.tonglu.app.ui.glass.LocalBarHiddenFraction.current
+    // 轮播随上滑收起，范围和频道仍可操作。
+    Column(
+        Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+            val p = measurable.measure(constraints)
+            val f = if (search.isEmpty()) hidden().coerceIn(0f, 1f) else 0f
+            val h = (p.height * (1f - f)).roundToInt()
+            layout(p.width, h) { p.placeWithLayer(0, h - p.height) { alpha = 1f - f } }
+        },
+    ) {
+        if (banner != null) CommunityBannerFrame(banner)
+    }
+    SchoolVisitorBanner(Modifier.padding(horizontal = 12.dp))
 }
 
 @Composable

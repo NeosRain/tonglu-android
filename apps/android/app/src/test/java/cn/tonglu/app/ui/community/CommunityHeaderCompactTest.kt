@@ -23,15 +23,15 @@ import org.robolectric.annotation.Config
 class CommunityHeaderCompactTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun header(schoolSelected: Boolean, onScope: (CommunityScope) -> Unit = {}) {
+    private fun header(schoolSelected: Boolean, onHot: () -> Unit = {}, onScope: (CommunityScope) -> Unit = {}) {
         compose.setContent {
             Column {
                 CommunityChannelHeader(
-                    session = null, search = "", onSearchChange = {}, onClear = {},
+                    search = "", onSearchChange = {}, onClear = {},
                     tab = CommunityHomeTab.Recommended, onSelect = {},
                     notifications = { NotificationBell(0, true, AppColors.TextPrimary) {} }, openSearch = {},
                     range = CommunityScope.PROVINCE, schoolSelected = schoolSelected, onScope = onScope,
-                    onProfile = {}, banner = null,
+                    onHot = onHot, banner = null,
                 )
             }
         }
@@ -43,12 +43,20 @@ class CommunityHeaderCompactTest {
         val tab = compose.onNodeWithText("头条").fetchSemanticsNode().boundsInRoot
         val picker = compose.onNodeWithTag("CommunityScopePicker").assertHeightIsEqualTo(32.dp)
             .fetchSemanticsNode().boundsInRoot
-        val bell = compose.onNodeWithContentDescription("消息中心").assertWidthIsEqualTo(48.dp)
-            .assertHeightIsEqualTo(48.dp).fetchSemanticsNode().boundsInRoot
+        val bell = compose.onNodeWithContentDescription("消息中心").assertWidthIsEqualTo(32.dp)
+            .assertHeightIsEqualTo(32.dp).fetchSemanticsNode().boundsInRoot
         assertEquals(tab.center.y, picker.center.y, 1f)
         assertEquals(tab.center.y, bell.center.y, 1f)
         assertTrue(tab.right <= picker.left && picker.right <= bell.left)
         compose.onNodeWithTag("CommunityScopeRow").assertDoesNotExist()
+    }
+
+    @Test fun 点击火焰图标触发热榜入口() {
+        // 场景：头条频道点击火焰图标，触发独立页入口（issue #091）
+        var opened = false
+        header(true, onHot = { opened = true })
+        compose.onNodeWithContentDescription("热榜").performClick()
+        assertTrue(opened)
     }
 
     @Test fun 未选学校时菜单列出两项但只有辽宁可选() {

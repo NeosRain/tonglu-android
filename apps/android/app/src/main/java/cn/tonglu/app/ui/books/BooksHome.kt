@@ -2,6 +2,12 @@ package cn.tonglu.app.ui.books
 
 import cn.tonglu.app.ui.publishModifier
 import cn.tonglu.app.ui.mainHeaderFade
+import cn.tonglu.app.ui.OverlayDismissGuard
+import cn.tonglu.app.ui.glass.MainTopBar
+import cn.tonglu.app.ui.glass.MainTopBarAction
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -57,7 +63,7 @@ internal fun BooksHome(
     val schools = LocalSchoolNavigation.current
     val referenceSchoolId = schools?.school?.id
     val viewedSchoolId = schools?.viewed?.id
-    val showTabs = onBack == null && examples == null
+    val mainMarket = onBack == null && examples == null
     var courier by rememberSaveable { mutableStateOf(false) }
     var selectedRange by rememberSaveable(repository) { mutableStateOf(DEFAULT_BOOK_RANGE) }
     val range = if (referenceSchoolId == null) DEFAULT_BOOK_RANGE else selectedRange
@@ -156,14 +162,32 @@ internal fun BooksHome(
         BooksFilters(mine, officialOnly, matchCount.takeIf { matches?.value != null || examples != null },
             openCourses, openAll, condition, { condition = it }, sort, { sort = it }, modifier)
     }
+    val onQuery: (String) -> Unit = { if (it.length <= 200) query = it }
     val search: @Composable (Modifier) -> Unit = { modifier ->
-        BooksSearch(query, { if (it.length <= 200) query = it }, modifier)
+        BooksSearch(query, onQuery, modifier)
     }
     val scan: @Composable () -> Unit = {
         if (scanAction != null) BookChip(
             stringResource(R.string.book_scan_sell), { scanOrigin.launch(scanAction) }, Modifier.launchOrigin(scanOrigin),
             leading = { Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(16.dp)) },
         )
+    }
+    val rangeChips: @Composable (Dp) -> Unit = { gutter ->
+        Row(Modifier.padding(horizontal = gutter).horizontalScroll(rememberScrollState()).selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(BookSize.small), verticalAlignment = Alignment.CenterVertically) {
+            if (repository != null && referenceSchoolId != null) BookRange.entries.forEach { choice ->
+                BookChip(choice.label, selected = choice == range, onClick = {
+                    if (choice != range) {
+                        selectedRange = choice
+                        scope.launch { scroll.scrollToItem(0) }
+                    }
+                })
+            }
+            if (mainMarket) {
+                BookChip("快递员", { courier = true })
+                if (repository != null) SchoolLabel()
+            }
+        }
     }
     val ticket: @Composable () -> Unit = {
         if (onBuyback != null) BookBuybackEntry(upcoming, sessions, { sessionAttempt++ }, onBuyback)
@@ -172,18 +196,18 @@ internal fun BooksHome(
         val underlap = backdrop != null
         val topInset = if (underlap) WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() else 0.dp
         val insets = when {
-            showTabs && underlap -> WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
-            showTabs -> WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+            mainMarket && underlap -> WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+            mainMarket -> WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
             underlap -> WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
             else -> WindowInsets.safeDrawing
         }
-        val bottomInset = navigationBottomInset + if (showTabs)
+        val bottomInset = navigationBottomInset + if (mainMarket)
             WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() else 0.dp
         BoxWithConstraints(Modifier.fillMaxSize().background(BooksColors.ground).windowInsetsPadding(insets).imePadding()) {
             val wide = maxWidth >= 840.dp && maxWidth > maxHeight - topInset
             val inlineFilters = wide && maxWidth >= 1080.dp
             val gutter = if (wide) BookSize.wideInset else BookSize.inset
-            if (showTabs && courier) {
+            if (mainMarket && courier) {
                 key(repository, referenceSchoolId) {
                     CourierHome(repository, onLogin, { courier = false }, topInset, bottomInset,
                         gutter, backdrop, headerBackdrop)
@@ -196,38 +220,33 @@ internal fun BooksHome(
             val posters = remember(visible, columns) { distinctBookPosters(visible.map(BookListing::poster), columns) }
             val coursePosters = remember(courses, columns) { distinctBookPosters(courses.map(BookListing::poster), columns) }
             TopEdgeContentLayout(underlap, header = {
-                val header = if (showTabs) Modifier.mainHeaderFade() else Modifier
-                Column(header.fillMaxWidth().padding(top = topInset)
-                    .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)) {
-                    BooksTopBar(stringResource(R.string.book_market_title), onBack, compactTitle = wide && hasBooksAccess,
-                        titleContent = if (showTabs) {
-                            { BooksTabs(false, { courier = it }, if (wide && hasBooksAccess) Modifier else Modifier.weight(1f)) }
-                        } else null) {
+                val header = if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier
+                if (mainMarket) {
+                    val enabled = !OverlayDismissGuard.cooling()
+                    MainTopBar(backdrop, topInset, Modifier.mainHeaderFade().then(header), actions = {
+                        if (scanAction != null) MainTopBarAction(Modifier.launchOrigin(scanOrigin)
+                            .clickable(enabled, role = Role.Button) { scanOrigin.launch(scanAction) }) {
+                            Icon(Icons.Rounded.QrCodeScanner, stringResource(R.string.book_scan_sell),
+                                Modifier.size(21.dp), tint = BooksColors.ink)
+                        }
+                    }) {
+                        Text("二手书", color = BooksColors.ink, style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold, maxLines = 1)
+                        BooksSearch(query, onQuery,
+                            Modifier.weight(1f).padding(horizontal = 10.dp), main = true, enabled = enabled)
+                    }
+                } else Column(Modifier.fillMaxWidth().padding(top = topInset).then(header)) {
+                    BooksTopBar(stringResource(R.string.book_market_title), onBack, compactTitle = wide && hasBooksAccess) {
                         if (wide && hasBooksAccess) {
                             search(Modifier.weight(1f))
                             scan()
                             if (inlineFilters) filters(Modifier.widthIn(max = 390.dp))
                         }
-                        if (repository != null && (!showTabs || wide)) SchoolLabel()
-                        if (publishAvailable && !showTabs) BookPublishAction(onPublish)
+                        if (repository != null) SchoolLabel()
+                        if (publishAvailable) BookPublishAction(onPublish)
                     }
                     if (examples != null) BookExampleMark()
-                    if (repository != null && (referenceSchoolId != null || showTabs && !wide)) {
-                        Row(
-                            Modifier.padding(horizontal = gutter).horizontalScroll(rememberScrollState()).selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(BookSize.small),
-                        ) {
-                            if (showTabs && !wide) SchoolLabel()
-                            if (referenceSchoolId != null) BookRange.entries.forEach { choice ->
-                                BookChip(choice.label, selected = choice == range, onClick = {
-                                    if (choice != range) {
-                                        selectedRange = choice
-                                        scope.launch { scroll.scrollToItem(0) }
-                                    }
-                                })
-                            }
-                        }
-                    }
+                    if (repository != null && referenceSchoolId != null) rangeChips(gutter)
                     if (wide && hasBooksAccess && !inlineFilters) filters(Modifier.padding(horizontal = gutter))
                 }
             }) { headerHeight ->
@@ -238,16 +257,17 @@ internal fun BooksHome(
                             .then(if (backdrop != null) Modifier.layerBackdrop(backdrop).background(BooksColors.ground) else Modifier),
                         contentPadding = PaddingValues(
                             top = headerHeight + BookSize.tight,
-                            bottom = bottomInset + BookSize.wideInset + if (showTabs) 54.dp else 0.dp,
+                            bottom = bottomInset + BookSize.wideInset + if (mainMarket) 64.dp else 0.dp,
                         ),
                         verticalArrangement = Arrangement.spacedBy(BookSize.gap),
                     ) {
+                        if (mainMarket) item(key = "range") { rangeChips(gutter) }
                         if (hasBooksAccess) item(key = "shortcuts") {
                             BooksShortcuts(onMine, openWanted, Modifier.padding(horizontal = gutter))
                         }
-                        if (!wide && hasBooksAccess) item(key = "controls") {
+                        if ((mainMarket || !wide) && hasBooksAccess) item(key = "controls") {
                             Column {
-                                Row(Modifier.fillMaxWidth().padding(horizontal = gutter),
+                                if (!mainMarket) Row(Modifier.fillMaxWidth().padding(horizontal = gutter),
                                     horizontalArrangement = Arrangement.spacedBy(BookSize.small),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     search(Modifier.weight(1f))
@@ -318,7 +338,7 @@ internal fun BooksHome(
                     }
                 }
             }
-            if (showTabs && publishAvailable) cn.tonglu.app.ui.MainPublishButton("卖书", publishModifier(bottomInset), onPublish)
+            if (mainMarket && publishAvailable) cn.tonglu.app.ui.MainPublishButton("卖书", publishModifier(bottomInset), onPublish)
         }
     }
 }
@@ -341,10 +361,13 @@ private fun LazyListScope.bookGrid(
 }
 
 @Composable
-private fun BooksSearch(query: String, onQuery: (String) -> Unit, modifier: Modifier) {
+private fun BooksSearch(
+    query: String, onQuery: (String) -> Unit, modifier: Modifier, main: Boolean = false, enabled: Boolean = true,
+) {
     val palette = BooksColors
     SearchField(query, onQuery, modifier,
-        hint = stringResource(R.string.book_search_hint), headerColors = HeaderSearchColors(palette.slip, palette.ink))
+        hint = if (main) "书名、作者或 ISBN" else stringResource(R.string.book_search_hint),
+        enabled = enabled, appGlass = main, headerColors = HeaderSearchColors(palette.slip, palette.ink))
 }
 
 @Composable

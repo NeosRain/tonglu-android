@@ -21,6 +21,10 @@
 package cn.tonglu.app.ui.glass
 
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -205,11 +209,50 @@ fun GlassTopBar(
 // lens 使用圆角几何计算边缘距离，全宽直角也必须提供 CornerBasedShape。
 internal val MainHeaderLensShape: CornerBasedShape = RoundedCornerShape(0.dp)
 
+internal val MainTopBarHeight = 56.dp
+
+internal fun mainTopBarOpacity(dark: Boolean) = if (dark) .66f else .72f
+
+/** 只淡入采样层，让封面上的操作按钮始终可用。安全区由各页按窗口传入。 */
+@Composable
+internal fun MainTopBar(
+    backdrop: Backdrop?,
+    topInset: Dp,
+    modifier: Modifier = Modifier,
+    contentPadding: Dp = 12.dp,
+    progress: Float = 1f,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: @Composable RowScope.() -> Unit,
+) {
+    Box(modifier.fillMaxWidth()) {
+        if (progress > 0f) {
+            val divider = AppColors.Divider
+            val background = if (backdrop != null) Modifier.mainHeaderGlass(backdrop)
+                else Modifier.background(AppColors.SurfaceOpaque).drawBehind {
+                    drawLine(divider, Offset(0f, size.height - .5f), Offset(size.width, size.height - .5f), 1f)
+                }
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = progress }.then(background))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = topInset).height(MainTopBarHeight)
+            .padding(horizontal = contentPadding), verticalAlignment = Alignment.CenterVertically) {
+            content()
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically, content = actions)
+        }
+    }
+}
+
+@Composable
+internal fun MainTopBarAction(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(Modifier.size(32.dp).clip(CircleShape).then(modifier), contentAlignment = Alignment.Center) { content() }
+}
+
 /** 状态栏和主搜索栏只取样一次，不在安全区重复叠色。 */
 @Composable
 internal fun Modifier.mainHeaderGlass(backdrop: Backdrop): Modifier {
     val dark = GlassTokens.DarkGlass
     val tint = AppColors.SurfaceOpaque
+    val divider = AppColors.Divider
     return drawBackdrop(
         backdrop = rememberBottomBackdrop(backdrop),
         shape = { MainHeaderLensShape },
@@ -221,8 +264,8 @@ internal fun Modifier.mainHeaderGlass(backdrop: Backdrop): Modifier {
         highlight = { Highlight.Default.copy(alpha = 0f) },
         shadow = { Shadow(alpha = 0f) },
         onDrawSurface = {
-            drawFrostSurface(tint, if (dark) .56f else .50f)
-            drawLine(tint.copy(alpha = .55f), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f))
+            drawFrostSurface(tint, mainTopBarOpacity(dark))
+            drawLine(divider, Offset(0f, size.height - .5f), Offset(size.width, size.height - .5f), 1f)
         },
     )
 }

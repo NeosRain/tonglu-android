@@ -7,7 +7,6 @@ import kotlinx.coroutines.CancellationException
 internal enum class CommunityHomeTab(val savedValue: String, val label: Int) {
     Following("following", R.string.community_following),
     Recommended("recommended", R.string.community_headlines),
-    Hot("hot", R.string.community_hot),
     Circles("circles", R.string.community_circles),
 }
 
@@ -53,8 +52,10 @@ internal suspend fun loadHotWithFallback(
         emptyList()
     }
     if (ranked.isNotEmpty()) return ranked
-    return recommended().take(POST_PAGE_SIZE).sortedByDescending { post ->
-        val counts = post._count
-        2L * (counts?.likes ?: 0) + 3L * (counts?.comments ?: 0) + 2L * (counts?.favorites ?: 0)
-    }
+    return recommended().take(POST_PAGE_SIZE).sortedByDescending(::postEngagement)
+}
+
+internal fun postEngagement(post: PostDto): Long {
+    val counts = post._count
+    return 2L * (counts?.likes ?: 0) + 3L * (counts?.comments ?: 0) + 2L * (counts?.favorites ?: 0)
 }

@@ -25,6 +25,7 @@ import cn.tonglu.app.R
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.LinkedPackDto
 import cn.tonglu.app.data.PostDto
+import cn.tonglu.app.data.school.CommunityScope
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.components.BackButton
@@ -36,6 +37,7 @@ import kotlinx.coroutines.withContext
 internal sealed interface CommunityDestination {
     data class Board(val id: String) : CommunityDestination
     data class Topic(val id: String) : CommunityDestination
+    data class Hot(val range: CommunityScope, val boardNames: Map<String, String>, val search: String) : CommunityDestination
     data object Rules : CommunityDestination
     data object Apply : CommunityDestination
 }
@@ -73,6 +75,7 @@ internal fun CommunityPage(
                 BoardHome(destination.id, viewModel, sessionId, userId, revision, actions, onBack)
             }
             is CommunityDestination.Topic -> TopicPage(destination.id, viewModel, sessionId, revision, actions, onBack)
+            is CommunityDestination.Hot -> CommunityHotPage(destination, viewModel, revision, actions, onBack)
             CommunityDestination.Rules -> CommunityRulesPage(viewModel, sessionId, onBack)
             CommunityDestination.Apply -> ApplyBoardPage(viewModel, sessionId, onBack)
         }

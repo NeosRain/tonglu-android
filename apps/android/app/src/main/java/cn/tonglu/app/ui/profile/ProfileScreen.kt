@@ -5,8 +5,15 @@ import cn.tonglu.app.data.ai.aiAccountSummary
 import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import cn.tonglu.app.ui.mainHeaderFade
 import cn.tonglu.app.ui.glass.GlassTopBar
-import cn.tonglu.app.ui.school.LocalSchoolNavigation
-import androidx.compose.ui.unit.sp
+import cn.tonglu.app.ui.UserAvatar
+import cn.tonglu.app.ui.glass.MainTopBar
+import cn.tonglu.app.ui.glass.MainTopBarAction
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyListScope
@@ -40,8 +47,6 @@ import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotionImpl
 
 import cn.tonglu.app.ui.LocalMainNavigationBottomPadding
-import cn.tonglu.app.ui.MainHeaderRowHeight
-import androidx.compose.ui.draw.clipToBounds
 
 import android.os.Build
 import androidx.compose.foundation.clickable
@@ -193,6 +198,11 @@ internal fun ProfileCategoryPage(
     }
 }
 
+internal fun profileBarProgress(scrollPx: Int, coverPx: Int): Float {
+    val start = coverPx * 3f / 5f
+    return ((scrollPx - start) / (coverPx - start)).coerceIn(0f, 1f)
+}
+
 @Composable
 internal fun ProfileScreen(
     state: AppUiState,
@@ -230,54 +240,21 @@ internal fun ProfileScreen(
     LaunchedEffect(session?.sessionId) {
         if (session != null && myLevel == null) onLoadMyLevel()
     }
-    val listState = rememberLazyListState()
-    BindMainTopBarScroll { listState.topBarScrollPx() }
-    val flatHeader = !LocalGlassNavigationEnabled.current
-    val header: @Composable (Modifier) -> Unit = { modifier ->
-        val foreground = AppColors.TextPrimary
-        Row(modifier.mainHeaderFade().fillMaxWidth(), horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically) {
-            if (session != null) {
-                ProfileToolbarAction("扫一扫登录电脑", Icons.Rounded.QrCodeScanner, foreground, onOpen = onOpenQrLogin)
-            }
-            ProfileToolbarAction("我的消息", Icons.Rounded.Notifications, foreground,
-                unread = noticeUnread.takeIf { session != null } ?: 0,
-                onOpen = if (session != null) onOpenNotices else onLogin)
-            IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Settings, "设置", tint = foreground)
-            }
-        }
-    }
-    Column {
-        if (flatHeader) {
-            header(Modifier.background(AppColors.Surface)
-                .heightIn(min = MainHeaderRowHeight).padding(horizontal = 12.dp))
-        }
-        val bottomPadding = LocalMainNavigationBottomPadding.current
-        LazyColumn(
-            Modifier.fillMaxSize()
-                .then(if (flatHeader) Modifier.clipToBounds() else Modifier)
-                .topEdgeFade(if (flatHeader) 0.dp else topInset)
-                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier),
-            state = listState,
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp,
-                top = if (flatHeader) 8.dp else topInset + 4.dp, bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (!flatHeader) item("profile-toolbar") { header(Modifier) }
-            item("profile-header") {
-                Column {
-                    ProfileHeader(state, studentVerified, onLogin = onLogin, onEdit = onOpenAccountSettings,
-                        myLevel = myLevel, onOpenMyLevel = onOpenMyLevel)
-                    val assignment = LocalSchoolNavigation.current?.assignment
-                    assignment?.school?.let { school ->
-                        Text(listOfNotNull(school.name, assignment.campus?.name,
-                            "学信网已认证 ✓".takeIf { assignment.chsiVerified }).joinToString(" · "),
-                            modifier = Modifier.padding(top = 8.dp), color = AppColors.TextSecondary, fontSize = 13.sp)
-                    }
-                }
-            }
-            item("profile-grid") {
+    val scroll = rememberScrollState()
+    BindMainTopBarScroll { scroll.value.toFloat() }
+    val density = LocalDensity.current
+    var coverPx by remember(density) { mutableIntStateOf(with(density) { 250.dp.roundToPx() }) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // 访客或短历史也能把整张封面滑出视口。
+        val minHeight = maxHeight + with(density) { coverPx.toDp() }
+        Column(Modifier.fillMaxSize()
+            .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+            .verticalScroll(scroll).heightIn(min = minHeight)
+            .padding(bottom = LocalMainNavigationBottomPadding.current)) {
+            ProfileHeader(state, studentVerified, onLogin = onLogin, onEdit = onOpenAccountSettings,
+                myLevel = myLevel, onOpenMyLevel = onOpenMyLevel, coverInset = topInset,
+                onCoverHeight = { coverPx = it })
+            Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 ProfileShortcutGrid(buildList {
                     if (session != null) {
                         add(ProfileShortcut("我的帖子", Icons.AutoMirrored.Rounded.Article, ProfileTint.Posts.color, onOpen = onOpenMyPosts))
@@ -299,12 +276,30 @@ internal fun ProfileScreen(
                         }
                     }
                 })
-            }
-            if (history != null) {
-                item("profile-history") { ProfileHistoryCard(history, onOpenHistory, onOpenActivityPost) }
-            }
-            item("profile-topic-history") {
+                if (history != null) ProfileHistoryCard(history, onOpenHistory, onOpenActivityPost)
                 ProfileGroup(glass = true) { ProfileHistoryLink(stringResource(R.string.topic_history_title), onOpenTopicHistory) }
+            }
+        }
+        val target by remember(scroll, density) { derivedStateOf { profileBarProgress(scroll.value, coverPx) } }
+        val progress by animateFloatAsState(target, tween(120), label = "profile-bar")
+        val foreground = lerp(Color.White, AppColors.TextPrimary, progress)
+        val circle = Color.White.copy(alpha = .28f * (1f - progress))
+        MainTopBar(backdrop, topInset, Modifier.mainHeaderFade(), progress = progress, actions = {
+            if (session != null) {
+                ProfileToolbarAction("扫一扫登录电脑", Icons.Rounded.QrCodeScanner, foreground, circle, onOpen = onOpenQrLogin)
+            }
+            ProfileToolbarAction("我的消息", Icons.Rounded.Notifications, foreground, circle,
+                unread = noticeUnread.takeIf { session != null } ?: 0,
+                onOpen = if (session != null) onOpenNotices else onLogin)
+            ProfileToolbarAction("设置", Icons.Rounded.Settings, foreground, circle, onOpen = onOpenSettings)
+        }) {
+            Row(Modifier.weight(1f).graphicsLayer { alpha = progress }, verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (progress > 0f) {
+                    UserAvatar(session?.displayName, session?.avatarUrl, Modifier.size(30.dp))
+                    Text(session?.displayName ?: "你好，同学", fontWeight = FontWeight.SemiBold,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, color = AppColors.TextPrimary)
+                }
             }
         }
     }
@@ -312,12 +307,13 @@ internal fun ProfileScreen(
 
 @Composable
 private fun ProfileToolbarAction(
-    label: String, icon: ImageVector, tint: Color, unread: Int = 0, onOpen: () -> Unit,
+    label: String, icon: ImageVector, tint: Color, circle: Color, unread: Int = 0, onOpen: () -> Unit,
 ) {
     val origin = rememberLaunchSource(label, 20.dp)
-    IconButton(onClick = { origin.launch(onOpen) }, modifier = Modifier.size(48.dp).launchOrigin(origin)) {
+    MainTopBarAction(Modifier.background(circle).launchOrigin(origin)
+        .clickable(enabled = !OverlayDismissGuard.cooling(), role = Role.Button) { origin.launch(onOpen) }) {
         BadgedBox(badge = { ProfileUnreadBadge(unread) }) {
-            Icon(icon, if (unread > 0) "$label，$unread 条未读" else label, tint = tint, modifier = Modifier.size(24.dp))
+            Icon(icon, if (unread > 0) "$label，$unread 条未读" else label, tint = tint, modifier = Modifier.size(20.dp))
         }
     }
 }

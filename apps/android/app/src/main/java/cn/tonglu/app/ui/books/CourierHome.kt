@@ -2,6 +2,9 @@ package cn.tonglu.app.ui.books
 
 import cn.tonglu.app.ui.publishModifier
 import cn.tonglu.app.ui.mainHeaderFade
+import cn.tonglu.app.ui.glass.MainTopBar
+import cn.tonglu.app.ui.components.BackButton
+import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OriginAlertDialog
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -37,14 +40,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-
-@Composable
-internal fun BooksTabs(courier: Boolean, select: (Boolean) -> Unit, modifier: Modifier) {
-    Row(modifier.horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        BookChip("二手书", { select(false) }, selected = !courier)
-        BookChip("快递员", { select(true) }, selected = courier)
-    }
-}
 
 private enum class CourierList(val key: String, val label: String) {
     Open("open", "本校待接"), Sent("sent", "我发的"), Taken("taken", "我接的"),
@@ -83,32 +78,22 @@ internal fun CourierHome(
 
     Box(Modifier.fillMaxSize()) {
         TopEdgeContentLayout(backdrop != null, header = {
-            Column(Modifier.fillMaxWidth().mainHeaderFade().padding(top = topInset)
+            val enabled = !operation.busy && !OverlayDismissGuard.cooling()
+            MainTopBar(backdrop, topInset, Modifier.mainHeaderFade()
                 .then(if (headerBackdrop != null) Modifier.layerBackdrop(headerBackdrop) else Modifier)) {
-                BooksTopBar("快递员", onBack = null, titleContent = {
-                    BooksTabs(true, { if (!it && !operation.busy) onBooks() }, Modifier.weight(1f))
-                }) {
-                    if (posting) TextButton(enabled = !operation.busy, onClick = {
+                BackButton(onClick = onBooks, enabled = enabled)
+                Text("快递员", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (posting) {
+                    Spacer(Modifier.weight(1f))
+                    TextButton(enabled = enabled, onClick = {
                         operation.error = null
                         posting = false
                     }) { Text("返回订单") }
-                }
-                if (!posting && repository != null) {
-                    Row(Modifier.padding(horizontal = gutter), verticalAlignment = Alignment.CenterVertically) {
-                        SearchField(query, { query = it }, Modifier.weight(1f), hint = "搜索驿站 / 宿舍楼",
-                            headerColors = HeaderSearchColors(BooksColors.slip, BooksColors.ink))
-                        TextButton(onClick = { revision++ }) { Text("刷新") }
-                    }
-                    Row(Modifier.padding(horizontal = gutter).horizontalScroll(rememberScrollState()).selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CourierList.entries.forEach { choice ->
-                            BookChip(choice.label, {
-                                list = choice
-                                query = ""
-                                operation.error = null
-                            }, selected = choice == list, enabled = !operation.busy)
-                        }
-                    }
+                } else if (repository != null) {
+                    SearchField(query, { query = it }, Modifier.weight(1f).padding(start = 8.dp),
+                        hint = "搜索驿站 / 宿舍楼", enabled = enabled, appGlass = true,
+                        headerColors = HeaderSearchColors(BooksColors.slip, BooksColors.ink))
+                    TextButton(enabled = enabled, onClick = { revision++ }) { Text("刷新") }
                 }
             }
         }) { headerHeight ->
@@ -116,9 +101,21 @@ internal fun CourierHome(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().topEdgeFade(headerHeight)
                         .then(if (backdrop != null) Modifier.layerBackdrop(backdrop).background(BooksColors.ground) else Modifier),
-                    contentPadding = PaddingValues(gutter, headerHeight + 8.dp, gutter, bottomInset + if (posting) 24.dp else 64.dp),
+                    contentPadding = PaddingValues(gutter, headerHeight + 8.dp, gutter, bottomInset + if (posting) 24.dp else 76.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (!posting && repository != null) item {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            CourierList.entries.forEach { choice ->
+                                BookChip(choice.label, {
+                                    list = choice
+                                    query = ""
+                                    operation.error = null
+                                }, selected = choice == list, enabled = !operation.busy)
+                            }
+                        }
+                    }
                     item {
                         Text("跑腿费由双方直接结算，平台不收取任何费用\n跑腿费 100% 归接单同学",
                             Modifier.fillMaxWidth().background(BooksColors.accentSurface, RoundedCornerShape(12.dp)).padding(12.dp),
