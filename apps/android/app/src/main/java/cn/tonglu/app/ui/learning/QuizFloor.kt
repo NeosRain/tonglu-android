@@ -331,7 +331,7 @@ internal fun QuizFloor(
     }
     if (upload && !signedIn) CourseBankPage("导入题库", { upload = false; refresh++ }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-            CourseBankEntry(owner, store.api, null, changed)
+            CourseBankEntry(owner, store.api, null, onPracticeChanged = changed)
         }
     }
     if (upload && signedIn) CourseUpload(store, "", null, close = { upload = false; refresh++ }, onPracticeChanged = changed, published = {

@@ -273,7 +273,7 @@ internal fun QuestionBankScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     item("course-banks") {
-                        CourseBankEntry(owner, api, bearer, onPracticeChanged)
+                        CourseBankEntry(owner, api, bearer, onPracticeChanged = onPracticeChanged)
                     }
                     item {
                         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

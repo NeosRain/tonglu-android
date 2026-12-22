@@ -27,6 +27,10 @@ import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -72,51 +76,170 @@ internal fun GuestBankActions(access: GuestAccess) {
 }
 
 @Composable
-internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?, onPracticeChanged: () -> Unit) {
+internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
+                             afterSchedule: @Composable () -> Unit = {}, onPracticeChanged: () -> Unit) {
     val access = courseGuestAccess(owner)
     val schoolId = access.schoolId
     val opened = remember(owner, schoolId) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     var query by rememberSaveable(owner) { mutableStateOf("") }
-    var names by remember(owner) { mutableStateOf(emptyList<String>()) }
-    var counts by remember(owner) { mutableStateOf(emptyMap<String, Int>()) }
-    var error by remember(owner) { mutableStateOf<String?>(null) }
-    LaunchedEffect(owner, query, opened.value, schoolId, bearer) {
+    val store = remember(owner) { CourseBankStore(context, owner, api) }
+    val term = query.trim()
+    var names by remember(owner, schoolId, bearer, term) { mutableStateOf(listOf(term).filter(String::isNotBlank)) }
+    var counts by remember(owner, schoolId, bearer, term) { mutableStateOf(emptyMap<String, Int>()) }
+    var banks by remember(owner, schoolId, bearer, term) { mutableStateOf<ScheduleBanks?>(null) }
+    var failures by remember(owner, schoolId, bearer, term) { mutableStateOf(emptyMap<String, String>()) }
+    var error by remember(owner, schoolId, bearer, term) { mutableStateOf<String?>(null) }
+    LaunchedEffect(owner, term, opened.value, schoolId, bearer) {
         if (opened.value != null || (bearer == null && schoolId == null)) return@LaunchedEffect
         error = null
-        val term = query.trim()
-        names = listOf(term).filter(String::isNotBlank)
+        banks = null
+        failures = emptyMap()
         counts = emptyMap()
         try {
-            val schedule = if (term.isEmpty()) ScheduleStore(context, owner).loadCourses().map { it.name } else emptyList()
-            if (term.isEmpty()) names = schedule.distinctBy(::courseKeyOf) else delay(300)
+            val schedule = if (term.isEmpty()) ScheduleStore(context, owner).loadCourses()
+                .map { it.name }.distinctBy(::courseKeyOf) else emptyList()
+            names = if (term.isEmpty()) schedule else listOf(term)
+            if (term.isNotEmpty()) delay(300)
             val rows = api.bankCourses(bearer, term, schoolId)
             counts = rows.associate { courseKeyOf(it.courseName) to it.count }
-            names = if (term.isEmpty()) sharedCourseNames(schedule, rows.map { it.courseName })
-                else (names + rows.map { it.courseName }).distinctBy(::courseKeyOf)
-            // 联想最多返回 50 门。超出首屏时按课查，不能把被截断的结果当成零。
-            for (name in names) {
-                val key = courseKeyOf(name)
-                if (key in counts) continue
-                try {
-                    val count = if (rows.size < 50) 0 else api.courseBanks(bearer, name, schoolId).size
+            val shared = rows.map { it.courseName }
+            if (term.isNotEmpty()) {
+                names = (names + shared).distinctBy(::courseKeyOf)
+                val key = courseKeyOf(term)
+                if (key !in counts) {
+                    val count = if (rows.size < 50) 0 else api.courseBanks(bearer, term, schoolId).size
                     counts = counts + (key to count)
-                } catch (e: Exception) {
-                    error = e.courseMessage()
                 }
+                return@LaunchedEffect
             }
+            val keys = schedule.mapTo(mutableSetOf(), ::courseKeyOf)
+            names = sharedCourseNames(schedule, shared).filterNot { courseKeyOf(it) in keys }
+            // 联想只返回前 50 门，满页时还要查未命中的课。
+            val limit = Semaphore(4)
+            val details = schedule.filter { rows.size == 50 || courseKeyOf(it) in counts }.map { name ->
+                async {
+                    limit.withPermit {
+                        try {
+                            api.courseBanks(bearer, name, schoolId)
+                        } catch (e: Exception) {
+                            failures = failures + (name to e.courseMessage())
+                            emptyList()
+                        }
+                    }
+                }
+            }.awaitAll().flatten()
+            banks = scheduleBanks(schedule.filterNot { it in failures }, details, store::downloadedIds)
         } catch (e: Exception) {
             error = e.courseMessage()
         }
     }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        banks?.let { result ->
+            key(owner, schoolId, bearer) {
+                ScheduleBankCard(result.rows, schoolId, { opened.value = it }, onPracticeChanged) { info, school ->
+                    store.download(info, school)
+                }
+                if (result.missing.isNotEmpty()) MissingCourses(result.missing) { opened.value = it }
+            }
+        }
+        afterSchedule()
+        CourseBankCard {
+            Text("从全校分享导入", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            if (bearer == null && schoolId == null) GuestBankActions(access) else {
+                AppTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("搜索课程名") })
+                error?.let { Text(it, color = AppColors.Danger) }
+                failures.forEach { (name, reason) ->
+                    Text("$name · 查询失败 · $reason", Modifier.fillMaxWidth().clickable { opened.value = name }
+                        .padding(vertical = 10.dp), color = AppColors.Danger)
+                }
+                val result = banks
+                val loading = term.isEmpty() && result == null && error == null
+                when {
+                    loading -> Text("正在查询本校题库…")
+                    names.isEmpty() -> Text("输入任意课程名开始刷题或导入题库", color = AppColors.TextSecondary)
+                    result != null && (result.rows.isNotEmpty() || result.missing.isNotEmpty() || failures.isNotEmpty()) ->
+                        Text("本校其他课", fontWeight = FontWeight.Bold)
+                }
+                SharedCourses(owner, if (loading) emptyList() else names, counts, opened, onPracticeChanged)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MissingCourses(names: List<String>, open: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
     CourseBankCard {
-        Text("从全校分享导入", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        if (bearer == null && schoolId == null) GuestBankActions(access) else {
-            AppTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                label = { Text("搜索课程名") })
-            error?.let { Text(it, color = AppColors.Danger) }
-            if (names.isEmpty()) Text("输入任意课程名开始刷题或导入题库", color = AppColors.TextSecondary)
-            SharedCourses(owner, names, counts, opened, onPracticeChanged)
+        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }, verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("另外 ${names.size} 门课还没有题库")
+                Text("有资料？导入后能分享给同学", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+            Text(if (expanded) "收起" else "›")
+        }
+        if (expanded) names.forEach { name ->
+            Text(name, Modifier.fillMaxWidth().clickable { open(name) }.padding(vertical = 10.dp))
+        }
+    }
+}
+
+@Composable
+internal fun ScheduleBankCard(initial: List<ScheduleBank>, schoolId: String?, open: (String) -> Unit,
+                              onPracticeChanged: () -> Unit, download: suspend (CourseBankInfo, String?) -> Unit) {
+    if (initial.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    var rows by remember(initial) { mutableStateOf(initial) }
+    var progress by remember(initial) { mutableStateOf<String?>(null) }
+    var failed by remember(initial) { mutableStateOf(emptyList<String>()) }
+    val changed by rememberUpdatedState(onPracticeChanged)
+    val pending = rows.filterNot { it.downloaded }
+    CourseBankCard {
+        Text("你的课表有 ${rows.size} 门课能刷", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("同学分享 · 共 ${rows.sumOf { it.info.count }} 题", color = AppColors.TextSecondary)
+        rows.forEachIndexed { index, row ->
+            if (index > 0) HorizontalDivider(color = AppColors.Divider)
+            Row(Modifier.fillMaxWidth().clickable { open(row.name) }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(row.name, Modifier.weight(1f))
+                Text(row.label, color = if (row.downloaded) AppColors.AccentInk else AppColors.TextSecondary)
+            }
+        }
+        if (failed.isNotEmpty()) Text("${failed.size} 门没下成 · ${failed.joinToString("、")}", color = AppColors.Danger)
+        if (pending.isEmpty()) {
+            Text("课表上的题库都下好了")
+        } else {
+            Button(modifier = Modifier.fillMaxWidth(), enabled = progress == null, onClick = {
+                if (progress != null) return@Button
+                scope.launch {
+                    failed = emptyList()
+                    val errors = mutableListOf<String>()
+                    var saved = false
+                    try {
+                        pending.forEachIndexed { index, row ->
+                            progress = "正在下载 ${index + 1}/${pending.size}"
+                            try {
+                                download(row.info, schoolId)
+                                saved = true
+                                rows = rows.map { if (it == row) it.copy(downloaded = true) else it }
+                            } catch (e: Exception) {
+                                errors += "${row.name}（${e.courseMessage()}）"
+                            }
+                        }
+                    } finally {
+                        if (saved) changed()
+                    }
+                    failed = errors
+                    progress = null
+                }
+            }) {
+                Text(progress ?: when {
+                    failed.isNotEmpty() -> "重试"
+                    pending.size == rows.size -> "一键下载 ${pending.size} 门"
+                    else -> "一键下载其余 ${pending.size} 门"
+                })
+            }
         }
     }
 }

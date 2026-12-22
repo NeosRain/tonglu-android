@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "cf82728e3d38d5e3695d86dc80e04e7cc30fdd1b",
+  "sourceCommit": "7155198b3818e6c1ee547826b938151f95492e6d",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26761,
-      "sha256": "e3533da3cfedab9fccd52961a0aa5a4700a4c8d008eafd8e212489cf64faac50"
+      "sha256": "842054c7b66124ddd35e13bc02361815418ba67f3c972815e333992045961243"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -638,6 +638,11 @@
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/PracticeSummary.kt",
       "bytes": 2113,
       "sha256": "64bbdcd2664e6584525994cb3bc946aa192584c0764fa785ac0fe7c9c15166c5"
+    },
+    {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/ScheduleBanks.kt",
+      "bytes": 1220,
+      "sha256": "4d755bcbb3337dd5e809a6da365d7e6b5395ad309c40f37d8a6a83a0994721dd"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/CourseEditRules.kt",
@@ -2221,8 +2226,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/CourseBankScreen.kt",
-      "bytes": 21680,
-      "sha256": "6dfeaf61e60c4f3779c3e7c085ea7fc08b240bce260a12f9cb2c24737998e1c2"
+      "bytes": 28138,
+      "sha256": "3e66dcfc3d53d5ffcaf28a5e39d73a49748a3af8b81854ab3451f1d0d968e567"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/CourseNotesPicker.kt",
@@ -2236,8 +2241,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/CourseUpload.kt",
-      "bytes": 31163,
-      "sha256": "5d84fadc3b764b68352dd31b70ced41e885bd0340ed31c42bad7f5171e2d8980"
+      "bytes": 31285,
+      "sha256": "9054a6475b5bd5369b099870caf277c0b75bb20730c2508b8206b2bca5701ea3"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/DailySentencePane.kt",
@@ -2361,13 +2366,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/QuestionBankScreen.kt",
-      "bytes": 74451,
-      "sha256": "d0908ee133c513cb45cb88b50a9c1eb49a0f7b4b625e327a69d463c8b854d9d1"
+      "bytes": 74471,
+      "sha256": "9cdcd2ae095dfbb22cc4f0eba0dd7f1a51a5bfcada650f65f48c5a37e03e8b54"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/QuizFloor.kt",
-      "bytes": 28401,
-      "sha256": "9f676954f24a406066b249babcddab99019d49121dafaf1d52e95700b940e1b7"
+      "bytes": 28421,
+      "sha256": "0eae5a1d045e2e0cda9ea2353c7e36b7f0dddca7d0d4909a8ddd307babf4c28c"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/QuizFloorOverview.kt",
@@ -3675,6 +3680,11 @@
       "sha256": "6bd8e5551b17c3efa36e307c59fbb38139d155c8dc5840fd9db6c1040b8879ff"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/ScheduleBanksTest.kt",
+      "bytes": 2602,
+      "sha256": "b458d3a5465bcebab759d06ca7f90287abca6c5d7609d8f1b515a34cadbcefee"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/CourseDeletionTest.kt",
       "bytes": 2549,
       "sha256": "439bb396923bb5787cd57f94d8bc36d5cadb90703853cd24e6f24d20ddb8fde5"
@@ -4451,8 +4461,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/CourseImportEntryTest.kt",
-      "bytes": 5595,
-      "sha256": "1867bf7de2cae5905c69405921598c8c805f59918e7a778b23ff700ab64a8d94"
+      "bytes": 5328,
+      "sha256": "00e349842b7ae69888006aef84bffc56db19e1a79312552e141ae98c3591359e"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/CourseImportScreenTest.kt",
@@ -4558,6 +4568,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/ReviewFilterTest.kt",
       "bytes": 3841,
       "sha256": "3572a1b59093235b8af24047b3688f8aa1dc8d32448a682f2ff4b24902ef5dbf"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/ScheduleBankCardTest.kt",
+      "bytes": 4873,
+      "sha256": "a02378a09246920a40c45a75511e3fc43f9b1db2df528d6c48dd6ac6039cf0d3"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/SourceNoteTest.kt",

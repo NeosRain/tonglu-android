@@ -9,10 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.ai.AiAccountStore
-import cn.tonglu.app.data.coursebank.CourseBankApi
 import cn.tonglu.app.data.coursebank.CourseBankStore
-import cn.tonglu.app.data.coursebank.CourseCount
 import cn.tonglu.app.data.coursebank.CourseImportJob
+import cn.tonglu.app.data.coursebank.courseListApi
 import cn.tonglu.app.data.school.SchoolInfo
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.school.SchoolNavigation
@@ -57,10 +56,7 @@ class CourseImportEntryTest {
 
     @Test fun 课表还没存完时也列出本校有题库的课() {
         // 场景：刚扫完码、本机还没有课表，打开全校分享，直接看到本校有题库的课（issue #120）
-        val api = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(CourseBankApi::class.java)) { _, method, _ ->
-            check(method.name == "bankCourses")
-            listOf(CourseCount("遥感概论", 1))
-        } as CourseBankApi
+        val api = courseListApi("遥感概论")
         compose.setContent { CourseBankEntry("student-120", api, "Bearer x") {} }
         // 课表在 IO 线程读库，等列表出来再断言。
         compose.waitUntil(5000) { compose.onAllNodesWithText("遥感概论").fetchSemanticsNodes().isNotEmpty() }

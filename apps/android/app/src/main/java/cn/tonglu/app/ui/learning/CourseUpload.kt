@@ -215,9 +215,11 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, onPracticeC
                     }
                 }, modifier = Modifier.fillMaxWidth()) { Text("全部发布（${ready.size} 门）") }
             }
-            ImportPicker(config.ready(), batch?.running == true, { pick.launch(arrayOf("*/*")) }) { settings = true }
+            // 课表推荐在最前，文件导入排在它后面、课程搜索前面。
             CourseBankEntry(store.owner, store.api,
-                if (store.owner == SessionStore.LOCAL_OWNER) null else store.bearer, onPracticeChanged)
+                if (store.owner == SessionStore.LOCAL_OWNER) null else store.bearer, {
+                    ImportPicker(config.ready(), batch?.running == true, { pick.launch(arrayOf("*/*")) }) { settings = true }
+                }, onPracticeChanged)
         }
     }
     renaming?.let { original ->
