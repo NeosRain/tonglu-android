@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.components.SettingsTitle
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
@@ -33,6 +34,7 @@ import cn.tonglu.app.ui.ContainerOrigin
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
 import cn.tonglu.app.ui.components.BackButton
+import cn.tonglu.app.ui.components.EmailAssistRow
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import kotlinx.coroutines.CancellationException
@@ -115,7 +117,7 @@ internal fun PasswordResetDialog(
     PasswordFormDialog("找回密码", origin, { !busy }, onClose) { close ->
         Column(Modifier.weight(1f).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (resetStep) {
-                Text("如果 $sentTo 是已验证邮箱，验证码将发送至该邮箱，有效期 $expiresInMinutes 分钟。请检查收件箱和垃圾邮件。",
+                Text("验证码已发送至 $sentTo，有效期 $expiresInMinutes 分钟。没看到请检查垃圾邮件。",
                     color = AppColors.TextSecondary)
                 PasswordFormInput("邮箱验证码", code, !busy, KeyboardType.Number) {
                     code = it.filter { digit -> digit in '0'..'9' }.take(6)
@@ -133,7 +135,11 @@ internal fun PasswordResetDialog(
                     resetStep = false
                 }) { Text("修改邮箱或重新获取验证码") }
             } else {
-                PasswordFormInput("已验证的邮箱", email, !busy, KeyboardType.Email) {
+                PasswordFormInput("账号绑定的邮箱", email, !busy, KeyboardType.Email) {
+                    email = it
+                    error = null
+                }
+                EmailAssistRow(email, enabled = !busy) {
                     email = it
                     error = null
                 }
@@ -156,7 +162,7 @@ internal fun PasswordResetDialog(
                 }
             }
             PasswordFormError(error)
-            Text("未绑定已验证邮箱的账号无法自助找回，可通过「反馈与建议」联系我们。",
+            Text("账号没有绑定邮箱就无法自助找回，可通过「反馈与建议」联系我们。",
                 style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
             TextButton(enabled = !busy, onClick = { focus.clearFocus(); showFeedback = true }) { Text("反馈与建议") }
         }
@@ -312,9 +318,9 @@ private fun PasswordFormDialog(
                     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         BackButton(onClick = { if (canClose()) motion.requestClose() else onBlocked() })
-                        Text(title, style = MaterialTheme.typography.titleLarge)
+                        SettingsTitle(title)
                     }
-                    Column(Modifier.weight(1f).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+                    Column(Modifier.weight(1f).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) { content { motion.requestClose() } }
                 }
             }

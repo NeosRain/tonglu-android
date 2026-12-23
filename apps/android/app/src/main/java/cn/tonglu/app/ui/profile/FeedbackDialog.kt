@@ -1,6 +1,8 @@
 package cn.tonglu.app.ui.profile
 
-import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.components.SettingsCardShape
+import cn.tonglu.app.ui.components.SettingsNote
+import cn.tonglu.app.ui.components.SettingsTopBar
 import kotlinx.coroutines.launch
 import cn.tonglu.app.data.ApiFactory
 import cn.tonglu.app.data.FeedbackSubmission
@@ -24,12 +26,10 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.foundation.shape.RoundedCornerShape
 import cn.tonglu.app.BuildConfig
 import cn.tonglu.app.data.AppBrand
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.OverlayMotion
-import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotion
 
@@ -53,23 +53,18 @@ internal fun FeedbackDialog(onClose: () -> Unit) {
     Dialog(onDismissRequest = { motion.requestClose() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, enter = cn.tonglu.app.ui.OverlayEnter.Right), color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                GlassTopBar(Modifier.padding(horizontal = 12.dp)) {
-                    Text("反馈与建议", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    BackButton(onClick = { motion.requestClose() }, contentDescription = "关闭反馈")
-                }
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text("哪里不顺手？告诉我们。", style = MaterialTheme.typography.headlineSmall)
-                    Text("写下操作步骤、遇到的情况和你期待的结果，也欢迎提出新想法。", color = AppColors.TextSecondary)
+                SettingsTopBar("反馈与建议", onBack = { motion.requestClose() })
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    SettingsNote("写下怎么操作、遇到了什么、希望怎么样。有新想法也欢迎。")
                     FeedbackInput("简短标题", title, 100, true, !submitting) {
                         title = it; receipt = null; submissionId = java.util.UUID.randomUUID().toString()
                     }
                     FeedbackInput("问题或建议", detail, 4000, false, !submitting) {
                         detail = it; receipt = null; submissionId = java.util.UUID.randomUUID().toString()
                     }
-                    Text(version, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-                    Text("直接发送给开发者，无需登录应用或 GitHub。反馈不会公开展示。请勿填写密码、密钥、学号等个人信息。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-                    Text("只附上以上应用和系统版本；不会自动上传日志、账号或学习数据。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-                    notice?.let { Text(it, color = AppColors.TextPrimary) }
+                    SettingsNote("直接发给开发者，不会公开，也不用登录。请不要写密码、学号等个人信息。")
+                    SettingsNote("只会附上版本信息：$version")
+                    notice?.let { SettingsNote(it, color = AppColors.TextPrimary) }
                 }
                 FlowRow(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilledTonalButton(enabled = ready, onClick = {
@@ -108,8 +103,8 @@ private fun FeedbackInput(
     var focused by remember { mutableStateOf(false) }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = AppColors.ChipIdle,
+        shape = SettingsCardShape,
+        color = AppColors.SurfaceOpaque,
     ) {
         Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

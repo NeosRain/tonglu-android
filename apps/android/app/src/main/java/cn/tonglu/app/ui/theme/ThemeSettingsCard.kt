@@ -90,8 +90,8 @@ internal fun AppearancePreview() {
 
 @Composable
 private fun PickerTitle(title: String, hint: String) {
-    Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
         Text(hint, color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
     }
 }
@@ -193,7 +193,8 @@ internal fun ProfileCoverPicker() {
 internal fun WallpaperSettings(onPickWallpaper: () -> Unit) {
     val context = LocalContext.current
     var previewOpen by remember { mutableStateOf(false) }
-    Text("全 App 显示为模糊背景；大图会先缩小，只存本机、不上传", color = AppColors.TextSecondary,
+    Text("背景壁纸", style = MaterialTheme.typography.bodyLarge)
+    Text("整个 App 都用它做模糊背景。图片只存在本机。", color = AppColors.TextSecondary,
         style = MaterialTheme.typography.bodySmall)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         TextButton(enabled = !ThemeWallpaper.busy, onClick = onPickWallpaper) {

@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.components.SettingsTitle
 import cn.tonglu.app.ui.glass.GlassTopBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +45,6 @@ import cn.tonglu.app.data.TrustConditionDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 
 /**
  * 「我的等级」页（docs/plan/66 §十：全量展示）。
@@ -78,14 +78,14 @@ internal fun MyLevelScreen(
     // statusBarsPadding() 吃了，两处都加会把状态栏高度算两遍（顶栏下面多留一条空白）。
     Column(Modifier.fillMaxSize().background(AppColors.Canvas)) {
         GlassTopBar(
-            Modifier.statusBarsPadding().padding(horizontal = 4.dp),
+            Modifier.statusBarsPadding().padding(horizontal = 8.dp),
             navigation = { BackButton(onClick = onClose) },
         ) {
-            Text("我的等级", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            SettingsTitle("我的等级")
         }
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 40.dp + topInset),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp + topInset),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 🔴 错误不能只挂在「还没数据」这个分支里：数据加载成功**之后**再失败
@@ -120,7 +120,7 @@ internal fun MyLevelScreen(
 
             // —— 参与成长等级开关 ——
             item {
-                MiuixCard(insideMargin = PaddingValues(16.dp)) {
+                ProfileCard(insideMargin = PaddingValues(16.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("参与成长等级", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -163,7 +163,7 @@ internal fun MyLevelScreen(
 
 @Composable
 private fun LevelHeadline(dto: MyLevelDto) {
-    MiuixCard(insideMargin = PaddingValues(18.dp)) {
+    ProfileCard(insideMargin = PaddingValues(18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -212,7 +212,7 @@ private fun LevelHeadline(dto: MyLevelDto) {
  */
 @Composable
 private fun ExpCard(dto: MyLevelDto) {
-    MiuixCard(insideMargin = PaddingValues(16.dp)) {
+    ProfileCard(insideMargin = PaddingValues(16.dp)) {
         Text("经验", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         ExpRow("学习经验", dto.expLearn, "背词、练题、阅读、真题、资料包")
         ExpRow("社区经验", dto.expSocial, "发帖、回复、评论被赞、举报被采纳")
@@ -239,7 +239,7 @@ private fun ExpRow(label: String, value: Int, hint: String) {
 /** 信任等级 + 逐条件达成态。「还差哪一条」必须能自查（Linux.do 的 connect 是反面例子）。 */
 @Composable
 private fun TrustCard(dto: MyLevelDto) {
-    MiuixCard(insideMargin = PaddingValues(16.dp)) {
+    ProfileCard(insideMargin = PaddingValues(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("信任等级", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -320,14 +320,14 @@ private fun TrustConditionRow(condition: TrustConditionDto) {
 
 @Composable
 private fun RulesCard() {
-    MiuixCard(insideMargin = PaddingValues(16.dp)) {
+    ProfileCard(insideMargin = PaddingValues(16.dp)) {
         Text("规则说明", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         listOf(
-            "成长等级 Lv1–Lv8 只涨不跌，按累计经验计算，删除内容不会掉级。",
-            "经验分学习和社区两条线，各自封顶。给出赞不涨经验（点赞是认同不是产出）。",
-            "信任等级 TL0–TL3 可升可降，管的是社区权限；降级会发站内通知并记录原因。",
-            "等级和成就都**不换任何权限**，权限只由信任等级决定。",
-            "本App 内不设虚拟货币与打赏。",
+            "成长等级从 Lv1 到 Lv8，只涨不跌，删帖也不会掉级。",
+            "经验分学习和社区两部分，每天都有上限。给别人点赞不涨经验。",
+            "成长等级满 4 级，或完成校园认证，就可以发图片。",
+            "其他社区权限看信任等级。信任等级可升可降，降级时会通知你原因。",
+            "App 内没有虚拟货币，也没有打赏。",
         ).forEach {
             Text(
                 "· $it",

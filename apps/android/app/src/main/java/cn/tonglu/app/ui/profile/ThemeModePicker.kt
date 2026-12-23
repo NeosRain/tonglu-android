@@ -26,7 +26,5 @@ internal fun ThemeModePicker() {
                     onClick = { AppTheme.setMode(context, mode) }, label = { Text(mode.label) })
             }
         }
-        Text("页面、文章和玻璃使用同一主题", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

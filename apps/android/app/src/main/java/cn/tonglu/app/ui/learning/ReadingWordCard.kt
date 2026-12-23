@@ -76,7 +76,7 @@ internal fun ReadingWordCardPanel(
 
             val chosen = selection.wordTokenId != null
             if (!chosen) {
-                Text("点上面句子里的一个词，看它在**这一句**里的释义、音标与发音。",
+                Text("点上面句子里的一个词，看它在这一句里的释义、音标与发音。",
                     fontSize = 13.sp, lineHeight = 19.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp))

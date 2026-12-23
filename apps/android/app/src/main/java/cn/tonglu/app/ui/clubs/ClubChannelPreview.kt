@@ -93,7 +93,7 @@ internal object ClubChannelPreview {
 
     /** 归属取自 `Club.schoolId`（2026-10-12 起 `GET clubs` 已有该字段）；未绑定只能说「待确认」。 */
     const val AFFILIATION_MISSING =
-        "归属来自 `Club.schoolId`；未绑定学校时写「归属待确认」，**不反推成校外社团**" +
+        "归属来自 `Club.schoolId`；未绑定学校时写「归属待确认」，不反推成校外社团" +
             "（存量社团都是未绑定，判成校外就是编数据）。"
 
     /** 频道消息：登录并加入后看真实数据；未登录/失败时回落到打标的版式示例。 */

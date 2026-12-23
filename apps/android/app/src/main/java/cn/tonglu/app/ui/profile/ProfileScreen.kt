@@ -18,7 +18,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import cn.tonglu.app.ui.LegalDocumentLinks
+import cn.tonglu.app.ui.LegalDocumentRows
+import cn.tonglu.app.ui.PageGutter
+import cn.tonglu.app.ui.components.SettingsActionRow
+import cn.tonglu.app.ui.components.SettingsBlock
+import cn.tonglu.app.ui.components.SettingsCardShape
+import cn.tonglu.app.ui.components.SettingsGroup
+import cn.tonglu.app.ui.components.SettingsRadioRow
+import cn.tonglu.app.ui.components.SettingsRow
+import cn.tonglu.app.ui.components.SettingsSwitchRow
+import cn.tonglu.app.ui.components.SettingsTopBar
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
@@ -104,56 +113,22 @@ internal fun ProfileIcon(icon: ImageVector, color: Color, modifier: Modifier = M
 }
 
 @Composable
-private fun ProfileCategoryRow(
-    title: String,
-    summary: String?,
-    icon: ImageVector,
-    color: Color,
-    onOpen: (String) -> Unit,
-) {
-    Row(Modifier.fillMaxWidth().clickable { onOpen(title) }
-        .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProfileIcon(icon, color)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
-            summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary) }
-        }
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null,
-            tint = AppColors.TextSecondary, modifier = Modifier.size(22.dp))
-    }
-}
-
-@Composable
-private fun ProfileLinkRow(
-    title: String, icon: ImageVector, color: Color, summary: String? = null,
-    onOpen: () -> Unit,
-) {
-    ProfileCategoryRow(title, summary, icon, color) { onOpen() }
-}
-
-@Composable
-private fun ProfileSectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    ProfileGroup {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp))
-        Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
-    }
-}
-
-@Composable
 internal fun ProfileCategoryPage(
     title: String, onClose: () -> Unit,
-    foreground: (@Composable () -> Unit)? = null, content: LazyListScope.() -> Unit,
+    foreground: (@Composable () -> Unit)? = null,
+    onDismissForeground: (() -> Unit)? = null,
+    content: LazyListScope.() -> Unit,
 ) {
     val motion = rememberOverlayMotionImpl(
         onClose = { OverlayDismissGuard.arm(); onClose() },
         predictive = OverlayMotion.enabledState, selfDrag = true, container = false, takePending = false,
     )
-    Dialog(onDismissRequest = { motion.requestClose() },
+    // Android 14 起预测返回由窗口的 overlayMotion 优先接收，和普通返回共用子页出口。
+    val childBack = if (foreground != null) requireNotNull(onDismissForeground) else null
+    Dialog(onDismissRequest = { childBack?.invoke() ?: motion.requestClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, containerColor = AppColors.CanvasOpaque,
-            enter = OverlayEnter.Right, handleGestures = foreground == null),
+            enter = OverlayEnter.Right, onBack = childBack),
             color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
             val dark = GlassTokens.DarkGlass
             val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
@@ -162,9 +137,7 @@ internal fun ProfileCategoryPage(
             val topInset = if (dark) safeTop.asPaddingValues().calculateTopPadding() + 56.dp else 0.dp
             val listState = rememberLazyListState()
             val header: @Composable () -> Unit = {
-                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
-                    BackButton(onClick = { motion.requestClose() }, contentDescription = "返回我的")
-                }
+                SettingsTopBar(title, onBack = { motion.requestClose() })
             }
             Box(Modifier.fillMaxSize().windowInsetsPadding(insets),
                 contentAlignment = Alignment.TopCenter) {
@@ -176,13 +149,8 @@ internal fun ProfileCategoryPage(
                         if (!dark) header()
                         LazyColumn(Modifier.weight(1f).fillMaxWidth(),
                             state = listState,
-                            contentPadding = PaddingValues(start = ProfileCardGutter, end = ProfileCardGutter, top = topInset, bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            item {
-                                Text(title, style = MaterialTheme.typography.headlineLarge,
-                                    fontWeight = FontWeight.Bold, color = AppColors.TextPrimary,
-                                    modifier = Modifier.padding(top = 8.dp, bottom = 10.dp))
-                            }
+                            contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = topInset + 8.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(18.dp)) {
                             content()
                         }
                     }
@@ -410,11 +378,8 @@ internal fun ProfileSettingsScreen(
 ) {
     val scheduleState by schedule.state.collectAsStateWithLifecycle()
     var showFeedback by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var settingsPage by rememberSaveable { mutableStateOf<String?>(null) }
-    fun openSettings(title: String) {
-        if (settingsPage != null) return
-        settingsPage = title
-    }
+    val nav = rememberSaveable(saver = SettingsNavigation.Saver) { SettingsNavigation() }
+    var choosingLead by remember { mutableStateOf(false) }
     val session = state.session
     var showPasswordChange by remember(session?.sessionId) { mutableStateOf(false) }
     var passwordOrigin by remember { mutableStateOf<ContainerOrigin?>(null) }
@@ -425,14 +390,13 @@ internal fun ProfileSettingsScreen(
     val aiStore = remember { AiAccountStore(context) }
     var aiSummary by remember { mutableStateOf(aiAccountSummary(aiStore.load())) }
     val timetableAppearance = cn.tonglu.app.ui.timetable.LocalTimetableAppearance.current
-    var timetableAppearanceOpen by rememberSaveable { mutableStateOf(false) }
-    val timetableAppearancePage: (@Composable () -> Unit)? = if (timetableAppearanceOpen && timetableAppearance != null) {
+    val timetableAppearancePage: (@Composable () -> Unit)? = if (nav.timetableAppearance && timetableAppearance != null) {
         {
             val courseColors = remember(scheduleState.courses) { cn.tonglu.app.ui.buildCourseColors(scheduleState.courses) }
             androidx.compose.runtime.CompositionLocalProvider(cn.tonglu.app.ui.LocalCourseColors provides courseColors) {
                 cn.tonglu.app.ui.timetable.TimetableAppearanceScreen(
                     timetableAppearance, scheduleState.courses, scheduleState.termStart, scheduleState.currentWeek,
-                    onClose = { timetableAppearanceOpen = false },
+                    onClose = nav::closeTimetableAppearance,
                 )
             }
         }
@@ -499,7 +463,7 @@ internal fun ProfileSettingsScreen(
                     true
                 }.getOrElse { false }
             }
-            backupNotice = if (ok) "已导出。为了安全，文件里不含校园登录信息与 AI 密钥。"
+            backupNotice = if (ok) "已导出。文件里没有学校登录信息和 AI 密钥。"
             else "导出失败，请重新选择位置。"
         }
     }
@@ -527,237 +491,115 @@ internal fun ProfileSettingsScreen(
         color = AppColors.CanvasOpaque, contentColor = AppColors.TextPrimary) {
         ProfileListPage("设置", motion::requestClose) {
             item(key = "account") {
-                ProfileSectionCard("账号与安全") {
-                    ProfileCategoryRow("账号与数据", session?.let { "已登录 @${it.username}" } ?: "未登录",
-                        Icons.Rounded.ManageAccounts, ProfileTint.Account.color, onOpen = ::openSettings)
-                    ProfileLinkRow("校园认证", Icons.Rounded.VerifiedUser, ProfileTint.Campus.color,
-                        summary = session?.let { campusIdentity?.summary() ?: "校园身份待查询" },
-                        onOpen = onCampusVerification)
-                    ProfileLinkRow("更换学校", Icons.Rounded.School, ProfileTint.School.color, onOpen = onChangeSchool)
-                    ProfileLinkRow("我的信任等级", Icons.Rounded.VerifiedUser, ProfileTint.Trust.color, "社区准则与晋升条件",
-                        onOpen = onOpenTrustLevel)
+                SettingsGroup("账号") {
+                    SettingsRow("账号与数据", session?.let { "已登录 @${it.username}" } ?: "未登录",
+                        Icons.Rounded.ManageAccounts, ProfileTint.Account.color) { nav.open("账号与数据") }
+                    SettingsRow("校园认证", session?.let { campusIdentity?.summary() ?: "认证状态待查询" },
+                        Icons.Rounded.VerifiedUser, ProfileTint.Campus.color, onClick = onCampusVerification)
+                    SettingsRow("更换学校", icon = Icons.Rounded.School, tint = ProfileTint.School.color, onClick = onChangeSchool)
+                    SettingsRow("信任等级", "当前等级和晋升条件",
+                        Icons.Rounded.WorkspacePremium, ProfileTint.Trust.color, onClick = onOpenTrustLevel)
                 }
             }
             item(key = "general") {
-                ProfileSectionCard("通用") {
-                    ProfileCategoryRow("课表与提醒",
-                        if (remindEnabled) "课前提醒已开启 · 提前 $remindLead 分钟" else "课前提醒已关闭",
-                        Icons.Rounded.EventNote, ProfileTint.Timetable.color, onOpen = ::openSettings)
-                    ProfileCategoryRow("通知", "管理实时活动", Icons.Rounded.Notifications, ProfileTint.Notifications.color, onOpen = ::openSettings)
-                    ProfileCategoryRow("外观与动画",
-                        if (glassNav) "已开启液态玻璃底栏" else "液态玻璃已关闭",
-                        Icons.Rounded.Palette, ProfileTint.Appearance.color, onOpen = ::openSettings)
-                    ProfileCategoryRow("我的 AI", aiSummary,
-                        Icons.Rounded.AutoAwesome, ProfileTint.Appearance.color, onOpen = ::openSettings)
-                    ProfileCategoryRow("存储空间", "管理离线模型、词书与图片编辑缓存",
-                        Icons.Rounded.Storage, ProfileTint.Storage.color, onOpen = ::openSettings)
-                    ProfileLinkRow("实验室", Icons.Rounded.Science, ProfileTint.Lab.color, onOpen = onOpenLaboratory)
+                SettingsGroup("通用") {
+                    SettingsRow("课表与提醒", if (remindEnabled) "提前 $remindLead 分钟提醒" else "课前提醒已关闭",
+                        Icons.Rounded.EventNote, ProfileTint.Timetable.color) { nav.open("课表与提醒") }
+                    SettingsRow("通知", "状态栏里的实时活动",
+                        Icons.Rounded.Notifications, ProfileTint.Notifications.color) { nav.open("通知") }
+                    SettingsRow(SettingsNavigation.APPEARANCE, "主题、背景和动画",
+                        Icons.Rounded.Palette, ProfileTint.Appearance.color) { nav.open(SettingsNavigation.APPEARANCE) }
+                    SettingsRow("我的 AI", aiSummary,
+                        Icons.Rounded.AutoAwesome, ProfileTint.Appearance.color) { nav.open("我的 AI") }
+                    SettingsRow("存储空间", "已下载的模型、词书和缓存",
+                        Icons.Rounded.Storage, ProfileTint.Storage.color) { nav.open("存储空间") }
+                    SettingsRow("实验室", "还在测试的功能",
+                        Icons.Rounded.Science, ProfileTint.Lab.color, onClick = onOpenLaboratory)
                 }
             }
             item(key = "about") {
-                ProfileSectionCard("关于与反馈") {
-                    ProfileCategoryRow("应用更新", "当前版本 ${cn.tonglu.app.BuildConfig.VERSION_NAME}",
-                        Icons.Rounded.SystemUpdate, ProfileTint.Update.color, onOpen = ::openSettings)
-                    ProfileLinkRow("反馈建议", Icons.Rounded.Feedback, ProfileTint.Feedback.color) { showFeedback = true }
-                    LegalDocumentLinks()
-                    Text("本应用由学生自主开发，与任何学校及教育部门无隶属关系。", color = Muted,
-                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                SettingsGroup("关于", footer = "本应用由学生自主开发，与任何学校及教育部门无隶属关系。") {
+                    SettingsRow("应用更新", "当前版本 ${cn.tonglu.app.BuildConfig.VERSION_NAME}",
+                        Icons.Rounded.SystemUpdate, ProfileTint.Update.color) { nav.open("应用更新") }
+                    SettingsRow("反馈与建议", icon = Icons.Rounded.Feedback, tint = ProfileTint.Feedback.color) { showFeedback = true }
+                    LegalDocumentRows()
                 }
             }
         }
     }
 
-    settingsPage?.let { page ->
+    nav.page?.let { page ->
         if (page == "我的 AI") {
             AiAccountSettingsDialog(aiStore, aiStore.load(),
                 onSaved = { aiSummary = aiAccountSummary(it) },
-                onDismiss = { settingsPage = null })
+                onDismiss = nav::close)
             return@let
         }
         if (page == "存储空间") {
             StorageSpaceScreen(
-                onClose = { settingsPage = null },
-                onOpenNotes = { settingsPage = null; onOpenCourseNotes() },
+                onClose = nav::close,
+                onOpenNotes = { nav.close(); onOpenCourseNotes() },
             )
             return@let
         }
-        ProfileCategoryPage(page, onClose = { settingsPage = null },
-            foreground = timetableAppearancePage) {
+        ProfileCategoryPage(page, onClose = nav::close,
+            foreground = timetableAppearancePage, onDismissForeground = nav::closeTimetableAppearance) {
             when (page) {
-                "通知" -> {
-                    item {
-                        var settings by remember { mutableStateOf(cn.tonglu.app.notify.IslandSettings.read(context)) }
-                        ProfileCard(insideMargin = PaddingValues(16.dp)) {
-                            ProfileSwitchRow(
-                                title = "在状态栏岛显示实时活动",
-                                summary = "在支持的设备上显示进行中的课程、计时和交易等活动",
-                                checked = settings.enabled,
-                                onCheckedChange = { settings = settings.copy(enabled = it).also { value -> value.save(context) } },
-                            )
-                            if (settings.enabled) cn.tonglu.app.notify.IslandScene.entries.forEach { scene ->
-                                ProfileSwitchRow(
-                                    title = scene.label,
-                                    summary = "",
-                                    checked = settings.allows(scene),
-                                    onCheckedChange = { checked ->
-                                        val disabled = if (checked) settings.disabled - scene else settings.disabled + scene
-                                        settings = settings.copy(disabled = disabled).also { it.save(context) }
-                                    },
-                                )
+                "通知" -> item {
+                    var settings by remember { mutableStateOf(cn.tonglu.app.notify.IslandSettings.read(context)) }
+                    fun update(value: cn.tonglu.app.notify.IslandSettings) { settings = value; value.save(context) }
+                    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        SettingsGroup("状态栏") {
+                            SettingsSwitchRow("实时活动", "在状态栏显示正在进行的课程、计时和交易，部分手机支持",
+                                checked = settings.enabled) { update(settings.copy(enabled = it)) }
+                        }
+                        if (settings.enabled) SettingsGroup("显示哪些活动") {
+                            cn.tonglu.app.notify.IslandScene.entries.forEach { scene ->
+                                SettingsSwitchRow(scene.label, checked = settings.allows(scene)) { checked ->
+                                    update(settings.copy(disabled = if (checked) settings.disabled - scene else settings.disabled + scene))
+                                }
                             }
                         }
                     }
                 }
                 "课表与提醒" -> {
                     item {
-                        // 考试倒计时开关（`docs/plan/54` M2）。关掉 = 首页不留任何入口（连引导卡都不留），
-                        // 但**已加入的备考一条都不删**，再打开就回来 —— 关显示 ≠ 删数据。
-                        ProfileCard(insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp)) {
-                            Text("首页", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            ProfileSwitchRow(
-                                title = "考试倒计时",
-                                summary = "在课表上方显示最近的考试 · 关闭后首页不显示，已添加的考试仍保留在考试日历里",
-                                checked = examCountdown,
-                                onCheckedChange = onExamCountdownChange,
-                                modifier = Modifier.padding(top = 10.dp),
-                            )
-                            Spacer(Modifier.height(8.dp))
+                        // 关掉考试倒计时只是首页不显示，已加入的备考一条都不删。
+                        SettingsGroup("首页") {
+                            SettingsSwitchRow("考试倒计时", "关掉后考试仍保留在考试日历",
+                                checked = examCountdown, onCheckedChange = onExamCountdownChange)
+                            SettingsRow("重新显示导入提示", onClick = onRestoreImportPrompt)
                         }
                     }
                     item {
-                        ProfileCard(insideMargin = PaddingValues(16.dp)) {
-                            Text("课表", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Row(
-                                Modifier.fillMaxWidth().padding(top = 10.dp).clickable(onClick = onEditPeriods),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("作息时间表", style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        (if (PeriodTable.isCustom()) "已自定义" else "教务默认") +
-                                            " · 第 1 节 ${PeriodTable.slot(1)?.start ?: "--:--"}–${PeriodTable.slot(1)?.end ?: "--:--"}，共 ${PeriodTable.maxPeriod()} 节",
-                                        color = Muted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Text("修改", color = Accent, style = MaterialTheme.typography.bodyMedium)
-                            }
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 14.dp)
-                                    .clickable(enabled = scheduleState.courses.isNotEmpty()) { confirmClearSchedule = true },
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        "清空课表",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = if (scheduleState.courses.isEmpty()) Muted else MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        if (scheduleState.courses.isEmpty()) {
-                                            "本机没有课表数据"
-                                        } else {
-                                            "删除全部 ${scheduleState.courses.size} 门课程，换账号前先清干净"
-                                        },
-                                        color = Muted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Text(
-                                    if (scheduleState.courses.isEmpty()) "无可清空" else "清空",
-                                    color = if (scheduleState.courses.isEmpty()) Muted else Danger,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 14.dp)
-                                    .clickable(onClick = onRestoreImportPrompt),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("首页导入提示", style = MaterialTheme.typography.bodyLarge)
-                                    Text(
-                                        "在首页重新显示「从教务导入」提示卡 · 关过之后想再看就用它",
-                                        color = Muted,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Text("恢复", color = Accent, style = MaterialTheme.typography.bodyMedium)
-                            }
+                        val empty = scheduleState.courses.isEmpty()
+                        SettingsGroup("课表") {
+                            SettingsRow("作息时间表", (if (PeriodTable.isCustom()) "已自定义 · " else "") +
+                                "共 ${PeriodTable.maxPeriod()} 节，第一节 ${PeriodTable.slot(1)?.start ?: "--:--"}", onClick = onEditPeriods)
+                            SettingsRow("清空课表", if (empty) "本机没有课表" else "删除本机全部课程",
+                                danger = !empty, enabled = !empty) { confirmClearSchedule = true }
                         }
                     }
                     item {
-                        ProfileCard(insideMargin = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp)) {
-                            Text("上课提醒", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            ProfileSwitchRow(
-                                title = "课前提醒",
-                                summary = "课前弹通知，告诉你还有多少分钟上课",
-                                checked = remindEnabled,
-                                onCheckedChange = onRemindEnabledChange,
-                                modifier = Modifier.padding(top = 10.dp),
-                            )
-                            if (remindEnabled && !exactAlarmAllowed) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "系统未允许「闹钟和提醒」，通知可能会晚几分钟",
-                                        color = noticeForeground(Color(0xFFB45309)),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    TextButton(onClick = {
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                            runCatching {
-                                                context.startActivity(
-                                                    android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                                        data = android.net.Uri.parse("package:${context.packageName}")
-                                                    },
-                                                )
-                                            }.onFailure {
-                                                backupNotice = "无法打开提醒授权页，请在系统设置中允许闹钟和提醒。"
-                                                android.widget.Toast.makeText(context, backupNotice, android.widget.Toast.LENGTH_LONG).show()
-                                            }
-                                        }
-                                    }) { Text("去开启") }
-                                }
-                            }
-                            if (remindEnabled) {
-                                Text("提前多久提醒", color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
-                                Row(
-                                    Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    listOf(5, 10, 15, 20, 30, 45).forEach { lead ->
-                                        Box(
-                                            Modifier.clickable(role = Role.Button) { onRemindLeadChange(lead) }
-                                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Surface(
-                                                color = if (remindLead == lead) Accent else Canvas,
-                                                shape = RoundedCornerShape(14.dp),
-                                            ) {
-                                                Text(
-                                                    "$lead 分",
-                                                    color = if (remindLead == lead) AppColors.OnAccent else MaterialTheme.colorScheme.onSurface,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                                                )
-                                            }
-                                        }
+                        SettingsGroup("上课提醒") {
+                            SettingsSwitchRow("课前提醒", checked = remindEnabled, onCheckedChange = onRemindEnabledChange)
+                            if (remindEnabled && !exactAlarmAllowed) SettingsRow("允许准时提醒",
+                                "系统还没允许「闹钟和提醒」，通知可能晚几分钟") {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    runCatching {
+                                        context.startActivity(
+                                            android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                                data = android.net.Uri.parse("package:${context.packageName}")
+                                            },
+                                        )
+                                    }.onFailure {
+                                        android.widget.Toast.makeText(context, "无法打开授权页，请在系统设置中允许闹钟和提醒。",
+                                            android.widget.Toast.LENGTH_LONG).show()
                                     }
                                 }
                             }
-                            TextButton(onClick = {
+                            if (remindEnabled) SettingsRow("提前时间", value = "$remindLead 分钟") { choosingLead = true }
+                            SettingsRow("发送测试通知") {
                                 runCatching {
                                     cn.tonglu.app.notify.ClassReminder.show(
                                         context,
@@ -772,173 +614,85 @@ internal fun ProfileSettingsScreen(
                                         ),
                                     )
                                 }.onFailure {
-                                    backupNotice = "测试通知发送失败，请检查系统通知权限。"
-                                    android.widget.Toast.makeText(context, backupNotice, android.widget.Toast.LENGTH_LONG).show()
+                                    android.widget.Toast.makeText(context, "测试通知发送失败，请检查系统通知权限。",
+                                        android.widget.Toast.LENGTH_LONG).show()
                                 }
-                            }) { Text("发一条测试通知", color = Accent) }
+                            }
                         }
                     }
                 }
-                "外观与动画" -> {
+                SettingsNavigation.APPEARANCE -> {
                     item { cn.tonglu.app.ui.theme.AppearancePreview() }
                     item {
-                        ProfileCard(insideMargin = PaddingValues(16.dp)) { cn.tonglu.app.ui.theme.AccentPicker() }
-                    }
-                    item {
-                        ProfileCard(insideMargin = PaddingValues(16.dp)) { cn.tonglu.app.ui.theme.ProfileCoverPicker() }
-                    }
-                    item {
-                        ProfileCard(insideMargin = PaddingValues(horizontal = 16.dp, vertical = 4.dp)) {
-                            ProfileSettingsDetail("背景壁纸",
-                                if (cn.tonglu.app.ui.theme.ThemeWallpaper.active) "已设置" else "未设置") {
-                                cn.tonglu.app.ui.theme.WallpaperSettings { wallpaperPicker.launch("image/*") }
-                            }
-                            HorizontalDivider(color = AppColors.Divider)
-                            Row(Modifier.fillMaxWidth().clickable { timetableAppearanceOpen = true }.padding(vertical = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("课表外观", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                                    Text("课表的背景、颜色和格子", style = MaterialTheme.typography.bodySmall,
-                                        color = AppColors.TextSecondary)
-                                }
-                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(22.dp),
-                                    tint = AppColors.TextSecondary)
-                            }
-                            HorizontalDivider(color = AppColors.Divider)
-                            ProfileSettingsDetail("启动与动画", "开屏预览与播放开关") {
-                                cn.tonglu.app.ui.startup.StartupSettingsCard(
-                                    session?.userId?.takeIf { it.isNotBlank() }
-                                        ?: session?.username?.takeIf { it.isNotBlank() }
-                                        ?: cn.tonglu.app.data.SessionStore.LOCAL_OWNER,
-                                )
-                            }
+                        SettingsGroup("主题") {
+                            SettingsBlock { ThemeModePicker() }
+                            SettingsBlock { cn.tonglu.app.ui.theme.AccentPicker() }
+                            SettingsBlock { cn.tonglu.app.ui.theme.ProfileCoverPicker() }
                         }
                     }
                     item {
-                        ProfileCard(insideMargin = PaddingValues(16.dp)) {
-                            ThemeModePicker()
-                            Spacer(Modifier.height(10.dp))
-                            ProfileSwitchRow(
-                                title = "液态玻璃界面",
-                                summary = "支持的设备可在首页和社区使用玻璃顶栏和底栏。设置壁纸后，弹出界面时虚化背景",
-                                checked = glassNav,
-                                onCheckedChange = onGlassNavChange,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            ProfileSwitchRow(
-                                title = "预测性返回",
-                                summary = "按住屏幕左边缘往右拖时，界面跟着手指走 · 关闭后仍保留淡入淡出",
-                                checked = predictiveBack,
-                                onCheckedChange = onPredictiveBackChange,
+                        SettingsGroup("背景") {
+                            SettingsBlock { cn.tonglu.app.ui.theme.WallpaperSettings { wallpaperPicker.launch("image/*") } }
+                            SettingsRow("课表外观", "课表的背景、颜色和格子", onClick = nav::openTimetableAppearance)
+                        }
+                    }
+                    item {
+                        SettingsGroup("动画与效果") {
+                            SettingsSwitchRow("液态玻璃界面", "顶栏、底栏和弹窗使用玻璃效果，部分手机支持",
+                                checked = glassNav, onCheckedChange = onGlassNavChange)
+                            SettingsSwitchRow("跟手返回", "从屏幕左边缘往右拖时，页面跟着手指走",
+                                checked = predictiveBack, onCheckedChange = onPredictiveBackChange)
+                            cn.tonglu.app.ui.startup.StartupSettingsRows(
+                                session?.userId?.takeIf { it.isNotBlank() }
+                                    ?: session?.username?.takeIf { it.isNotBlank() }
+                                    ?: cn.tonglu.app.data.SessionStore.LOCAL_OWNER,
                             )
                         }
                     }
                 }
                 "账号与数据" -> {
                     if (session != null) item {
-                        ProfileCard(insideMargin = PaddingValues(16.dp)) {
-                            Row(
-                                Modifier.fillMaxWidth().launchClickable("account-settings", onClick = onOpenAccountSettings),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("账号设置", fontWeight = FontWeight.SemiBold)
-                                    Text("改昵称、换头像；等级与校园身份在这里看",
-                                        color = Muted, style = MaterialTheme.typography.bodySmall)
-                                }
-                                Text("进入", color = Accent, style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
-                    }
-                    if (session != null) item {
-                        val source = rememberLaunchSource("change-password", 16.dp, AppColors.SurfaceOpaque)
-                        ProfileCard(insideMargin = PaddingValues(16.dp)) {
-                            Column(
-                                Modifier.fillMaxWidth().launchOrigin(source).clickable {
+                        val source = rememberLaunchSource("change-password", 20.dp, AppColors.SurfaceOpaque)
+                        SettingsGroup("账号") {
+                            SettingsRow("个人资料", "头像、昵称和邮箱", launchKey = "account-settings", onClick = onOpenAccountSettings)
+                            Box(Modifier.launchOrigin(source)) {
+                                SettingsRow("修改密码", if (passwordChanged) "密码已修改，其他设备已退出登录" else null) {
                                     passwordOrigin = source.capture()
                                     passwordChanged = false
                                     showPasswordChange = true
-                                },
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text("修改密码", fontWeight = FontWeight.SemiBold)
-                                if (passwordChanged) Text(
-                                    "密码已修改，其他设备已退出登录",
-                                    color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall,
-                                )
+                                }
                             }
                         }
                     }
                     if (session != null) item {
-                        ProfileCard(insideMargin = PaddingValues(16.dp)) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text("课表与成绩同步", fontWeight = FontWeight.SemiBold)
-                                    Text(
-                                        if (syncEnabled) "已开启 · 本机变更自动上传，用于换机恢复"
-                                        else "已关闭 · 本机数据不会上传",
-                                        color = Muted, style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
-                                }
-                                androidx.compose.material3.Switch(checked = syncEnabled, onCheckedChange = onSyncEnabledChange)
+                        val syncStatus = scheduleState.academicSyncStatus.takeIf {
+                            scheduleState.academicSyncSessionId == session.sessionId
+                        }
+                        SettingsGroup("同步", footer = "只同步课表、成绩和学期设置，学校的登录信息不会上传。") {
+                            SettingsSwitchRow("课表与成绩同步", "换手机时自动恢复",
+                                checked = syncEnabled, onCheckedChange = onSyncEnabledChange)
+                            // 关着同步时不能点：要同步就先开开关，语义才唯一。
+                            SettingsRow("立即同步", when {
+                                !syncEnabled -> "先打开上面的开关"
+                                state.busy -> "正在同步…"
+                                else -> syncStatus ?: "这次登录后还没有同步过"
+                            }, enabled = !state.busy && syncEnabled) { confirmAcademicSync = true }
+                        }
+                    }
+                    item {
+                        SettingsGroup("备份", footer = backupNotice ?: "备份里没有学校登录信息、AI 密钥和账号登录状态。") {
+                            SettingsRow("导出备份", "课表、成绩、阅读、做题和计划") {
+                                backupExporter.launch("tonglu-backup-${java.time.LocalDate.now()}.json")
                             }
-                            Text(
-                                "本机课表 ${scheduleState.courses.size} 条 · 成绩 ${scheduleState.scores.size} 条 · 只同步课表、成绩与学期设置，" +
-                                    "校园登录信息（Cookie）与示例数据都留在本机",
-                                color = Muted, style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                            val syncStatus = scheduleState.academicSyncStatus.takeIf {
-                                scheduleState.academicSyncSessionId == session.sessionId
-                            }
-                            Text(
-                                if (!syncEnabled) "自动上传已关闭" else syncStatus ?: "当前登录会话尚无上传成功记录，可点击下方确认同步",
-                                color = Muted, style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                            // 「立即同步」只在开关打开时可用：关着还能点，等于给了个人人看不懂的状态
-                            // （点了到底算不算开启同步？）—— 要同步就先开开关，语义才唯一。
-                            TextButton(onClick = { confirmAcademicSync = true }, enabled = !state.busy && syncEnabled) {
-                                Text(if (state.busy) "同步处理中…" else "立即同步一次")
+                            SettingsRow("导入备份", "只补本机没有的数据，不会覆盖") {
+                                backupImporter.launch(arrayOf("application/json", "text/plain", "*/*"))
                             }
                         }
                     }
                     item {
-                        ProfileCard(insideMargin = PaddingValues(16.dp)) {
-                            Text("个人数据备份", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "导出本机的课表、成绩、阅读、作答与学习计划，换机或重装后可导入回来。" +
-                                    "文件不含校园登录信息（Cookie）、企业微信凭据、AI 密钥和登录令牌 —— " +
-                                    "可以放心存到自己的网盘。",
-                                color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp),
-                            )
-                            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        backupExporter.launch("tonglu-backup-${java.time.LocalDate.now()}.json")
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                ) { Text("导出备份") }
-                                FilledTonalButton(
-                                    onClick = { backupImporter.launch(arrayOf("application/json", "text/plain", "*/*")) },
-                                    modifier = Modifier.weight(1f),
-                                ) { Text("导入备份") }
-                            }
-                            Text(
-                                "导入是「本机为空才写入」，不会覆盖你现有的数据；想用备份替换本机，先清空再导入。",
-                                color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 10.dp),
-                            )
-                            backupNotice?.let { note ->
-                                Text(note, color = Accent, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
-                            }
-                        }
-                    }
-                    item {
-                        if (state.session == null) {
-                            FilledTonalButton(onClick = onLogin, modifier = Modifier.fillMaxWidth()) { Text("登录应用账号（可选）") }
-                        } else {
-                            FilledTonalButton(onClick = { confirmLogout = true }, modifier = Modifier.fillMaxWidth()) { Text("退出登录") }
+                        SettingsGroup {
+                            if (state.session == null) SettingsActionRow("登录 / 注册", onClick = onLogin)
+                            else SettingsActionRow("退出登录", danger = true) { confirmLogout = true }
                         }
                     }
                 }
@@ -946,6 +700,22 @@ internal fun ProfileSettingsScreen(
             }
         }
     }
+
+    if (choosingLead) OriginAlertDialog(
+        onDismissRequest = { OverlayDismissGuard.arm(); choosingLead = false },
+        title = { Text("提前多久提醒") },
+        text = {
+            Column {
+                listOf(5, 10, 15, 20, 30, 45).forEach { lead ->
+                    SettingsRadioRow("$lead 分钟", selected = remindLead == lead) {
+                        closeWith { OverlayDismissGuard.arm(); choosingLead = false; onRemindLeadChange(lead) }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } },
+    )
 
     // 确认框及反馈层在分类窗口之后创建，保持在全屏子页上方。
     if (session != null && showPasswordChange) ChangePasswordDialog(
@@ -958,7 +728,7 @@ internal fun ProfileSettingsScreen(
     if (showFeedback) FeedbackDialog(onClose = { OverlayDismissGuard.arm(); showFeedback = false })
     if (confirmAcademicSync) OriginAlertDialog(onDismissRequest = { OverlayDismissGuard.arm(); confirmAcademicSync = false },
         title = { Text("立即同步课表与成绩") },
-        text = { Text("把本机与云端两份记录合并后重新上传，用于换机恢复。示例数据和学校登录 Cookie 不会上传。同一门课两边都改过时保留本机记录。") },
+        text = { Text("会把本机和云端的记录合并。同一门课两边都改过时，保留本机的。") },
         confirmButton = { TextButton(onClick = { closeWith { OverlayDismissGuard.arm(); confirmAcademicSync = false; onAcademicSync() } }) { Text("开始同步") } },
         dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } })
 
@@ -976,7 +746,7 @@ internal fun ProfileSettingsScreen(
                         else "文件里带有：${sections.joinToString("、")}。",
                     )
                     Text(
-                        "导入只在对应数据本机为空时写入，**不会覆盖**你现有的记录。",
+                        "只补本机没有的数据，不会覆盖现有记录。",
                         color = Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp),
                     )
                 }
@@ -1111,49 +881,8 @@ internal fun ProfileCard(
     insideMargin: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+    Surface(modifier.fillMaxWidth(), shape = SettingsCardShape,
         color = AppColors.SurfaceOpaque, contentColor = AppColors.TextPrimary) {
         Column(Modifier.padding(insideMargin), content = content)
-    }
-}
-
-@Composable
-private fun ProfileSwitchRow(
-    title: String,
-    summary: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier.fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            if (summary.isNotBlank()) Text(summary, color = Muted, style = MaterialTheme.typography.bodySmall)
-        }
-        Switch(checked = checked, onCheckedChange = null)
-    }
-}
-
-@Composable
-private fun ProfileSettingsDetail(title: String, summary: String, content: @Composable () -> Unit) {
-    var expanded by rememberSaveable(title) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().animateContentSize()) {
-        Row(Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 16.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Text(summary, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-            }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                if (expanded) "收起$title" else "展开$title",
-                Modifier.size(22.dp).graphicsLayer { rotationZ = if (expanded) 90f else 0f },
-                tint = AppColors.TextSecondary)
-        }
-        AnimatedVisibility(expanded) { Column(Modifier.padding(bottom = 12.dp)) { content() } }
     }
 }

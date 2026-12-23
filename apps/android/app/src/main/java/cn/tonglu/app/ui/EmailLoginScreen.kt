@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui
 
 import cn.tonglu.app.ui.components.AppTextField
+import cn.tonglu.app.ui.components.EmailAssistRow
 import cn.tonglu.app.ui.glass.GlassTopBar
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -267,6 +268,7 @@ internal fun EmailLoginScreen(
                             ),
                             keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }),
                         )
+                        EmailAssistRow(email, enabled = !state.busy && !sending, emailOnly = register) { email = it; edited() }
                         if (register) {
                             AppTextField(
                                 newUsername, { newUsername = it.take(UsernamePolicy.MAX); edited() },

@@ -1055,7 +1055,7 @@ internal fun PeriodEditorDialog(
             Column(Modifier.padding(18.dp)) {
                 MiuixText("作息时间表", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 MiuixText(
-                    "${periodSource ?: "内置默认作息"} · 导入课表时会自动获取学校作息，通常无需修改。学校临时调整时，可在这里手动修正。",
+                    "现在用的是${periodSource ?: "默认作息"}。学校临时调整时间时，可以在这里改。",
                     color = SvMuted,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 5.dp),
@@ -1116,7 +1116,7 @@ internal fun PeriodEditorDialog(
                             }
                             closeWith { onSave(parsed) }
                         },
-                    ) { MiuixText("保存") }
+                    ) { MiuixText("保存", color = AppColors.OnAccent) }
                 }
             }
         }

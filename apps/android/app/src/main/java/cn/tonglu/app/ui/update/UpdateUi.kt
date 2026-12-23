@@ -12,16 +12,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.BuildConfig
 import cn.tonglu.app.data.update.AppUpdates
@@ -31,6 +28,12 @@ import cn.tonglu.app.data.update.UpdateTransfer
 import cn.tonglu.app.data.update.UpdateUiState
 import cn.tonglu.app.data.update.allowsInAppUpdates
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.components.SettingsActionRow
+import cn.tonglu.app.ui.components.SettingsBlock
+import cn.tonglu.app.ui.components.SettingsGroup
+import cn.tonglu.app.ui.components.SettingsRadioRow
+import cn.tonglu.app.ui.components.SettingsRow
+import cn.tonglu.app.ui.components.SettingsSwitchRow
 import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
 
@@ -77,62 +80,48 @@ internal fun AppUpdateHost() {
 internal fun UpdateSettingsCard() {
     val c = LocalContext.current
     val entry = updateSettingsEntry()
-    Surface(color = AppColors.SurfaceOpaque, shape = MaterialTheme.shapes.large) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("应用更新 · ${BuildConfig.VERSION_NAME}", color = AppColors.TextPrimary)
-            if (entry is UpdateSettingsEntry.Store) {
-                TextButton(onClick = { openStoreUpdate(c, entry) }) { Text(entry.label) }
-                return@Column
+    if (entry is UpdateSettingsEntry.Store) {
+        SettingsGroup("版本") { SettingsRow(entry.label, "当前版本 ${BuildConfig.VERSION_NAME}") { openStoreUpdate(c, entry) } }
+        return
+    }
+    val state by AppUpdates.state.collectAsState()
+    var automatic by remember { mutableStateOf(AppUpdates.automatic(c)) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        SettingsGroup("版本") {
+            SettingsRow(entry.label, when {
+                state.checking -> "检查中…"
+                state.release != null -> "发现新版本 ${state.release?.versionName}"
+                else -> "当前版本 ${BuildConfig.VERSION_NAME}，没有发现新版本"
+            }, enabled = !state.checking && !state.downloading) { AppUpdates.check(c, manual = true) }
+            if (state.error != null || state.release != null) SettingsBlock {
+                state.error?.let { Text(it, color = AppColors.Danger) }
+                if (state.release != null) UpdateTransferStatus(state)
+                if (state.error != null) state.release?.let { BrowserDownload(it) }
             }
-            val state by AppUpdates.state.collectAsState()
-            var automatic by remember { mutableStateOf(AppUpdates.automatic(c)) }
-            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-            Text("更新通道", color = AppColors.TextPrimary)
-            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                UpdateChannel.entries.forEach { option ->
-                    val selected = state.channel == option
-                    val enabled = !state.downloading
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) {
-                                AppUpdates.setChannel(c, option)
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) {
-                            RadioButton(selected = selected, enabled = enabled, onClick = null,
-                                colors = RadioButtonDefaults.colors(selectedColor = AppColors.Accent, unselectedColor = AppColors.TextSecondary))
-                        }
-                        Column(Modifier.weight(1f).padding(ButtonDefaults.TextButtonContentPadding)) {
-                            Text(option.label, color = AppColors.TextPrimary, style = MaterialTheme.typography.labelLarge)
-                            Text(option.description, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
+            state.release?.let { release ->
+                SettingsActionRow(if (state.ready) "安装更新" else if (state.downloading) "正在下载…" else "下载 ${release.versionName}",
+                    enabled = !state.downloading) {
+                    if (state.ready) AppUpdates.install(c) else AppUpdates.download(c, release)
                 }
             }
-            if (state.channel == UpdateChannel.Stable && '-' in BuildConfig.VERSION_NAME)
-                Text("切回正式版不会降级或清除数据，等待版本号更高的正式版即可。", color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                    .toggleable(value = automatic, role = Role.Switch) {
-                        automatic = it
-                        AppUpdates.setAutomatic(c, it)
-                    },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("自动检查更新", color = AppColors.TextSecondary, modifier = Modifier.weight(1f))
-                Switch(checked = automatic, onCheckedChange = null)
+        }
+        SettingsGroup("更新通道", Modifier.selectableGroup(),
+            footer = if (state.channel == UpdateChannel.Stable && '-' in BuildConfig.VERSION_NAME)
+                "切回正式版不会清除数据，等下一个更高的正式版就能更新。" else null) {
+            UpdateChannel.entries.forEach { option ->
+                SettingsRadioRow(option.label, option.description, selected = state.channel == option,
+                    enabled = !state.downloading) { AppUpdates.setChannel(c, option) }
             }
-            Text("启动时及系统允许时检查，发现新版本提示。文章、目录等内容沿用在线更新。", color = AppColors.TextMuted)
-            state.error?.let { Text(it, color = AppColors.Danger) }
-            if (state.release != null) UpdateTransferStatus(state)
-            else if (!state.checking && state.release == null && state.error == null) Text("当前未发现新版本", color = AppColors.TextMuted)
-            FlowRow {
-                TextButton(onClick = { AppUpdates.check(c, manual = true) }, enabled = !state.checking && !state.downloading) { Text(if (state.checking) "检查中…" else entry.label) }
-                state.release?.let { release -> TextButton(onClick = { if (state.ready) AppUpdates.install(c) else AppUpdates.download(c, release) }, enabled = !state.downloading) { Text(if (state.ready) "安装更新" else "下载 ${release.versionName}") } }
-                if (Build.VERSION.SDK_INT >= 33) TextButton(onClick = { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("开启通知") }
+        }
+        SettingsGroup("提醒") {
+            SettingsSwitchRow("自动检查更新", "发现新版本时提醒你", checked = automatic) {
+                automatic = it
+                AppUpdates.setAutomatic(c, it)
             }
-            if (state.error != null) state.release?.let { BrowserDownload(it) }
+            if (Build.VERSION.SDK_INT >= 33) SettingsRow("允许发送通知") {
+                permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 }

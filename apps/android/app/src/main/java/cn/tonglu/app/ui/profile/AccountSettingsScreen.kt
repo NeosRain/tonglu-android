@@ -1,6 +1,9 @@
 package cn.tonglu.app.ui.profile
 
-import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.components.SettingsGroup
+import cn.tonglu.app.ui.components.SettingsNote
+import cn.tonglu.app.ui.components.SettingsRow
+import cn.tonglu.app.ui.components.SettingsTopBar
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -9,8 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,17 +23,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.AppUiState
 import cn.tonglu.app.data.CampusIdentityDto
 import cn.tonglu.app.data.MyLevelDto
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AvatarCropDialog
-import cn.tonglu.app.ui.ContainerOrigin
-import cn.tonglu.app.ui.components.BackButton
-import cn.tonglu.app.ui.launchOrigin
-import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayMotion
 import cn.tonglu.app.ui.glass.DarkTopBarBackground
@@ -41,7 +37,6 @@ import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
 import cn.tonglu.app.ui.glass.topEdgeFade
 import cn.tonglu.app.ui.overlayMotion
 import cn.tonglu.app.ui.rememberOverlayMotionImpl
-import cn.tonglu.app.ui.launchClickable
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 
@@ -82,7 +77,6 @@ internal fun AccountSettingsScreen(
     var submittedName by remember(session?.sessionId) { mutableStateOf<String?>(null) }
     var nameFeedback by remember(session?.sessionId) { mutableStateOf<String?>(null) }
     var showPassword by remember(session?.sessionId, forcePasswordChange) { mutableStateOf(forcePasswordChange) }
-    var passwordOrigin by remember(session?.sessionId) { mutableStateOf<ContainerOrigin?>(null) }
     var passwordChanged by remember(session?.sessionId) { mutableStateOf(false) }
 
     // 与后端 SetDisplayNameDto 同一口径（2~24 字）：客户端先拦一道，
@@ -120,10 +114,7 @@ internal fun AccountSettingsScreen(
             val dark = GlassTokens.DarkGlass
             val scrollState = rememberScrollState()
             val title: @Composable () -> Unit = {
-                GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
-                    BackButton(onClick = { motion.requestClose() })
-                    Text("个人资料", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                }
+                SettingsTopBar("个人资料", onBack = { motion.requestClose() })
             }
 
             val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top)
@@ -147,6 +138,7 @@ internal fun AccountSettingsScreen(
                             if (session == null) {
                                 ProfileHeader(state, studentVerified = campusIdentity?.studentVerified == true, onLogin = onLogin, onEdit = onClose, myLevel = myLevel)
                             } else {
+                                if (passwordChanged) SettingsNote("密码已修改，其他设备已退出登录")
                                 if (forcePasswordChange) {
                                     Text(
                                         "管理员已重置你的密码，请先设置新密码。",
@@ -154,7 +146,7 @@ internal fun AccountSettingsScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                     )
                                 }
-                                ProfileGroup {
+                                SettingsGroup {
                                     Column(
                                         Modifier.fillMaxWidth().clickable(enabled = !busy, role = Role.Button) {
                                             avatarPicker.launch("image/*")
@@ -167,9 +159,9 @@ internal fun AccountSettingsScreen(
                                             style = MaterialTheme.typography.labelLarge)
                                     }
                                 }
-                                ProfileGroup {
+                                SettingsGroup {
                                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Text("昵称", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                        Text("昵称", style = MaterialTheme.typography.bodyLarge)
                                         val invalidName = name.isNotBlank() && name.trim().length !in 2..24
                                         TextField(
                                             value = name, onValueChange = { name = it; nameFeedback = null },
@@ -203,33 +195,17 @@ internal fun AccountSettingsScreen(
                                             Text(it, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
-                                    ProfileFieldDivider()
-                                    ProfileFieldRow("用户名", "@${session.username}")
+                                    SettingsRow("用户名", value = "@${session.username}")
                                 }
-                                ProfileGroup {
-                                    ProfileFieldRow("校园认证", campusIdentity?.summary() ?: "校园身份待查询",
-                                        Modifier.launchClickable("verification", onClick = onCampusVerification), actionable = true)
-                                    ProfileFieldDivider()
+                                SettingsGroup {
+                                    SettingsRow("校园认证", campusIdentity?.summary() ?: "认证状态待查询",
+                                        launchKey = "verification", onClick = onCampusVerification)
                                     val identity = campusIdentity
-                                    val email = identity?.email ?: if (identity == null) "邮箱绑定状态待查询" else "未绑定邮箱"
-                                    ProfileFieldRow("邮箱绑定", email,
-                                        Modifier.launchClickable("campus-email", onClick = onOpenCampusEmail), actionable = true)
-                                    ProfileFieldDivider()
-                                    val passwordSource = rememberLaunchSource("profile-password", 16.dp, AppColors.SurfaceOpaque)
-                                    ProfileFieldRow("修改密码",
-                                        if (passwordChanged) "密码已修改，其他设备已退出登录" else null,
-                                        Modifier.launchOrigin(passwordSource).clickable {
-                                            passwordOrigin = passwordSource.capture()
-                                            passwordChanged = false
-                                            showPassword = true
-                                        },
-                                        actionable = true,
-                                    )
-                                }
-                                myLevel?.let {
-                                    ProfileGroup {
-                                        ProfileFieldRow("我的等级", "Lv${it.level} ${it.levelName} · 学习 ${it.expLearn} · 社区 ${it.expSocial}",
-                                            Modifier.launchClickable("level", onClick = onOpenMyLevel), actionable = true)
+                                    val email = identity?.email ?: if (identity == null) "绑定状态待查询" else "未绑定"
+                                    SettingsRow("邮箱", email, launchKey = "campus-email", onClick = onOpenCampusEmail)
+                                    myLevel?.let {
+                                        SettingsRow("我的等级", "Lv${it.level} ${it.levelName} · 学习 ${it.expLearn} · 社区 ${it.expSocial}",
+                                            launchKey = "level", onClick = onOpenMyLevel)
                                     }
                                 }
                             }
@@ -243,33 +219,14 @@ internal fun AccountSettingsScreen(
                 }
             }
             if (session != null && showPassword) ChangePasswordDialog(
-                origin = passwordOrigin,
+                origin = null,
                 onChangePassword = { old, new -> onChangePassword(session.sessionId, old, new) },
                 onSuccess = { passwordChanged = true },
                 recovery = passwordRecovery,
-                onClose = { showPassword = false; passwordOrigin = null },
+                onClose = { showPassword = false },
                 force = forcePasswordChange,
                 onBlocked = onForcedBack,
             )
-        }
-    }
-}
-
-@Composable
-private fun ProfileFieldDivider() {
-    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = AppColors.Divider)
-}
-
-@Composable
-private fun ProfileFieldRow(title: String, value: String?, modifier: Modifier = Modifier, actionable: Boolean = false) {
-    Row(Modifier.fillMaxWidth().then(modifier).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            value?.let { Text(it, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall) }
-        }
-        if (actionable) {
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.size(20.dp), tint = AppColors.TextSecondary)
         }
     }
 }

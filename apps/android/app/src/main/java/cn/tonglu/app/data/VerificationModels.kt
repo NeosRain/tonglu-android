@@ -13,8 +13,8 @@ data class CampusIdentityDto(
 ) {
     fun summary(): String = when {
         studentVerified -> "$schoolName · 在读身份已核验"
-        applications.any { it.status == "PENDING" } -> "校园身份审核中"
-        else -> "校园身份尚未认证"
+        applications.any { it.status == "PENDING" } -> "正在审核"
+        else -> "还没有认证"
     }
 }
 

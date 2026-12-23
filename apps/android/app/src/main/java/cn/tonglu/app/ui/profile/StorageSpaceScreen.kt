@@ -1,16 +1,11 @@
 package cn.tonglu.app.ui.profile
 
+import cn.tonglu.app.ui.components.SettingsGroup
+import cn.tonglu.app.ui.components.SettingsNote
+import cn.tonglu.app.ui.components.SettingsRow
 import android.content.Context
 import android.text.format.Formatter
 import android.util.Log
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,10 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.english.EnglishBookStore
 import cn.tonglu.app.data.english.intensive.CetLocalTranslator
 import cn.tonglu.app.data.speech.CourseAsrStore
@@ -102,79 +94,69 @@ internal fun StorageSpaceScreen(onClose: () -> Unit, onOpenNotes: () -> Unit) {
     ProfileCategoryPage("存储空间", onClose) {
         val current = snapshot
         if (current == null) {
-            item { StorageDetail("正在统计存储空间…") }
+            item { SettingsNote("正在统计…") }
             return@ProfileCategoryPage
         }
         item {
-            ProfileCard {
-                val usage = current.usage
-                StorageRow("App 数据", usage?.let { formatSize(it.dataBytes) } ?: "暂时无法读取")
-                StorageRow("缓存", usage?.let { formatSize(it.cacheBytes) } ?: "暂时无法读取")
-                if (usage?.estimated == true) StorageDetail("按可读取的应用文件估算")
+            val usage = current.usage
+            SettingsGroup("已用空间", footer = "按可读取的文件估算".takeIf { usage?.estimated == true }) {
+                SettingsRow("App 数据", value = usage?.let { formatSize(it.dataBytes) } ?: "读取失败")
+                SettingsRow("缓存", value = usage?.let { formatSize(it.cacheBytes) } ?: "读取失败")
             }
         }
         if (busy || notice != null) item {
-            Text(if (busy) "正在处理…" else notice.orEmpty(),
-                color = if (!busy && failed) AppColors.Danger else AppColors.TextSecondary,
-                style = MaterialTheme.typography.bodyMedium)
+            SettingsNote(if (busy) "正在处理…" else notice.orEmpty(),
+                color = if (!busy && failed) AppColors.Danger else AppColors.TextSecondary)
         }
         item {
-            StorageSection("朗读语音模型", current.voices, "没有下载的朗读语音模型") { model ->
-                StorageRow(model.name, formatSize(model.bytes), "删除", busy) {
-                    pending = StorageAction(model.name, "使用这条离线声线时，需要在声音设置中重新下载模型。") {
+            StorageSection("朗读语音", current.voices, "没有下载过") { model ->
+                SettingsRow(model.name, formatSize(model.bytes), action = "删除", danger = true, enabled = !busy) {
+                    pending = StorageAction(model.name, "再用这个声音时，需要重新下载。") {
                         TtsModelStore.removeStoredModel(context, model.id)
                     }
                 }
             }
         }
         item {
-            ProfileCard {
-                val bytes = current.courseAsrBytes
-                val detail = when (bytes) {
-                    null -> "暂时无法读取"
-                    0L -> "没有下载的语音识别模型"
-                    else -> formatSize(bytes)
-                }
-                StorageRow("语音识别模型", detail, "删除".takeIf { bytes != null && bytes > 0 }, busy) {
-                    pending = StorageAction("语音识别模型", "再次使用语音加课时需要重新下载模型。") {
+            val bytes = current.courseAsrBytes
+            SettingsGroup("语音识别") {
+                if (bytes == null || bytes == 0L) SettingsRow(if (bytes == null) "读取失败" else "没有下载过", enabled = false)
+                else SettingsRow("语音识别模型", formatSize(bytes), action = "删除", danger = true, enabled = !busy) {
+                    pending = StorageAction("语音识别模型", "再用语音加课时，需要重新下载。") {
                         CourseAsrStore.remove(context)
                     }
                 }
             }
         }
         item {
-            StorageSection("翻译模型", current.translations, "没有下载的翻译模型") { language ->
+            StorageSection("翻译", current.translations, "没有下载过") { language ->
                 val name = Locale.forLanguageTag(language).getDisplayLanguage(Locale.SIMPLIFIED_CHINESE)
-                StorageRow(name, "已下载 · ML Kit", "删除", busy) {
-                    pending = StorageAction(name, "本机翻译再次使用这一语言时需要重新下载模型。已有译文会保留。") {
+                SettingsRow(name, "已下载", action = "删除", danger = true, enabled = !busy) {
+                    pending = StorageAction(name, "再翻译这种语言时，需要重新下载。已有的译文会保留。") {
                         CetLocalTranslator.removeDownloadedModel(language)
                     }
                 }
             }
         }
         item {
-            StorageSection("离线英语书", current.books, "没有下载的离线英语词书") { book ->
-                StorageRow(book.name, formatSize(book.bytes), "删除", busy) {
-                    pending = StorageAction(book.name,
-                        "删除本机词书文件。学习记录会保留。再次使用时可重新下载，随包词书会从应用内恢复。") {
+            StorageSection("英语词书", current.books, "没有下载过") { book ->
+                SettingsRow(book.name, formatSize(book.bytes), action = "删除", danger = true, enabled = !busy) {
+                    pending = StorageAction(book.name, "只删除本机的词书文件，学习记录会保留。需要时可以重新下载。") {
                         EnglishBookStore.removeStoredBook(context, book.id)
                     }
                 }
             }
         }
         item {
-            ProfileCard {
-                StorageRow("课堂笔记附件", current.noteBytes?.let(::formatSize) ?: "暂时无法读取", "查看笔记", busy) {
+            SettingsGroup("其他") {
+                SettingsRow("课堂笔记附件", current.noteBytes?.let(::formatSize) ?: "读取失败", enabled = !busy) {
                     OverlayDismissGuard.arm()
                     onOpenNotes()
                 }
-            }
-        }
-        item {
-            ProfileCard {
                 val bytes = current.imageEditBytes
-                StorageRow("图片编辑临时文件", bytes?.let(::formatSize) ?: "暂时无法读取", "清理", busy || bytes == null || bytes == 0L) {
-                    pending = StorageAction("图片编辑缓存", "将清理图片编辑临时文件。已保存的图片和草稿会保留。", "清理") {
+                SettingsRow("图片编辑缓存", bytes?.let(::formatSize) ?: "读取失败", action = "清理",
+                    enabled = !busy && bytes != null && bytes > 0L) {
+                    pending = StorageAction("图片编辑缓存", "已保存的图片和草稿会保留。", "清理") {
                         ImageEditCache.clear(context.cacheDir)
                     }
                 }
@@ -208,35 +190,10 @@ internal fun StorageSpaceScreen(onClose: () -> Unit, onOpenNotes: () -> Unit) {
 
 @Composable
 private fun <T> StorageSection(title: String, rows: List<T>?, empty: String, row: @Composable (T) -> Unit) {
-    ProfileCard {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        when {
-            rows == null -> StorageDetail("暂时无法读取")
-            rows.isEmpty() -> StorageDetail(empty)
-            else -> rows.forEachIndexed { index, item ->
-                if (index > 0) HorizontalDivider(color = AppColors.Divider)
-                row(item)
-            }
-        }
+    SettingsGroup(title) {
+        if (rows.isNullOrEmpty()) SettingsRow(if (rows == null) "读取失败" else empty, enabled = false)
+        else rows.forEach { row(it) }
     }
-}
-
-@Composable
-private fun StorageRow(title: String, detail: String, action: String? = null, disabled: Boolean = false,
-    onClick: () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = AppColors.TextPrimary)
-            StorageDetail(detail)
-        }
-        if (action != null) TextButton(onClick = onClick, enabled = !disabled) { Text(action) }
-    }
-}
-
-@Composable
-private fun StorageDetail(text: String) {
-    Text(text, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
 }
 
 private suspend fun readStorage(context: Context): StorageSnapshot = withContext(Dispatchers.IO) {

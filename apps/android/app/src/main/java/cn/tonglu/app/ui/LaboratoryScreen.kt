@@ -1,5 +1,8 @@
 package cn.tonglu.app.ui
 
+import cn.tonglu.app.ui.components.SettingsGroup
+import cn.tonglu.app.ui.components.SettingsNote
+import cn.tonglu.app.ui.components.SettingsTopBar
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.data.school.defaultCommunityScope
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
@@ -39,7 +42,6 @@ import androidx.compose.material.icons.rounded.Groups
 import cn.tonglu.app.data.*
 import cn.tonglu.app.data.community.*
 import cn.tonglu.app.ui.components.BackButton
-import cn.tonglu.app.ui.glass.AppSurface
 import cn.tonglu.app.ui.tools.ToolCatalog
 import cn.tonglu.app.ui.tools.ToolIcon
 import cn.tonglu.app.ui.tools.ToolLab
@@ -110,21 +112,13 @@ internal fun LaboratoryScreen(preferences: ToolPreferences, focusId: String?, on
     val opened = ToolLab.items.filter { it.id in enabled }
     Box(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 720.dp).fillMaxSize()) {
-            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
-                BackButton(onClick = onClose)
-                Text("实验室", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("这些功能还在打磨，开启后会出现在全部工具里。", color = AppColors.TextSecondary,
-                    style = MaterialTheme.typography.bodyMedium)
+            SettingsTopBar("实验室", onBack = onClose)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = PageGutter, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                SettingsNote("这些功能还在测试，打开后会出现在「全部工具」里。")
                 ToolLab.groups.forEach { group ->
                     val closed = group.items.filter { ToolLab.isClosed(it.id, enabled) }
-                    if (closed.isNotEmpty()) {
-                        Text(group.title, Modifier.padding(top = 6.dp), color = AppColors.TextPrimary,
-                            style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        LabItems(closed, false, focusId, preferences::setLabEnabled)
-                    }
+                    if (closed.isNotEmpty()) LabItems(group.title, closed, false, focusId, preferences::setLabEnabled)
                 }
                 if (opened.isNotEmpty()) {
                     TextButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
@@ -132,7 +126,7 @@ internal fun LaboratoryScreen(preferences: ToolPreferences, focusId: String?, on
                         Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                             if (expanded) "收起" else "展开", tint = AppColors.TextSecondary)
                     }
-                    if (expanded) LabItems(opened, true, null, preferences::setLabEnabled)
+                    if (expanded) LabItems(null, opened, true, null, preferences::setLabEnabled)
                 }
             }
         }
@@ -140,10 +134,9 @@ internal fun LaboratoryScreen(preferences: ToolPreferences, focusId: String?, on
 }
 
 @Composable
-private fun LabItems(items: List<ToolLab.Item>, enabled: Boolean, focusId: String?, onChange: (String, Boolean) -> Unit) {
-    AppSurface(Modifier.fillMaxWidth()) {
-        items.forEachIndexed { index, item -> key(item.id) {
-            if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = AppColors.Divider)
+private fun LabItems(title: String?, items: List<ToolLab.Item>, enabled: Boolean, focusId: String?, onChange: (String, Boolean) -> Unit) {
+    SettingsGroup(title) {
+        items.forEach { item -> key(item.id) {
             val entry = ToolCatalog.entries.first { it.id == item.id }
             val focus = if (item.id == focusId) {
                 val requester = remember { BringIntoViewRequester() }
@@ -154,12 +147,12 @@ private fun LabItems(items: List<ToolLab.Item>, enabled: Boolean, focusId: Strin
                 Modifier.bringIntoViewRequester(requester).background(AppColors.Accent.copy(alpha = .12f))
             } else Modifier
             Row(focus.fillMaxWidth().toggleable(enabled, role = Role.Switch, onValueChange = { onChange(item.id, it) })
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ToolIcon(entry.icon, entry.tint, size = 36.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ToolIcon(entry.icon, entry.tint, size = 38.dp)
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(entry.title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                        Text(entry.title, style = MaterialTheme.typography.bodyLarge)
                         Text("测试中", Modifier.background(AppColors.Warning.copy(alpha = .1f), RoundedCornerShape(6.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp),
                             color = AppColors.Warning, style = MaterialTheme.typography.labelSmall)

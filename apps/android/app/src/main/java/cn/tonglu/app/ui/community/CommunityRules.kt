@@ -1,9 +1,12 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.ui.components.SettingsCardShape
+import cn.tonglu.app.ui.components.SettingsGroup
+import cn.tonglu.app.ui.components.SettingsRow
+import cn.tonglu.app.ui.components.SettingsTopBar
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,7 +57,6 @@ internal fun CommunityRulesPage(
     viewModel: AppViewModel, sessionId: String?, onBack: () -> Unit, showTrustFirst: Boolean = false,
     hostedInDialog: Boolean = false,
 ) {
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (showTrustFirst) 1 else 0)
     var showQuiz by rememberSaveable(sessionId) { mutableStateOf(false) }
     val level = if (sessionId == null) null else key(sessionId) {
         rememberCommunityResource("信任等级加载失败") {
@@ -65,21 +67,22 @@ internal fun CommunityRulesPage(
         Column(Modifier.fillMaxSize().safeDrawingPadding().then(
             if (showQuiz) Modifier.clearAndSetSemantics { hideFromAccessibility() } else Modifier,
         )) {
-            CommunityPageHeader("社区准则", onBack)
-            LazyColumn(state = listState, modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) {
-                item {
-                    CommunityDescription("讨论秩序", "选择适合内容的圈子，回复围绕主题。尊重对方，保护隐私，分享资料前确认有权公开。")
+            val categories = PostReportCategory.entries.joinToString("、") { it.label }
+            val rules = listOf(
+                "讨论秩序" to "选择适合内容的圈子，回复围绕主题。尊重对方，保护隐私，分享资料前确认有权公开。",
+                "等级说明" to "TL0 观察中，TL1 同窗，TL2 骨干，TL3 主理，TL4 领袖。系统会根据你的日常互动和违规记录自动评定。升到 TL2 后可以申请建圈，由管理员审核。",
+                "新人限制" to "完成校园认证，或成长等级满 4 级后可以发图片。全站禁言期间不能发帖、回复或申请建圈。",
+                "举报" to "可以按$categories 五类举报。同一帖子收到至少 3 名未被禁言的 TL2 及以上成员举报后自动隐藏，等待复核。",
+                "圈子管理" to "圈子管理员可以置顶、加精、移动帖子、恢复误删的帖子、复核举报，以及执行最长 7 天的圈内禁言。社团圈子的帖子不能移到别的圈子。",
+            )
+            SettingsTopBar(if (showTrustFirst) "信任等级" else "社区准则", onBack)
+            LazyColumn(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                if (showTrustFirst) item(key = "my-trust-level") { TrustLevelPanel(level, viewModel::openLogin) { showQuiz = true } }
+                item(key = "rules") {
+                    SettingsGroup("社区准则".takeIf { showTrustFirst }) { rules.forEach { (title, body) -> SettingsRow(title, body) } }
                 }
-                item(key = "my-trust-level") {
-                    TrustLevelPanel(level, viewModel::openLogin) { showQuiz = true }
-                }
-                item {
-                    CommunityDescription("信任等级", "TL0 观察中，TL1 同窗，TL2 骨干，TL3 主理，TL4 领袖。系统会根据你的日常互动和违规记录自动评定。升到 TL2 后可申请建圈，由管理员审核。")
-                    CommunityDescription("新人限制", "完成学生认证或提升信任等级后可解锁发图。全站禁言期间不能发帖、回复或申请建圈。")
-                    val categories = PostReportCategory.entries.joinToString("、") { it.label }
-                    CommunityDescription("举报", "可以按$categories 五类举报。同一帖子收到至少 3 名未被禁言的 TL2 及以上成员举报后自动隐藏，等待复核。")
-                    CommunityDescription("圈子管理", "圈子管理员可置顶、加精、将帖子移入回收站或恢复、复核举报、执行最长 7 天的圈内禁言。移帖需要两个圈子的管理权限，社团圈子不能跨圈移帖。")
-                }
+                if (!showTrustFirst) item(key = "my-trust-level") { TrustLevelPanel(level, viewModel::openLogin) { showQuiz = true } }
             }
         }
         if (showQuiz && sessionId != null) {
@@ -96,7 +99,7 @@ internal fun CommunityRulesPage(
 @Composable
 private fun TrustLevelPanel(level: CommunityResource<MyLevelDto>?, onLogin: () -> Unit, onOpenQuiz: () -> Unit) {
     Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), shape = RoundedCornerShape(14.dp),
+        Modifier.fillMaxWidth(), shape = SettingsCardShape,
         color = AppColors.SurfaceOpaque, contentColor = AppColors.TextPrimary,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

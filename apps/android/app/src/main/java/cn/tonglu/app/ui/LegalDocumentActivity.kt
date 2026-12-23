@@ -44,13 +44,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import cn.tonglu.app.share.PostShareLinks.POST_WEB_HOST
 import cn.tonglu.app.share.PostShareLinks.POST_WEB_ORIGIN
-import cn.tonglu.app.ui.components.BackButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.PrivacyTip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import cn.tonglu.app.ui.components.SettingsRow
+import cn.tonglu.app.ui.components.SettingsTopBar
+import cn.tonglu.app.ui.profile.ProfileTint
 import com.mikepenz.markdown.m3.Markdown
 
-private enum class LegalDocument(val slug: String, val title: String, val file: String) {
-    Privacy("privacy", "隐私政策", "privacy-policy.md"),
-    Terms("terms", "用户协议", "user-agreement.md"),
-    Community("community", "社区准则", "community-guidelines.md");
+private enum class LegalDocument(
+    val slug: String, val title: String, val file: String, val icon: ImageVector, val tint: Color,
+) {
+    Privacy("privacy", "隐私政策", "privacy-policy.md", Icons.Rounded.PrivacyTip, ProfileTint.Privacy.color),
+    Terms("terms", "用户协议", "user-agreement.md", Icons.Rounded.Description, ProfileTint.Account.color),
+    Community("community", "社区准则", "community-guidelines.md", Icons.Rounded.Groups, ProfileTint.Campus.color);
 
     val url: String get() = "$POST_WEB_ORIGIN/legal/$slug"
 }
@@ -64,6 +74,17 @@ internal fun LegalDocumentLinks(modifier: Modifier = Modifier) {
             TextButton(onClick = {
                 context.startActivity(Intent(context, LegalDocumentActivity::class.java).setData(Uri.parse(document.url)))
             }) { Text(document.title) }
+        }
+    }
+}
+
+/** 设置页「关于」组里的三行。 */
+@Composable
+internal fun LegalDocumentRows() {
+    val context = LocalContext.current
+    LegalDocument.entries.forEach { document ->
+        SettingsRow(document.title, icon = document.icon, tint = document.tint) {
+            context.startActivity(Intent(context, LegalDocumentActivity::class.java).setData(Uri.parse(document.url)))
         }
     }
 }
@@ -87,7 +108,7 @@ class LegalDocumentActivity : ComponentActivity() {
                     }
                     val canvas = AppColors.CanvasOpaque
                     Column(Modifier.fillMaxSize().background(canvas).safeDrawingPadding()) {
-                        BackButton(onClick = ::finish, modifier = Modifier.padding(horizontal = 8.dp))
+                        SettingsTopBar((offline ?: initial).title, onBack = ::finish)
                         val localDocument = offline
                         if (localDocument != null) {
                             val markdown = remember(localDocument) {

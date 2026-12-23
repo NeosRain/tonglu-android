@@ -238,8 +238,7 @@ internal fun ProfileListPage(
                 .onSizeChanged { headerHeight = it.height }.windowInsetsPadding(safeTop)
                 .padding(horizontal = 8.dp)) {
                 BackButton(onClick = onClose, contentDescription = "返回我的")
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                    color = AppColors.TextPrimary, fontWeight = FontWeight.SemiBold)
+                cn.tonglu.app.ui.components.SettingsTitle(title, Modifier.weight(1f))
                 actions()
             }
         }

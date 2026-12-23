@@ -12,7 +12,7 @@ class CampusIdentityTest {
 
     @Test
     fun `an associated email alone is unverified`() {
-        assertEquals("校园身份尚未认证", emailOnly.summary())
+        assertEquals("还没有认证", emailOnly.summary())
     }
 
     @Test
@@ -20,7 +20,7 @@ class CampusIdentityTest {
         val pending = CampusApplicationDto(
             "request", "辽东学院", "MANUAL", "PENDING", null, null, null, "2026-12-03",
         )
-        assertEquals("校园身份审核中", emailOnly.copy(applications = listOf(pending)).summary())
+        assertEquals("正在审核", emailOnly.copy(applications = listOf(pending)).summary())
     }
 
     @Test

@@ -1,6 +1,8 @@
 package cn.tonglu.app.ui
 
-import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.components.SettingsGroup
+import cn.tonglu.app.ui.components.SettingsRow
+import cn.tonglu.app.ui.components.SettingsTopBar
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -29,9 +31,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import cn.tonglu.app.data.AppUiState
+import cn.tonglu.app.ui.profile.ProfileCard
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.CampusIdentityDto
-import cn.tonglu.app.ui.components.BackButton
+import cn.tonglu.app.ui.components.EmailAssistRow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +51,6 @@ import cn.tonglu.app.data.campus.ChsiCapture
 import cn.tonglu.app.data.campus.ChsiPageReader
 import cn.tonglu.app.data.campus.ChsiReportDialog
 import cn.tonglu.app.data.campus.chsiReportAddress
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 
 @Composable
 fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack: () -> Unit, onLogin: () -> Unit,
@@ -136,9 +138,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
     val scroll = key(selectedMethod, showVerified) { rememberScrollState() }
     Surface(Modifier.fillMaxSize(), color = AppColors.Canvas, contentColor = AppColors.TextPrimary) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-            GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
-                BackButton(onClick = onBack)
-                Text("校园身份", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            SettingsTopBar("校园认证", onBack = onBack) {
                 if (sessionId != null && !showVerified) {
                     TextButton(onClick = controller::loadCampusIdentity, enabled = !busy && !identityState.identityLoading) { Text("刷新") }
                 }
@@ -148,13 +148,13 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when {
-                    sessionId == null -> MiuixCard(insideMargin = PaddingValues(18.dp)) {
+                    sessionId == null -> ProfileCard(insideMargin = PaddingValues(18.dp)) {
                         Text("先登录应用账号", style = MaterialTheme.typography.titleMedium)
                         Text("认证结果与应用账号关联。本机课表和成绩仍可直接使用。", modifier = Modifier.padding(vertical = 12.dp))
                         Button(onClick = onLogin) { Text("登录 / 注册") }
                     }
                     showVerified && identity != null -> {
-                        MiuixCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
+                        ProfileCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
                             Text(identity.schoolName, style = MaterialTheme.typography.titleLarge)
                             Text("已核验", color = AppColors.AccentInk, modifier = Modifier.padding(top = 6.dp))
                             identity.validUntil?.let {
@@ -184,7 +184,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                                     )
                                 }
                             } else {
-                                MiuixCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
+                                ProfileCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(18.dp)) {
                                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Text(selectedMethod.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                         if (selectedMethod == CampusMethod.EMAIL) {
@@ -193,6 +193,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
                                             } else {
                                                 CampusFormHint("校园邮箱仅用于绑定账号。")
                                                 CampusTextField(email, { email = it.take(254) }, "学校邮箱", !busy, keyboardType = KeyboardType.Email)
+                                                EmailAssistRow(email, enabled = !busy, domains = identity.campusEmailDomains) { email = it }
                                                 CampusFormHint(identity.campusEmailDomains.joinToString(prefix = "支持：") { "@$it" })
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     CampusTextField(code, { code = it.filter(Char::isDigit).take(6) }, "验证码", !busy,
@@ -296,7 +297,7 @@ fun CampusVerificationScreen(state: AppUiState, viewModel: AppViewModel, onBack:
         val materialDays = if (selectedMethod == CampusMethod.STUDENT_CARD || chsiClient) 30 else 7
         OriginAlertDialog(
             onDismissRequest = { showConsent = false },
-            title = { Text("校园身份核验 · 敏感个人信息处理同意") },
+            title = { Text("校园认证 · 敏感个人信息处理同意") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("我们将收集学校（${identity.schoolName}）、证明上的姓名、$proof。")
@@ -400,36 +401,23 @@ private fun CampusMethodPicker(
     onShowStatus: () -> Unit,
 ) {
     var showRecords by rememberSaveable { mutableStateOf(false) }
-    Text("用哪种方式认证？", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    CampusMethod.entries.forEach { option ->
+    SettingsGroup("选择认证方式") { CampusMethod.entries.forEach { option ->
         val description = when (option) {
             CampusMethod.CHSI -> if (identity.manualAvailable) "最快，1 分钟提交" else "填写在线验证码，等待人工审核"
             CampusMethod.EMAIL -> "仅绑定账号，收到验证码即可完成"
             CampusMethod.STUDENT_CARD -> "上传证件正面，等待人工审核"
             CampusMethod.MANUAL -> "上传证件或在读证明，等待审核"
         }
-        Surface(
-            onClick = { onSelect(option) },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = AppColors.Surface,
-            contentColor = AppColors.TextPrimary,
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(option.label, style = MaterialTheme.typography.titleMedium)
-                Text(description, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-            }
-        }
-    }
+        SettingsRow(option.label, description, enabled = !busy) { onSelect(option) }
+    } }
 
-    if (identity.applications.any { it.status == "PENDING" }) Text("校园身份审核中", color = AppColors.TextSecondary)
+    if (identity.applications.any { it.status == "PENDING" }) Text("申请正在审核", color = AppColors.TextSecondary)
     TextButton(onClick = { showRecords = !showRecords }) {
         Text(if (showRecords) "收起申请记录与管理" else "申请记录与管理")
     }
     if (showRecords) {
         identity.applications.forEach { application ->
-            MiuixCard(insideMargin = PaddingValues(16.dp)) {
+            ProfileCard(insideMargin = PaddingValues(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(campusMethodLabel(application.method), modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
                     Text(application.statusLabel(), color = AppColors.AccentInk, style = MaterialTheme.typography.bodySmall)

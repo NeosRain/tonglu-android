@@ -1,6 +1,10 @@
 package cn.tonglu.app.ui.timetable
 
-import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.ui.components.SettingsActionRow
+import cn.tonglu.app.ui.components.SettingsBlock
+import cn.tonglu.app.ui.components.SettingsGroup
+import cn.tonglu.app.ui.components.SettingsSwitchRow
+import cn.tonglu.app.ui.components.SettingsTopBar
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -15,7 +19,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -55,7 +58,6 @@ import cn.tonglu.app.ui.CompactTimetableFrame
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.TimetableGrid
 import cn.tonglu.app.ui.TimetableScoreLabel
-import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.components.FilledPillSegments
 import cn.tonglu.app.ui.theme.ThemeAccent
 import cn.tonglu.app.ui.theme.ThemeWallpaperHost
@@ -104,17 +106,14 @@ internal fun TimetableAppearanceScreen(
                 ?: (maxWidth / (maxHeight - 144.dp).coerceAtLeast(160.dp))
             val previewMaxHeight = (maxHeight - 144.dp).coerceAtLeast(80.dp)
             Column(Modifier.fillMaxSize()) {
-                GlassTopBar(Modifier.padding(end = 16.dp)) {
-                    BackButton(onClick = close, enabled = !resetting)
-                    Text("课表外观", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                }
+                SettingsTopBar("课表外观", onBack = close, backEnabled = !resetting)
                 TimetableAppearancePreview(
                     settings, appearance.photo, weekCourses, currentWeek, termStart,
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 6.dp)
                         .heightIn(max = previewMaxHeight),
                 )
                 AppearanceSettingsList(Modifier.weight(1f)) {
-                    Text("首页课表卡片背景", style = MaterialTheme.typography.titleSmall)
+                    SettingsGroup("背景") { SettingsBlock {
                     FilledPillSegments(listOf("跟随主题", "纯色", "图片"), settings.background.ordinal, !resetting) { index ->
                         notice = null
                         customOpen = false
@@ -172,25 +171,20 @@ internal fun TimetableAppearanceScreen(
                     AppearanceSlider("暗化遮罩", settings.dimPercent(AppTheme.darkState), 0, 70, "%", !resetting) {
                         appearance.update(settings.copy(dim = it))
                     }
+                    } }
+                    SettingsGroup("格子") { SettingsBlock {
                     AppearanceSlider("格子不透明度", settings.opacity, 30, 100, "%", !resetting) {
                         appearance.update(settings.copy(opacity = it))
                     }
-                    Text("文字颜色", style = MaterialTheme.typography.titleSmall)
+                    Text("文字颜色", style = MaterialTheme.typography.bodyLarge)
                     FilledPillSegments(listOf("自动", "浅", "深"), settings.textColor.ordinal, !resetting) {
                         appearance.update(settings.copy(textColor = TimetableTextColor.entries[it]))
                     }
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .toggleable(settings.grid, enabled = !resetting, role = Role.Switch) {
-                                appearance.update(settings.copy(grid = it))
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("显示网格线", Modifier.weight(1f))
-                        Switch(checked = settings.grid, onCheckedChange = null, enabled = !resetting)
                     }
-                    HorizontalDivider(color = AppColors.Divider)
-                    TextButton(enabled = !resetting, onClick = {
+                    SettingsSwitchRow("显示网格线", checked = settings.grid, enabled = !resetting) {
+                        appearance.update(settings.copy(grid = it))
+                    } }
+                    SettingsGroup { SettingsActionRow(if (resetting) "正在恢复…" else "恢复默认", danger = true, enabled = !resetting) {
                         resetting = true
                         scope.launch {
                             try {
@@ -202,7 +196,7 @@ internal fun TimetableAppearanceScreen(
                                 resetting = false
                             }
                         }
-                    }) { Text(if (resetting) "正在恢复…" else "恢复默认") }
+                    } }
                     notice?.let { Text(it, color = AppColors.Danger) }
                 }
             }
