@@ -208,7 +208,7 @@ private fun TimetableAppearanceSample(appearance: TimetableAppearanceState, glas
                         weekStartMillis = ScheduleText.weekStartOfTerm(termStart, week),
                         onEditPeriods = {}, termStart = termStart, onBoundsChanged = { cardBounds = it },
                         onDeleteCourse = null,
-                        onOpenScores = {}, scoreDemo = true, onAppearance = { settingsOpen = true },
+                        onOpenScores = {}, scoreDemo = true, onAppearance = { settingsOpen = true }, emptyPanel = {},
                     )
                 }
             }

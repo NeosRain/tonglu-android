@@ -398,6 +398,7 @@ internal fun CompactTimetableFrame(
     onWeekChange: ((Int) -> Unit)?,
     modifier: Modifier = Modifier,
     onSizeChanged: (IntSize) -> Unit = {},
+    showWeeks: Boolean = true,
     actions: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -413,7 +414,7 @@ internal fun CompactTimetableFrame(
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
                 TimetableCardHeading(weekLabel) {
-                    backToWeek(selectedWeek, currentWeek, onWeekChange)?.let { select ->
+                    backToWeek(selectedWeek, currentWeek, onWeekChange)?.takeIf { showWeeks }?.let { select ->
                         TextButton(onClick = select) {
                             TimetableLabel("回到本周", timetableHeadingInk(AppColors.AccentInk),
                                 style = MaterialTheme.typography.bodySmall)
@@ -422,8 +423,10 @@ internal fun CompactTimetableFrame(
                     actions()
                 }
                 Spacer(Modifier.height(4.dp))
-                WeekChips(selectedWeek, currentWeek, onWeekChange, Modifier.padding(horizontal = 6.dp))
-                Spacer(Modifier.height(6.dp))
+                if (showWeeks) {
+                    WeekChips(selectedWeek, currentWeek, onWeekChange, Modifier.padding(horizontal = 6.dp))
+                    Spacer(Modifier.height(6.dp))
+                }
                 content()
             }
         }
@@ -468,7 +471,8 @@ internal fun TimetableCard(
     scoreDemo: Boolean = false,
     onAppearance: (() -> Unit)? = null,
     scoreStatus: String? = null,
-    importActions: (@Composable () -> Unit)? = null,
+    /** 一门课都没有时，用它代替课表网格、周次和把手。 */
+    emptyPanel: @Composable () -> Unit,
 ) {
     var dragAcc by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
@@ -497,10 +501,12 @@ internal fun TimetableCard(
     }
 
     val appearance = LocalTimetableAppearance.current
+    val empty = allCourses.isEmpty()
     CompactTimetableFrame(
         settings = appearance?.settings ?: TimetableAppearance(),
         photo = appearance?.photo,
-        weekLabel = weekLabel,
+        showWeeks = !empty,
+        weekLabel = if (empty) "课表" else weekLabel,
         selectedWeek = weekFilter,
         currentWeek = currentWeek,
         onWeekChange = onWeekChange,
@@ -516,7 +522,7 @@ internal fun TimetableCard(
         },
         onSizeChanged = { appearance?.compactViewport = it },
         actions = {
-            onOpenScores?.let { open ->
+            onOpenScores?.takeIf { !empty || scoreStatus == null }?.let { open ->
                 TextButton(onClick = open) {
                     if (scoreStatus == null) TimetableScoreLabel(scoreDemo)
                     else Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -532,6 +538,10 @@ internal fun TimetableCard(
             )
         },
     ) {
+        if (empty) {
+            emptyPanel()
+            return@CompactTimetableFrame
+        }
         WeeklyTimetablePager(
             allCourses = allCourses, selectedWeek = weekFilter, currentWeek = currentWeek,
             termStart = termStart, search = search, nowMinutes = nowMinutes,
@@ -545,7 +555,6 @@ internal fun TimetableCard(
             CourseDetailDialog(it, allCourses, weekFilter.takeIf { week -> week > 0 } ?: currentWeek,
                 onDeleteCourse, onEditCourse) { selectedCourse = null }
         }
-        importActions?.invoke()
         Spacer(Modifier.height(6.dp))
         // 拖拽把手：手势只认小横条周围的 48dp 点击区，
         // 横条左右两侧不响应 —— 2026-10-10 用户反馈：之前挂在 fillMaxWidth 的 Column 上，

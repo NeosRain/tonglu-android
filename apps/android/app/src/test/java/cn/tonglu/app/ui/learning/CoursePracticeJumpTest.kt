@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
 import cn.tonglu.app.data.coursebank.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +32,16 @@ class CoursePracticeJumpTest {
     private fun answerWrong() {
         compose.onNodeWithText("错").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithText("回答错误").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun 判断题对排在错上面且判分不变() {
+        // 场景：issue #124，「对」应在「错」上方；本题答案是对，点「对」判为正确
+        val right = compose.onNodeWithText("对").fetchSemanticsNode().positionInRoot.y
+        val wrong = compose.onNodeWithText("错").fetchSemanticsNode().positionInRoot.y
+        assertTrue(right < wrong)
+        compose.onNodeWithText("对").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("回答正确").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, store.practice.attempts().first().chosen)
     }
 
     @Test fun 题目列表点第二十五题后翻到第二十五题且弹层关闭() {

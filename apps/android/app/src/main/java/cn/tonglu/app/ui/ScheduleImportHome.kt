@@ -53,7 +53,6 @@ internal fun ScheduleImportChoices(
     options: ScheduleImportOptions,
     scan: () -> Unit,
     open: (String, String, String?) -> Unit,
-    wakeUp: () -> Unit,
     file: () -> Unit,
     otherSchools: () -> Unit,
     busy: Boolean,
@@ -80,9 +79,7 @@ internal fun ScheduleImportChoices(
         }
         Text("其他方式", Modifier.padding(start = 4.dp), style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
         AppSurface {
-            ImportMethodRow("从 WakeUp 课程表导入", "选择导出的备份文件", wakeUp, enabled = !busy)
-            HorizontalDivider(Modifier.padding(horizontal = 18.dp))
-            ImportMethodRow("从文件导入", "JSON、HTML，或直接粘贴", file)
+            ImportMethodRow("从其他课表导入", "WakeUp、拾光等课表软件导出的文件，或教务网页", file)
             if (options.showJw) {
                 HorizontalDivider(Modifier.padding(horizontal = 18.dp))
                 ImportMethodRow("其他学校教务", "选学校，或填写教务网址", otherSchools)
@@ -124,7 +121,7 @@ fun ScheduleImportScreen(
     onSave: (List<ParsedCourse>, Boolean, (Boolean, String) -> Unit) -> Unit,
     onSaveExternal: (ExternalSchedule, Boolean, (Boolean, String) -> Unit) -> Unit,
     onChildVisibilityChanged: (Boolean) -> Unit = {},
-    startWithWakeUp: Boolean = false,
+    startWithFile: Boolean = false,
     startWithScan: Boolean = false,
     session: ScheduleImportSession = remember { ScheduleImportSession() },
     onMetadata: () -> Unit = {},
@@ -139,7 +136,7 @@ fun ScheduleImportScreen(
     val (_, showJw, showLegacy) = options
     val prefs = remember { context.getSharedPreferences("schedule_school", android.content.Context.MODE_PRIVATE) }
     var route by rememberSaveable { mutableStateOf(if (startWithScan && showLegacy) "liaodong" else "home") }
-    var page by rememberSaveable { mutableStateOf("home") }
+    var page by rememberSaveable(startWithFile) { mutableStateOf(if (startWithFile) "file" else "home") }
     var imported by rememberSaveable { mutableStateOf<Int?>(null) }
     var resultPage by rememberSaveable { mutableStateOf("home") }
     var browserUrl by rememberSaveable { mutableStateOf("") }
@@ -159,7 +156,6 @@ fun ScheduleImportScreen(
     )) { mutableStateOf(prefs.getString("url@$owner", "").orEmpty()) }
     var payload by rememberSaveable { mutableStateOf("") }
     var uri by rememberSaveable { mutableStateOf<String?>(null) }
-    var wakeUpOnly by rememberSaveable { mutableStateOf(false) }
     var readAttempt by remember { mutableIntStateOf(0) }
     var parsed by remember { mutableStateOf<ExternalSchedule?>(null) }
     var messagePage by rememberSaveable { mutableStateOf("home") }
@@ -195,13 +191,13 @@ fun ScheduleImportScreen(
     }
     LaunchedEffect(uri, readAttempt) {
         val selected = uri ?: return@LaunchedEffect
-        resultPage = if (wakeUpOnly) "home" else "file"
+        resultPage = "file"
         messagePage = resultPage
         busy = true; message = null; parsed = null
         try {
             parsed = withContext(Dispatchers.IO) {
                 context.contentResolver.openInputStream(android.net.Uri.parse(selected))?.use {
-                    ExternalScheduleParser.read(it, wakeUpOnly)
+                    ExternalScheduleParser.read(it)
                 } ?: error("文件无法打开，请重新选择")
             }
         } catch (error: CancellationException) { throw error }
@@ -210,23 +206,8 @@ fun ScheduleImportScreen(
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { selected ->
         if (selected != null) {
-            wakeUpOnly = false
             uri = selected.toString()
             readAttempt++
-        }
-    }
-    val wakeUpPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { selected ->
-        if (selected != null) {
-            wakeUpOnly = true
-            uri = selected.toString()
-            readAttempt++
-        }
-    }
-    var initialPickerOpened by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(startWithWakeUp) {
-        if (startWithWakeUp && !initialPickerOpened) {
-            initialPickerOpened = true
-            wakeUpPicker.launch(arrayOf("*/*"))
         }
     }
     if (page == "schools" && showSchools && showJw) OriginAlertDialog(onDismissRequest = { showSchools = false }, title = { Text("辽宁高校") },
@@ -254,7 +235,7 @@ fun ScheduleImportScreen(
                 GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                     BackButton(onClick = back)
                     val title = when (name) {
-                        "file" -> "从文件导入"
+                        "file" -> "从其他课表导入"
                         "schools" -> "其他学校教务"
                         else -> "导入课表"
                     }
@@ -265,7 +246,7 @@ fun ScheduleImportScreen(
                     if (name == "home") item {
                         ScheduleImportChoices(
                             schoolContext, options, scan = { route = "liaodong" },
-                            open = ::openSchool, wakeUp = { wakeUpPicker.launch(arrayOf("*/*")) },
+                            open = ::openSchool,
                             file = { page = "file" }, otherSchools = { page = "schools" }, busy = busy, imported = imported,
                             importedAction = if (onViewSchedule == null) "接着导入成绩" else "去看课表",
                             afterImport = onViewSchedule ?: back,
@@ -288,9 +269,9 @@ fun ScheduleImportScreen(
                         }
                     }
                     if (name == "file") item {
-                        Text("拾光单课表 JSON、金智／正方／URP 课表 JSON、教务 HTML。文件只在本机解析，最多 2 MB。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                        Text("支持 WakeUp 课程表（.wakeup_schedule、.csv）、拾光课程表（单课表 JSON），以及金智、正方、URP 教务的 JSON 和 HTML。文件只在本机解析，最多 2 MB。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                         Text("迁移课程、周次、固定作息和开学日期；颜色、备注与学分暂不迁移。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-                        FilledTonalButton(enabled = !busy, onClick = { picker.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }) { Text("选择课表文件") }
+                        FilledTonalButton(enabled = !busy, onClick = { picker.launch(arrayOf("*/*")) }) { Text("选择课表文件") }
                         AppTextField(payload, { payload = it.take(64_000) }, label = { Text("或粘贴课表 JSON / HTML") }, modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp), minLines = 2, maxLines = 5)
                         TextButton(enabled = !busy && payload.isNotBlank(), onClick = { uri = null; parse(payload) }) { Text("解析并预览") }
                     }

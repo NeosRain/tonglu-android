@@ -362,7 +362,8 @@ fun LiquidBottomTabs(
                         if (isLtr) dampedDragAnimation.value * tabWidth - indicatorOverhang + panelOffset + expansionOffset
                         else size.width - (dampedDragAnimation.value + 1f) * tabWidth - indicatorOverhang + panelOffset + expansionOffset
                 }
-                .then(if (isLightTheme) interactiveHighlight.gestureModifier else Modifier)
+                // 动作栏的胶囊固定盖在中间格上，挂了触摸监听就会截走那一格的点击（#123）
+                .then(if (isLightTheme && !fixedSelection) interactiveHighlight.gestureModifier else Modifier)
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(panelBackdrop, tabsBackdrop),
                     shape = { Capsule() },

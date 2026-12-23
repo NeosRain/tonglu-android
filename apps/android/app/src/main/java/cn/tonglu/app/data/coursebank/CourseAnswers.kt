@@ -15,6 +15,10 @@ fun CourseQuestion.withAnswer(raw: String): CourseQuestion {
     }
 }
 
+/** 选项按显示顺序排列；下标是写进作答记录的值（判断题 1=对，0=错），不随显示顺序变。 */
+fun CourseQuestion.choiceRows(): List<IndexedValue<String>> =
+    if (type == "judge") listOf(IndexedValue(1, "对"), IndexedValue(0, "错")) else options.withIndex().toList()
+
 fun CourseQuestion.answerText(): String = when (type) {
     "single", "multi" -> choices.joinToString("、") {
         when (it) {

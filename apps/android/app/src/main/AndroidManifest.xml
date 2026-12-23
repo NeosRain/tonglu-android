@@ -87,8 +87,10 @@
              PredictiveBackHandler 才能做出跟手动画。见 ui/OverlayMotion.kt。
              显式写 true 而不是依赖 targetSdk 的默认值：默认值随平台演进而变化，
              写在明处，以后出问题一眼能看到。 -->
+        <!-- 深浅色由 AppTheme 实时更新，不让系统重建界面，否则填到一半的登录会丢（#139）。 -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="uiMode"
             android:exported="true"
             android:theme="@style/Theme.Tonglu.Starting"
             android:launchMode="singleTop"

@@ -34,7 +34,7 @@ class ScheduleImportHomeTest {
     private fun choices(school: SchoolInfo?, select: () -> Unit = {}, scan: () -> Unit = {},
                         open: (String, String, String?) -> Unit = { _, _, _ -> }) {
         compose.setContent {
-            ScheduleImportChoices(school, scheduleImportOptions(school, select), scan, open, {}, {}, {}, false)
+            ScheduleImportChoices(school, scheduleImportOptions(school, select), scan, open, {}, {}, false)
         }
     }
 
@@ -52,7 +52,7 @@ class ScheduleImportHomeTest {
         var viewed = false
         val school = SchoolInfo("a", "辽东学院", "丹东")
         compose.setContent {
-            ScheduleImportChoices(school, scheduleImportOptions(school) {}, {}, { _, _, _ -> }, {}, {}, {}, false,
+            ScheduleImportChoices(school, scheduleImportOptions(school) {}, {}, { _, _, _ -> }, {}, {}, false,
                 imported = 9, afterImport = { viewed = true })
         }
         compose.onNodeWithText("课表已更新").assertIsDisplayed()
@@ -90,21 +90,20 @@ class ScheduleImportHomeTest {
     }
 
     @Test fun 未适配学校只保留文件与备份入口() {
-        // 场景：选了未适配学校，无主卡片，文件和 WakeUp 行仍可点（issue #118）
+        // 场景：选了未适配学校，无主卡片，其他课表导入仍可点（issue #118）
         choices(SchoolInfo("c", "其他大学", "沈阳"))
         compose.onNodeWithText("其他大学").assertDoesNotExist()
         compose.onNodeWithText("选择学校").assertDoesNotExist()
         compose.onNodeWithText("其他学校教务").assertDoesNotExist()
-        button("从 WakeUp 课程表导入").assertIsEnabled()
-        button("从文件导入").assertIsEnabled()
+        button("从其他课表导入").assertIsEnabled()
     }
 
-    private fun screen(school: SchoolInfo? = null, close: () -> Unit = {}) {
+    private fun screen(school: SchoolInfo? = null, startWithFile: Boolean = false, close: () -> Unit = {}) {
         val nav = SchoolNavigation(compose.activity.getSharedPreferences("import-home", 0), "@local")
         if (school != null) nav.visit(school)
         compose.setContent {
             CompositionLocalProvider(LocalSchoolNavigation provides nav) {
-                ScheduleImportScreen(close, { _, _, _ -> }, { _, _, _ -> })
+                ScheduleImportScreen(close, { _, _, _ -> }, { _, _, _ -> }, startWithFile = startWithFile)
             }
         }
     }
@@ -113,19 +112,19 @@ class ScheduleImportHomeTest {
         // 场景：从首页进入文件页，分别使用顶栏与系统返回，都不关闭导入层（issue #118）
         var closed = false
         screen { closed = true }
-        button("从文件导入").performClick()
+        button("从其他课表导入").performClick()
         button("选择课表文件").assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
-        button("从文件导入").performClick()
+        button("从其他课表导入").performClick()
         button("选择课表文件").assertIsDisplayed()
         compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
         compose.onNodeWithText("选择课表文件").assertDoesNotExist()
-        button("从文件导入").assertIsDisplayed()
+        button("从其他课表导入").assertIsDisplayed()
         compose.runOnIdle { assertFalse(closed) }
     }
 
     private fun pasteExample() {
-        button("从文件导入").performClick()
+        button("从其他课表导入").performClick()
         compose.onNode(hasSetTextAction()).performTextInput(
             """{"tongluExample":true,"courses":[{"name":"数学","day":1,"weeks":[1],"startSection":1,"endSection":2}]}"""
         )
@@ -140,9 +139,9 @@ class ScheduleImportHomeTest {
         screen()
         pasteExample()
         button("导入示例课表（1条）").assertIsDisplayed()
-        compose.onNodeWithText("从文件导入").assertIsDisplayed()
+        compose.onNodeWithText("从其他课表导入").assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
-        button("从文件导入").assertIsDisplayed()
+        button("从其他课表导入").assertIsDisplayed()
         compose.onNodeWithText("导入预览 · 1 条课程").assertDoesNotExist()
     }
 
@@ -157,8 +156,16 @@ class ScheduleImportHomeTest {
         compose.onNodeWithText(error).assertIsDisplayed()
         compose.onNodeWithText("导入预览 · 1 条课程").assertDoesNotExist()
         compose.onNodeWithContentDescription("返回").performClick()
-        button("从文件导入").performClick()
+        button("从其他课表导入").performClick()
         compose.onNodeWithText(error).assertDoesNotExist()
         button("导入示例课表（1条）").assertIsDisplayed()
+    }
+
+    @Test fun 从首页点其他课表直接进选文件页() {
+        // 场景：首页空课表点从其他课表导入，直接看到支持哪些软件和选择文件按钮（issue #128）
+        screen(startWithFile = true)
+        button("选择课表文件").assertIsDisplayed()
+        compose.onNodeWithText("WakeUp 课程表", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("拾光课程表", substring = true).assertIsDisplayed()
     }
 }

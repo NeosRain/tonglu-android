@@ -27,14 +27,21 @@ internal fun SchoolInfo?.featureAvailability(feature: SchoolFeature): SchoolFeat
 internal fun SchoolInfo?.hasCampusSites(): Boolean =
     this != null && usesLiaodongData() && features?.contains(SchoolFeature.SITE.key) == true
 
-internal object TimetableFallback {
-    const val manualLabel = "手动添加"
-    const val wakeUpLabel = "从 WakeUp 导入"
-    const val requestLabel = "你们学校还没接入教务，帮我们适配 →"
+/** 首页空课表面板的按钮。 */
+internal enum class TimetableStart(val label: String) {
+    PICK_SCHOOL("选择学校"), JW("从教务导入"), FILE("从其他课表导入"), MANUAL("手动添加"), REQUEST("帮我们适配教务"),
 }
 
-internal fun SchoolInfo?.timetableFallback(): TimetableFallback? =
-    TimetableFallback.takeIf { featureAvailability(SchoolFeature.JW) == SchoolFeatureAvailability.REQUEST }
+internal data class TimetableEmptyGuide(val hint: String, val main: TimetableStart, val others: List<TimetableStart>)
+
+internal fun SchoolInfo?.timetableEmptyGuide(): TimetableEmptyGuide = when {
+    this == null -> TimetableEmptyGuide("选好学校，就能看看能不能从教务导入", TimetableStart.PICK_SCHOOL,
+        listOf(TimetableStart.MANUAL, TimetableStart.FILE))
+    featureAvailability(SchoolFeature.JW).canOpen -> TimetableEmptyGuide("登录学校教务，课程自动填好", TimetableStart.JW,
+        listOf(TimetableStart.MANUAL, TimetableStart.FILE))
+    else -> TimetableEmptyGuide("学校教务还没接入，先用下面的方式添加", TimetableStart.FILE,
+        listOf(TimetableStart.MANUAL, TimetableStart.REQUEST))
+}
 
 data class SubmitSchoolRequest(val feature: String, val jwUrl: String?, val note: String?)
 data class SchoolRequestReceipt(val message: String)

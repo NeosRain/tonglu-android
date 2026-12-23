@@ -761,7 +761,7 @@ private fun TongluAppContent(
     // 教务课表导入（全屏 WebView 流程）
     var showScheduleImport by rememberSaveable { mutableStateOf(false) }
     val scheduleImportSession = remember { ScheduleImportSession() }
-    var startScheduleWithWakeUp by rememberSaveable { mutableStateOf(false) }
+    var startScheduleWithFile by rememberSaveable { mutableStateOf(false) }
     var scheduleImportChildOpen by remember { mutableStateOf(false) }
     var showScores by rememberSaveable { mutableStateOf(false) }
     var showVerification by rememberSaveable { mutableStateOf(false) }
@@ -810,7 +810,7 @@ private fun TongluAppContent(
     val openScheduleImport: () -> Unit = {
         importBoth = false
         jointScheduleSaved = false
-        startScheduleWithWakeUp = false
+        startScheduleWithFile = false
         if (!showScheduleImport || !scheduleImportSession.hidden) scheduleImportSession.reset()
         else scheduleImportSession.hidden = false
         showScheduleImport = true
@@ -823,9 +823,9 @@ private fun TongluAppContent(
             openScheduleImport()
         }
     }
-    val openWakeUpImport: () -> Unit = {
+    val openFileImport: () -> Unit = {
         openScheduleImport()
-        startScheduleWithWakeUp = true
+        startScheduleWithFile = true
     }
     var schoolFeaturePage by remember(state.session?.sessionId) { mutableStateOf<SchoolFeaturePage?>(null) }
     fun openSchoolFeature(feature: SchoolFeature, open: () -> Unit) {
@@ -1243,7 +1243,7 @@ private fun TongluAppContent(
                         onDeleteCourse = schedule::deleteCourse,
                         onRescheduleCourse = schedule::rescheduleCourse,
                         onImport = openScheduleImport,
-                        onWakeUpImport = openWakeUpImport,
+                        onFileImport = openFileImport,
                         onRequestJw = { openSchoolFeature(SchoolFeature.JW, open = openScheduleImport) },
                         showImportPrompt = showImportPrompt,
                         onDismissImportPrompt = dismissImportPrompt,
@@ -1683,7 +1683,7 @@ private fun TongluAppContent(
                     }
                 },
                 onChildVisibilityChanged = { scheduleImportChildOpen = it },
-                startWithWakeUp = startScheduleWithWakeUp,
+                startWithFile = startScheduleWithFile,
                 startWithScan = scanImport,
                 // 连着导成绩时不跳走，关掉这层就会进成绩导入。
                 onViewSchedule = if (importBoth) null else ({

@@ -24,6 +24,14 @@ class QuizFloorStatsTest {
     }
 
     @Test
+    fun `自己导入的题库也计入统计`() {
+        // 场景：issue #122，本机题库的 ID 自带冒号，做错一题后三个数字都要变。
+        val row = attempt(20).copy(questionKey = "local:遥感:q1")
+        val stats = quizFloorStats(listOf(row), setOf("local:遥感"), today.toEpochDay())
+        assertEquals(FloorStats(1, 1, "0%"), stats)
+    }
+
+    @Test
     fun `连续刷题天数`() {
         // 场景：今天未刷时从昨天回数，遇到断档停止。
         assertEquals(3, stats(attempt(18), attempt(19), attempt(20)).streak)

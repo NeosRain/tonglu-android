@@ -63,25 +63,45 @@ private data class AnswerInput(
 
 @Composable
 internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFirst: Boolean,
-                            previous: List<QuestionAttempt>, changed: () -> Unit, resumeIndex: Int? = null, close: () -> Unit) {
+                            previous: List<QuestionAttempt>, changed: () -> Unit, resumeIndex: Int? = null,
+                            review: ReviewSet? = null, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(saved.info) }
     val bank = saved.bank
     var history by remember { mutableStateOf(previous) }
     var saving by remember { mutableStateOf(false) }
-    var favorites by remember { mutableStateOf(store.favorites(info.id)) }
+    var favorites by remember { mutableStateOf(review?.favorites ?: store.favorites(info.id)) }
+    var guesses by remember { mutableStateOf(emptySet<String>()) }
     val inputs = remember { mutableStateMapOf<String, AnswerInput>() }
     var round by remember { mutableStateOf(PracticeRound(bank.questions, resumeIndex ?: 0)) }
     val questions = round.questions
     val answers = round.answers
-    var mode by remember { mutableStateOf(resumeIndex?.let { RoundMode.Order }) }
+    var mode by remember { mutableStateOf(if (review != null || resumeIndex != null) RoundMode.Order else null) }
     var started by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var minutes by remember { mutableLongStateOf(0) }
     var summary by remember { mutableStateOf(summaryFirst) }
     var error by remember { mutableStateOf<String?>(null) }
     var starring by remember { mutableStateOf(false) }
     val stats = remember(mode, summary) {
-        PracticeSummary.of(info.id, bank, answers.values.toList(), history)
+        PracticeSummary.of(info.id, bank, answers.values.toList(), review?.history(history) ?: history)
+    }
+
+    /** 重练时题目来自多份题库，读写都要落到原题库。 */
+    fun source(q: CourseQuestion): Pair<CourseBankInfo, String> =
+        review?.origin(q.id)?.let { it.saved.info to it.question.id } ?: (info to q.id)
+
+    fun toggleFavorite(q: CourseQuestion) {
+        val (bankInfo, id) = source(q)
+        val saved = store.favorites(bankInfo.id)
+        store.saveFavorites(bankInfo.id, if (q.id in favorites) saved - id else saved + id)
+        favorites = if (q.id in favorites) favorites - q.id else favorites + q.id
+    }
+
+    fun toggleGuess(q: CourseQuestion, attempt: QuestionAttempt) {
+        val bankId = source(q).first.id
+        val saved = store.guessed(bankId)
+        store.saveGuessed(bankId, if (attempt.id in guesses) saved - attempt.id else saved + attempt.id)
+        guesses = if (attempt.id in guesses) guesses - attempt.id else guesses + attempt.id
     }
 
     fun toggleStar() {
@@ -131,9 +151,10 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
         saving = true
         scope.launch {
             try {
+                val (bankInfo, id) = source(q)
                 val attempt = withContext(Dispatchers.IO) {
-                    store.practice.record(q.id, info.id, info.title, grade.chosen, grade.correct,
-                        questionKey = "${info.id}:${q.id}", mode = "course")
+                    store.practice.record(id, bankInfo.id, bankInfo.title, grade.chosen, grade.correct,
+                        questionKey = "${bankInfo.id}:$id", mode = "course")
                 }
                 round = round.copy(answers = answers + (q.id to attempt))
                 history = listOf(attempt) + history
@@ -147,7 +168,7 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
         }
     }
 
-    val starLabel = if (info.id.startsWith("local:")) null else "${if (info.starred) "★" else "☆"} ${info.starCount}"
+    val starLabel = if (review != null || info.id.startsWith("local:")) null else "${if (info.starred) "★" else "☆"} ${info.starCount}"
     CourseBankPage(if (summary) "练习总结" else info.title, { if (!saving) close() }, actions = {
         if (!summary && mode != null) {
             Button(onClick = ::finishRound, enabled = !saving,
@@ -164,7 +185,8 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                 wrong = { begin(RoundMode.Wrong, PracticeRound(it)) },
                 remaining = { begin(mode ?: RoundMode.Order, PracticeRound(it)) },
                 restart = { begin(mode ?: RoundMode.Order, round.restart()) },
-                choose = { mode = null; summary = false })
+                choose = { if (review != null) close() else { mode = null; summary = false } },
+                chooseTitle = if (review != null) "回到复习本" else "选择练习方式")
         } else if (mode == null) {
             Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("选择练习方式", style = MaterialTheme.typography.titleMedium)
@@ -183,14 +205,14 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
             val pager = rememberPagerState(initialPage = round.index) { questions.size }
             val index = pager.currentPage
             val current = questions[index]
-            LaunchedEffect(current.id) {
+            if (review == null) LaunchedEffect(current.id) {
                 // 随机、收藏和错题轮次也记录原题库中的位置，以便顺序续练。
                 val number = bank.questions.indexOfFirst { it.id == current.id } + 1
                 store.lastPractice = LastPractice(info.id, info.courseName, number, bank.questions.size, System.currentTimeMillis())
             }
             var sheet by remember { mutableStateOf(false) }
             var report by remember { mutableStateOf(false) }
-            Text("${mode?.title}练习 · 第 ${index + 1} / ${questions.size} 题 · 已答 ${answers.size} · 对 ${round.accuracy.correct}",
+            Text("${review?.title ?: "${mode?.title}练习"} · 第 ${index + 1} / ${questions.size} 题 · 已答 ${answers.size} · 对 ${round.accuracy.correct}",
                 Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = AppColors.TextSecondary, fontSize = 13.sp)
             LinearProgressIndicator(progress = { (index + 1f) / questions.size }, color = AppColors.Accent,
                 trackColor = AppColors.ChipIdle, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
@@ -200,12 +222,14 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                     key = { "${started}:${questions[it].id}" }, verticalAlignment = Alignment.Top) { page ->
                     val q = questions[page]
                     val input = inputs[q.id] ?: AnswerInput(blanks = List(q.blanks.size) { "" })
-                    AnswerPage(q, visibleMaterial(bank, q), input, answers[q.id],
+                    val origin = review?.origin(q.id)
+                    val material = if (origin == null) visibleMaterial(bank, q)
+                        else visibleMaterial(origin.saved.bank, origin.question)
+                    AnswerPage(q, material, input, answers[q.id],
                         { if (!saving) inputs[q.id] = it }, { submit(q, it) },
-                        favorite = q.id in favorites, toggleFavorite = {
-                            favorites = if (q.id in favorites) favorites - q.id else favorites + q.id
-                            store.saveFavorites(info.id, favorites)
-                        }, starLabel = starLabel, toggleStar = if (starring) null else ::toggleStar,
+                        favorite = q.id in favorites, toggleFavorite = { toggleFavorite(q) },
+                        guessed = answers[q.id]?.id in guesses,
+                        toggleGuess = { answers[q.id]?.let { toggleGuess(q, it) } }, starLabel = starLabel, toggleStar = if (starring) null else ::toggleStar,
                         report = { report = true })
                 }
                 PracticeBar(index, questions.size, saving, backdrop,
@@ -354,7 +378,7 @@ private fun QuestionListSheet(round: PracticeRound, dismiss: () -> Unit, jump: (
 @Composable
 private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: AnswerInput,
                        attempt: QuestionAttempt?, update: (AnswerInput) -> Unit, submit: (CourseResponse) -> Unit,
-                       favorite: Boolean, toggleFavorite: () -> Unit, starLabel: String?,
+                       favorite: Boolean, toggleFavorite: () -> Unit, guessed: Boolean, toggleGuess: () -> Unit, starLabel: String?,
                        toggleStar: (() -> Unit)?, report: () -> Unit) {
     var expanded by remember(q.id) { mutableStateOf(true) }
     val done = attempt != null
@@ -390,8 +414,7 @@ private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: Answ
             when (q.type) {
                 "single", "multi", "judge" -> {
                     val judge = q.type == "judge"
-                    val options = if (judge) listOf("错", "对") else q.options
-                    options.forEachIndexed { i, option ->
+                    q.choiceRows().forEach { (i, option) ->
                         val right = if (judge) (i == 1) == q.judge else i in q.choices
                         val selected = i in input.selected
                         val ink = when {
@@ -450,6 +473,11 @@ private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: Answ
                     Text("正确答案  ${q.answerText()}", fontWeight = FontWeight.Bold)
                     q.explanation?.let { Text(it) }
                 }
+                if (!attempt.correct) Text("已自动加入错题", color = AppColors.TextSecondary, fontSize = 13.sp)
+                else if (!input.revealed) {
+                    if (guessed) Text("已加入错题", color = AppColors.TextSecondary, fontSize = 13.sp)
+                    FilledTonalButton(onClick = toggleGuess) { Text(if (guessed) "取消加入" else "蒙的，加入错题") }
+                }
             }
         }
     }
@@ -490,7 +518,7 @@ private fun RoundRing(round: PracticeRound, minutes: Long) {
 @Composable
 private fun CourseSummaryPane(bank: CourseBank, stats: CourseSummary, round: PracticeRound?, minutes: Long,
                               wrong: (List<CourseQuestion>) -> Unit, remaining: (List<CourseQuestion>) -> Unit,
-                              restart: () -> Unit, choose: () -> Unit) {
+                              restart: () -> Unit, choose: () -> Unit, chooseTitle: String) {
     val context = LocalContext.current
     val ai = remember { AiAccountStore(context) }
     var config by remember { mutableStateOf(ai.load()) }
@@ -544,7 +572,7 @@ private fun CourseSummaryPane(bank: CourseBank, stats: CourseSummary, round: Pra
                 }
                 FilledTonalButton(restart, Modifier.weight(1f)) { Text("全部重做") }
             }
-            TextButton(onClick = choose) { Text("选择练习方式") }
+            TextButton(onClick = choose) { Text(chooseTitle) }
             if (missed.isNotEmpty()) {
                 Text(if (config.ready()) "将错题发给「我的 AI」，建议仅在本页显示。" else "请先去「我的 AI」设置",
                     color = AppColors.TextSecondary)

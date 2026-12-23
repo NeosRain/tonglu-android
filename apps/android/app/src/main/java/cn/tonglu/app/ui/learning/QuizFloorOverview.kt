@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -162,11 +163,12 @@ internal fun FloorPill(title: String, onClick: (() -> Unit)? = null) {
 }
 
 @Composable
-internal fun FloorStatsRow(stats: FloorStats) {
+internal fun FloorStatsRow(stats: FloorStats, openWrong: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         listOf("今日错题" to stats.wrong.toString(), "连续刷题" to "${stats.streak} 天", "本周正确率" to stats.weekly)
             .forEachIndexed { index, (label, value) ->
-                Column(Modifier.weight(1f).fillMaxHeight().background(statGradients[index], RoundedCornerShape(16.dp))
+                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(16.dp)).background(statGradients[index])
+                    .then(if (index == 0 && openWrong != null) Modifier.clickable(onClick = openWrong) else Modifier)
                     .padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
                     Text(value, color = floorColors.onAccent, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)

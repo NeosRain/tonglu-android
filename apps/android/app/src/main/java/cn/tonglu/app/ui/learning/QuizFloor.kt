@@ -77,7 +77,7 @@ private enum class StudyMode(val title: String, val caption: String, val icon: I
     Exam("模拟考", "考前练", Icons.Outlined.Timer, examGradient),
 }
 
-private data class StudySession(val mode: StudyMode, val saved: SavedBank, val resume: Int? = null)
+private data class StudySession(val mode: StudyMode, val saved: SavedBank, val resume: Int? = null, val review: ReviewSet? = null)
 
 @Composable
 internal fun QuizFloor(
@@ -110,6 +110,8 @@ internal fun QuizFloor(
     var picking by remember(schoolId) { mutableStateOf<StudyMode?>(null) }
     var session by remember(schoolId) { mutableStateOf<StudySession?>(null) }
     var browse by remember { mutableStateOf(false) }
+    var review by remember(schoolId) { mutableStateOf<ReviewTab?>(null) }
+    var bookVersion by remember { mutableIntStateOf(0) }
     var course by remember { mutableStateOf<String?>(null) }
     var upload by remember { mutableStateOf(false) }
     val loading = remember { mutableStateMapOf<String, Boolean>() }
@@ -171,6 +173,7 @@ internal fun QuizFloor(
     }
     val ids = remember(banks) { banks.mapTo(mutableSetOf()) { it.info.id } }
     val stats = remember(history, ids, today) { quizFloorStats(history, ids, today) }
+    val book = remember(banks, history, refresh, bookVersion) { ReviewBook.of(banks, history, store::favorites, store::guessed) }
     val progress = last?.available(ids)
     val emptyAction = floorEmptyAction(readable, banks.isNotEmpty())
     val papers = remember(banks, refresh) { banks.mapNotNull { bank -> store.mockExam(bank.info)?.let { bank to it } } }
@@ -224,7 +227,7 @@ internal fun QuizFloor(
                 openImport()
             }
             QuizFloorExitList(list, exitState, pulled, isClosing = { motion.isClosing }, exit = exit) {
-                item { FloorStatsRow(if (pulled && (!entered || !loaded)) floorState.overview.stats else stats) }
+                item { FloorStatsRow(if (pulled && (!entered || !loaded)) floorState.overview.stats else stats) { review = ReviewTab.Wrong } }
                 message?.let { item { Text(it, color = floorColors.textPrimary) } }
                 if (emptyAction != null) item {
                     FloorPanel {
@@ -265,6 +268,7 @@ internal fun QuizFloor(
                         }
                     }
                 }
+                if (banks.isNotEmpty()) item { ReviewBookEntry(book) { review = it } }
                 item {
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StudyMode.entries.forEach { mode ->
@@ -322,6 +326,13 @@ internal fun QuizFloor(
             picking = null
         }
     }
+    review?.let { tab ->
+        ReviewBookPage(book, tab, close = { review = null }, removeFavorite = { item ->
+            val id = item.saved.info.id
+            store.saveFavorites(id, store.favorites(id) - item.question.id)
+            bookVersion++
+        }) { set -> session = StudySession(StudyMode.Practice, set.saved, review = set) }
+    }
     if (browse) MyBanksPage(banks, { browse = false; refresh++ }, { course = it }, { removing = it }, ::openImport)
     removing?.let { bank ->
         RemoveBankDialog(bank, { removing = null }) {
@@ -342,7 +353,7 @@ internal fun QuizFloor(
     session?.let { round ->
         val done = { session = null; refresh++; Unit }
         when (round.mode) {
-            StudyMode.Practice -> CoursePractice(store, round.saved, false, history, changed, round.resume, done)
+            StudyMode.Practice -> CoursePractice(store, round.saved, false, history, changed, round.resume, round.review, done)
             StudyMode.Flash -> FlashcardScreen(store, round.saved, changed, done)
             StudyMode.Exam -> MockExamScreen(store, round.saved, changed, done)
         }

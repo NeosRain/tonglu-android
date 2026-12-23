@@ -137,8 +137,7 @@ private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuesti
                 Text(q.prompt, fontWeight = FontWeight.Medium)
                 when (q.type) {
                     "single", "multi", "judge" -> {
-                        val options = if (q.type == "judge") listOf("错", "对") else q.options
-                        options.forEachIndexed { index, option ->
+                        q.choiceRows().forEach { (index, option) ->
                             val checked = index in input.selected
                             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable {
                                 active = i

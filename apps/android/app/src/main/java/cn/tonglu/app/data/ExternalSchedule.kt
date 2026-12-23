@@ -17,7 +17,7 @@ data class ExternalSchedule(
 object ExternalScheduleParser {
     const val MAX_BYTES = 2 * 1024 * 1024
 
-    fun read(input: java.io.InputStream, wakeUpOnly: Boolean = false): ExternalSchedule {
+    fun read(input: java.io.InputStream): ExternalSchedule {
         val output = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(8192)
         while (true) {
@@ -26,7 +26,7 @@ object ExternalScheduleParser {
             require(output.size() + count <= MAX_BYTES) { "文件最多支持 2 MB" }
             output.write(buffer, 0, count)
         }
-        return parse(output.toString("UTF-8"), wakeUpOnly)
+        return parse(output.toString("UTF-8"))
     }
 
     fun officialUrl(raw: String): String {
@@ -41,16 +41,13 @@ object ExternalScheduleParser {
         return uri.toASCIIString()
     }
 
-    fun parse(payload: String): ExternalSchedule = parse(payload, wakeUpOnly = false)
-
-    private fun parse(payload: String, wakeUpOnly: Boolean): ExternalSchedule {
+    fun parse(payload: String): ExternalSchedule {
         val text = checkedText(payload)
         val wakeUp = WakeUpImport.parseAuto(text)
-        require(!wakeUpOnly || wakeUp != null) { "不是 WakeUp 格式的文件，请选择 .wakeup_schedule 或 .csv" }
         val root = if (wakeUp == null && text.startsWith("{")) JSONObject(text) else null
         if (root?.has("courses") == true && !UrpParser.isExport(root)) return shiguang(root)
         val result = wakeUp ?: ScheduleParsers.parseAuto(text)
-        return externalCourses(result, wakeUp?.message ?: "未识别到课程。可导入拾光单课表 JSON、正方／金智／URP 课表 JSON 或教务 HTML 课表。")
+        return externalCourses(result, wakeUp?.message ?: "未识别到课程。可导入 WakeUp 备份或 CSV、拾光单课表 JSON、正方／金智／URP 课表 JSON 或教务 HTML 课表。")
     }
 
     internal fun parsePage(payload: String, parse: (String) -> ScheduleParsers.ParseResult): ExternalSchedule {

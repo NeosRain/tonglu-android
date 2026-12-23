@@ -75,7 +75,8 @@ internal fun quizFloorStats(rows: List<QuestionAttempt>, downloaded: Set<String>
     var count = 0
     var correct = 0
     for (row in rows) {
-        if (row.questionKey.substringBefore(':') !in downloaded) continue
+        // 本机题库 ID 自带冒号（local:课程），不能按第一个冒号切。
+        if (row.questionKey.removeSuffix(":${row.questionId}") !in downloaded) continue
         val day = ExamCountdown.todayEpochDay(row.answeredAt, fixedUtcPlus8 = false)
         days.add(day)
         if (day == today && (latest[row.questionKey]?.answeredAt ?: 0) < row.answeredAt)

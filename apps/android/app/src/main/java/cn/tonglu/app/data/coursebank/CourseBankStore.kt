@@ -89,6 +89,7 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
                     saveDownload(saved)
                 }
                 val edit = preferences.edit().putStringSet("favorites:$id", favorites(id) + guest.favorites(id))
+                    .putStringSet("guessed:$id", guessed(id) + guest.guessed(id))
                 progress.forEach { (key, value) ->
                     if (key.startsWith("mock:$id:") && !preferences.contains(key)) edit.putString(key, value as String)
                 }
@@ -191,7 +192,7 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
         val edit = preferences.edit()
         if (id.startsWith("local:")) preferences.getString("bank:$id", null)?.let { edit.remove("draft:$it") }
         preferences.all.keys.filter { it.startsWith("mock:$id:") }.forEach(edit::remove)
-        edit.remove("bank:$id").remove("favorites:$id").apply()
+        edit.remove("bank:$id").remove("favorites:$id").remove("guessed:$id").apply()
     }
 
     /** 作者删除已发布的题库：服务器和本机都删。 */
@@ -235,5 +236,12 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
 
     fun saveFavorites(id: String, ids: Set<String>) {
         preferences.edit().putStringSet("favorites:$id", ids).apply()
+    }
+
+    /** 标了「蒙的」的作答 ID。记作答而不是题目，之后真答对就自动不算错题（#121）。 */
+    fun guessed(id: String) = preferences.getStringSet("guessed:$id", emptySet()).orEmpty().toSet()
+
+    fun saveGuessed(id: String, attempts: Set<String>) {
+        preferences.edit().putStringSet("guessed:$id", attempts).apply()
     }
 }

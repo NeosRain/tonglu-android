@@ -518,7 +518,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val session = try { sessions.restore() }
             catch (error: Exception) {
                 if (error is CancellationException) throw error
-                mutableState.update { it.copy(error = "登录凭据未能读取，本机数据已保留") }
+                mutableState.update { it.copy(error = "登录状态读取失败，请重新登录。课表等本机数据都还在") }
                 null
             }
             val owner = ownerKey(session)

@@ -61,4 +61,11 @@ class PracticeBarTest {
         open(2, saving = true)
         listOf("上一题", "3/3", "总结").forEach { compose.onNodeWithText(it).assertIsNotEnabled() }
     }
+
+    @Test fun 玻璃底栏点中间题号能打开题目列表() {
+        // 场景：浅色玻璃底栏，手指点中间的题号，应该打开题目列表（issue #123）
+        open(1, glass = true)
+        compose.onNodeWithText("2/3").performTouchInput { click() }
+        compose.runOnIdle { org.junit.Assert.assertEquals("列表", action) }
+    }
 }

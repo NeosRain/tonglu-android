@@ -13,7 +13,7 @@ package cn.tonglu.app.data
  */
 object Levels {
     /** Lv1–Lv8 累计 EXP 阈值。索引 0 对应 Lv1。 */
-    val THRESHOLDS = intArrayOf(0, 50, 150, 400, 900, 1800, 3500, 6000)
+    val THRESHOLDS = intArrayOf(0, 20, 50, 130, 300, 600, 1200, 2200)
 
     /** 校园语境命名；Lv8 使用现行品牌名「瓶盖校区」。 */
     val NAMES = arrayOf("新生", "同窗", "行者", "学长", "领航", "栋梁", "传灯", AppBrand.CHINESE_NAME)

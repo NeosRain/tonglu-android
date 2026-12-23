@@ -49,7 +49,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cn.tonglu.app.data.*
 import cn.tonglu.app.data.schedule.ScheduleController
 import cn.tonglu.app.data.school.SchoolFeature
-import cn.tonglu.app.data.school.timetableFallback
+import cn.tonglu.app.data.school.TimetableStart
+import cn.tonglu.app.data.school.timetableEmptyGuide
 import cn.tonglu.app.data.school.usesLiaodongData
 import cn.tonglu.app.data.diary.DiaryData
 import cn.tonglu.app.data.diary.DiaryDates
@@ -91,7 +92,7 @@ internal fun HomeScreen(
     onDeleteCourse: (CourseDeletion, (Result<() -> Unit>) -> Unit) -> Unit,
     onRescheduleCourse: (CourseDto, CourseDto, (Boolean, String) -> Unit) -> Unit,
     onImport: () -> Unit,
-    onWakeUpImport: () -> Unit,
+    onFileImport: () -> Unit,
     onRequestJw: () -> Unit,
     showImportPrompt: Boolean,
     onDismissImportPrompt: () -> Unit,
@@ -132,8 +133,14 @@ internal fun HomeScreen(
     val jwAccess = schools?.access(SchoolFeature.JW)
     val scoreAccess = schools?.access(SchoolFeature.SCORE)
     val showJointImport = showImportPrompt && school.usesLiaodongData() && jwAccess?.canOpen != false && scoreAccess?.canOpen != false
-    val importActions: (@Composable () -> Unit)? = school.timetableFallback()?.let { fallback ->
-        { TimetableFallbackActions(fallback, onAdd, onWakeUpImport, onRequestJw) }
+    val startTimetable: (TimetableStart) -> Unit = { start ->
+        when (start) {
+            TimetableStart.PICK_SCHOOL -> schools?.sheetOpen = true
+            TimetableStart.JW -> onImport()
+            TimetableStart.FILE -> onFileImport()
+            TimetableStart.MANUAL -> onAdd()
+            TimetableStart.REQUEST -> onRequestJw()
+        }
     }
     val scheduleState = scheduleController.state.collectAsStateWithLifecycle().value
     // 今天周几、放假横幅都得跟着跨天刷新 —— 写死成 remember{} 的话，
@@ -374,7 +381,7 @@ internal fun HomeScreen(
             scoreDemo = scheduleState.scoreSource == "demo",
             onAppearance = onTimetableAppearance,
             scoreStatus = scoreAccess?.label,
-            importActions = importActions,
+            emptyPanel = { TimetableEmptyPanel(school.timetableEmptyGuide(), startTimetable) },
         )
     }
     val widgets = listOf(

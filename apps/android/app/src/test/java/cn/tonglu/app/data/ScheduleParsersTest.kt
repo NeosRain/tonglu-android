@@ -1,7 +1,6 @@
 package cn.tonglu.app.data
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,11 +50,9 @@ class ScheduleParsersTest {
         assertTrue(result.warning.orEmpty().contains("星期"))
     }
 
-    @Test fun `WakeUp 文件入口拒绝其他格式`() {
-        // 场景：在 WakeUp 文件入口选择普通教务 JSON 时，提示重新选择文件（规格 wakeup-import）
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            ExternalScheduleParser.read(ScheduleParsers.demoPayload().byteInputStream(), wakeUpOnly = true)
-        }
-        assertEquals("不是 WakeUp 格式的文件，请选择 .wakeup_schedule 或 .csv", error.message)
+    @Test fun `同一个文件入口认得 WakeUp 和教务课表`() {
+        // 场景：从其他课表导入只有一个选文件入口，WakeUp 备份和教务 JSON 都能识别（issue #128）
+        assertEquals("WakeUp 课表备份", ExternalScheduleParser.read(WakeUpFixtures.backup.byteInputStream()).format)
+        assertTrue(ExternalScheduleParser.read(ScheduleParsers.demoPayload().byteInputStream()).courses.isNotEmpty())
     }
 }

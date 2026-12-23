@@ -408,7 +408,7 @@ class LearningSyncController internal constructor(
             syncPracticeEvents()
             pushPracticeIfNeeded(versions)
         }
-        // 学习线经验：每答一题 +1（服务端按 exercise.done 的日上限 12 截断）。
+        // 学习线经验：每答一题 +1（服务端按 exercise.done 的日上限 30 截断）。
         // 挂在这里而不是每个答题页：`onPracticeChanged` 是**唯一漏斗**，
         // 题库页/精听页/错题本都汇到它 —— 各页各写一遍必然漏掉某一个。
         recordLearning("exercise.done", 1)

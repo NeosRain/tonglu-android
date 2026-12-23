@@ -95,7 +95,7 @@ internal fun WeeklyTimetablePager(
                         if (!finished && onImport != null) {
                             Spacer(Modifier.height(8.dp))
                             Button(onClick = onImport, colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent)) {
-                                MiuixText("教务导入", color = AppColors.OnAccent)
+                                MiuixText("导入课表", color = AppColors.OnAccent)
                             }
                         }
                     }

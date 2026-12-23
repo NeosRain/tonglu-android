@@ -4,7 +4,7 @@ import cn.tonglu.app.data.school.SchoolFeature
 import cn.tonglu.app.data.school.SchoolInfo
 import cn.tonglu.app.data.school.activeSchool
 import cn.tonglu.app.data.school.featureAvailability
-import cn.tonglu.app.data.school.timetableFallback
+import cn.tonglu.app.data.school.timetableEmptyGuide
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -35,12 +35,24 @@ class SchoolFeatureTest {
         assertTrue(activeSchool(home, null).featureAvailability(SchoolFeature.SITE).canOpen)
     }
 
-    @Test fun `没有教务时课表卡片显示手动和WakeUp入口`() {
-        // 场景：当前学校没有教务导入，首页课表提供两个本机入口和适配链接。
-        val fallback = requireNotNull(other.timetableFallback())
-        assertEquals("手动添加", fallback.manualLabel)
-        assertEquals("从 WakeUp 导入", fallback.wakeUpLabel)
-        assertEquals("你们学校还没接入教务，帮我们适配 →", fallback.requestLabel)
-        assertNull(home.timetableFallback())
+    @Test fun `没选学校时空课表先请人选学校`() {
+        // 场景：未登录也没选学校，空课表主按钮是选择学校，不说学校没接入教务（issue #128）
+        val guide = null.timetableEmptyGuide()
+        assertEquals("选择学校", guide.main.label)
+        assertEquals("选好学校，就能看看能不能从教务导入", guide.hint)
+        assertEquals(listOf("手动添加", "从其他课表导入"), guide.others.map { it.label })
+    }
+
+    @Test fun `已接入教务的学校主按钮是教务导入`() {
+        // 场景：本校已接入教务，空课表主按钮从教务导入（issue #128）
+        assertEquals("从教务导入", home.timetableEmptyGuide().main.label)
+    }
+
+    @Test fun `没接入教务的学校先用其他课表导入`() {
+        // 场景：选了没接入教务的学校，主按钮导入其他课表，另给手动添加和适配入口（issue #128）
+        val guide = other.timetableEmptyGuide()
+        assertEquals("学校教务还没接入，先用下面的方式添加", guide.hint)
+        assertEquals("从其他课表导入", guide.main.label)
+        assertEquals(listOf("手动添加", "帮我们适配教务"), guide.others.map { it.label })
     }
 }

@@ -1125,26 +1125,60 @@ data class LocalSession(
     val staffRole: String? = null,
 )
 
-class SessionStore(context: Context) {
+/**
+ * 应用账号的登录状态。存两份：
+ * - 加密容器：主密钥在系统 Keystore；
+ * - 恢复副本：App 私有目录里不加密的一份。刷机后系统密钥失效，加密容器解不开，靠它免重新登录（#127）。
+ *   用户 2026-12-23 确认接受代价：拿到 root 或整机备份的人能读到它。不进个人备份导出，应用也关闭了系统备份。
+ */
+class SessionStore internal constructor(context: Context, private val openSecure: ((Context) -> android.content.SharedPreferences)?) {
+    constructor(context: Context) : this(context, null)
+
     private val app = context.applicationContext
-    private fun openPreferences(): android.content.SharedPreferences {
-        val masterKey = MasterKey.Builder(app)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build()
-        return EncryptedSharedPreferences.create(
-            app,
-            SESSION_FILE,
-            masterKey,
-            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-        )
-    }
-    private val preferences: android.content.SharedPreferences
-        get() = cachedPreferences ?: openPreferences().also { cachedPreferences = it }
+    private val secure: android.content.SharedPreferences
+        get() = openSecure?.invoke(app) ?: cachedPreferences ?: openEncrypted(app).also { cachedPreferences = it }
+    private val recovery get() = app.getSharedPreferences(RECOVERY_FILE, Context.MODE_PRIVATE)
 
     fun read(): LocalSession? = synchronized(STORE_LOCK) {
-        val token = preferences.getString("token", null) ?: return@synchronized null
-        LocalSession(
+        val saved = try { readFrom(secure) } catch (bad: Exception) {
+            val session = readFrom(recovery) ?: throw bad
+            android.util.Log.w("TongluSession", "加密登录状态无法读取，改用恢复副本：${bad::class.java.simpleName}")
+            save(session)
+            return@synchronized session
+        }
+        if (saved == null) return@synchronized readFrom(recovery)
+        // 旧版本登录的账号还没有副本，第一次读到时补上。
+        if (recovery.getString("token", null) != saved.token) writeTo(recovery, saved)
+        saved
+    }
+
+    fun save(session: LocalSession) = synchronized(STORE_LOCK) {
+        try {
+            writeTo(secure, session)
+        } catch (bad: Exception) {
+            // 只重建登录状态这一个容器，不碰共用主密钥、课表成绩和 AI 设置。
+            // 重建仍失败也不拦登录，旧容器已删除，不会读回过期令牌。
+            android.util.Log.w("TongluSession", "重建损坏的登录状态容器：${bad::class.java.simpleName}")
+            dropSecure()
+            runCatching { writeTo(secure, session) }
+        }
+        writeTo(recovery, session)
+    }
+
+    fun clear() = synchronized(STORE_LOCK) {
+        val recoveryCleared = recovery.edit().clear().commit()
+        val secureCleared = try { secure.edit().clear().commit() } catch (_: Exception) { dropSecure() }
+        if (!recoveryCleared || !secureCleared) throw IOException("登录状态未能清除，请重试")
+    }
+
+    private fun dropSecure(): Boolean {
+        cachedPreferences = null
+        return app.deleteSharedPreferences(SESSION_FILE)
+    }
+
+    private fun readFrom(preferences: android.content.SharedPreferences): LocalSession? {
+        val token = preferences.getString("token", null) ?: return null
+        return LocalSession(
             token = token,
             username = preferences.getString("username", "").orEmpty(),
             displayName = preferences.getString("displayName", "同学").orEmpty(),
@@ -1159,28 +1193,7 @@ class SessionStore(context: Context) {
         )
     }
 
-    fun save(session: LocalSession) = synchronized(STORE_LOCK) {
-        try {
-            writeSession(session)
-        } catch (bad: Exception) {
-            if (!hasBrokenKeyset(bad)) {
-                throw IOException("服务器已验证账号，但本机无法保存登录状态，请解锁设备并检查存储空间后重试", bad)
-            }
-            // Re-login supplied a fresh server credential. Replace only the broken session
-            // container, never the shared master key, academic data, or personal AI settings.
-            android.util.Log.w("TongluSession", "重建损坏的登录凭据容器：${bad::class.java.simpleName}")
-            cachedPreferences = null
-            if (!app.deleteSharedPreferences(SESSION_FILE)) {
-                throw IOException("本机旧登录凭据无法重建，请重启应用后再登录", bad)
-            }
-            try { writeSession(session) }
-            catch (retry: Exception) {
-                throw IOException("账号验证成功，但本机安全存储仍不可用，请解锁设备后重试", retry)
-            }
-        }
-    }
-
-    private fun writeSession(session: LocalSession) {
+    private fun writeTo(preferences: android.content.SharedPreferences, session: LocalSession) {
         val saved = preferences.edit()
             .putString("token", session.token)
             .putString("username", session.username)
@@ -1193,15 +1206,8 @@ class SessionStore(context: Context) {
             .putString("role", session.role)
             .putString("staffRole", session.staffRole)
             .commit()
-        if (!saved) throw IOException("登录凭据未能保存，请检查设备存储空间")
+        if (!saved) throw IOException("登录状态未能保存，请检查设备存储空间")
     }
-
-    fun clear() = synchronized(STORE_LOCK) {
-        if (!preferences.edit().clear().commit()) throw IOException("登录凭据未能清除，请重试")
-    }
-
-    private fun hasBrokenKeyset(error: Throwable): Boolean =
-        cn.tonglu.app.data.security.isBrokenKeyset(error)
 
     /**
      * 当前身份标识，用来给「本机数据」分桶（课表缓存、成绩存档）。
@@ -1219,6 +1225,15 @@ class SessionStore(context: Context) {
 
     companion object {
         private const val SESSION_FILE = "tonglu_session"
+        private const val RECOVERY_FILE = "tonglu_session_recovery"
+
+        private fun openEncrypted(app: Context): android.content.SharedPreferences {
+            val masterKey = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            return EncryptedSharedPreferences.create(app, SESSION_FILE, masterKey,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
+        }
+
         // Widgets and the foreground login must share one keyset initialization and repair lock.
         private val STORE_LOCK = Any()
         private var cachedPreferences: android.content.SharedPreferences? = null
