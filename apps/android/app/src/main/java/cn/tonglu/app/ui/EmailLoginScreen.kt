@@ -37,7 +37,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -81,6 +85,7 @@ internal fun EmailLoginScreen(
     onCheckUsername: suspend (String) -> UsernameAvailableDto,
     onPreview: () -> Unit,
     onCaptcha: suspend () -> CaptchaDto,
+    onSlider: suspend () -> CaptchaDto = onCaptcha,
     onSendCode: suspend (String, String, String) -> EmailCodeResponse,
     onSendResetCode: suspend (String, String, String) -> ResetCodeResponse,
     onResetPassword: suspend (String, String, String) -> Unit,
@@ -98,7 +103,11 @@ internal fun EmailLoginScreen(
     var name by rememberSaveable { mutableStateOf("") }
     var newUsername by rememberSaveable { mutableStateOf("") }
     var agreed by rememberSaveable { mutableStateOf(false) }
-    var answer by remember { mutableStateOf("") }
+    var position by remember { mutableIntStateOf(0) }
+    var generation by remember { mutableIntStateOf(0) }
+    var puzzleNotice by remember { mutableStateOf<String?>(null) }
+    var delivery by remember { mutableStateOf<DeliveryNotice?>(null) }
+    var deadline by remember { mutableLongStateOf(0L) }
     var captcha by remember { mutableStateOf<CaptchaDto?>(null) }
     var loadingCaptcha by remember { mutableStateOf(false) }
     var sending by remember { mutableStateOf(false) }
@@ -125,18 +134,46 @@ internal fun EmailLoginScreen(
         passwordVisible = false
         code = ""
     }
-    suspend fun reloadCaptcha() {
-        answer = ""
+    fun refreshPuzzle(expired: Boolean = false) {
         captcha = null
-        loadingCaptcha = true
-        try { captcha = onCaptcha() } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            message = "图形验证码获取失败，请检查网络并重试"
-        } finally { loadingCaptcha = false }
+        position = 0
+        puzzleNotice = if (expired) "拼图已刷新，请重新拖动滑块" else null
+        generation++
     }
     LaunchedEffect(register) {
         scroll.scrollTo(0)
-        if (register) reloadCaptcha()
+        if (!register) {
+            captcha = null
+            position = 0
+            puzzleNotice = null
+        }
+    }
+    LaunchedEffect(register, generation) {
+        if (!register) return@LaunchedEffect
+        loadingCaptcha = true
+        try {
+            val started = android.os.SystemClock.elapsedRealtime()
+            val next = onSlider()
+            deadline = started + next.expiresInSeconds * 1000L
+            check(deadline > android.os.SystemClock.elapsedRealtime() && !next.piece.isNullOrBlank())
+            captcha = next
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            captcha = null
+        } finally {
+            loadingCaptcha = false
+        }
+    }
+    var foreground by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        foreground = true
+        onPauseOrDispose { foreground = false }
+    }
+    LaunchedEffect(register, captcha, sending, foreground) {
+        if (!foreground || !register || captcha == null || sending) return@LaunchedEffect
+        delay((deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+        refreshPuzzle(expired = true)
     }
     LaunchedEffect(waitUntil) { while (System.currentTimeMillis() < waitUntil) { now = System.currentTimeMillis(); delay(1000) }; now = System.currentTimeMillis() }
     val seconds = ((waitUntil - now + 999) / 1000).coerceAtLeast(0)
@@ -206,10 +243,6 @@ internal fun EmailLoginScreen(
         ))
     }
 
-    val bitmap = remember(captcha?.image) { runCatching {
-        val bytes = Base64.decode(captcha?.image?.substringAfter(',') ?: "", Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-    }.getOrNull() }
     val dark = AppTheme.darkState
     val green = AppPalette.WeChat.colors(dark).accent
     val fieldFill = if (dark) AppColors.ChipIdle else AppColors.SurfaceOpaque
@@ -329,30 +362,12 @@ internal fun EmailLoginScreen(
                             )
                             HorizontalDivider(Modifier.padding(vertical = 4.dp))
                             Text("验证邮箱", style = MaterialTheme.typography.titleSmall)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                AppTextField(
-                                    answer, { answer = it.take(4); edited() }, label = { Text("图形验证码") },
-                                    fill = fieldFill,
-                                    singleLine = true, enabled = !state.busy && !sending,
-                                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
-                                    keyboardActions = KeyboardActions(onNext = { focus.moveFocus(androidx.compose.ui.focus.FocusDirection.Next) }),
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Column(
-                                    Modifier.width(100.dp).heightIn(min = 64.dp).clip(RoundedCornerShape(12.dp))
-                                        .clickable(enabled = !state.busy && !sending && !loadingCaptcha, role = Role.Button,
-                                            onClickLabel = "换一张图形验证码") { scope.launch { reloadCaptcha() } }
-                                        .padding(4.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    if (bitmap != null) {
-                                        Image(bitmap, "图形验证码", Modifier.fillMaxWidth().height(36.dp))
-                                        Text("换一张", style = MaterialTheme.typography.labelSmall, color = AppColors.TextSecondary)
-                                    } else if (loadingCaptcha) {
-                                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                                    } else Text("点击重试", style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
+                            RegistrationPuzzle(
+                                challenge = captcha, loading = loadingCaptcha, notice = puzzleNotice,
+                                enabled = !state.busy && !sending, position = position,
+                                onChange = { position = it; puzzleNotice = null; edited() },
+                                onRefresh = { refreshPuzzle() },
+                            )
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 AppTextField(
                                     code, { code = it.filter(Char::isDigit).take(6); edited() }, label = { Text("邮箱验证码") },
@@ -363,23 +378,36 @@ internal fun EmailLoginScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 TextButton(
-                                    enabled = !state.busy && !sending && seconds == 0L && email.contains('@') && answer.length == 4 && captcha != null,
+                                    enabled = !state.busy && !sending && seconds == 0L && email.contains('@') && position > 0 && captcha != null,
                                     onClick = {
                                         val challenge = captcha ?: return@TextButton
+                                        if (android.os.SystemClock.elapsedRealtime() >= deadline) {
+                                            refreshPuzzle(expired = true)
+                                            return@TextButton
+                                        }
+                                        val answer = position.toString()
                                         sending = true
                                         focus.clearFocus()
+                                        keyboard?.hide()
                                         scope.launch {
                                             try {
-                                                onSendCode(email, challenge.id, answer)
-                                                waitUntil = System.currentTimeMillis() + 60_000
-                                                message = "验证码已发送，请检查收件箱和垃圾邮件"
+                                                val result = onSendCode(email, challenge.id, answer)
+                                                delivery = if (result.sent) {
+                                                    waitUntil = System.currentTimeMillis() + 60_000
+                                                    DeliveryNotice(true, "请查收 $email 的验证码邮件，也可以看看垃圾邮件。")
+                                                } else DeliveryNotice(false, "邮件未能发送，请稍后重试。")
+                                            } catch (e: CancellationException) {
+                                                throw e
                                             } catch (e: Exception) {
-                                                if (e is CancellationException) throw e
-                                                message = if (e is retrofit2.HttpException) {
+                                                val detail = if (e is retrofit2.HttpException) {
                                                     runCatching { org.json.JSONObject(e.response()?.errorBody()?.string().orEmpty()).optString("message") }
                                                         .getOrNull()?.takeIf { it.isNotBlank() } ?: "发送失败，请稍后重试"
                                                 } else "无法连接服务器，请检查网络"
-                                            } finally { sending = false; reloadCaptcha() }
+                                                delivery = DeliveryNotice(false, detail)
+                                            } finally {
+                                                sending = false
+                                                refreshPuzzle()
+                                            }
                                         }
                                     },
                                 ) { Text(if (sending) "发送中…" else if (seconds > 0) "${seconds}s 后重发" else "获取验证码") }
@@ -444,6 +472,14 @@ internal fun EmailLoginScreen(
             Spacer(Modifier.weight(1f))
             if (!register) LegalDocumentLinks(Modifier.padding(top = 8.dp, bottom = 16.dp))
         }
+    }
+    delivery?.let { result ->
+        AlertDialog(
+            onDismissRequest = { delivery = null },
+            title = { Text(if (result.sent) "验证码已发送" else "验证码发送失败") },
+            text = { Text(result.detail) },
+            confirmButton = { TextButton(onClick = { delivery = null }) { Text("知道了") } },
+        )
     }
     if (showReset) PasswordResetDialog(
         initialEmail = email.takeIf { '@' in it }.orEmpty(),
@@ -587,5 +623,50 @@ internal fun UsernamePromptDialog(
         dismissButton = {
             TextButton(onClick = { closeWith(onKeep) }) { Text("保留当前用户名") }
         },
+    )
+}
+
+private data class DeliveryNotice(val sent: Boolean, val detail: String)
+
+private fun decodePuzzle(data: String?): androidx.compose.ui.graphics.ImageBitmap? {
+    if (data == null) return null
+    return try {
+        val bytes = Base64.decode(data.substringAfter(','), Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    } catch (_: IllegalArgumentException) {
+        null // 调用方显示加载失败并提供重试
+    }
+}
+
+@Composable
+private fun RegistrationPuzzle(
+    challenge: CaptchaDto?, loading: Boolean, notice: String?, enabled: Boolean,
+    position: Int, onChange: (Int) -> Unit, onRefresh: () -> Unit,
+) {
+    val board = remember(challenge) { decodePuzzle(challenge?.image) }
+    val piece = remember(challenge) { decodePuzzle(challenge?.piece) }
+    if (loading) {
+        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        return
+    }
+    if (board == null || piece == null) {
+        TextButton(enabled = enabled, onClick = onRefresh) { Text("拼图加载失败，点击重试") }
+        return
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(notice ?: "拖动滑块，将拼图对准缺口", modifier = Modifier.weight(1f)
+            .semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
+        TextButton(enabled = enabled, onClick = onRefresh) { Text("换一张") }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(320f / 120f).clip(RoundedCornerShape(12.dp))) {
+        val widthPx = constraints.maxWidth
+        Image(board, "拼图背景", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        Image(piece, null, Modifier.offset { IntOffset((widthPx * position / 320f).roundToInt(), 0) }
+            .fillMaxWidth(52f / 320f).fillMaxHeight(), contentScale = ContentScale.FillBounds)
+    }
+    Slider(
+        value = position.toFloat(), onValueChange = { onChange(it.roundToInt()) },
+        valueRange = 0f..268f, enabled = enabled,
+        modifier = Modifier.fillMaxWidth().semantics { contentDescription = "拼图滑块" },
     )
 }

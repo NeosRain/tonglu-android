@@ -229,6 +229,7 @@ interface TongluApi : BooksApi, CourseBankApi {
 
     @GET("profile/me") suspend fun profile(@Header("Authorization") bearer: String): UserDto
     @retrofit2.http.Multipart @POST("profile/avatar") suspend fun avatar(@Header("Authorization") bearer: String, @retrofit2.http.Part image: okhttp3.MultipartBody.Part): UserDto
+    @POST("captcha/slider") suspend fun slider(): CaptchaDto
     @POST("captcha/challenge") suspend fun captcha(): CaptchaDto
     @POST("auth/email/register-code") suspend fun registerCode(@Body request: RegisterCodeRequest): EmailCodeResponse
     @POST("auth/email/register") suspend fun registerEmail(@Body request: RegisterEmailRequest): AuthResponse

@@ -461,6 +461,7 @@ private fun TongluAppContent(
             onCheckUsername = viewModel::checkUsername,
             onPreview = viewModel::enterPreview,
             onCaptcha = viewModel::registrationCaptcha,
+            onSlider = viewModel::registrationSlider,
             onSendCode = viewModel::sendRegistrationCode,
             onSendResetCode = viewModel::sendPasswordResetCode,
             onResetPassword = viewModel::resetPassword,

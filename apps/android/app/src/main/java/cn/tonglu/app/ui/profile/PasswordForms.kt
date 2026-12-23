@@ -67,6 +67,8 @@ internal fun PasswordResetDialog(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var captcha by remember { mutableStateOf<CaptchaDto?>(null) }
     var bitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var captchaDeadline by remember { mutableLongStateOf(0) }
+    var captchaExpired by remember { mutableStateOf(false) }
     var loadingCaptcha by remember { mutableStateOf(false) }
     var answer by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
@@ -86,11 +88,14 @@ internal fun PasswordResetDialog(
         captcha = null
         bitmap = null
         answer = ""
+        captchaExpired = false
+        val started = android.os.SystemClock.elapsedRealtime()
         try {
             val challenge = onCaptcha()
             val png = Base64.decode(challenge.image.substringAfter(','), Base64.DEFAULT)
             val image = BitmapFactory.decodeByteArray(png, 0, png.size)
             checkNotNull(image) { "图形验证码图片无法读取" }
+            captchaDeadline = started + challenge.expiresInSeconds * 1000L
             bitmap = image.asImageBitmap()
             captcha = challenge
         } catch (e: CancellationException) {
@@ -105,6 +110,20 @@ internal fun PasswordResetDialog(
     LaunchedEffect(resetStep) {
         scroll.scrollTo(0)
         if (!resetStep) loadCaptcha()
+    }
+    var foreground by remember { mutableStateOf(false) }
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        foreground = true
+        onPauseOrDispose { foreground = false }
+    }
+    // 图形码只有两分钟有效，过期自动换新，免得填对了也被拒绝
+    LaunchedEffect(captcha, busy, foreground, resetStep) {
+        if (captcha == null || busy || !foreground || resetStep) return@LaunchedEffect
+        delay((captchaDeadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L))
+        scope.launch {
+            loadCaptcha()
+            captchaExpired = captcha != null
+        }
     }
     LaunchedEffect(resendAt) {
         now = System.currentTimeMillis()
@@ -160,6 +179,8 @@ internal fun PasswordResetDialog(
                         }
                     }
                 }
+                if (captchaExpired) Text("图形验证码已过期，换了一张新的，请重新填写",
+                    style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
             }
             PasswordFormError(error)
             Text("账号没有绑定邮箱就无法自助找回，可通过「反馈与建议」联系我们。",

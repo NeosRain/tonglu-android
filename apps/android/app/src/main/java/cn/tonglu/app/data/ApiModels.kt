@@ -62,7 +62,9 @@ data class PersonalPostDto(
 )
 data class PostHistoryPageDto(val items: List<PersonalPostDto>, val nextCursor: String?)
 
-data class CaptchaDto(val id: String, val image: String)
+data class CaptchaDto(
+    val id: String, val image: String, val expiresInSeconds: Int = 120, val piece: String? = null,
+)
 data class RegisterCodeRequest(val email: String, val captchaId: String, val captchaAnswer: String)
 data class ResetCodeResponse(val expiresInSeconds: Int, val cooldownSeconds: Int)
 data class ResetPasswordRequest(val email: String, val code: String, val newPassword: String)
