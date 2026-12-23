@@ -548,7 +548,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun registrationSlider(): CaptchaDto = api.slider()
     suspend fun registrationCaptcha(): CaptchaDto = api.captcha()
     suspend fun sendRegistrationCode(email: String, captchaId: String, answer: String): EmailCodeResponse =
-        api.registerCode(RegisterCodeRequest(email, captchaId, answer))
+        api.registerCode(RegisterCodeRequest(email, captchaId, answer), registrationInstallId(getApplication<Application>()))
 
     suspend fun sendPasswordResetCode(email: String, captchaId: String, answer: String): ResetCodeResponse =
         api.requestResetCode(RegisterCodeRequest(email, captchaId, answer))

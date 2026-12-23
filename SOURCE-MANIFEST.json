@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "045e80da1f942683bc1306dfae79ac6aab0fe177",
+  "sourceCommit": "7d384885e0ab5e459c424f0de5844a269064e0eb",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26760,
-      "sha256": "cfaa6dbad6efd22574b2749aafb080e052e8323e3a5b4e8241b701a714901b2d"
+      "sha256": "4f14977876aa75168eb0537d0afadf14b2dbf74ee2cb628cb9ec078d36ea3c5b"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -406,8 +406,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/AppViewModel.kt",
-      "bytes": 59346,
-      "sha256": "d633339d07d6d9fc5cd8157723ee51c53bd673325267b240bda6e25f679c557e"
+      "bytes": 59400,
+      "sha256": "2f1ba55def613e442412956623e5e93399904f31044a6ac392be3936d9967c1d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/AvatarImages.kt",
@@ -1301,8 +1301,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/TongluApi.kt",
-      "bytes": 61319,
-      "sha256": "3f5151c52ebadc1f872c751d09219192dac0d02c217ce0a26c354cd45fbf5608"
+      "bytes": 61845,
+      "sha256": "d2b0f9ed6d7ba76639337c76b929bb73d646165a0ec45e3c370c4a27bce3181b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/update/ApkDelta.kt",
@@ -1891,8 +1891,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/EmailLoginScreen.kt",
-      "bytes": 36668,
-      "sha256": "6001b7c4c40dc5a3a5098a29a9349c4bd46b04c891ea957a64a4ce68f24da66e"
+      "bytes": 31123,
+      "sha256": "746a7d8660bd22f34c4fd985f5576044245c313f0ca63b5d40963f50254a946e"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/english/books/BookArticleScreen.kt",
@@ -2748,6 +2748,11 @@
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/pullrefresh/PullRefreshMachine.kt",
       "bytes": 5671,
       "sha256": "fe8c8aacd21a4deda97422abbecf294a65749551550d16e6936a429a5251a40c"
+    },
+    {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/PuzzleDialog.kt",
+      "bytes": 7300,
+      "sha256": "b13d21c7632e85b57942d7cd6090b4552764757ea1d8a0d5d70de96e84ff3f7d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/QrImageSupport.kt",
@@ -3965,6 +3970,11 @@
       "sha256": "c78ce829b4f820f8fdf4d1aab30bd13afa0c2d1b38ad4112c35375d26bcd21ad"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/data/RegistrationInstallTest.kt",
+      "bytes": 850,
+      "sha256": "24439489572239c75635722c0d581a6951a5daedfd1c0a8800a8218b42abe9ab"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/schedule/ScheduleControllerTest.kt",
       "bytes": 14483,
       "sha256": "f7e3ca235dd8ee0db57d9fb03f77514e402f866290794422ee52d0f254ac94d2"
@@ -4796,8 +4806,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/RegistrationCodeTest.kt",
-      "bytes": 5079,
-      "sha256": "9c26734ec6ded1e96c2b07d3813854bb40444dd0286b32b3b9513d762a19e6fb"
+      "bytes": 6809,
+      "sha256": "0fb4202f5d6f7ce802c8ce05859e3f8418b5468f73fd1caa49076eec17a42468"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ScheduleAutoSaveTest.kt",
@@ -5586,8 +5596,8 @@
     },
     {
       "path": "docs/legal/privacy-policy.md",
-      "bytes": 20894,
-      "sha256": "2d5e8e7a49f810bc1d7d4f3677dbd032fcf25688b323f5e95d7f68afe61d4baf"
+      "bytes": 21313,
+      "sha256": "29523ee8c13f4ff1a6235338c8357710a8c98294559054c3abf786b0a7019268"
     },
     {
       "path": "docs/legal/user-agreement.md",

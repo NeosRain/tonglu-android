@@ -231,7 +231,9 @@ interface TongluApi : BooksApi, CourseBankApi {
     @retrofit2.http.Multipart @POST("profile/avatar") suspend fun avatar(@Header("Authorization") bearer: String, @retrofit2.http.Part image: okhttp3.MultipartBody.Part): UserDto
     @POST("captcha/slider") suspend fun slider(): CaptchaDto
     @POST("captcha/challenge") suspend fun captcha(): CaptchaDto
-    @POST("auth/email/register-code") suspend fun registerCode(@Body request: RegisterCodeRequest): EmailCodeResponse
+    @POST("auth/email/register-code") suspend fun registerCode(
+        @Body request: RegisterCodeRequest, @Header("X-Registration-Install") install: String,
+    ): EmailCodeResponse
     @POST("auth/email/register") suspend fun registerEmail(@Body request: RegisterEmailRequest): AuthResponse
     @POST("auth/password/reset-code") suspend fun requestResetCode(@Body request: RegisterCodeRequest): ResetCodeResponse
     @POST("auth/password/reset") suspend fun resetPassword(@Body request: ResetPasswordRequest)
@@ -1243,5 +1245,14 @@ class SessionStore internal constructor(context: Context, private val openSecure
         /** 给不需要自己 new 一个加密存储的地方用（提醒服务、开机重排） */
         fun currentOwner(context: Context): String =
             runCatching { SessionStore(context).ownerKey() }.getOrDefault(LOCAL_OWNER)
+    }
+}
+
+// 只在申请注册验证码时生成，独立于账号和统计数据，清除应用数据后重置。
+@Synchronized
+internal fun registrationInstallId(context: Context): String {
+    val preferences = context.applicationContext.getSharedPreferences("registration", Context.MODE_PRIVATE)
+    return preferences.getString("install", null) ?: UUID.randomUUID().toString().also {
+        preferences.edit().putString("install", it).apply()
     }
 }
