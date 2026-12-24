@@ -226,7 +226,7 @@ internal fun MainTopBar(
     below: (@Composable () -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    Box(modifier.fillMaxWidth()) {
+    Box(Modifier.mainHeaderFullWidth().then(modifier).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         if (progress > 0f) {
             val divider = AppColors.Divider
             val background = if (backdrop != null) Modifier.mainHeaderGlass(backdrop)
@@ -235,7 +235,7 @@ internal fun MainTopBar(
                 }
             Box(Modifier.matchParentSize().graphicsLayer { alpha = progress }.then(background))
         }
-        Column {
+        Column(Modifier.mainHeaderContentWidth()) {
             Row(Modifier.fillMaxWidth().padding(top = topInset).height(MainTopBarHeight)
                 .padding(horizontal = contentPadding), verticalAlignment = Alignment.CenterVertically) {
                 content()

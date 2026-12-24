@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "a9dedde66a7c01b5e9ec4a99ce8f3e4ef5a984b9",
+  "sourceCommit": "fccbead884b96f3c2501ab3224dadaeea409a0a5",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26761,
-      "sha256": "66f1a733edb6e7cadcf1954a02b5c2332a3dc92c9de9b0a2d25fde62b335089d"
+      "sha256": "0b531160b661dd7c5a5f280c60f556381c1ff6d2bbfdfd7fb22d04836b271af6"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -1751,8 +1751,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityHome.kt",
-      "bytes": 23793,
-      "sha256": "81ed03d7ce8416b364205eca748939de5de680f935e1fdbf71911e582bc03e91"
+      "bytes": 24082,
+      "sha256": "381cb71415ecbbd8ca4d08987e702aa85239519989d83fe1ec6ef36ee2f35991"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityPostCard.kt",
@@ -1796,8 +1796,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityViews.kt",
-      "bytes": 12349,
-      "sha256": "f8fa93a81a046fc97c2af6380042c71c6ff23a842ff918536ee9c95f310297b4"
+      "bytes": 12487,
+      "sha256": "9d6190c8611f6b6574af2a21ce0bd45fe7d05a3946208d62793144f4efa02877"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/ComposerState.kt",
@@ -2116,8 +2116,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/GlassTopBar.kt",
-      "bytes": 12679,
-      "sha256": "240d67fec060ab3ed0867fc3e5cc600ff43a1cb602391d62b2c553ce78249c26"
+      "bytes": 12791,
+      "sha256": "0814cf326f04a3b47945b747bac69928fa4c56a9b4c8b2170d6a134c354776e5"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/InteractiveHighlight.kt",
@@ -2133,6 +2133,11 @@
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/LiquidBottomTabs.kt",
       "bytes": 22763,
       "sha256": "24c12054eba38e23163a40f4ce1dfd36c3710227dfadbec58d9912a239ec3db9"
+    },
+    {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/MainHeaderWidth.kt",
+      "bytes": 2834,
+      "sha256": "45161eed1ea1e078fd9ccd01bc13c761ee25216e5639dbaaa4e4ce3578bfa08d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/glass/MainSearchBar.kt",
@@ -2851,8 +2856,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/school/SchoolNavigation.kt",
-      "bytes": 4480,
-      "sha256": "3358bbd1c7b3e5648025fd4f5872fd6281579ab1c49edafeeec04d5e9a23d5c7"
+      "bytes": 5103,
+      "sha256": "cd38d62dc3faed3f31ce2dd7adc65a3afa60d0d78651099f4dbf3873b2fc89e9"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/school/SchoolPicker.kt",
@@ -3131,8 +3136,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 150175,
-      "sha256": "12fbeed3fc756dc91093b0c0f00ccebd5e12c6b7f2abb13327b16ed76e66943d"
+      "bytes": 150622,
+      "sha256": "89e2795b5241d8453b823f9a47be7e95b5134a2e2b9c3633b62edd4b6dfd02d8"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
@@ -4575,6 +4580,11 @@
       "sha256": "0979a4d73e63eca954655a6758a424209ae8fde8e74c912c80725788db51620c"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/glass/MainHeaderWidthTest.kt",
+      "bytes": 2610,
+      "sha256": "86b3f6b32e0b4b3ea256d4880e685fd7fc60fadaadbefedf029ebf4bb2c24c72"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/glass/MainSearchBarTest.kt",
       "bytes": 8975,
       "sha256": "d4c38f94343f0c8fcc91c97df9801dbeae19c91e0811df885db43202f3f4b4d8"
@@ -4978,6 +4988,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/ScheduleImportHomeTest.kt",
       "bytes": 9040,
       "sha256": "7ef9717f72036210b6c309e89ea02ec8739aff0eef2652efa973bb75f6256333"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/school/GuestSchoolTest.kt",
+      "bytes": 2248,
+      "sha256": "1f68594478bf69ff9263bbc7670d3290c598d06cf843b0a3284f3f38f2c111c3"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/square/MyPostsPhaseTest.kt",

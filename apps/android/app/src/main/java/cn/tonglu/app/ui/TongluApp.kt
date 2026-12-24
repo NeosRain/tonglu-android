@@ -259,6 +259,10 @@ import cn.tonglu.app.ui.books.BooksHome
 import cn.tonglu.app.ui.books.BooksHost
 import cn.tonglu.app.ui.books.LocalBooksAccess
 import cn.tonglu.app.ui.glass.MainTopBarHeight
+import cn.tonglu.app.ui.glass.MainPageMaxWidth
+import cn.tonglu.app.ui.glass.MainPageWidthScope
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import cn.tonglu.app.ui.glass.MainSearchBar
 import cn.tonglu.app.ui.glass.MainSearchMode
 import cn.tonglu.app.ui.glass.SearchScopeButton
@@ -1281,19 +1285,21 @@ private fun TongluAppContent(
                     userScrollEnabled = !communityInDetail && !editingHomeWidgets && !homeWidgetShopOpen,
                     beyondViewportPageCount = BEYOND_PAGES, key = { mainPageKey(tabs[it]) }) { page ->
                 // 页内给侧栏让位，Pager 的视口仍铺到边缘，翻页时内容可以经过侧栏背后。
-                Box(Modifier.fillMaxSize().graphicsLayer().padding(start = if (useGlassNav) railSpace else 0.dp),
-                    contentAlignment = Alignment.TopCenter) {
                 val tab = tabs[page]
+                val pageMaxWidth = if (tab == MainTab.Home) windowWidth else MainPageMaxWidth
+                MainPageWidthScope(Modifier.fillMaxSize().graphicsLayer().padding(start = if (useGlassNav) railSpace else 0.dp),
+                    contentMax = pageMaxWidth) {
                 val glassHeader = liquidTabsEnabled
                 // 状态栏随当前页移动，不能在翻页中途按选中索引突然切色。
                 if (!glassHeader) {
                     val fill = mainStatusFill(tab, ThemeCanvas.wallpaperActive, AppColors.SurfaceOpaque)
                     Spacer(Modifier.fillMaxWidth().height(statusBarTop).mainHeaderFade().background(fill))
                 }
-                Box(Modifier.widthIn(max = if (tab == MainTab.Home) windowWidth else 960.dp).fillMaxSize()
+                Box(Modifier.widthIn(max = pageMaxWidth).fillMaxSize()
                     .then(if (glassHeader) Modifier else Modifier
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                        .clipToBounds())) {
+                        // 顶栏会铺到限宽内容之外，这里只裁上下。
+                        .drawWithContent { clipRect(left = -size.width, right = size.width * 2) { this@drawWithContent.drawContent() } })) {
                 CompositionLocalProvider(LocalMainTopBarScroll provides topBarScroll[page].takeIf { darkGlassNav }) {
                 when (tab) {
                     MainTab.Home -> Box(Modifier.fillMaxSize()) {

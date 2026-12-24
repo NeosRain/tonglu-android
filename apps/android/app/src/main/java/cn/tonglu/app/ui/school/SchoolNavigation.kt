@@ -12,8 +12,12 @@ import cn.tonglu.app.data.LocalSession
 import cn.tonglu.app.data.community.communityErrorMessage
 import cn.tonglu.app.data.school.*
 import cn.tonglu.app.data.community.communityResult
+import com.google.gson.Gson
 
 internal val LocalSchoolNavigation = staticCompositionLocalOf<SchoolNavigation?> { null }
+
+private const val GUEST_OWNER = "@local"
+private const val GUEST_SCHOOL = "guest_school"
 
 internal class SchoolNavigation(
     private val preferences: SharedPreferences, private val owner: String, val login: () -> Unit = {},
@@ -40,7 +44,10 @@ internal class SchoolNavigation(
         private set
     var recent by mutableStateOf(preferences.getString("$owner:recent", null)?.lines().orEmpty())
         private set
-    var viewed by mutableStateOf<SchoolInfo?>(null)
+    private val guest = owner == GUEST_OWNER
+
+    // 没登录就没有账号上的本校，选的学校记在本机；登录后逛别校只在这次打开时有效。
+    var viewed by mutableStateOf(if (guest) savedGuestSchool() else null)
         private set
     var sheetOpen by mutableStateOf(false)
     var changeOpen by mutableStateOf(false)
@@ -48,7 +55,11 @@ internal class SchoolNavigation(
     /** 已经确认账号没选过学校；还在查询时为 false。 */
     val needsSchool: Boolean get() = assignmentReady && assignment.school == null
     val school: SchoolInfo? get() = activeSchool(assignment.school, viewed)
-    val postRestriction: String? get() = schoolPostRestriction(assignment.school?.id, viewed?.id)
+    val postRestriction: String? get() = if (guest) null else schoolPostRestriction(assignment.school?.id, viewed?.id)
+
+    private fun savedGuestSchool(): SchoolInfo? = preferences.getString(GUEST_SCHOOL, null)?.let {
+        runCatching { Gson().fromJson(it, SchoolInfo::class.java) }.getOrNull()
+    }
 
     fun access(feature: SchoolFeature): SchoolFeatureAvailability =
         if (school == null && !assignmentReady) SchoolFeatureAvailability.WAITING
@@ -74,6 +85,7 @@ internal class SchoolNavigation(
             return
         }
         viewed = school
+        if (guest) preferences.edit().putString(GUEST_SCHOOL, Gson().toJson(school)).apply()
         recent = rememberSchoolVisit(recent, school.id)
         preferences.edit().putString("$owner:recent", recent.joinToString("\n")).apply()
     }
@@ -87,7 +99,7 @@ internal fun rememberSchoolNavigation(
 ): SchoolNavigation {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("tonglu_school", Context.MODE_PRIVATE) }
-    val owner = session?.let { it.userId.ifBlank { it.username } } ?: "@local"
+    val owner = session?.let { it.userId.ifBlank { it.username } } ?: GUEST_OWNER
     val sessionId = session?.sessionId
     val schools = remember(prefs, owner, sessionId) { SchoolNavigation(prefs, owner, viewModel::openLogin) }
     LaunchedEffect(schools, ready, identity, schools.refresh) {

@@ -31,6 +31,7 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.filledSearchFieldColors
 import cn.tonglu.app.ui.glass.BindMainTopBarScroll
 import cn.tonglu.app.ui.glass.TopEdgeContentLayout
+import cn.tonglu.app.ui.glass.mainHeaderFullWidth
 import cn.tonglu.app.ui.glass.topBarScrollPx
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
@@ -244,7 +245,8 @@ internal fun CommunityFeedLayout(
     underlap: Boolean = true,
 ) {
     TopEdgeContentLayout(underlap, header = {
-        Column(Modifier.fillMaxWidth().then(headerModifier).padding(top = topInset)) {
+        Column(Modifier.mainHeaderFullWidth().fillMaxWidth().then(headerModifier).padding(top = topInset),
+            horizontalAlignment = Alignment.CenterHorizontally) {
             header()
         }
     }, content = content)

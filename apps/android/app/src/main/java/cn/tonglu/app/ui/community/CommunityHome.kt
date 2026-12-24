@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import cn.tonglu.app.ui.glass.mainHeaderContentWidth
 import cn.tonglu.app.ui.mainHeaderFade
 import cn.tonglu.app.ui.fabVisible
 import androidx.compose.ui.geometry.Offset
@@ -148,7 +149,9 @@ internal fun CommunityHome(
     val api = viewModel.apiOrNull()
     val schools = LocalSchoolNavigation.current
     val schoolId = schools?.school?.id
-    var range by rememberSaveable(schoolId) { mutableStateOf(defaultCommunityScope(schoolId)) }
+    var savedRange by rememberSaveable(schoolId) { mutableStateOf(defaultCommunityScope(schoolId)) }
+    // 恢复出来的「本校」可能已经没有学校可对应，这时只能看全省。
+    val range = if (schoolId == null) CommunityScope.PROVINCE else savedRange
     val scopeQuery = range.query.takeIf { schools?.assignmentReady == true }
     val postRestriction = schools?.postRestriction
     val loadScopedFeed: CommunityFeedPageLoader = { sort, cursor, page ->
@@ -221,7 +224,7 @@ internal fun CommunityHome(
     val header: @Composable () -> Unit = {
         CommunityChannelHeader(
             search, onSearchChange, closeSearch, tab, selectTab, openSearch, openHot,
-            range, schoolId != null, onScope = { range = it },
+            range, schoolId != null, onScope = { savedRange = it },
             banner = headlineBanner.takeIf { showBannerBelowSearch(tab, search, heightDp) },
             bannerCollapse = { bannerCollapse },
             backdrop = backdrop, topInset = topInset,
@@ -358,7 +361,7 @@ internal fun CommunityChannelHeader(
     val hidden = cn.tonglu.app.ui.glass.LocalBarHiddenFraction.current
     // 轮播随上滑收起，范围和频道仍可操作。
     Column(
-        Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+        Modifier.mainHeaderContentWidth().fillMaxWidth().clipToBounds().layout { measurable, constraints ->
             val p = measurable.measure(constraints)
             val f = if (search.isEmpty()) maxOf(hidden(), bannerCollapse()).coerceIn(0f, 1f) else 0f
             val h = (p.height * (1f - f)).roundToInt()
@@ -367,7 +370,7 @@ internal fun CommunityChannelHeader(
     ) {
         if (banner != null) CommunityBannerFrame(banner)
     }
-    SchoolVisitorBanner(Modifier.padding(horizontal = 12.dp))
+    SchoolVisitorBanner(Modifier.mainHeaderContentWidth().padding(horizontal = 12.dp))
 }
 
 @Composable
