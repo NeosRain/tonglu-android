@@ -20,3 +20,6 @@ internal fun restoreMainTab(saved: String, communityAvailable: Boolean): MainTab
     }
     return if (tab == MainTab.Community && !communityAvailable) MainTab.Home else tab
 }
+
+/** 分页器的页 key。用名字而不是枚举本身：枚举的 hashCode 每次启动都变，进程重建后页内 rememberSaveable 会对不上（issue #148）。 */
+internal fun mainPageKey(tab: MainTab): String = tab.name

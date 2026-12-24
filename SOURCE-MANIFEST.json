@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "afb00a8f5d80333be982a78b560fae7370cb3a28",
+  "sourceCommit": "a9dedde66a7c01b5e9ec4a99ce8f3e4ef5a984b9",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26761,
-      "sha256": "abe822014a27a4c158a02a24f1de3a65bb6abe010001125d74bee3cd7427e968"
+      "sha256": "66f1a733edb6e7cadcf1954a02b5c2332a3dc92c9de9b0a2d25fde62b335089d"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -2571,8 +2571,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/nav/MainTab.kt",
-      "bytes": 1007,
-      "sha256": "abb7c881a05fcb82c10845586381a108ec5479b5fa3bcabdf42342bb6ae6ec32"
+      "bytes": 1242,
+      "sha256": "5d958f7221b87b958b91ed3a39ea241caec11a8ec3e8de162dcc9cceb2d374f1"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/nav/PagerSettle.kt",
@@ -3131,8 +3131,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TongluApp.kt",
-      "bytes": 150121,
-      "sha256": "a2314dc5501c93cf675e5335a9c223df25bbde27e127bc15db4ff6b046a92ff5"
+      "bytes": 150175,
+      "sha256": "12fbeed3fc756dc91093b0c0f00ccebd5e12c6b7f2abb13327b16ed76e66943d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/tools/AllToolsScreen.kt",
@@ -4823,6 +4823,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/MediaIssuesTest.kt",
       "bytes": 2974,
       "sha256": "07fd5e36b05f5f23ea2dee62820c54418653428f000e58a3594adced0f5d7162"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/nav/MainPageKeyTest.kt",
+      "bytes": 482,
+      "sha256": "6e1bc378fad3e559141176b24a2d1151f0f6e401f5138dda2b53fd9ec2c80d4b"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/nav/MainTabTest.kt",

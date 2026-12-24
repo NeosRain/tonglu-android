@@ -45,6 +45,7 @@ import cn.tonglu.app.ui.home.HomeScreen
 import cn.tonglu.app.ui.home.homeCommunityHighlights
 import cn.tonglu.app.ui.learning.CourseNotesPicker
 import cn.tonglu.app.ui.nav.MainTab
+import cn.tonglu.app.ui.nav.mainPageKey
 import cn.tonglu.app.ui.nav.restoreMainTab
 import cn.tonglu.app.ui.nav.settleOnRelease
 import cn.tonglu.app.data.SessionStore
@@ -1278,7 +1279,7 @@ private fun TongluAppContent(
                     .settleOnRelease(mainPager)
                     .then(if (useLiquidTabs || useGlassNav) Modifier.layerBackdrop(viewportBackdrop) else Modifier),
                     userScrollEnabled = !communityInDetail && !editingHomeWidgets && !homeWidgetShopOpen,
-                    beyondViewportPageCount = BEYOND_PAGES, key = { tabs[it] }) { page ->
+                    beyondViewportPageCount = BEYOND_PAGES, key = { mainPageKey(tabs[it]) }) { page ->
                 // 页内给侧栏让位，Pager 的视口仍铺到边缘，翻页时内容可以经过侧栏背后。
                 Box(Modifier.fillMaxSize().graphicsLayer().padding(start = if (useGlassNav) railSpace else 0.dp),
                     contentAlignment = Alignment.TopCenter) {
