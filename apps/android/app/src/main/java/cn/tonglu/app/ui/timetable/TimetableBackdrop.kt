@@ -28,7 +28,7 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.courseColor
 import cn.tonglu.app.ui.glass.GlassPanelStyle
-import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
+import cn.tonglu.app.ui.LocalLiquidTabsEnabled
 import cn.tonglu.app.ui.glass.canUseNavigationGlass
 import cn.tonglu.app.ui.theme.ThemeWallpaper
 import com.kyant.backdrop.Backdrop
@@ -73,6 +73,7 @@ internal class TimetablePaint(
     private val themePhoto: Boolean = false,
     private val courseGlass: Color? = null,
     private val dark: Boolean = false,
+    private val headerScrim: Boolean = true,
 ) {
     val grid: Boolean get() = appearance.grid
     val glassTiles: Boolean get() = courseGlass != null
@@ -91,7 +92,7 @@ internal class TimetablePaint(
     }
 
     fun headingInk(original: Color): TimetableLabelInk =
-        labelInk(original, Color.Transparent, scrimAlpha = headerTint.alpha)
+        labelInk(original, Color.Transparent, scrimAlpha = if (headerScrim) headerTint.alpha else 0f)
 
     fun axisInk(original: Color, marker: Color = Color.Transparent, underScrim: Boolean = false): TimetableLabelInk =
         labelInk(original, marker, fading = underScrim, softShadow = true)
@@ -197,9 +198,10 @@ internal fun TimetableBackdrop(
         settings.customArgb?.let { Color(it) } ?: timetableShades()[settings.shade]
     } else null
     val localPhoto = photo?.takeIf { settings.background == TimetableBackground.Photo }
-    val paint = timetablePaint(settings, themeSurface, solid, localPhoto, mask, courseGlass)
+    val paint = timetablePaint(settings, themeSurface, solid, localPhoto, mask, courseGlass, showHeaderScrim)
     val header = rememberTimetableHeader()
-    val enabled = LocalGlassNavigationEnabled.current
+    // 玻璃取样的是课表自己的背景图，不要求全局壁纸，只看用户开关和系统支持。
+    val enabled = LocalLiquidTabsEnabled.current
     val useGlass = remember(enabled, localPhoto != null) {
         canUseNavigationGlass(enabled, Build.VERSION.SDK_INT, localPhoto != null) { isRuntimeShaderSupported() }
     }
@@ -236,6 +238,7 @@ internal fun timetablePaint(
     localPhoto: TimetablePhoto? = null,
     mask: Color = Color.Transparent,
     courseGlass: Color? = null,
+    showHeaderScrim: Boolean = true,
 ): TimetablePaint {
     val dark = AppTheme.darkState
     val canvas = AppColors.CanvasOpaque
@@ -263,6 +266,7 @@ internal fun timetablePaint(
         themePhoto = themePhoto,
         courseGlass = courseGlass,
         dark = dark,
+        headerScrim = showHeaderScrim,
     )
 
 }

@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "92056d0529809bbc494ef3d885e1ca3972b02315",
+  "sourceCommit": "3cd852b49daef4c85a7e54bca6a83eb77be7ca94",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26760,
-      "sha256": "bc5b581d92b6d308c598662d2c57ccc1661d7d1abdd50aa4bd12c5340a512b4b"
+      "sha256": "62fdecf3512ed07484357bd9a8c32f0b670867985b06fc2ec61f3ea78ff294f6"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -3056,8 +3056,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableBackdrop.kt",
-      "bytes": 13467,
-      "sha256": "cd966fcf9cf2901fe86f36d677ff2573c8a587c192c40e7dd67588108f93271e"
+      "bytes": 13731,
+      "sha256": "c82fd74fa3e2ffa6a9baa42950b6a4988d9d7996b5694a04709f966b5ba2926b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableGlass.kt",
@@ -4431,8 +4431,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/EmptyTimetableGlassTest.kt",
-      "bytes": 5972,
-      "sha256": "7a794296503ac43270dd2f0cb4c2e61cb76ae14102978edf4c9b2554610b4969"
+      "bytes": 7270,
+      "sha256": "fbe9ec01028fe5340d727b6dd03a9b08961737bdfc357532ac22327eb7f0421f"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/english/contextword/ContextWordRulesTest.kt",

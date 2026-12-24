@@ -3,6 +3,7 @@ package cn.tonglu.app.ui
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableLongStateOf
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -77,10 +78,10 @@ class EmptyTimetableGlassTest {
         val photo = photo()
         compose.setContent {
             val settings = TimetableAppearance(background = TimetableBackground.Photo)
-            CompositionLocalProvider(LocalGlassNavigationEnabled provides true) {
+            CompositionLocalProvider(LocalLiquidTabsEnabled provides true) {
                 TimetableBackdrop(settings, null, AppColors.Surface) { assertNull(LocalTimetableGlass.current) }
             }
-            CompositionLocalProvider(LocalGlassNavigationEnabled provides false) {
+            CompositionLocalProvider(LocalLiquidTabsEnabled provides false) {
                 TimetableBackdrop(settings, photo, AppColors.Surface) { assertNull(LocalTimetableGlass.current) }
             }
         }
@@ -89,13 +90,34 @@ class EmptyTimetableGlassTest {
         assertTrue(canUseNavigationGlass(true, 33, true) { true })
     }
 
+    @Test fun 只设课表背景没设全局壁纸也用玻璃() {
+        // 场景：只给课表设了背景图，没设全局壁纸，空课表卡片仍是液态玻璃（empty-timetable-glass，beta.7 模拟器走查发现）
+        val photo = photo()
+        compose.setContent {
+            CompositionLocalProvider(LocalGlassNavigationEnabled provides false, LocalLiquidTabsEnabled provides true) {
+                TimetableBackdrop(TimetableAppearance(background = TimetableBackground.Photo), photo, AppColors.Surface) {
+                    assertNotNull(LocalTimetableGlass.current)
+                }
+            }
+        }
+    }
+
+    @Test fun 没有横带时深色背景上的标题用白字() {
+        // 场景：浅色主题、空课表、深色背景图，没有浅色横带垫底，「成绩」用白字（empty-timetable-glass，beta.7 模拟器走查发现）
+        fun ink(scrim: Boolean) = TimetablePaint(TimetableAppearance(background = TimetableBackground.Photo),
+            background = Color(0xFF402050), headerSurface = Color.White, headerScrim = scrim)
+            .headingInk(Color(0xFF18211B)).color
+        assertEquals(Color.White, ink(scrim = false))
+        assertEquals(Color.Black, ink(scrim = true))
+    }
+
     @Test fun 玻璃面板上的按钮可用() {
         // 场景：照片背景下依次点击三个入口和更多菜单，触发对应操作（empty-timetable-glass）
         val starts = mutableListOf<TimetableStart>()
         var periods = false
         val photo = photo()
         compose.setContent {
-            CompositionLocalProvider(LocalGlassNavigationEnabled provides true) {
+            CompositionLocalProvider(LocalLiquidTabsEnabled provides true) {
                 CompactTimetableFrame(TimetableAppearance(background = TimetableBackground.Photo), photo,
                     "课表", 1, 1, null, showWeeks = false, actions = {
                         TimetableActions(onSetTermStart = {}, onEditPeriods = { periods = true }, compact = true)
