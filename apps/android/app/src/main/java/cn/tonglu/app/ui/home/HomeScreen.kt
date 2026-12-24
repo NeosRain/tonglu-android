@@ -381,6 +381,7 @@ internal fun HomeScreen(
             scoreDemo = scheduleState.scoreSource == "demo",
             onAppearance = onTimetableAppearance,
             scoreStatus = scoreAccess?.label,
+            epochDay = epochDay,
             emptyPanel = { TimetableEmptyPanel(school.timetableEmptyGuide(), startTimetable) },
         )
     }

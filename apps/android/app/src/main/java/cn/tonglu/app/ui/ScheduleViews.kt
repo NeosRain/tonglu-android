@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import cn.tonglu.app.ui.components.BackButton
+import cn.tonglu.app.ui.glass.GlassActionPanel
 import cn.tonglu.app.ui.timetable.*
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -250,7 +251,21 @@ internal fun periodLabel(course: CourseDto): String = "${course.startPeriod}-${c
 /* ------------------------------- 周课表（可伸缩） ------------------------------- */
 
 @Composable
-private fun TimetableActions(
+private fun TimetablePill(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val glass = LocalTimetableGlass.current
+    val shape = RoundedCornerShape(19.dp)
+    val size = modifier.height(38.dp)
+    if (glass == null) {
+        Box(size.background(AppColors.ChipIdle, shape), contentAlignment = Alignment.Center) { content() }
+    } else {
+        GlassActionPanel(glass.backdrop, style = glass.style, shape = shape) {
+            Box(size, contentAlignment = Alignment.Center) { content() }
+        }
+    }
+}
+
+@Composable
+internal fun TimetableActions(
     onSetTermStart: () -> Unit,
     onEditPeriods: () -> Unit,
     onAdd: (() -> Unit)? = null,
@@ -258,11 +273,18 @@ private fun TimetableActions(
     onManage: (() -> Unit)? = null,
     onExpand: (() -> Unit)? = null,
     onAppearance: (() -> Unit)? = null,
+    compact: Boolean = false,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.Outlined.MoreHoriz, "课表设置与操作", tint = timetableHeadingInk(SvMuted).color)
+            if (compact) {
+                TimetablePill(Modifier.width(38.dp)) {
+                    Icon(Icons.Outlined.MoreHoriz, "课表设置与操作", tint = AppColors.TextPrimary)
+                }
+            } else {
+                Icon(Icons.Outlined.MoreHoriz, "课表设置与操作", tint = timetableHeadingInk(SvMuted).color)
+            }
         }
         if (expanded) {
             val offset = with(LocalDensity.current) { 52.dp.roundToPx() }
@@ -335,10 +357,13 @@ internal fun WeekChips(selected: Int, currentWeek: Int?, onSelect: ((Int) -> Uni
 }
 
 @Composable
-internal fun TimetableCardHeading(weekLabel: String, actions: @Composable () -> Unit) {
+internal fun TimetableCardHeading(heading: CompactHeading, actions: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().timetableHeadingEnd().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) {
-            TimetableLabel(weekLabel, timetableHeadingInk(SvInk), style = MaterialTheme.typography.bodyMedium)
+            TimetablePill {
+                Text(heading.title, modifier = Modifier.padding(horizontal = 12.dp), color = AppColors.TextPrimary,
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         actions()
     }
@@ -364,9 +389,11 @@ internal fun CompactTimetableFrame(
     modifier: Modifier = Modifier,
     onSizeChanged: (IntSize) -> Unit = {},
     showWeeks: Boolean = true,
+    epochDay: Long = ScheduleText.todayEpochDay(),
     actions: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val heading = remember(showWeeks, weekLabel, epochDay) { compactHeading(showWeeks, weekLabel, epochDay) }
     MiuixCard(
         modifier = modifier.clip(RoundedCornerShape(22.dp)),
         cornerRadius = 22.dp,
@@ -376,9 +403,10 @@ internal fun CompactTimetableFrame(
         TimetableBackdrop(
             settings.forSurface(homeCard = true), photo, AppColors.Surface,
             Modifier.fillMaxWidth().onSizeChanged(onSizeChanged), courseGlass = AppColors.CourseGlass,
+            showHeaderScrim = heading.showScrim,
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp)) {
-                TimetableCardHeading(weekLabel) {
+                TimetableCardHeading(heading) {
                     backToWeek(selectedWeek, currentWeek, onWeekChange)?.takeIf { showWeeks }?.let { select ->
                         TextButton(onClick = select) {
                             TimetableLabel("回到本周", timetableHeadingInk(AppColors.AccentInk),
@@ -436,6 +464,7 @@ internal fun TimetableCard(
     scoreDemo: Boolean = false,
     onAppearance: (() -> Unit)? = null,
     scoreStatus: String? = null,
+    epochDay: Long = ScheduleText.todayEpochDay(),
     /** 一门课都没有时，用它代替课表网格、周次和把手。 */
     emptyPanel: @Composable () -> Unit,
 ) {
@@ -471,7 +500,8 @@ internal fun TimetableCard(
         settings = appearance?.settings ?: TimetableAppearance(),
         photo = appearance?.photo,
         showWeeks = !empty,
-        weekLabel = if (empty) "课表" else weekLabel,
+        weekLabel = weekLabel,
+        epochDay = epochDay,
         selectedWeek = weekFilter,
         currentWeek = currentWeek,
         onWeekChange = onWeekChange,
@@ -500,6 +530,7 @@ internal fun TimetableCard(
                 onSetTermStart = onSetTermStart, onEditPeriods = onEditPeriods,
                 onAdd = onAdd, onImport = onImport, onExpand = expand,
                 onAppearance = onAppearance,
+                compact = true,
             )
         },
     ) {

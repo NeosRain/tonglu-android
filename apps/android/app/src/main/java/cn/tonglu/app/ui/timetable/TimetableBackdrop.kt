@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.timetable
 
+import android.os.Build
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -25,8 +27,24 @@ import cn.tonglu.app.data.theme.TimetableTextColor
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AppTheme
 import cn.tonglu.app.ui.courseColor
+import cn.tonglu.app.ui.glass.GlassPanelStyle
+import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
+import cn.tonglu.app.ui.glass.canUseNavigationGlass
 import cn.tonglu.app.ui.theme.ThemeWallpaper
+import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.shader.isRuntimeShaderSupported
 import kotlin.math.pow
+
+internal data class TimetableGlass(val backdrop: Backdrop, val style: GlassPanelStyle)
+internal val LocalTimetableGlass = staticCompositionLocalOf<TimetableGlass?> { null }
+
+internal fun emptyGlassAlpha(luminance: Float, dark: Boolean): Float {
+    val range = if (dark) .4f else .3f
+    val fraction = ((luminance - .1f) / range).coerceIn(0f, 1f)
+    return if (dark) .40f + .26f * fraction else .58f - .22f * fraction
+}
 
 internal val LocalTimetablePaint = staticCompositionLocalOf<TimetablePaint?> { null }
 
@@ -169,6 +187,7 @@ internal fun TimetableBackdrop(
     themeSurface: Color,
     modifier: Modifier = Modifier,
     courseGlass: Color? = null,
+    showHeaderScrim: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val canvas = AppColors.CanvasOpaque
@@ -180,17 +199,31 @@ internal fun TimetableBackdrop(
     val localPhoto = photo?.takeIf { settings.background == TimetableBackground.Photo }
     val paint = timetablePaint(settings, themeSurface, solid, localPhoto, mask, courseGlass)
     val header = rememberTimetableHeader()
+    val enabled = LocalGlassNavigationEnabled.current
+    val useGlass = remember(enabled, localPhoto != null) {
+        canUseNavigationGlass(enabled, Build.VERSION.SDK_INT, localPhoto != null) { isRuntimeShaderSupported() }
+    }
+    val layer = if (useGlass) rememberLayerBackdrop() else null
+    val glass = if (layer != null && localPhoto != null) {
+        TimetableGlass(layer, GlassPanelStyle(surfaceAlpha = emptyGlassAlpha(localPhoto.luminance, AppTheme.darkState)))
+    } else null
     Box(modifier.timetableHeaderRoot(header)) {
         if (solid != null || localPhoto != null || dim > 0f) {
-            Box(Modifier.matchParentSize().background(solid ?: if (localPhoto != null) canvas else Color.Transparent)) {
+            // 只记录背景兄弟层，包含照片模糊和压暗，不包含横带和玻璃自身。
+            val source = if (layer != null) Modifier.layerBackdrop(layer) else Modifier
+            Box(Modifier.matchParentSize().then(source).background(solid ?: if (localPhoto != null) canvas else Color.Transparent)) {
                 if (localPhoto != null) {
                     Image(localPhoto.image, null, Modifier.fillMaxSize().blur(settings.blur.dp), contentScale = ContentScale.Crop)
                 }
                 if (dim > 0f) Box(Modifier.matchParentSize().background(mask))
             }
         }
-        Box(Modifier.matchParentSize().drawTimetableHeader(header, paint.headerTint))
-        CompositionLocalProvider(LocalTimetablePaint provides paint, LocalTimetableHeader provides header) { content() }
+        if (showHeaderScrim) Box(Modifier.matchParentSize().drawTimetableHeader(header, paint.headerTint))
+        CompositionLocalProvider(
+            LocalTimetablePaint provides paint,
+            LocalTimetableHeader provides header,
+            LocalTimetableGlass provides glass,
+        ) { content() }
     }
 }
 

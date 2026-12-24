@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "09064c7c56fbe37a63da78af7b2da5d08789ba7f",
+  "sourceCommit": "92056d0529809bbc494ef3d885e1ca3972b02315",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26760,
-      "sha256": "37df8a4eea75c134a9bf5ab82643961a5ba58590767671d680aad7e3c0549d8c"
+      "sha256": "bc5b581d92b6d308c598662d2c57ccc1661d7d1abdd50aa4bd12c5340a512b4b"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -2161,8 +2161,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeCards.kt",
-      "bytes": 4340,
-      "sha256": "a6b8d6b64911e90273e5853419e1840351b4ab4f255cf857f9eea28d7ab9cc7d"
+      "bytes": 5328,
+      "sha256": "6de7308493be9fb3367a995b70e31223ef59b050c116dda40c8b145ec238a193"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeCommunityHighlights.kt",
@@ -2181,8 +2181,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeScreen.kt",
-      "bytes": 34159,
-      "sha256": "4be8a46a1953c244d09fecccce865a8960b40ecabf96a2d801197ad831638563"
+      "bytes": 34193,
+      "sha256": "d2fa45e0873e6da010d7b16cd76e43ff7f512c15f18956c90dc92acedd445e73"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/home/HomeWidgetDrop.kt",
@@ -2826,8 +2826,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ScheduleViews.kt",
-      "bytes": 58452,
-      "sha256": "1f65acac9a4212f2026169c347d457dec293449c3f1aae8326835674523597e6"
+      "bytes": 59811,
+      "sha256": "29c1d25ed6c20a55fdfa31e7b0374e70de1e100ede6320ffae97395e64a4e034"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/school/SchoolNavigation.kt",
@@ -3056,8 +3056,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableBackdrop.kt",
-      "bytes": 11746,
-      "sha256": "b784cce74b3dc51837ad9a28218956f9872f8af4ef646315ff04a47167268497"
+      "bytes": 13467,
+      "sha256": "cd966fcf9cf2901fe86f36d677ff2573c8a587c192c40e7dd67588108f93271e"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableGlass.kt",
@@ -3071,8 +3071,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableHeader.kt",
-      "bytes": 5269,
-      "sha256": "4da497a44c7643ac74454c7304e208a386ab05fb0414948c8adba68437c0bfad"
+      "bytes": 6477,
+      "sha256": "4b76b6ef08a42f038795cecde1f72172df0eac757d01433e6fac9ca9cb1a0511"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetablePhotoCrop.kt",
@@ -4428,6 +4428,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/EmailLoginLayoutTest.kt",
       "bytes": 3474,
       "sha256": "08297b7ef96e7b2bd5475ae83906e66f5101dc6a12ba3460104aa4d094db4e50"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/EmptyTimetableGlassTest.kt",
+      "bytes": 5972,
+      "sha256": "7a794296503ac43270dd2f0cb4c2e61cb76ae14102978edf4c9b2554610b4969"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/english/contextword/ContextWordRulesTest.kt",

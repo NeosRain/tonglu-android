@@ -19,6 +19,10 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +30,26 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import cn.tonglu.app.data.ScheduleText
+import java.util.Calendar
+import java.util.TimeZone
+import java.util.concurrent.TimeUnit
+
+internal data class CompactHeading(val title: AnnotatedString, val showScrim: Boolean)
+
+internal fun compactHeading(showWeeks: Boolean, weekLabel: String, epochDay: Long): CompactHeading {
+    if (showWeeks) return CompactHeading(AnnotatedString(weekLabel), showScrim = true)
+    // 首页的 epochDay 已包含本地偏移，按 UTC 还原年月日，避免重复应用时区。
+    val day = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        timeInMillis = TimeUnit.DAYS.toMillis(epochDay)
+    }
+    val weekday = (day.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1
+    val title = buildAnnotatedString {
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(ScheduleText.shortWeekday(weekday)) }
+        append(" ${day.get(Calendar.MONTH) + 1}月${day.get(Calendar.DAY_OF_MONTH)}日")
+    }
+    return CompactHeading(title, showScrim = false)
+}
 
 internal const val timetableHeaderScrimAlpha = .72f
 internal val LocalTimetableHeader = staticCompositionLocalOf<TimetableHeader?> { null }
