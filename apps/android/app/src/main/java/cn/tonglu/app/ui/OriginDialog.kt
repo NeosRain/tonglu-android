@@ -8,6 +8,7 @@ import android.graphics.drawable.ColorDrawable
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.Window
 import android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND
+import android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.findViewTreeOnBackPressedDispatcherOwner
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -278,6 +279,8 @@ private fun OriginAlertButtons(content: @Composable () -> Unit) {
 
 @Suppress("DEPRECATION")
 private fun Window.clearSystemBarColors() {
+    // 缺这个标志时透明色不生效，系统会把状态栏画成黑色（issue #149）。
+    addFlags(FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
     statusBarColor = android.graphics.Color.TRANSPARENT
     navigationBarColor = android.graphics.Color.TRANSPARENT
     if (Build.VERSION.SDK_INT >= 29) {

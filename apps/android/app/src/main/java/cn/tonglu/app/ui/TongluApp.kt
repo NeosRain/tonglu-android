@@ -520,10 +520,9 @@ private fun TongluAppContent(
     val tabs = MainTab.entries
     // 登录页会拆掉主界面子树，从 ViewModel 恢复上次停留的标签。
     var selectedDestination by rememberSaveable { mutableStateOf(state.lastMainTab) }
-    val mainPager = androidx.compose.runtime.key(tabs) {
-        val destination = restoreMainTab(selectedDestination, communityAvailable = true)
-        rememberPagerState(initialPage = tabs.indexOf(destination), pageCount = { tabs.size })
-    }
+    // 标签页固定，不要包 key(tabs)：枚举列表的哈希每次启动都变，进程重建后页内 rememberSaveable 全部对不上（issue #148）。
+    val startTab = restoreMainTab(selectedDestination, communityAvailable = true)
+    val mainPager = rememberPagerState(initialPage = tabs.indexOf(startTab), pageCount = { tabs.size })
     val selectedTab = mainPager.currentPage
     val currentTab = tabs[selectedTab]
     var communityLayerVisible by remember { mutableStateOf(false) }
@@ -1275,7 +1274,6 @@ private fun TongluAppContent(
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                 verticalArrangement = Arrangement.Top,
             ) {
-                androidx.compose.runtime.key(tabs) {
                 HorizontalPager(state = mainPager, modifier = Modifier.weight(1f).fillMaxWidth()
                     .settleOnRelease(mainPager)
                     .then(if (useLiquidTabs || useGlassNav) Modifier.layerBackdrop(viewportBackdrop) else Modifier),
@@ -1460,7 +1458,6 @@ private fun TongluAppContent(
                         topInset = if (glassHeader) statusBarTop else 0.dp,
                         backdrop = profileBackdrop.takeIf { glassHeader },
                     )
-                }
                 }
                 }
                 }
