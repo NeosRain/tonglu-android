@@ -19,11 +19,11 @@ internal enum class PublishBlock(val title: String, val text: String, val action
 }
 
 /**
- * 没认证只能看、不能发（issue #137）。真正的限制在服务端，这里只是提前说明，
+ * 服务器要求认证时，没认证只能看、不能发（issue #137）。真正的限制在服务端，这里只是提前说明，
  * 免得写完一大段才被拒绝。认证状态还没查到时放行，由服务端判断。
  */
 internal fun publishBlock(session: LocalSession?, identity: CampusIdentityDto?): PublishBlock? = when {
-    session == null || identity == null || identity.studentVerified -> null
+    session == null || identity == null || !identity.publishRequiresVerification || identity.studentVerified -> null
     session.role == "ADMIN" || session.staffRole != null -> null
     identity.applications.any { it.status == "PENDING" } -> PublishBlock.Pending
     else -> PublishBlock.Unverified

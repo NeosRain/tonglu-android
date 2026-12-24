@@ -62,19 +62,6 @@ internal data class PreviewMessage(
     val replyTo: String? = null,
 )
 
-/** 频道过滤 chips（对齐 Telegram 列表页的过滤条）。**不带计数** —— 计数依赖服务端聚合。 */
-internal enum class ChannelFilter(val label: String) {
-    ALL("全部"),
-    ANNOUNCEMENT("公告"),
-    DISCUSSION("讨论"),
-    ACTIVITY("活动"),
-    EXTERNAL("外链"),
-}
-
-/** 按过滤项筛频道；[ChannelFilter.ALL] 不过滤。 */
-internal fun filterChannels(channels: List<PreviewChannel>, filter: ChannelFilter): List<PreviewChannel> =
-    if (filter == ChannelFilter.ALL) channels else channels.filter { it.kind.name == filter.name }
-
 internal object ClubChannelPreview {
 
     /** 列表与卡片上的示例标签。三处打标都用它，避免各写各的。 */

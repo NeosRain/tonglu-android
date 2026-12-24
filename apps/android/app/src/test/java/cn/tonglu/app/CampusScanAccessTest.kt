@@ -79,4 +79,27 @@ class CampusScanAccessTest {
         assertTrue(guest.downloadedIds().isEmpty())
         assertTrue(guest.practice.attempts().isEmpty())
     }
+
+    @Test fun 换学校后移除旧学校题库并保留自己的内容() = runBlocking {
+        // 场景：在甲校下载过题库、导入过自己的课、发布过题库，换到乙校，只移除从甲校下载的；收藏和作答保留
+        val store = CourseBankStore(app, "switcher")
+        val bank = CourseBank(emptyList(), listOf(CourseQuestion("q", "judge", "判断", judge = true)))
+        fun save(id: String, mine: Boolean) = store.saveDownload(SavedBank(CourseBankInfo(id, "数学", id, null, 1, 1,
+            mapOf("judge" to 1), "hash", 0, 0, null, mine, false), bank))
+        store.keepSchool("甲")
+        save("downloaded", mine = false)
+        save("published", mine = true)
+        store.saveLocal("自己导入", bank)
+        store.saveFavorites("downloaded", setOf("q"))
+        store.practice.recordExam(listOf(QuestionAttempt(id = "s1", correct = false, materialId = "downloaded",
+            questionKey = "downloaded:q", mode = "course")))
+
+        store.keepSchool("甲")
+        assertTrue("downloaded" in store.downloadedIds())
+
+        store.keepSchool("乙")
+        assertEquals(setOf("published", "自己导入"), store.downloads().map { it.info.title }.toSet())
+        assertEquals(setOf("q"), store.favorites("downloaded"))
+        assertEquals(setOf("s1"), store.practice.existingIds())
+    }
 }

@@ -377,9 +377,19 @@ internal fun ClassNotesDialog(course: CourseDto, relatedCourses: List<CourseDto>
         onDispose { memoryHandler.value(true); audioPlayer.release(); registration.close() }
     }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val saveOnStop = rememberUpdatedState { stopRecording(); saveDraft(); audioPlayer.pause() }
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) saveOnStop.value() }
+    val saveOnStop = rememberUpdatedState {
+        if (recorder.shouldSaveOnStop()) stopRecording()
+        saveDraft()
+        audioPlayer.pause()
+    }
+    DisposableEffect(lifecycle, recorder) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> saveOnStop.value()
+                Lifecycle.Event.ON_START -> recorder.tick()
+                else -> Unit
+            }
+        }
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }

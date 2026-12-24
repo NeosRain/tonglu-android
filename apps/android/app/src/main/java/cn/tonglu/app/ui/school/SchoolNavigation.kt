@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import cn.tonglu.app.data.coursebank.CampusScan
+import cn.tonglu.app.data.coursebank.CourseBankStore
 import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.CampusIdentityDto
 import cn.tonglu.app.data.LocalSession
@@ -93,7 +94,10 @@ internal fun rememberSchoolNavigation(
         if (!ready) return@LaunchedEffect
         if (sessionId == null) schools.applyAssignment(SchoolAssignment())
         else communityResult { viewModel.communityAuthorized(sessionId) { mySchool(it) } }
-            .onSuccess(schools::applyAssignment)
+            .onSuccess {
+                it.school?.let { home -> CourseBankStore(context, owner).keepSchool(home.id) }
+                schools.applyAssignment(it)
+            }
             .onFailure { schools.assignmentError = communityErrorMessage(it, "无法获取我的学校") }
     }
     return schools

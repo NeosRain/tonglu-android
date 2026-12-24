@@ -125,9 +125,3 @@ object CompetitionVerification {
     const val VERIFIED = "VERIFIED"
     const val UNCONFIRMED = "UNCONFIRMED"
 }
-
-object CompetitionStatus {
-    const val DRAFT = "DRAFT"
-    const val PUBLISHED = "PUBLISHED"
-    const val ARCHIVED = "ARCHIVED"
-}

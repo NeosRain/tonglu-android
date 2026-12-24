@@ -17,15 +17,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.R
 import cn.tonglu.app.data.PostDto
 import cn.tonglu.app.data.community.CommunityPublicStatsDto
-import cn.tonglu.app.data.community.TopicDto
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.ui.glass.AppSurfaceCorner
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.markdownExcerpt
 import cn.tonglu.app.ui.rememberLaunchSource
@@ -150,54 +147,6 @@ private fun CommunityHotRow(post: PostDto, rank: Int, boardName: String?, onOpen
             AsyncImage(model = it, contentDescription = null, contentScale = ContentScale.Crop,
                 modifier = Modifier.size(width = 64.dp, height = 48.dp)
                     .clip(RoundedCornerShape(8.dp)).background(AppColors.ChipIdle))
-        }
-    }
-}
-
-@Composable
-internal fun CommunityTopicList(
-    feed: CommunityList<TopicDto>, recent: CommunityResource<Map<String, Int?>>, state: LazyListState,
-    top: Dp, bottom: Dp, search: String, actions: CommunityActions,
-) {
-    val topics = feed.items.filter { it.name.contains(search, true) || it.description.orEmpty().contains(search, true) }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(), state = state,
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = top + 8.dp, bottom = bottom),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        items(topics, key = { "topic:${it.id}" }) { topic ->
-            val origin = rememberLaunchSource(topic.id, AppSurfaceCorner, AppColors.Surface)
-            Row(
-                Modifier.fillMaxWidth().launchOrigin(origin).clip(RoundedCornerShape(AppSurfaceCorner))
-                    .background(AppColors.Surface).clickable(role = Role.Button) {
-                        origin.launch { actions.navigate(CommunityDestination.Topic(topic.id)) }
-                    }.padding(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(AppColors.ChipIdle),
-                    contentAlignment = Alignment.Center) {
-                    Text(topic.name.take(1), color = AppColors.AccentInk, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                    topic.coverUrl?.takeIf { it.startsWith("https://") }?.let {
-                        AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(topic.name, color = AppColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val count = topic.postCount?.let { "$it 帖" } ?: recent.value?.get(topic.id)?.let { "近 7 天 $it 帖" }
-                    if (count != null) Text(count, color = AppColors.TextSecondary, fontSize = 12.sp)
-                }
-            }
-        }
-        // 同 feedRows：空列表时状态行是第一行，不能让它带着列表跳到末尾。
-        item(if (topics.isEmpty()) "status:empty" else "status") {
-            if (search.isNotBlank() && topics.isEmpty() && feed.items.isNotEmpty() && !feed.busy) {
-                CommunityStatus(empty = "当前列表没搜到相关话题")
-            }
-            CommunityListStatus(feed, "暂无话题")
-        }
-        recent.error?.let { error ->
-            item("countsError") { CommunityStatus(error = error) { recent.attempt++ } }
         }
     }
 }

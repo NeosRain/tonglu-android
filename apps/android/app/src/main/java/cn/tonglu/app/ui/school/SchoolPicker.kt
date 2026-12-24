@@ -28,6 +28,7 @@ import cn.tonglu.app.data.AppViewModel
 import cn.tonglu.app.data.community.communityErrorMessage
 import cn.tonglu.app.data.school.*
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.OriginAlertDialog
 import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.OverlayLayerHost
 import cn.tonglu.app.ui.SearchField
@@ -91,12 +92,13 @@ internal fun SchoolOverlays(viewModel: AppViewModel, sessionId: String?, dialog:
     var campusSchool by remember { mutableStateOf<SchoolInfo?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var changing by remember { mutableStateOf<Pair<SchoolInfo, SchoolCampus?>?>(null) }
     fun close() {
         OverlayDismissGuard.arm()
         if (initial) nav.skip()
         nav.changeOpen = false
     }
-    fun choose(school: SchoolInfo, campus: SchoolCampus?) {
+    fun save(school: SchoolInfo, campus: SchoolCampus?) {
         if (sessionId == null) {
             nav.visit(school)
             close()
@@ -107,10 +109,14 @@ internal fun SchoolOverlays(viewModel: AppViewModel, sessionId: String?, dialog:
         scope.launch {
             communityResult {
                 viewModel.communityAuthorized(sessionId) { setMySchool(it, SetSchoolRequest(school.id, campus?.id)) }
-            }.onSuccess { nav.applyAssignment(it); nav.returnHome(); close() }
+            }.onSuccess { nav.applyAssignment(it); nav.returnHome(); nav.refresh++; close() }
                 .onFailure { error = communityErrorMessage(it, "学校没有保存，请重试") }
             busy = false
         }
+    }
+    fun choose(school: SchoolInfo, campus: SchoolCampus?) {
+        val home = assignment.school
+        if (sessionId != null && home != null && home.id != school.id) changing = school to campus else save(school, campus)
     }
     OverlayLayerHost(onClose = ::close, backEnabled = !busy, dialog = dialog) { requestClose ->
         BackHandler(enabled = campusSchool != null) { if (!busy) campusSchool = null }
@@ -143,6 +149,15 @@ internal fun SchoolOverlays(viewModel: AppViewModel, sessionId: String?, dialog:
             }
             if (initial && campusSchool == null) TextButton(onClick = requestClose, enabled = !busy,
                 modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("先随便看看") }
+        }
+        changing?.let { (school, campus) ->
+            OriginAlertDialog(
+                onDismissRequest = { changing = null },
+                title = { Text("换到${school.name}？") },
+                text = { Text("每 30 天只能换一次学校。从旧学校下载的题库会从手机里移除，作答记录和你自己导入的题库会保留。") },
+                confirmButton = { TextButton(onClick = { closeWith { changing = null; save(school, campus) } }) { Text("确定更换") } },
+                dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } },
+            )
         }
     }
 }

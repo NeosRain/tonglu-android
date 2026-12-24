@@ -879,11 +879,3 @@ private fun Tag(label: String) {
         Text(label, color = Muted, fontSize = 10.sp, modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp))
     }
 }
-
-/** 频道类型配色。抽成独立函数是为了浅深两套主题下都能直接读。 */
-private fun kindTint(kind: ChannelKind): Color = when (kind) {
-    ChannelKind.ANNOUNCEMENT -> Color(0xFFD9480F)
-    ChannelKind.DISCUSSION -> Color(0xFF2563EB)
-    ChannelKind.ACTIVITY -> Color(0xFF099268)
-    ChannelKind.EXTERNAL -> Color(0xFF6741D9)
-}

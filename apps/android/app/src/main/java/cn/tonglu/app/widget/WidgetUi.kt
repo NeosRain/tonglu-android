@@ -49,9 +49,6 @@ import cn.tonglu.app.widget.TodayWidgetDeadlines.Item
  *     首页那条倒计时条和桌面这几块，说的是同一件事，颜色不该有两种。
  */
 
-/** 卡片圆角。桌面部件的圆角普遍在 16~28dp，20dp 和图标、对话框都不打架。 */
-internal val WIDGET_CARD_RADIUS = 20.dp
-
 /** 课程色块的圆角。比卡片小一档 —— 两层同样大的圆角套在一起会显得糊。 */
 internal val WIDGET_BLOCK_RADIUS = 12.dp
 

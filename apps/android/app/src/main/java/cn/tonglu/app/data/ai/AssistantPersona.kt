@@ -31,24 +31,3 @@ object AssistantPersona {
         Mood.Complete -> listOf("这份进度，稳稳收下。", "专注结束，给今天的自己点个赞。")
     }
 }
-
-/** One instance per timer session. nowMs must come from a monotonic clock. */
-class CompanionCopyGate {
-    private var lastAt: Long? = null
-    private var lastLine: String? = null
-    private val deliveredRounds = mutableSetOf<Int>()
-
-    fun next(mood: AssistantPersona.Mood, nowMs: Long, round: Int,
-        enabled: Boolean, quiet: Boolean, automatic: Boolean = true): String? {
-        if (!enabled || quiet || mood == AssistantPersona.Mood.Paused) return null
-        if (automatic && (mood != AssistantPersona.Mood.Focus || round in deliveredRounds)) return null
-        val cooldown = if (automatic) 15 * 60_000L else 10_000L
-        if (lastAt?.let { nowMs - it < cooldown } == true) return null
-        val pool = AssistantPersona.lines(mood)
-        val line = pool.firstOrNull { it != lastLine } ?: return null
-        lastAt = nowMs
-        lastLine = line
-        if (automatic) deliveredRounds += round
-        return line
-    }
-}

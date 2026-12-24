@@ -8,7 +8,11 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import cn.tonglu.app.BuildConfig
+import cn.tonglu.app.notify.IslandAdapter
+import cn.tonglu.app.notify.IslandScene
+import cn.tonglu.app.notify.UpdateDownloadService
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +50,21 @@ internal object AppUpdates {
     private var generation = 0
     private var checkJob: Job? = null
     private var restoreJob: Job? = null
+    private var downloadJob: Job? = null
+
+    @Synchronized fun cancelDownload() {
+        val state = mutable.value
+        if (!state.downloading || state.progress == 100) return
+        downloadJob?.cancel()
+        downloadClient.dispatcher.cancelAll()
+        mutable.value = state.copy(downloading = false, error = null)
+    }
+
+    private inline fun Job.publish(change: (UpdateUiState) -> UpdateUiState) = synchronized(AppUpdates) {
+        ensureActive()
+        mutable.value = change(mutable.value)
+    }
+
     fun channel(c: Context): UpdateChannel {
         val preferences = prefs(c)
         val selected = UpdateChannel.saved(preferences.getString("channel", null), BuildConfig.VERSION_NAME)
@@ -122,15 +141,28 @@ internal object AppUpdates {
         }.also { checkJob = it }
     }
 
-    @Synchronized fun download(context: Context, release: UpdateRelease) {
-        if (!allowsInAppUpdates() || mutable.value.downloading) return
+    @Synchronized fun download(context: Context, release: UpdateRelease): Job? {
+        if (!allowsInAppUpdates() || mutable.value.downloading) return null
+        generation++
+        val previousJob = downloadJob
+        val pendingCheck = checkJob
         val c = context.applicationContext
         checkJob?.cancel()
         val pendingRestore = restoreJob
         pendingRestore?.cancel()
         mutable.value = UpdateUiState(release = release, downloading = true, channel = channel(c), transfer = UpdateTransfer.CheckingBase)
-        scope.launch {
+        try {
+            ContextCompat.startForegroundService(c, Intent(c, UpdateDownloadService::class.java))
+        } catch (e: IllegalStateException) {
+            Log.w("AppUpdates", "系统不允许启动更新前台服务，继续下载", e)
+        } catch (e: SecurityException) {
+            Log.w("AppUpdates", "更新前台服务权限不足，继续下载", e)
+        }
+        return scope.launch {
+            val job = coroutineContext.job
             try {
+                previousJob?.join()
+                pendingCheck?.join()
                 pendingRestore?.join()
                 check(isNewerThanInstalled(release)) { "更新版本不高于当前版本，请重新检查" }
                 val hasBase = release.availablePatches.any { it.baseCode == BuildConfig.VERSION_CODE.toLong() }
@@ -156,35 +188,52 @@ internal object AppUpdates {
                 startDownload(c, selected, patch != null && !resumeFull, notice)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (e: Exception) {
-                Log.w("AppUpdates", "下载更新失败", e)
-                mutable.value = mutable.value.copy(downloading = false, ready = false,
-                    error = (e as? UpdateDownloadException)?.userMessage ?: e.message ?: "无法下载更新")
+                job.publish {
+                    Log.w("AppUpdates", "下载更新失败", e)
+                    it.copy(downloading = false, ready = false,
+                        error = (e as? UpdateDownloadException)?.userMessage ?: e.message ?: "无法下载更新")
+                }
             }
-        }
+        }.also { downloadJob = it }
     }
 
     private suspend fun startDownload(c: Context, release: UpdateRelease, isPatch: Boolean, notice: String? = null) {
+        val job = currentCoroutineContext().job
+        job.ensureActive()
         val patch = if (isPatch) requireNotNull(release.patch) else null
         val file = if (isPatch) patchFile(c, release) else updateFile(c, release.versionCode)
         prefs(c).edit().remove("downloadId").putString("downloadRelease", release.toJson())
             .putString("downloadChannel", channel(c).key).putBoolean("downloadIsPatch", isPatch).apply()
-        mutable.value = UpdateUiState(release = release, downloading = true, channel = channel(c),
-            transfer = if (isPatch) UpdateTransfer.Delta else UpdateTransfer.Full,
-            transferBytes = patch?.size ?: release.size, transferNotice = notice)
+        job.publish {
+            UpdateUiState(release = release, downloading = true, channel = channel(c),
+                transfer = if (isPatch) UpdateTransfer.Delta else UpdateTransfer.Full,
+                transferBytes = patch?.size ?: release.size, transferNotice = notice)
+        }
         suspend fun transfer() {
             downloadResumable(downloadClient, patch?.downloadUrls ?: release.downloadUrls, file,
                 patch?.size ?: release.size, userAgent) { bytes ->
-                mutable.value = mutable.value.copy(downloadedBytes = bytes,
-                    progress = (bytes * 100 / (patch?.size ?: release.size)).toInt().coerceIn(0, 100))
+                job.publish {
+                    it.copy(downloadedBytes = bytes,
+                        progress = (bytes * 100 / (patch?.size ?: release.size)).toInt().coerceIn(0, 100))
+                }
             }
+            job.ensureActive()
             completeDownload(c, release, isPatch)
         }
         if (!isPatch) return transfer()
         withPatchFallback(file, { transfer() }) { e ->
+            job.ensureActive()
             Log.w("AppUpdates", "增量更新失败，改为完整更新", e)
             val reason = (e as? UpdateDownloadException)?.userMessage ?: e.message ?: "补丁无法使用"
             startDownload(c, release, false, "增量更新未完成，已自动改为完整更新：$reason")
         }
+    }
+
+    suspend fun installRestored(context: Context, sha: String) {
+        restore(context)
+        restoreJob?.join()
+        val current = state.value
+        if (current.ready && current.release?.sha256 == sha) install(context)
     }
 
     @Synchronized fun restore(context: Context) {
@@ -352,6 +401,13 @@ private fun java.io.InputStream.readBytesLimited(limit: Int): ByteArray {
 /** 系统允许时约每十二小时检查；不唤醒设备，不需要精确闹钟。 */
 class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == UpdateDownloadService.CANCEL) {
+            AppUpdates.cancelDownload()
+            return
+        }
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            context.getSystemService(NotificationManager::class.java).cancel(IslandAdapter.id(IslandScene.AppUpdate))
+        }
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) AppUpdates.schedule(context)
         val pending = goAsync()
         val job = AppUpdates.check(context, notify = true)

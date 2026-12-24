@@ -255,13 +255,6 @@ private fun View.screenPosition(): Offset {
     return Offset(location[0].toFloat(), location[1].toFloat())
 }
 
-internal fun View.mainWindowCenterOnScreen(): Offset {
-    val decor = context.originActivity()?.window?.decorView ?: rootView
-    return if (decor.width > 0 && decor.height > 0) {
-        decor.screenPosition() + Offset(decor.width / 2f, decor.height / 2f)
-    } else Offset.Unspecified
-}
-
 /** 在窗口根部先于 Compose 手势记录 DOWN，子节点仍可用标记元素覆盖来源。 */
 @Composable
 internal fun RecordDialogLaunchTouches(window: Window) {

@@ -76,10 +76,6 @@ class BooksPreviewActivity : ComponentActivity() {
                     CompositionLocalProvider(LocalContentColor provides AppColors.TextPrimary, LocalContext provides previewContext) {
                         ThemeSystemBars()
                         when (page) {
-                            "entry-card" -> BooksPage("社区", ::finish, example = true) {
-                                val count = intent.getIntExtra("count", -1).takeIf { it >= 0 }
-                                BooksEntryCard(count, onClick = {})
-                            }
                             "detail-buyer", "详情-买家" -> BookDetailContent(listing.copy(contact = null), false, emptyList(),
                                 true, stats, example = true, onBack = ::finish)
                             "detail-accepted", "详情-被接受买家" -> BookDetailContent(reservation, false,

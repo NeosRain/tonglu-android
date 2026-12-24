@@ -16,12 +16,19 @@ class PublishGateTest {
         schoolName = "辽东学院", campusEmailDomains = emptyList(), emailAvailable = false, manualAvailable = true,
         email = null, emailAssociated = false, studentVerified = verified, validUntil = null,
         applications = statuses.map { CampusApplicationDto("1", "辽东学院", "CHSI", it, null, null, null, "2026-12-23") },
+        publishRequiresVerification = true,
     )
 
     @Test fun `没认证时先提示去认证`() {
         // 场景：没提交过认证，或上次被拒绝，点发布，应提示去认证（issue #137）
         assertEquals(PublishBlock.Unverified, publishBlock(session, identity(false)))
         assertEquals(PublishBlock.Unverified, publishBlock(session, identity(false, "REJECTED")))
+    }
+
+    @Test fun `服务器不要求认证时没认证也能发布`() {
+        // 场景：服务器没有打开认证开关，没认证或审核中的同学点发布，应直接放行
+        assertNull(publishBlock(session, identity(false).copy(publishRequiresVerification = false)))
+        assertNull(publishBlock(session, identity(false, "PENDING").copy(publishRequiresVerification = false)))
     }
 
     @Test fun `认证审核中时说明在等审核`() {

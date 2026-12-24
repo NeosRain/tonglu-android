@@ -36,7 +36,7 @@ private fun bigIslandArea(scene: IslandScene, spec: IslandSpec, now: Long, accen
         IslandScene.Course, IslandScene.Pomodoro -> spec.chipLeft.substringBefore(' ')
         IslandScene.BookTrade -> shortName(spec.chipLeft.substringBeforeLast(' '))
         IslandScene.Recording -> "录音"
-        IslandScene.CourseImport -> spec.chipLeft
+        IslandScene.CourseImport, IslandScene.AppUpdate -> spec.chipLeft
         else -> shortName(spec.title)
     }
     val small = when (scene) {
@@ -65,7 +65,7 @@ private fun bigIslandArea(scene: IslandScene, spec: IslandSpec, now: Long, accen
         }
         !course && spec.progress != null -> {
             val percent = (spec.progress * 100L / spec.progressMax).coerceIn(0, 100).toInt()
-            val progress = ring(percent, accent)
+            val progress = ring(percent, if (scene == IslandScene.AppUpdate) 0xFF6FE0AE.toInt() else accent)
             if (scene == IslandScene.CourseImport) progress.put("isCCW", true)
             big.put("progressTextInfo", JSONObject().put("progressInfo", progress)
                 .put("textInfo", JSONObject().put("title", right.ifBlank { "$percent%" })))
@@ -84,6 +84,7 @@ internal fun hyperIslandParams(scene: IslandScene, spec: IslandSpec, now: Long, 
         IslandScene.Exam -> "exam"
         IslandScene.Recording -> "recording"
         IslandScene.CourseImport -> "course-import"
+        IslandScene.AppUpdate -> "app-update"
         IslandScene.Listening -> return null
     }
     val importProgress = spec.progress.takeIf { scene == IslandScene.CourseImport }
@@ -102,6 +103,10 @@ internal fun hyperIslandParams(scene: IslandScene, spec: IslandSpec, now: Long, 
         .put("tickerPic", FOCUS_PIC).put("aodPic", FOCUS_PIC)
         .put("param_island", island)
         .put("baseInfo", JSONObject().put("type", 2).put("title", spec.title).put("content", spec.text))
+    if (scene == IslandScene.AppUpdate && spec.progress != null) {
+        param.put("progressInfo", JSONObject().put("progress", spec.progress)
+            .put("colorProgress", "#6FE0AE").put("colorProgressEnd", "#6FE0AE").put("picForward", FOCUS_PIC))
+    }
     if (importProgress != null) {
         val color = String.format(Locale.ROOT, "#%08X", accent)
         param.put("progressInfo", JSONObject().put("progress", importProgress)

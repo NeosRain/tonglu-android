@@ -76,6 +76,8 @@
             android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
+        <service android:name=".notify.UpdateDownloadService" android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <receiver android:name=".data.update.UpdateReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

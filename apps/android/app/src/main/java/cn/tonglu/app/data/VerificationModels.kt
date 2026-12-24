@@ -10,6 +10,8 @@ data class CampusIdentityDto(
     val studentVerified: Boolean,
     val validUntil: String?,
     val applications: List<CampusApplicationDto>,
+    /** 服务器是否要求认证后才能发布。旧服务端不返回，按不要求处理。 */
+    val publishRequiresVerification: Boolean = false,
 ) {
     fun summary(): String = when {
         studentVerified -> "$schoolName · 在读身份已核验"

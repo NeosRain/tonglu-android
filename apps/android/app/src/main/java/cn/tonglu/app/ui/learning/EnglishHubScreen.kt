@@ -517,28 +517,6 @@ private fun EnglishReadingCard(
     }
 }
 
-/** 两列入口保留足够点击空间，文字随字号自然增高。 */
-@Composable
-private fun EnglishPracticeTile(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = AppColors.SurfaceOpaque)) {
-        Column(Modifier.fillMaxWidth().heightIn(min = 140.dp).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(color = AppColors.Accent.copy(alpha = .10f), shape = RoundedCornerShape(12.dp)) {
-                Icon(icon, null, tint = AppColors.Accent, modifier = Modifier.padding(9.dp).size(23.dp))
-            }
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-        }
-    }
-}
-
 /**
  * 「更多学习工具」（§4 入口改造）。
  *

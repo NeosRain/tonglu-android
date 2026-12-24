@@ -4,7 +4,6 @@ import org.json.JSONObject
 import org.json.JSONArray
 import java.net.URI
 
-internal const val UPDATE_MANIFEST = "https://dl.useall.top/app-updates/stable.json"
 internal val TRUSTED_UPDATE_HOSTS = setOf("dl.useall.top", "www.newrain.top")
 
 internal data class UpdatePatch(val baseCode: Long, val baseSha256: String, val url: String,

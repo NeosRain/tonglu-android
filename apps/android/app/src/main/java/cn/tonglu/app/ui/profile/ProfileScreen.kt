@@ -332,6 +332,8 @@ private fun ProfileShortcutGrid(shortcuts: List<ProfileShortcut>) {
 
 @Composable
 internal fun ProfileSettingsScreen(
+    openUpdate: Boolean,
+    onUpdateOpened: () -> Unit,
     state: AppUiState,
     campusIdentity: CampusIdentityDto?,
     onChangeSchool: () -> Unit,
@@ -379,6 +381,13 @@ internal fun ProfileSettingsScreen(
     val scheduleState by schedule.state.collectAsStateWithLifecycle()
     var showFeedback by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     val nav = rememberSaveable(saver = SettingsNavigation.Saver) { SettingsNavigation() }
+    LaunchedEffect(openUpdate) {
+        if (openUpdate) {
+            nav.close()
+            nav.open("应用更新")
+            onUpdateOpened()
+        }
+    }
     var choosingLead by remember { mutableStateOf(false) }
     val session = state.session
     var showPasswordChange by remember(session?.sessionId) { mutableStateOf(false) }
@@ -555,6 +564,8 @@ internal fun ProfileSettingsScreen(
                         }
                         if (settings.enabled) SettingsGroup("显示哪些活动") {
                             cn.tonglu.app.notify.IslandScene.entries.forEach { scene ->
+                                if (scene == cn.tonglu.app.notify.IslandScene.AppUpdate &&
+                                    !cn.tonglu.app.data.update.allowsInAppUpdates()) return@forEach
                                 SettingsSwitchRow(scene.label, checked = settings.allows(scene)) { checked ->
                                     update(settings.copy(disabled = if (checked) settings.disabled - scene else settings.disabled + scene))
                                 }

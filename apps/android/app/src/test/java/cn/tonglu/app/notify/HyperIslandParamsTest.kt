@@ -178,4 +178,15 @@ class HyperIslandParamsTest {
         assertEquals(25, right.getJSONObject("progressInfo").getInt("progress"))
         assertEquals("#4D123456", right.getJSONObject("progressInfo").getString("colorUnReach"))
     }
+
+    @Test fun 更新下载的线头图在图片包里() {
+        // 场景：HyperOS 下载进度和岛图标共用黄点且参数不超限（update-island）
+        val n = build(IslandScene.AppUpdate, IslandSpec("更新", "69%", "正在下载新版本", "56 / 81 MB", 69, deepLink = IslandLink("app-update")))
+        val param = params(n)
+        assertEquals("app-update", param.getString("business"))
+        val key = param.getJSONObject("progressInfo").getString("picForward")
+        assertEquals(param.getJSONObject("param_island").getJSONObject("smallIslandArea").getJSONObject("picInfo").getString("pic"), key)
+        assertEquals(R.drawable.ic_update_dot, n.extras.getBundle("miui.focus.pics")!!.getParcelable(key, Icon::class.java)!!.resId)
+        assertTrue(n.extras.getString("miui.focus.param")!!.toByteArray().size <= 3072)
+    }
 }

@@ -25,6 +25,8 @@ import cn.tonglu.app.ui.profile.rememberProfileActivity
 import cn.tonglu.app.ui.profile.ProfilePostTarget
 import cn.tonglu.app.notify.IslandActivities
 import cn.tonglu.app.notify.IslandOpenRequest
+import cn.tonglu.app.notify.UpdateOpenRequest
+import cn.tonglu.app.data.update.AppUpdates
 import cn.tonglu.app.notify.ClassReminder
 import cn.tonglu.app.notify.DeadlineReminder
 import cn.tonglu.app.data.books.BookTradeActivities
@@ -126,12 +128,9 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Person
@@ -139,9 +138,7 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Storefront
-import androidx.compose.material.icons.outlined.Article
 import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -309,7 +306,6 @@ private val NavAccent: Color get() = AppColors.Accent
 private val Danger: Color get() = AppColors.Danger
 private val NavInactive: Color get() = AppColors.NavInactive
 private val NavInk: Color get() = AppColors.TextPrimary
-private val NavInkSoft: Color get() = AppColors.TextSecondary
 private val Muted: Color get() = AppColors.TextMuted
 
 @Composable
@@ -321,6 +317,8 @@ internal fun TongluApp(
     /** App Links / `taimilin://` 带进来的帖子 id（已在 MainActivity 用 parsePostId 校验过）。 */
     postLinkId: String? = null,
     onPostLinkHandled: () -> Unit = {},
+    updateRequest: UpdateOpenRequest? = null,
+    onUpdateHandled: () -> Unit = {},
     islandRequest: IslandOpenRequest? = null,
     onIslandLinkHandled: () -> Unit = {},
     onStartupSettled: () -> Unit = {},
@@ -397,6 +395,8 @@ internal fun TongluApp(
                     viewModel, glassNavSetting, diaryRequest, onDiaryRequestHandled, onDiaryWriteVisible,
                     postLinkId = postLinkId,
                     onPostLinkHandled = onPostLinkHandled,
+                    updateRequest = updateRequest,
+                    onUpdateHandled = onUpdateHandled,
                     islandRequest = islandRequest,
                     onIslandLinkHandled = onIslandLinkHandled,
                     booksEntry = booksEntry,
@@ -424,6 +424,8 @@ private fun TongluAppContent(
     onDiaryWriteVisible: (Boolean) -> Unit,
     postLinkId: String?,
     onPostLinkHandled: () -> Unit,
+    updateRequest: UpdateOpenRequest?,
+    onUpdateHandled: () -> Unit,
     islandRequest: IslandOpenRequest?,
     onIslandLinkHandled: () -> Unit,
     booksEntry: BooksEntry?,
@@ -440,7 +442,12 @@ private fun TongluAppContent(
     val schools = LocalSchoolNavigation.current
     val schedule = viewModel.schedule
     val booksAccess = LocalBooksAccess.current
-    cn.tonglu.app.ui.update.AppUpdateHost()
+    var showProfileSettings by rememberSaveable { mutableStateOf(false) }
+    var fromUpdate by rememberSaveable { mutableStateOf(false) }
+    if (updateRequest == null && !fromUpdate) cn.tonglu.app.ui.update.AppUpdateHost()
+    if (updateRequest != null && state.session == null && !state.previewMode) {
+        LaunchedEffect(updateRequest) { viewModel.enterPreview() }
+    }
     var showTrustLevel by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(state.error, state.notice, state.session) {
@@ -921,7 +928,6 @@ private fun TongluAppContent(
     var profileActivityRevision by remember(state.session?.sessionId) { mutableIntStateOf(0) }
     var profileActivityPage by rememberSaveable(state.session?.sessionId) { mutableStateOf<ProfileActivityKind?>(null) }
     var showTopicHistory by rememberSaveable { mutableStateOf(false) }
-    var showProfileSettings by rememberSaveable { mutableStateOf(false) }
     var showLaboratory by rememberSaveable { mutableStateOf(false) }
     var laboratoryFocusId by rememberSaveable { mutableStateOf<String?>(null) }
     fun openCatalogTool(entry: ToolEntry) {
@@ -954,6 +960,17 @@ private fun TongluAppContent(
 
     var showCourseImport by remember(diaryOwner) { mutableStateOf(false) }
     var importedCourse by remember(diaryOwner) { mutableStateOf<String?>(null) }
+    var openUpdate by remember { mutableStateOf(false) }
+    LaunchedEffect(updateRequest) {
+        val request = updateRequest ?: return@LaunchedEffect
+        selectMainTab(MainTab.Profile)
+        fromUpdate = true
+        showProfileSettings = true
+        openUpdate = true
+        AppUpdates.restore(context)
+        request.installSha?.let { AppUpdates.installRestored(context, it) }
+        onUpdateHandled()
+    }
     LaunchedEffect(islandRequest, diaryOwner) {
         val request = islandRequest ?: return@LaunchedEffect
         if (request.owner == diaryOwner) {
@@ -1444,6 +1461,8 @@ private fun TongluAppContent(
 
     if (showProfileSettings) {
         ProfileSettingsScreen(
+            openUpdate = openUpdate,
+            onUpdateOpened = { openUpdate = false },
             state = state,
             campusIdentity = identityState.campusIdentity,
             onChangeSchool = {
@@ -1456,7 +1475,7 @@ private fun TongluAppContent(
             },
             schedule = schedule,
             onLogin = viewModel::openLogin,
-            onClose = { closeLayer { showProfileSettings = false } },
+            onClose = { closeLayer { showProfileSettings = false; fromUpdate = false } },
             onChangePassword = viewModel::changePassword,
             passwordRecovery = cn.tonglu.app.ui.profile.PasswordRecovery(identityState.campusIdentity?.email,
                 viewModel::registrationCaptcha, viewModel::sendPasswordResetCode, viewModel::resetOwnPassword),
@@ -2529,43 +2548,6 @@ private fun NumberField(value: String, onChange: (String) -> Unit, label: String
     MiuixTextField(value, onChange, modifier, label = label, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
 }
 
-
-/* ------------------------- 校园服务：图标 / 跳转 / 分享 ------------------------- */
-
-private fun serviceIcon(id: String): ImageVector = when (id) {
-    "jw" -> Icons.Outlined.School
-    "xg" -> Icons.Outlined.Groups
-    "sc" -> Icons.Outlined.Flag
-    "lib" -> Icons.Outlined.Book
-    "psy" -> Icons.Outlined.Person
-    else -> Icons.Outlined.Article
-}
-
-private fun serviceTint(id: String): Color = when (id) {
-    "jw" -> Accent
-    "xg" -> Color(0xFF099268)
-    "sc" -> Color(0xFFD9480F)
-    "lib" -> Color(0xFF6741D9)
-    "lab" -> Color(0xFF0C8599)
-    "psy" -> Color(0xFFA61E4D)
-    else -> Accent
-}
-
-/** 把入口清单交给系统分享面板（微信/QQ/复制都行） */
-private fun shareExternal(context: android.content.Context, text: String) {
-    runCatching {
-        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(android.content.Intent.EXTRA_SUBJECT, "校园常用系统入口")
-            putExtra(android.content.Intent.EXTRA_TEXT, text)
-        }
-        context.startActivity(
-            android.content.Intent.createChooser(send, "分享入口").apply {
-                addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
-    }
-}
 
 private fun todayWeekday(): Int {
     val day = Calendar.getInstance().get(Calendar.DAY_OF_WEEK)

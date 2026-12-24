@@ -35,6 +35,8 @@ import cn.tonglu.app.notify.ClassReminder
 import cn.tonglu.app.notify.IslandAdapter
 import cn.tonglu.app.notify.IslandLink
 import cn.tonglu.app.notify.IslandOpenRequest
+import cn.tonglu.app.notify.UpdateDownloadService
+import cn.tonglu.app.notify.UpdateOpenRequest
 import cn.tonglu.app.share.PostShareLinks
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.appMaterialColors
@@ -77,7 +79,10 @@ class MainActivity : ComponentActivity() {
     private var postLinkId by mutableStateOf<String?>(null)
     private var islandRequest by mutableStateOf<IslandOpenRequest?>(null)
 
+    private var updateRequest by mutableStateOf<UpdateOpenRequest?>(null)
+
     private fun readIslandLink(intent: Intent) {
+        UpdateDownloadService.request(this, intent)?.let { updateRequest = it }
         if (intent.action != IslandAdapter.ACTION_OPEN) return
         val uri = intent.data ?: return
         if (uri.scheme != "taimilin" || uri.host != "live-activity") return
@@ -313,6 +318,8 @@ class MainActivity : ComponentActivity() {
                                 onDiaryWriteVisible = ::updateDiaryOrientation,
                                 postLinkId = postLinkId,
                                 onPostLinkHandled = { postLinkId = null },
+                                updateRequest = updateRequest,
+                                onUpdateHandled = { updateRequest = null },
                                 islandRequest = islandRequest,
                                 onIslandLinkHandled = { islandRequest = null },
                             )

@@ -26,6 +26,7 @@ class StoreManifestTest {
         assertTrue("合并清单应有网络权限", "android.permission.INTERNET" in attributes("uses-permission", "name"))
         val permissions = attributes("uses-permission", "name") + attributes("uses-permission-sdk-23", "name")
         assertFalse("android.permission.REQUEST_INSTALL_PACKAGES" in permissions)
+        assertFalse("cn.tonglu.app.notify.UpdateDownloadService" in attributes("service", "name"))
         val authorities = attributes("provider", "authorities")
         assertFalse("cn.tonglu.app.updates" in authorities)
         assertTrue("cn.tonglu.app.sharedfiles" in authorities)

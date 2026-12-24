@@ -103,4 +103,50 @@ class IslandPublisherTest {
         assertEquals(40, notification.extras.getInt(Notification.EXTRA_PROGRESS))
         assertEquals("结束", notification.actions.single().title.toString())
     }
+
+    @Test @Config(sdk = [36]) fun 更新下载的进度线头是黄点() {
+        // 场景：Android 16 下载时请求上岛且线头为黄点（update-island）
+        val n = IslandAdapter.build(RuntimeEnvironment.getApplication(), IslandScene.AppUpdate, spec)
+        assertTrue(n.extras.getBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING))
+        assertEquals(R.drawable.ic_update_dot, n.extras.getParcelable("android.progressTrackerIcon", android.graphics.drawable.Icon::class.java)!!.resId)
+    }
+
+    @Test @Config(sdk = [36]) fun 其他活动不带线头图标() {
+        // 场景：课程进度线保持原样（update-island）
+        val n = IslandAdapter.build(RuntimeEnvironment.getApplication(), IslandScene.Course, spec)
+        assertNull(n.extras.getParcelable("android.progressTrackerIcon", android.graphics.drawable.Icon::class.java))
+    }
+
+    @Test @Config(sdk = [36]) fun 更新结果可划掉且不请求上岛() {
+        // 场景：更新结束后仅保留普通结果通知（update-island）
+        val n = IslandAdapter.build(RuntimeEnvironment.getApplication(), IslandScene.AppUpdate, spec.copy(dismissible = true))
+        assertFalse(n.extras.getBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING))
+        assertEquals(0, n.flags and Notification.FLAG_ONGOING_EVENT)
+    }
+
+    @Test @Config(sdk = [36]) fun 关闭更新活动仍显示普通下载通知() {
+        // 场景：关闭更新实时活动时，保留普通前台进度且两种协议都不请求上岛（update-island）
+        val app = RuntimeEnvironment.getApplication()
+        ShadowBuild.setManufacturer("Xiaomi")
+        android.provider.Settings.System.putInt(app.contentResolver, "notification_focus_protocol", 3)
+        val n = IslandAdapter.build(app, IslandScene.AppUpdate, spec, IslandAdapter.UPDATE_CHANNEL_ID)
+        assertTrue(n.flags and Notification.FLAG_ONGOING_EVENT != 0)
+        assertEquals(40, n.extras.getInt(Notification.EXTRA_PROGRESS))
+        assertFalse(n.extras.getBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING))
+        assertFalse(n.extras.containsKey("miui.focus.param"))
+        assertTrue(n.contentIntent.isActivity)
+    }
+
+    @Test @Config(sdk = [36]) fun 安装入口只接受本机通知一次() {
+        // 场景：未登录点击安装，只有原通知能取回对应安装包指纹且不可重放（update-island）
+        org.junit.Assume.assumeFalse(cn.tonglu.app.BuildConfig.STORE_BUILD)
+        val app = RuntimeEnvironment.getApplication()
+        val pending = UpdateDownloadService.open(app, "verified-package")
+        assertTrue(pending.isActivity)
+        val intent = org.robolectric.Shadows.shadowOf(pending).savedIntent
+        val forged = android.content.Intent(intent).putExtra("installToken", "forged")
+        assertNull(UpdateDownloadService.request(app, forged))
+        assertEquals("verified-package", UpdateDownloadService.request(app, intent)?.installSha)
+        assertNull(UpdateDownloadService.request(app, intent))
+    }
 }

@@ -9,6 +9,8 @@ import cn.tonglu.app.data.focus.PomodoroClock
 import cn.tonglu.app.data.focus.PomodoroPhase
 import cn.tonglu.app.data.focus.PomodoroState
 import cn.tonglu.app.data.books.formatBookYuan
+import cn.tonglu.app.data.update.UpdateTransfer
+import cn.tonglu.app.data.update.UpdateUiState
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -16,7 +18,7 @@ import java.util.TimeZone
 enum class IslandScene(val label: String) {
     Course("课程倒计时"), BookTrade("二手书交易"), Pomodoro("番茄钟"), Competition("竞赛报名截止"),
     Exam("考试当天"), Listening("听力与朗读"), Recording("课堂录音转写"),
-    CourseImport("导入题库"),
+    CourseImport("导入题库"), AppUpdate("应用更新"),
 }
 
 data class IslandLink(val destination: String, val id: String? = null, val requestId: String? = null)
@@ -25,6 +27,7 @@ internal data class IslandOpenRequest(val owner: String, val link: IslandLink)
 
 enum class IslandAction(val label: String) {
     Contact("联系对方"), Pause("暂停"), Resume("继续"), End("结束"), StopRecording("停止"),
+    CancelDownload("取消"), InstallUpdate("安装"),
 }
 
 data class IslandSpec(
@@ -39,6 +42,7 @@ data class IslandSpec(
     val endsAt: Long? = null,
     val startedAt: Long? = null,
     val expiresAt: Long? = endsAt,
+    val dismissible: Boolean = false,
 )
 
 data class IslandBook(
@@ -58,7 +62,43 @@ internal val BookRequestStatus.unfinished: Boolean
 internal fun bookTradePollMinutes(loggedIn: Boolean, statuses: List<BookRequestStatus>): Long? =
     15L.takeIf { loggedIn && statuses.any { it.unfinished } }
 
+private enum class UpdatePhase { Preparing, Delta, Full, Verifying, Ready, Failed, Idle }
+
+private fun UpdateUiState.phase() = when {
+    ready -> UpdatePhase.Ready
+    !downloading -> if (error != null && transfer != null) UpdatePhase.Failed else UpdatePhase.Idle
+    transfer == UpdateTransfer.CheckingBase -> UpdatePhase.Preparing
+    progress == 100 -> UpdatePhase.Verifying
+    transfer == UpdateTransfer.Delta -> UpdatePhase.Delta
+    else -> UpdatePhase.Full
+}
+
+internal fun shouldPublishUpdate(previous: UpdateUiState?, current: UpdateUiState, elapsedMs: Long): Boolean =
+    previous == null || previous.phase() != current.phase() ||
+        previous.progress != current.progress && elapsedMs >= 1000
+
 object IslandContent {
+    internal fun appUpdate(state: UpdateUiState): IslandSpec? {
+        val release = state.release ?: return null
+        val base = IslandSpec("更新", title = "正在准备更新", text = release.versionName, deepLink = IslandLink("app-update"))
+        return when (state.phase()) {
+            UpdatePhase.Idle -> null
+            UpdatePhase.Preparing -> base
+            UpdatePhase.Verifying -> base.copy(title = "正在校验安装包")
+            UpdatePhase.Ready -> base.copy(title = "新版本下好了", chipRight = "可安装",
+                actions = listOf(IslandAction.InstallUpdate), dismissible = true)
+            UpdatePhase.Failed -> base.copy(title = "更新没下完", text = "已保留进度，点按继续", dismissible = true)
+            UpdatePhase.Full, UpdatePhase.Delta -> {
+                val total = state.transferBytes ?: release.size
+                val format = if (total < 10_000_000) "%.1f" else "%.0f"
+                fun mb(bytes: Long) = String.format(Locale.ROOT, format, bytes / 1_000_000.0)
+                base.copy(title = "正在下载新版本", chipRight = "${state.progress}%", progress = state.progress,
+                    text = "${release.versionName} · ${mb(state.downloadedBytes)} / ${mb(total)} MB",
+                    actions = listOf(IslandAction.CancelDownload))
+            }
+        }
+    }
+
     internal const val COURSE_WINDOW = 15 * 60_000L
     private const val DAY_MS = 24 * 60 * 60_000L
     internal const val COMPETITION_WINDOW = DAY_MS

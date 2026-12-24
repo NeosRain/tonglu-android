@@ -13,17 +13,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Notes
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
@@ -36,7 +33,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import cn.tonglu.app.data.LearningCatalog
 import cn.tonglu.app.data.ReadingBookmarkRecord
-import cn.tonglu.app.data.ReadingCounts
 import cn.tonglu.app.data.ReadingLibrary
 import cn.tonglu.app.data.ReadingNoteRecord
 import cn.tonglu.app.data.ReadingProgressRecord
@@ -56,46 +52,6 @@ internal data class ShelfTarget(
     /** 段落笔记要精确跳到第几个 Markdown 块；-1 表示按锚点或上次位置恢复。 */
     val index: Int = -1,
 )
-
-/** 学习页里的「我的阅读」入口卡。和知识网络入口并排，都是整宽的一行。 */
-@Composable
-internal fun ReadingEntryCard(reading: ReadingCounts, onOpen: () -> Unit, containerColor: Color = Color.Unspecified) {
-    val primary = MaterialTheme.colorScheme.primary
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (containerColor == Color.Unspecified) primary.copy(alpha = 0.09f) else containerColor,
-        modifier = Modifier.fillMaxWidth().pressable(scale = 0.985f, onClick = onOpen),
-    ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(primary.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Outlined.MenuBook, null, tint = primary, modifier = Modifier.size(20.dp))
-            }
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Text("我的阅读", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (reading.total > 0) {
-                        "继续读 ${reading.progress} 篇 · 书签 ${reading.bookmarks} 枚 · 笔记 ${reading.notes} 条"
-                    } else {
-                        "进度、书签、笔记都会跟着账号走"
-                    },
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-            }
-            Icon(
-                Icons.AutoMirrored.Outlined.KeyboardArrowRight, null,
-                tint = primary.copy(alpha = 0.8f),
-            )
-        }
-    }
-}
 
 /** 待确认的删除动作。不用 Pair —— 位置解构在 Kotlin 里没有命名，读起来全靠猜。 */
 internal data class PendingDelete(val kind: String, val id: String, val label: String)

@@ -3,7 +3,6 @@ package cn.tonglu.app.ui.english.examentry
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.launchClickable
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -31,7 +29,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,95 +63,6 @@ private val ExamEntryNavSaver: Saver<ExamEntryNavState, String> = Saver(
 @Composable
 fun rememberExamEntryNavState(owner: String? = null): ExamEntryNavState =
     rememberSaveable(owner, saver = ExamEntryNavSaver) { ExamEntryNavState() }
-
-@Composable
-fun ExamEntryScreen(
-    examsState: ExamCatalogState,
-    listState: ArticleListState,
-    continueReading: ContinueReadingInfo?,
-    onChooseExam: (String) -> Unit,
-    onChooseRecommended: () -> Unit,
-    onOpenArticle: (String) -> Unit,
-    onFilterChanged: (ExamListFilter) -> Unit,
-    onRetry: () -> Unit,
-    onContinueReading: () -> Unit,
-    onBack: () -> Unit,
-    /**
-     * 考试列表页的「个人导入」入口（本机 PDF/文本）。null = 不显示（推荐列表不提供）。
-     * 用户反馈「考试精读只有官方链接、全文为 0」：这里把用户自己的卷子导进来，
-     * 归入当前考试列表精读——只存本机、不上传、不公开发布。
-     */
-    onImportPersonal: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    nav: ExamEntryNavState = rememberExamEntryNavState(),
-) {
-    // 🔴 这里**不挂** BackHandler：返回由宿主接管 —— `ExamReadingHost` 用
-    //    `rememberOverlayMotion(..., onBack = handleBack)`，handleBack = 先 `nav.back()`、
-    //    到顶才关层，逐级返回的语义完全一样。
-    //    为什么必须删掉原来那条裸 BackHandler（enabled = nav.canPop）：
-    //    `OverlayMotion.kt` 的 KDoc 明说「用了它的层必须删掉自己原来的 BackHandler」——
-    //    两条都注册在同一个 dispatcher 上会打架（表现为一次返回退两层），
-    //    而且 `scripts/audit_overlay_structure.py` 的 C6 会把「只领返回动作的裸 BackHandler」判红
-    //    （2026-10-15 该红灯就在本文件第 88 行）。
-    val scrollHolder = rememberSaveableStateHolder()
-
-    Column(
-        modifier
-            .fillMaxSize()
-            .background(AppColors.Canvas)
-            // 顶部避让系统栏/挖孔（浅深都按同一 padding，颜色由 AppColors 切）。
-            .safeDrawingPadding(),
-    ) {
-        when (nav.level) {
-            ExamEntryNavState.Level.HOME -> ExamEntryHomePage(
-                continueReading = continueReading,
-                onContinueReading = onContinueReading,
-                onOpenExamSelect = { nav.openExamSelect() },
-                onOpenRecommended = { nav.openRecommended(); onChooseRecommended() },
-                onBack = onBack,
-            )
-            ExamEntryNavState.Level.EXAM_SELECT -> ExamSelectPage(
-                examsState = examsState,
-                onRetry = onRetry,
-                scrollHolder = scrollHolder,
-                onPickExam = { option ->
-                    nav.openExam(option.key, option.title)
-                    onChooseExam(option.key)
-                },
-                onBack = { nav.back() },
-            )
-            ExamEntryNavState.Level.EXAM_ARTICLES -> ArticleListPage(
-                title = nav.selectedExamTitle.ifEmpty { "应试考试" },
-                listState = listState,
-                filter = nav.filter,
-                scrollKey = "list:${nav.listScrollKey ?: "none"}:v${nav.filterVersion}",
-                scrollHolder = scrollHolder,
-                onRetry = onRetry,
-                onFilterChanged = { next ->
-                    nav.updateFilter(next)
-                    onFilterChanged(next)
-                },
-                onOpenArticle = onOpenArticle,
-                onImportPersonal = onImportPersonal,
-                onBack = { nav.back() },
-            )
-            ExamEntryNavState.Level.RECOMMENDED -> ArticleListPage(
-                title = "学习页推荐文章",
-                listState = listState,
-                filter = nav.filter,
-                scrollKey = "list:${nav.listScrollKey ?: "none"}:v${nav.filterVersion}",
-                scrollHolder = scrollHolder,
-                onRetry = onRetry,
-                onFilterChanged = { next ->
-                    nav.updateFilter(next)
-                    onFilterChanged(next)
-                },
-                onOpenArticle = onOpenArticle,
-                onBack = { nav.back() },
-            )
-        }
-    }
-}
 
 // ---------- 精读入口 ----------
 

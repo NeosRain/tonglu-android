@@ -134,7 +134,3 @@ internal const val RSVP_ROSTER_PENDING =
 
 /** 活动页的讨论入口说明：讨论在活动帖子里，不另造一套。 */
 internal const val ACTIVITY_DISCUSSION_HINT = "活动正文与讨论在同一个帖子里（活动即帖子）。"
-
-/** 空活动 + 谁能建：说清「空」和「谁可以发起」。 */
-internal const val ACTIVITY_EMPTY_FOR_MEMBER = "这个社团还没有公开的活动。"
-internal const val ACTIVITY_EMPTY_FOR_OWNER = "还没有活动：作为负责人，你可以在网页端发起活动（活动会自动生成一篇帖子）。"

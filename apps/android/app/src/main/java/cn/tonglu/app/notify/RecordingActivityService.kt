@@ -14,15 +14,18 @@ import android.os.SystemClock
 internal object RecordingActivity {
     internal const val ACTION_STOP = "cn.tonglu.app.action.STOP_LIVE_RECORDING"
     internal const val EXTRA_ID = "recording_id"
-    internal data class Capture(val id: Long, val startedAt: Long, val paused: Boolean, val stop: () -> Unit)
+    internal data class Capture(val id: Long, val startedAt: Long, val paused: Boolean,
+                                val stopOnTaskRemoved: Boolean, val stop: () -> Unit)
 
     @Volatile internal var current: Capture? = null
         private set
     @Volatile internal var service: RecordingActivityService? = null
 
+    fun isForeground(id: Long): Boolean = current?.id == id && service?.promotedId == id
+
     @Synchronized
-    fun begin(context: Context, stop: () -> Unit): Long {
-        val capture = Capture(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis(), false, stop)
+    fun begin(context: Context, stopOnTaskRemoved: Boolean = false, stop: () -> Unit): Long {
+        val capture = Capture(SystemClock.elapsedRealtimeNanos(), System.currentTimeMillis(), false, stopOnTaskRemoved, stop)
         current = capture
         try {
             ContextCompat.startForegroundService(context, Intent(context, RecordingActivityService::class.java))
@@ -55,7 +58,8 @@ internal object RecordingActivity {
 }
 
 class RecordingActivityService : Service() {
-    private var promoted = false
+    @Volatile internal var promotedId: Long? = null
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -68,15 +72,23 @@ class RecordingActivityService : Service() {
         if (intent?.action == RecordingActivity.ACTION_STOP) {
             val capture = RecordingActivity.current
             if (capture != null && capture.id == intent.getLongExtra(RecordingActivity.EXTRA_ID, -1)) capture.stop()
+            if (RecordingActivity.current == null) finishService()
+        } else {
+            update(startRequested = true)
         }
-        update()
         return START_NOT_STICKY
     }
 
-    internal fun update() {
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        RecordingActivity.current?.takeIf { it.stopOnTaskRemoved }?.stop?.invoke()
+        if (RecordingActivity.current == null && promotedId != null) finishService()
+        super.onTaskRemoved(rootIntent)
+    }
+
+    internal fun update(startRequested: Boolean = false) {
         val capture = RecordingActivity.current
-        if (capture == null && promoted) {
-            stopSelf()
+        if (capture == null && !startRequested) {
+            if (promotedId != null) finishService()
             return
         }
         IslandAdapter.ensureChannels(this)
@@ -94,15 +106,21 @@ class RecordingActivityService : Service() {
         }
         try {
             ServiceCompat.startForeground(this, IslandAdapter.id(scene), notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-            promoted = true
+            promotedId = capture?.id
         } catch (error: SecurityException) {
             Log.w("RecordingActivity", "无法提升录音前台服务", error)
-            stopSelf()
+            return finishService()
         } catch (error: IllegalStateException) {
             Log.w("RecordingActivity", "系统禁止提升录音前台服务", error)
-            stopSelf()
+            return finishService()
         }
-        if (capture == null) stopSelf()
+        if (capture == null) finishService()
+    }
+
+    private fun finishService() {
+        promotedId = null
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onDestroy() {

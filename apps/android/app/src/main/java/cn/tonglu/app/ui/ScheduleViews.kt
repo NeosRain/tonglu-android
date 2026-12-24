@@ -245,42 +245,7 @@ internal fun isOngoing(course: CourseDto, nowMinutes: Int): Boolean {
     return nowMinutes in start..end
 }
 
-/**
- * 这节课是否已经「过去」：今天之前的日期（昨天的课），或今天已上完的节次。
- * today 传 null 表示看的不是当前周（如第 1 周回看），不做已结束处理。
- */
-internal fun isCourseOver(course: CourseDto, today: Int?, nowMinutes: Int): Boolean =
-    today != null && (
-        course.weekday < today ||
-            (course.weekday == today && hasFinished(course, nowMinutes))
-        )
-
 internal fun periodLabel(course: CourseDto): String = "${course.startPeriod}-${course.endPeriod}节"
-
-/**
- * 首页摘要要列的课，**最多两条**（plan/56 §2.1）。
- *
- * - 正在上的那条优先，再补下一节；没有正在上的就取最近的两条未来课。
- * - 完整全天/整周仍由周课表承载 —— 首页不该把同一份课表列两遍（首屏列整日课程正是「主页臃肿」的来源）。
- * - 作息表里查不到时刻的**不能按 00:00 参与排序**，否则会被当成「马上上课」顶到最前面；
- *   它们也别就此消失，排不上「最近」就补在后面。
- * - 只有一条就显示一条，不补假数据。连堂课本来就是一条（startPeriod~endPeriod），不会按课时拆开。
- */
-internal fun upcomingSummary(restCourses: List<CourseDto>, nowMinutes: Int, limit: Int = 2): List<CourseDto> {
-    if (restCourses.isEmpty()) return emptyList()
-    val (timed, untimed) = restCourses.partition { periodMinutes(it.startPeriod, start = true) != null }
-    val sorted = timed.sortedWith(
-        compareBy<CourseDto> { periodMinutes(it.startPeriod, start = true)!! }.thenBy { it.startPeriod }
-    )
-    val ongoing = sorted.firstOrNull { isOngoing(it, nowMinutes) }
-    val future = sorted.filter { (periodMinutes(it.startPeriod, start = true) ?: 0) > nowMinutes }
-    val picked = if (ongoing != null) {
-        listOf(ongoing) + future.filter { it != ongoing }.take(limit - 1)
-    } else {
-        future.take(limit)
-    }
-    return (picked + untimed.filter { it !in picked }).take(limit)
-}
 
 /* ------------------------------- 周课表（可伸缩） ------------------------------- */
 
@@ -1141,5 +1106,3 @@ private fun TimeField(value: String, onChange: (String) -> Unit) {
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
 }
-
-

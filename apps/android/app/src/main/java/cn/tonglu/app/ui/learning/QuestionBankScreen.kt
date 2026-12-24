@@ -723,9 +723,6 @@ private fun formatBytes(bytes: Int): String = when {
     else -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
 }
 
-/** 一题在列表里的作答状态。 */
-private enum class ProgressMark { None, Correct, Wrong }
-
 /**
  * 题库作答页：在本组题里逐题做，顶部可切「全部 / 只练错题」。
  *

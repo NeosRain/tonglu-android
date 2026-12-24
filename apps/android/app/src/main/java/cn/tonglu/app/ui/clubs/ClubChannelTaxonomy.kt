@@ -63,21 +63,6 @@ internal fun ChannelCategory.hasRealSupport(): Boolean = when (this) {
 /** 这个分类下的内容是「频道」还是「活动」。（决定点开之后拉哪个接口。） */
 internal fun ChannelCategory.isActivityLane(): Boolean = this == ChannelCategory.ACTIVITY
 
-/** 按分类筛真实频道；[ChannelCategory.ALL] 不过滤（含未知 kind）。 */
-internal fun filterRealChannels(
-    channels: List<cn.tonglu.app.data.ClubChannelDto>,
-    category: ChannelCategory,
-): List<cn.tonglu.app.data.ClubChannelDto> =
-    if (category == ChannelCategory.ALL) channels else channels.filter { channelCategoryOfKind(it.kind) == category }
-
-/**
- * 未接入分类的说明。**必须说清「没有」是「服务端还没有这个能力」，不是「还没人建」**，
- * 这两句话对用户的意义完全不同（前者等更新，后者他自己就能建）。
- */
-internal const val CATEGORY_UNSUPPORTED_HINT =
-    "年级 / 机器人 / 资源 频道需要服务端提供对应的频道类型，当前版本还没有，暂时不能点。" +
-        "「活动」不是频道：它显示的是这个社团的真实活动（活动即帖子）。"
-
 /**
  * 成员区块文案。
  *
@@ -88,9 +73,6 @@ internal const val CATEGORY_UNSUPPORTED_HINT =
  */
 internal const val MEMBERS_ROSTER_PENDING =
     "成员名单（姓名 / 年级 / 角色）需要服务端成员接口，当前版本还没有，所以这里只显示成员数。"
-
-/** 年级标签缺失时的说明（不是「校外」，是「没确认过」）。 */
-internal const val COHORT_PENDING = "年级待确认"
 
 /** 认证材料说明：普通账号看不到他人的认证材料。 */
 internal const val VERIFICATION_PRIVACY =

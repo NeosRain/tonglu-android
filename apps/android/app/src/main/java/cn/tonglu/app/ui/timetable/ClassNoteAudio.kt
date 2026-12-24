@@ -147,7 +147,10 @@ internal fun NoteAudioCard(file: File, label: String, controller: NoteAudioContr
     }
 }
 
-/** Finalizes recordings before navigation/background; a completed but unsaved clip survives recreation. */
+internal fun shouldSaveOnBackground(recording: Boolean, paused: Boolean, foreground: Boolean): Boolean =
+    (recording || paused) && !foreground
+
+/** 离开笔记时结束录音，保存失败的片段可在页面重建后恢复。 */
 internal class NoteRecorder(private val context: android.content.Context, private val recoveryFile: File) {
     var active by mutableStateOf(false); private set
     var paused by mutableStateOf(false); private set
@@ -188,11 +191,16 @@ internal class NoteRecorder(private val context: android.content.Context, privat
             native = recorder; file = output; target = noteId; insertAfter = after
             active = true; paused = false; pending = false; error = null
             accumulated = 0; elapsed = 0; started = android.os.SystemClock.elapsedRealtime()
-            recordingActivity = RecordingActivity.begin(context, stop)
+            recordingActivity = RecordingActivity.begin(context, stopOnTaskRemoved = true, stop = stop)
         } catch (e: Exception) {
             recorder.release(); output.delete(); error = "录音失败：${e.localizedMessage}"; android.util.Log.w("NoteRecorder", "启动录音失败", e)
         }
     }
+    fun shouldSaveOnStop(): Boolean = pending || shouldSaveOnBackground(
+        recording = active && !paused, paused = paused,
+        foreground = recordingActivity?.let(RecordingActivity::isForeground) == true
+    )
+
     private fun endRecordingActivity() {
         recordingActivity?.let { RecordingActivity.end(context, it) }
         recordingActivity = null
@@ -241,7 +249,7 @@ internal fun NoteRecordingPanel(recorder: NoteRecorder, finish: () -> Unit, modi
                 Column(Modifier.weight(1f)) {
                     Text(if (recorder.pending) "录音待保存" else if (recorder.paused) "已暂停 ${noteDuration(recorder.elapsed)}" else "正在录音 ${noteDuration(recorder.elapsed)}",
                         color = AppColors.Danger, fontSize = 14.sp)
-                    Text("离开页面或切到后台会保存本段录音", color = AppColors.TextSecondary, fontSize = 10.sp)
+                    Text("切到后台会继续录音，离开笔记会保存", color = AppColors.TextSecondary, fontSize = 10.sp)
                 }
                 if (recorder.active) TextButton(onClick = { recorder.togglePause() }) { Text(if (recorder.paused) "继续" else "暂停") }
                 TextButton(onClick = finish) { Text(if (recorder.pending) "重试保存" else "结束录音", color = AppColors.Danger) }

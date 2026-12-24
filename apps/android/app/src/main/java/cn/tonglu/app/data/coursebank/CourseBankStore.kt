@@ -195,6 +195,23 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
         edit.remove("bank:$id").remove("favorites:$id").remove("guessed:$id").apply()
     }
 
+    /**
+     * 题库按学校区分：账号换校后移除旧学校下载的题库。自己导入和自己发布的保留；
+     * 作答记录和收藏也保留，换回来重新下载就能接着用。
+     */
+    suspend fun keepSchool(schoolId: String) = withContext(Dispatchers.IO) {
+        val previous = preferences.getString("school", null)
+        if (previous == schoolId) return@withContext
+        if (previous != null) {
+            val removed = downloads().map { it.info }.filterNot { it.mine || it.id.startsWith("local:") }.map { it.id }
+            if (lastPractice?.bankId in removed) lastPractice = null
+            val edit = preferences.edit()
+            removed.forEach { file(it).delete(); edit.remove("bank:$it") }
+            edit.apply()
+        }
+        preferences.edit().putString("school", schoolId).apply()
+    }
+
     /** 作者删除已发布的题库：服务器和本机都删。 */
     suspend fun delete(id: String) {
         api.deleteCourseBank(bearer, id)

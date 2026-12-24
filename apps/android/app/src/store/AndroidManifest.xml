@@ -4,6 +4,7 @@
 
     <application>
         <provider android:name="androidx.core.content.FileProvider" tools:node="remove" />
+        <service android:name="cn.tonglu.app.notify.UpdateDownloadService" tools:node="remove" />
         <receiver android:name="cn.tonglu.app.data.update.UpdateReceiver" tools:node="remove" />
         <provider android:name="cn.tonglu.app.data.update.SharedFilesProvider"
             android:authorities="${applicationId}.sharedfiles" android:exported="false" android:grantUriPermissions="true">

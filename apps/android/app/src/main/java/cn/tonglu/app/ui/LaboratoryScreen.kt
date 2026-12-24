@@ -91,20 +91,6 @@ private fun CommunityHeader(title: String, subtitle: String, action: String?, ac
     }
 }
 
-/** 快捷入口胶囊：图标 + 文字，浅色底。 */
-@Composable
-private fun ShortcutPill(label: String, icon: ImageVector, onClick: () -> Unit) {
-    val origin = rememberLaunchSource(label, 24.dp)
-    Surface(onClick = { origin.launch(onClick) }, modifier = Modifier.launchOrigin(origin),
-        shape = RoundedCornerShape(50), color = AppColors.ChipIdle) {
-        Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = AppColors.Accent, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(label, color = AppColors.TextPrimary, fontSize = 14.sp)
-        }
-    }
-}
-
 @Composable
 internal fun LaboratoryScreen(preferences: ToolPreferences, focusId: String?, onClose: () -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
