@@ -26,20 +26,7 @@ data class ParsedCourse(
     fun activeInWeek(week: Int): Boolean =
         week != 0 && (if (weeks.isNotEmpty()) weeks.contains(week) else week in startWeek..endWeek)
 
-    fun weekLabel(): String {
-        if (weeks.isNotEmpty()) {
-            val sorted = weeks.sorted()
-            val odd = sorted.all { it % 2 == 1 }
-            val even = sorted.all { it % 2 == 0 }
-            return when {
-                sorted == (sorted.first()..sorted.last()).toList() && odd -> "${sorted.first()}-${sorted.last()}周(单)"
-                sorted == (sorted.first()..sorted.last()).toList() && even -> "${sorted.first()}-${sorted.last()}周(双)"
-                sorted == (sorted.first()..sorted.last()).toList() -> "${sorted.first()}-${sorted.last()}周"
-                else -> sorted.joinToString(",") + "周"
-            }
-        }
-        return "${startWeek}-${endWeek}周"
-    }
+    fun weekLabel(): String = WeekSpec.label(weeks, startWeek, endWeek)
 
     fun timeText(): String = PeriodTable.timeText(startPeriod, endPeriod)
 
@@ -184,6 +171,15 @@ object WeekSpec {
             }
         }
         return out.distinct().sorted()
+    }
+
+    /** 课程列表里的周次：1-16周、1-15周(单)、1-8,10-16周。 */
+    fun label(weeks: List<Int>, startWeek: Int, endWeek: Int): String {
+        if (weeks.isEmpty()) return "$startWeek-${endWeek}周"
+        val sorted = weeks.distinct().sorted()
+        val alternate = sorted.size > 2 && sorted.zipWithNext().all { (a, b) -> b - a == 2 }
+        return if (alternate) "${sorted.first()}-${sorted.last()}周(${if (sorted.first() % 2 == 1) "单" else "双"})"
+            else describe(sorted).replace(" ", "")
     }
 
     /** 反向压缩成文案：1-8,10,12-16 周 */

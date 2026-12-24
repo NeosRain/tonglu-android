@@ -151,45 +151,47 @@ internal fun ToolEntryManagement(preferences: ToolPreferences, onDismiss: () -> 
             Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding(),
             contentAlignment = Alignment.TopCenter,
         ) {
-            Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp)) {
-                GlassTopBar {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                GlassTopBar(Modifier.padding(horizontal = 16.dp)) {
                     BackButton(onClick = close)
                     Text("入口管理", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold)
                     TextButton(onClick = close) { Text("完成") }
                 }
-                Text("首页最多显示 4 个快捷入口。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) { Text("首页") }
-                    Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) { Text("显示") }
-                }
-                LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    ToolGroup.entries.forEach { group ->
-                        item(key = group) {
-                            Text(group.title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(top = 8.dp))
-                        }
-                        val entries = preferences.entries.filter { it.group == group }
-                        val websiteControls = if (group == ToolGroup.Campus) preferences.websites.filter(preferences::canHide) else emptyList()
-                        items(entries + websiteControls, key = { it.id }) { entry ->
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(entry.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                                Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) {
-                                    if (entry !in websiteControls) Checkbox(
-                                        checked = preferences.isShortcut(entry),
-                                        onCheckedChange = { preferences.setShortcut(entry, it) },
-                                        enabled = preferences.canPin(entry),
-                                        modifier = Modifier.semantics { contentDescription = "固定${entry.title}到首页" },
-                                    )
-                                }
-                                Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) {
-                                    if (preferences.canHide(entry)) {
-                                        Switch(
-                                            checked = preferences.isVisible(entry),
-                                            onCheckedChange = { preferences.setVisible(entry, it) },
-                                            modifier = Modifier.semantics { contentDescription = "显示${entry.title}" },
+                Column(Modifier.widthIn(max = 720.dp).fillMaxSize().padding(horizontal = 16.dp)) {
+                    Text("首页最多显示 4 个快捷入口。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.weight(1f))
+                        Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) { Text("首页") }
+                        Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) { Text("显示") }
+                    }
+                    LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
+                        ToolGroup.entries.forEach { group ->
+                            item(key = group) {
+                                Text(group.title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge,
+                                    modifier = Modifier.padding(top = 8.dp))
+                            }
+                            val entries = preferences.entries.filter { it.group == group }
+                            val websiteControls = if (group == ToolGroup.Campus) preferences.websites.filter(preferences::canHide) else emptyList()
+                            items(entries + websiteControls, key = { it.id }) { entry ->
+                                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(entry.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                    Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) {
+                                        if (entry !in websiteControls) Checkbox(
+                                            checked = preferences.isShortcut(entry),
+                                            onCheckedChange = { preferences.setShortcut(entry, it) },
+                                            enabled = preferences.canPin(entry),
+                                            modifier = Modifier.semantics { contentDescription = "固定${entry.title}到首页" },
                                         )
+                                    }
+                                    Box(Modifier.width(60.dp), contentAlignment = Alignment.Center) {
+                                        if (preferences.canHide(entry)) {
+                                            Switch(
+                                                checked = preferences.isVisible(entry),
+                                                onCheckedChange = { preferences.setVisible(entry, it) },
+                                                modifier = Modifier.semantics { contentDescription = "显示${entry.title}" },
+                                            )
+                                        }
                                     }
                                 }
                             }

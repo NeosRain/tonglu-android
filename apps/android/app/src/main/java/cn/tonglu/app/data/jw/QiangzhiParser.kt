@@ -16,7 +16,7 @@ internal object QiangzhiParser {
     fun parse(payload: String): List<ParsedCourse> =
         Jsoup.parse(payload).select("table").filter(::matches).flatMap(::parseTable).let(::mergeJwCourses)
 
-    fun parseTable(table: Element): List<ParsedCourse> = jwCells(table).flatMap { cell ->
+    fun parseTable(table: Element): List<ParsedCourse> = jwCells(table, keepUnnumbered = true).flatMap { cell ->
         val detailed = cell.element.select(".kbcontent").flatMap(Element::courseBlocks)
         val blocks = detailed.ifEmpty { cell.element.select(".kbcontent1").flatMap(Element::courseBlocks) }
         blocks.mapNotNull { it.courseFromDetails(cell, parsePeriods = ::periods) }

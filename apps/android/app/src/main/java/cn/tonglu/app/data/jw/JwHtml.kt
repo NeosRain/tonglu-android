@@ -18,7 +18,8 @@ internal fun Element.timetableRows(): List<List<Element>> =
         row.children().filter { it.normalName() == "th" || it.normalName() == "td" }
     }
 
-internal fun jwCells(table: Element): List<JwCell> {
+/** [keepUnnumbered]：行标题认不出节次（如「第一大节」）时仍保留，节次留给格子自己说明。 */
+internal fun jwCells(table: Element, keepUnnumbered: Boolean = false): List<JwCell> {
     val grid = ScheduleParsers.tableGrid(table.timetableRows())
     val weekdays = grid.map { row ->
         row.mapIndexedNotNull { column, cell ->
@@ -37,7 +38,7 @@ internal fun jwCells(table: Element): List<JwCell> {
     }
     return buildList {
         for (index in (header + 1) until grid.size) {
-            val first = periods[index] ?: continue
+            val first = periods[index] ?: if (keepUnnumbered) 0 to 0 else continue
             val seen = mutableSetOf<Element>()
             for ((column, day) in columns) {
                 val cell = grid[index].getOrNull(column) ?: continue

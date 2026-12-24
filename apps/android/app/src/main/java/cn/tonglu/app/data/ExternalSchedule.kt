@@ -1,6 +1,7 @@
 package cn.tonglu.app.data
 
 import cn.tonglu.app.data.jw.UrpParser
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.time.LocalDate
@@ -12,6 +13,8 @@ data class ExternalSchedule(
     val periods: List<PeriodSlot> = emptyList(),
     val termStart: String? = null,
     val warning: String? = null,
+    /** 不影响替换原课表的提醒。 */
+    val note: String? = null,
 )
 
 object ExternalScheduleParser {
@@ -30,6 +33,7 @@ object ExternalScheduleParser {
     }
 
     fun officialUrl(raw: String): String {
+        if (SchoolDirectory.knownUrl(raw.trim())) return raw.trim()
         val uri = try { URI(raw.trim()) } catch (_: Exception) { error("请填写学校官方教务的完整 HTTPS 地址") }
         require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() && uri.userInfo == null) {
             "请填写学校官方教务的 HTTPS 地址，不要在地址里填写账号密码"
@@ -94,17 +98,80 @@ object ExternalScheduleParser {
                 PeriodSlot(integer(row, "number"), row.getString("startTime"), row.getString("endTime"))
             }.sortedBy { it.period }
         }.orEmpty()
-        if (slots.isNotEmpty()) {
-            require(slots.size <= 30 && slots.map { it.period } == (1..slots.size).toList()) { "作息节次需从 1 开始连续排列，最多 30 节" }
-            slots.forEach { require(PeriodTable.isValidHhmm(it.start) && PeriodTable.isValidHhmm(it.end) &&
-                PeriodTable.parseMinutes(it.end) > PeriodTable.parseMinutes(it.start)) { "第 ${it.period} 节作息时间无效" } }
-            require(slots.zipWithNext().all { (a, b) -> PeriodTable.parseMinutes(a.end) <= PeriodTable.parseMinutes(b.start) }) { "作息时间相互重叠，请先核对" }
-            require(courses.all { it.endPeriod <= slots.size }) { "课程超出导出的作息范围，请核对文件" }
-        }
+        checkSlots(slots, courses)
         val date = root.optJSONObject("config")?.optString("semesterStartDate")?.takeIf { it.isNotBlank() && it != "null" }
         if (date != null) require(runCatching { LocalDate.parse(date) }.isSuccess) { "开学日期无效，需为 YYYY-MM-DD" }
         return ExternalSchedule(courses, "拾光课表 JSON", slots, date)
     }
+
+    private fun checkSlots(slots: List<PeriodSlot>, courses: List<ParsedCourse>) {
+        if (slots.isEmpty()) return
+        require(slots.size <= 30 && slots.map { it.period } == (1..slots.size).toList()) { "作息节次需从 1 开始连续排列，最多 30 节" }
+        slots.forEach { require(PeriodTable.isValidHhmm(it.start) && PeriodTable.isValidHhmm(it.end) &&
+            PeriodTable.parseMinutes(it.end) > PeriodTable.parseMinutes(it.start)) { "第 ${it.period} 节作息时间无效" } }
+        require(slots.zipWithNext().all { (a, b) -> PeriodTable.parseMinutes(a.end) <= PeriodTable.parseMinutes(b.start) }) { "作息时间相互重叠，请先核对" }
+        require(courses.all { it.endPeriod <= slots.size }) { "课程超出导出的作息范围，请核对文件" }
+    }
+
+    /**
+     * 教务适配脚本读到的课表。和文件导入不同，个别记录不合规时跳过并说明，
+     * 作息不完整时沿用当前作息，不让整份课表读不出来。
+     */
+    internal fun adapter(courseJson: String, slotJson: String?, configJson: String?): ExternalSchedule {
+        val rows = JSONArray(checkedText(courseJson))
+        require(rows.length() <= 2000) { "一次最多导入 2000 条课程" }
+        var invalid = 0
+        var withoutPeriods = 0
+        var ownTime = 0
+        val courses = (0 until rows.length()).mapNotNull { index ->
+            val row = rows.optJSONObject(index)
+            val start = row?.let { number(it, "startSection") }
+            val end = row?.let { number(it, "endSection") }
+            if (row != null && row.optBoolean("isCustomTime") && (start == null || end == null)) {
+                withoutPeriods++
+                return@mapNotNull null
+            }
+            val weekArray = row?.optJSONArray("weeks") ?: JSONArray()
+            val weeks = (0 until weekArray.length()).mapNotNull { weekArray.opt(it)?.toString()?.toIntOrNull() }
+                .filter { it in 1..60 }.distinct().sorted()
+            val course = if (row == null || start == null || end == null || weeks.isEmpty()) null else ParsedCourse(
+                name = row.optString("name").trim(), teacher = knownText(row, "teacher"), location = knownText(row, "position"),
+                weekday = number(row, "day") ?: 0, startPeriod = start, endPeriod = end,
+                startWeek = weeks.first(), endWeek = weeks.last(), weeks = weeks, source = "school_import",
+            )
+            val valid = course?.takeIf { runCatching { validate(it, index) }.isSuccess }
+            if (valid == null) invalid++ else if (row?.optBoolean("isCustomTime") == true) ownTime++
+            valid
+        }.distinct()
+        require(courses.isNotEmpty()) { "没有读到课程，请确认所选学期有课" }
+        val slots = slotJson?.let { json ->
+            runCatching {
+                val array = JSONArray(json)
+                (0 until array.length()).map { i ->
+                    val row = array.getJSONObject(i)
+                    PeriodSlot(integer(row, "number"), clock(row, "startTime"), clock(row, "endTime"))
+                }.sortedBy { it.period }.also { checkSlots(it, courses) }
+            }.getOrNull()
+        }.orEmpty()
+        val date = configJson?.let { runCatching { JSONObject(it) }.getOrNull() }?.let { optionalText(it, "semesterStartDate") }
+            ?.takeIf { runCatching { LocalDate.parse(it) }.isSuccess }
+        return ExternalSchedule(
+            courses, "学校教务", slots, date,
+            warning = "有 $invalid 条课程信息不完整，没有导入，请对照教务核对。".takeIf { invalid > 0 },
+            note = listOfNotNull(
+                "有 $withoutPeriods 条安排没有节次（比如考试），没有导入。".takeIf { withoutPeriods > 0 },
+                "有 $ownTime 条课程的上课时间和作息表不同，请核对。".takeIf { ownTime > 0 },
+            ).joinToString("\n").ifEmpty { null },
+        )
+    }
+
+    private fun number(row: JSONObject, key: String): Int? = row.opt(key)?.toString()?.toIntOrNull()
+
+    private fun clock(row: JSONObject, key: String): String = row.getString(key).trim().take(5).padStart(5, '0')
+
+    /** 脚本用这些字样表示没有数据，不能当成真的教师或教室。 */
+    private fun knownText(row: JSONObject, key: String): String? =
+        optionalText(row, key)?.takeIf { it !in setOf("未知", "未知教师", "未知地点", "待定", "未排地点") }
 
     private fun validate(course: ParsedCourse, index: Int) {
         require(course.name.isNotBlank() && course.name.length <= 200 && course.weekday in 1..7 &&

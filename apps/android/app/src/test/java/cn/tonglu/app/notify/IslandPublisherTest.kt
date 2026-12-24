@@ -17,15 +17,6 @@ class IslandPublisherTest {
     private val spec = IslandSpec("10:00 上课", chipRight = "3-201", title = "高等数学", text = "即将上课", progress = 40,
         deepLink = IslandLink("course"), endsAt = 1796954400000L)
 
-    @Test @Config(sdk = [36]) fun `实时活动使用品牌小图标`() {
-        // 场景：构造七个场景的实时活动，通知都使用瓶盖校区小图标。（island-polish）
-        val context = RuntimeEnvironment.getApplication()
-        for (scene in IslandScene.entries) {
-            val notification = IslandAdapter.build(context, scene, spec)
-            assertEquals(scene.label, R.drawable.ic_stat_pinggai, notification.smallIcon.resId)
-        }
-    }
-
     @Test @Config(sdk = [36]) fun `SDK36请求提升为实时活动`() {
         // 场景：Android 16 构造标准进度通知并分别传递完整标题和短教室（issue #048）
         val notification = IslandAdapter.build(RuntimeEnvironment.getApplication(), IslandScene.Course, spec)
@@ -53,33 +44,6 @@ class IslandPublisherTest {
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
         assertTrue(notification.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
         assertEquals(1796954400000L, notification.`when`)
-    }
-
-    @Test @Config(sdk = [36]) fun `课程进度区分已过和剩余时间`() {
-        // 场景：课前窗口已过四成，已过段为强调色，剩余段为三成不透明度（issue #048）
-        val context = RuntimeEnvironment.getApplication()
-        val notification = IslandAdapter.build(context, IslandScene.Course, spec)
-        val style = Notification.Builder.recoverBuilder(context, notification).style as Notification.ProgressStyle
-        assertEquals(listOf(40, 60), style.progressSegments.map { it.length })
-        assertEquals(notification.color, style.progressSegments.first().color)
-        assertEquals(77, android.graphics.Color.alpha(style.progressSegments.last().color))
-    }
-
-    @Test @Config(sdk = [36]) fun `小米课程摘要优先显示上课时间`() {
-        // 场景：小米标准实时通知只有一个短文本，优先显示时间并保留展开标题（issue #048）
-        ShadowBuild.setManufacturer("Xiaomi")
-        val extras = IslandAdapter.build(RuntimeEnvironment.getApplication(), IslandScene.Course, spec).extras
-        assertEquals("10:00 上课", extras.getCharSequence(NotificationCompat.EXTRA_SHORT_CRITICAL_TEXT))
-        assertEquals("高等数学", extras.getCharSequence(Notification.EXTRA_TITLE))
-    }
-
-    @Test @Config(sdk = [36]) fun `课程提醒刚开始只有剩余段`() {
-        // 场景：课前窗口刚开始，进度为零，只绘制浅色剩余段（issue #048）
-        val context = RuntimeEnvironment.getApplication()
-        val notification = IslandAdapter.build(context, IslandScene.Course, spec.copy(progress = 0))
-        val style = Notification.Builder.recoverBuilder(context, notification).style as Notification.ProgressStyle
-        assertEquals(100, style.progressSegments.single().length)
-        assertEquals(77, android.graphics.Color.alpha(style.progressSegments.single().color))
     }
 
     @Test @Config(sdk = [36]) fun `状态场景写入短状态`() {
@@ -148,5 +112,44 @@ class IslandPublisherTest {
         assertNull(UpdateDownloadService.request(app, forged))
         assertEquals("verified-package", UpdateDownloadService.request(app, intent)?.installSha)
         assertNull(UpdateDownloadService.request(app, intent))
+    }
+
+    @Test @Config(sdk = [36]) fun 每种活动用自己的图标() {
+        // 场景：六种活动各用自己的小图标，其余沿用品牌图标（island-v5）
+        val context = RuntimeEnvironment.getApplication()
+        val own = mapOf(IslandScene.Pomodoro to R.drawable.ic_island_pomodoro, IslandScene.Course to R.drawable.ic_island_course,
+            IslandScene.CourseImport to R.drawable.ic_island_import, IslandScene.AppUpdate to R.drawable.ic_island_update,
+            IslandScene.Courier to R.drawable.ic_island_courier, IslandScene.BookTrade to R.drawable.ic_island_book)
+        for (scene in IslandScene.entries) {
+            assertEquals(scene.label, own[scene] ?: R.drawable.ic_stat_pinggai,
+                IslandAdapter.build(context, scene, spec).smallIcon.resId)
+        }
+    }
+
+    @Test @Config(sdk = [36]) fun 进度按轮次分段() {
+        // 场景：番茄钟四轮，进度条分成等长四段并用番茄色（island-v5）
+        val context = RuntimeEnvironment.getApplication()
+        val n = IslandAdapter.build(context, IslandScene.Pomodoro,
+            spec.copy(progress = 138, progressMax = 400, segments = 4))
+        val style = Notification.Builder.recoverBuilder(context, n).style as Notification.ProgressStyle
+        assertEquals(listOf(100, 100, 100, 100), style.progressSegments.map { it.length })
+        assertEquals(0xFFF2604C.toInt(), style.progressSegments.first().color)
+        assertEquals(138, style.progress)
+    }
+
+    @Test @Config(sdk = [36]) fun 段数太多时画成一条() {
+        // 场景：一次导入 30 门课，不切成碎点（island-v5）
+        val context = RuntimeEnvironment.getApplication()
+        val n = IslandAdapter.build(context, IslandScene.CourseImport,
+            spec.copy(progress = 900, progressMax = 3000, segments = 30, expiresAt = null))
+        val style = Notification.Builder.recoverBuilder(context, n).style as Notification.ProgressStyle
+        assertEquals(listOf(3000), style.progressSegments.map { it.length })
+    }
+
+    @Test @Config(sdk = [36]) fun 没有进度的活动照样请求上岛() {
+        // 场景：上课提醒没有进度条，仍上岛并在胶囊里显示教室（island-v5）
+        val n = IslandAdapter.build(RuntimeEnvironment.getApplication(), IslandScene.Course, spec.copy(progress = null))
+        assertTrue(n.extras.getBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING))
+        assertEquals("3-201", n.extras.getCharSequence(NotificationCompat.EXTRA_SHORT_CRITICAL_TEXT))
     }
 }

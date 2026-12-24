@@ -48,15 +48,15 @@ class HyperIslandParamsTest {
     }
 
     @Test fun 导入题库展开卡不重复文字() {
-        // 场景：展开卡只留标题、课名和强调色进度条，不叠系统样式（issue #112）
+        // 场景：展开卡只留标题、课名和导题紫色进度条，不叠系统样式（issue #112）
         val notification = importing()
         val root = params(notification)
         val base = root.getJSONObject("baseInfo")
         assertEquals("正在导入题库", base.getString("title"))
-        assertEquals("遥感", base.getString("content"))
+        assertEquals("遥感 · 40%", base.getString("content"))
         val bar = root.getJSONObject("progressInfo")
         assertEquals(40, bar.getInt("progress"))
-        assertEquals("#%08X".format(notification.color), bar.getString("colorProgress"))
+        assertEquals("#FFBBA8FF", bar.getString("colorProgress"))
         assertEquals(bar.getString("colorProgress"), bar.getString("colorProgressEnd"))
         assertEquals(40, notification.extras.getInt(Notification.EXTRA_PROGRESS))
         assertNull(notification.extras.getCharSequence(Notification.EXTRA_SUB_TEXT))
@@ -96,12 +96,12 @@ class HyperIslandParamsTest {
     private fun JSONObject.big() = getJSONObject("param_island").getJSONObject("bigIslandArea")
 
     @Test fun `课前有到期时间和进度仍显示上课时间和短教室`() {
-        // 场景：课前构建超级岛，左右分别展示上课时间和短教室且复用品牌图标（issue #057）
+        // 场景：课前构建超级岛，左右分别展示上课时间和短教室并用上课图标（issue #057）
         val notification = build(IslandScene.Course, course)
         val root = params(notification)
         assertTrue(notification.extras.getString("miui.focus.param")!!.toByteArray().size <= 3072)
         val icon = notification.extras.getBundle("miui.focus.pics")!!.getParcelable("miui.focus.pic_app", Icon::class.java)
-        assertEquals(R.drawable.ic_stat_pinggai, icon!!.resId)
+        assertEquals(R.drawable.ic_island_course, icon!!.resId)
         val big = root.big()
         val left = big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo")
         assertEquals("10:10", left.getString("title"))
@@ -169,7 +169,7 @@ class HyperIslandParamsTest {
 
     @Test fun `交易进度归一化并保留状态`() {
         // 场景：书名超过四字且交易有进度，左侧截短书名，右侧状态配百分比（issue #057）
-        val spec = IslandSpec("大学英语教程 免费", "待面交", "大学英语教程", "待面交",
+        val spec = IslandSpec("大学英语教程", "待面交", "大学英语教程", "待面交",
             progress = 1, progressMax = 4, deepLink = IslandLink("book"))
         val big = hyperIslandParams(IslandScene.BookTrade, spec, 0L, 0xFF123456.toInt())!!.getJSONObject("param_v2").big()
         assertEquals("大学英语", big.getJSONObject("imageTextInfoLeft").getJSONObject("textInfo").getString("title"))

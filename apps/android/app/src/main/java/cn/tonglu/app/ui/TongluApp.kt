@@ -33,6 +33,7 @@ import cn.tonglu.app.data.update.AppUpdates
 import cn.tonglu.app.notify.ClassReminder
 import cn.tonglu.app.notify.DeadlineReminder
 import cn.tonglu.app.data.books.BookTradeActivities
+import cn.tonglu.app.data.books.CourierActivities
 import cn.tonglu.app.ui.notifications.NotificationCenter
 import cn.tonglu.app.ui.notifications.rememberNotificationInbox
 import cn.tonglu.app.ui.profile.StaffReviewScreen
@@ -385,6 +386,7 @@ internal fun TongluApp(
     LaunchedEffect(startupState.ready, booksSession) {
         if (startupState.ready) IslandActivities.guarded {
             BookTradeActivities.refresh(context, booksRepository)
+            CourierActivities.refresh(context, booksRepository)
         }
     }
     val currentIdentity by rememberUpdatedState(schoolIdentity.campusIdentity)
@@ -611,16 +613,8 @@ private fun TongluAppContent(
     val homePromptStore = remember { HomePromptStore(context) }
     val importPromptStatus by homePromptStore.status.collectAsStateWithLifecycle(initialValue = null)
     // 读出来之前先不显示，避免启动闪一下；顺带把旧版按账号存过的「已关闭」迁过来。
-    // 所有导入路径都由真实导入记录收口，不再只在「课表后再导成绩」那个按钮上标记完成。
     val scheduleState by schedule.state.collectAsStateWithLifecycle()
-    LaunchedEffect(homePromptStore, scheduleState.lastImport, scheduleState.lastScoreImport, scheduleState.scoreSource) {
-        homePromptStore.ensureInitialized(settingsPrefs)
-        val imported = scheduleState.lastImport?.startsWith("教务导入") == true ||
-            (scheduleState.scoreSource == "import" && scheduleState.scores.isNotEmpty())
-        if (imported && !homePromptStore.complete()) {
-            snackbar.showSnackbar("导入已完成，但没保存提示状态；可点叉重新关闭提示")
-        }
-    }
+    LaunchedEffect(homePromptStore) { homePromptStore.ensureInitialized(settingsPrefs) }
     // null = 还没读出来 → 不显示
     val showImportPrompt = importPromptStatus == ImportPromptStatus.Unseen
     val dismissImportPrompt: () -> Unit = {
@@ -1024,6 +1018,7 @@ private fun TongluAppContent(
         request.installSha?.let { AppUpdates.installRestored(context, it) }
         onUpdateHandled()
     }
+    var courierLink by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(islandRequest, diaryOwner) {
         val request = islandRequest ?: return@LaunchedEffect
         if (request.owner == diaryOwner) {
@@ -1036,6 +1031,7 @@ private fun TongluAppContent(
                     selectMainTab(MainTab.Books)
                     booksAccess?.open(BooksEntry(id = it, contactRequestId = link.requestId.takeIf { link.destination == "book-contact" }))
                 }
+                "courier" -> { selectMainTab(MainTab.Books); courierLink = link.id }
                 "course-import" -> showCourseImport = true
                 "pomodoro" -> PomodoroUi.openFromTool()
             }
@@ -1045,7 +1041,10 @@ private fun TongluAppContent(
     val bookTradeScope = rememberCoroutineScope()
     LifecycleResumeEffect(currentTab, booksEntry, booksAccess) {
         val refresh = if (currentTab == MainTab.Books || booksEntry != null) bookTradeScope.launch {
-            IslandActivities.guarded { BookTradeActivities.refresh(context, booksAccess?.repository) }
+            IslandActivities.guarded {
+                BookTradeActivities.refresh(context, booksAccess?.repository)
+                CourierActivities.refresh(context, booksAccess?.repository)
+            }
         } else null
         onPauseOrDispose { refresh?.cancel() }
     }
@@ -1341,6 +1340,7 @@ private fun TongluAppContent(
                         onRequestJw = { openSchoolFeature(SchoolFeature.JW, open = openScheduleImport) },
                         showImportPrompt = showImportPrompt,
                         onDismissImportPrompt = dismissImportPrompt,
+                        onFinishImportPrompt = { scope.launch { homePromptStore.complete() } },
                         onImportBoth = { openScheduleImport(); importBoth = true },
                         onSetTermStart = schedule::setTermStart,
                         onEditPeriods = { showPeriodEditor = true },
@@ -1417,6 +1417,8 @@ private fun TongluAppContent(
                                 onPublish = openBookPublish,
                                 onMine = { booksAccess.open(BooksEntry(action = BooksAction.Mine)) },
                                 onDetail = { booksAccess.open(BooksEntry(id = it)) },
+                                courierLink = courierLink,
+                                onCourierOpened = { courierLink = null },
                                 onWanted = { seed, course -> booksAccess.open(BooksEntry(action = BooksAction.Wanted(seed, course))) },
                                 onBuyback = {
                                     if (booksAccess.repository == null) viewModel.openLogin()
@@ -1595,7 +1597,7 @@ private fun TongluAppContent(
                 scope.launch {
                     val ok = homePromptStore.reset()
                     snackbar.showSnackbar(
-                        if (ok) "首页会重新显示导入提示" else "没写成，请再点一次",
+                        if (ok) "首页会重新显示「开始使用」" else "没写成，请再点一次",
                     )
                 }
             },

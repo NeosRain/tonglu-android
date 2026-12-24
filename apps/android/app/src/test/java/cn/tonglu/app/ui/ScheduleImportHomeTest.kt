@@ -89,6 +89,18 @@ class ScheduleImportHomeTest {
         compose.runOnIdle { assertEquals(listOf("https://jw.example.edu/", "其他大学", "URP"), opened) }
     }
 
+    @Test fun 目录里的学校不用等后台开通就能打开教务() {
+        // 场景：沈阳科技学院后台没填教务，点打开教务，用内置入口，并提醒网站没有加密
+        var opened = emptyList<String?>()
+        choices(SchoolInfo("d", "沈阳科技学院", "沈阳", features = emptyList()),
+            open = { url, title, system -> opened = listOf(url, title, system) })
+        compose.onNodeWithText("别在公共 Wi‑Fi 下登录", substring = true).assertIsDisplayed()
+        button("打开教务").performClick()
+        compose.runOnIdle {
+            assertEquals(listOf("http://jwxt.syist.edu.cn:30334/jwapp/sys/emaphome/portal/index.do", "沈阳科技学院", "UNKNOWN"), opened)
+        }
+    }
+
     @Test fun 未适配学校只保留文件与备份入口() {
         // 场景：选了未适配学校，无主卡片，其他课表导入仍可点（issue #118）
         choices(SchoolInfo("c", "其他大学", "沈阳"))

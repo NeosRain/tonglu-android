@@ -97,22 +97,20 @@ internal object BookTradeActivities {
 
             val now = System.currentTimeMillis()
             val previous = prefs.getStringSet("active", emptySet()).orEmpty()
-            // 终态时间只记第一次观测；保留旧时间戳是为了 10 分钟后不再重新开始展示。
-            val terminals = prefs.all.filterKeys { it.startsWith("terminal.") }.mapNotNull { (key, value) ->
-                val at = value as? Long ?: return@mapNotNull null
-                key.removePrefix("terminal.") to at
+            val seen = prefs.all.filterKeys { it.startsWith("seen.") }.mapNotNull { (key, value) ->
+                TradeSeen.parse(value as? String)?.let { key.removePrefix("seen.") to it }
             }.toMap().toMutableMap()
             val current = trades.filter { it.request.status.unfinished }.map { it.request.id }.toSet()
             val known = trades.map { it.request.id }.toSet()
-            if (complete) terminals.keys.retainAll(known)
+            if (complete) seen.keys.retainAll(known)
             for (trade in trades) {
                 val row = trade.request
-                if (row.status.unfinished) terminals.remove(row.id)
-                else terminals.putIfAbsent(row.id, now)
+                val state = TradeSeen.next(seen[row.id], row.status, now)
+                seen[row.id] = state
                 val listing = trade.listing
                 val title = listing?.book?.title
                 val spec = if (listing != null && title != null) IslandContent.book(
-                    IslandBook(listing.id, title, listing.price, row.status, trade.seller, terminals[row.id],
+                    IslandBook(listing.id, title, listing.price, row.status, trade.seller, state.at,
                         canContact = if (trade.seller) !row.buyerContact.isNullOrBlank() else
                             row.status == BookRequestStatus.ACCEPTED, requestId = row.id),
                     now,
@@ -127,8 +125,8 @@ internal object BookTradeActivities {
             val sellerListings = trades.filter { it.seller && it.request.status.unfinished }.map { it.request.listingId }.toSet()
             val editor = prefs.edit().putStringSet("active", active).putStringSet("seller-listings",
                 if (complete) sellerListings else sellerListings + prefs.getStringSet("seller-listings", emptySet()).orEmpty())
-            prefs.all.keys.filter { it.startsWith("terminal.") }.forEach { editor.remove(it) }
-            terminals.forEach { (id, at) -> editor.putLong("terminal.$id", at) }
+            prefs.all.keys.filter { it.startsWith("seen.") || it.startsWith("terminal.") }.forEach { editor.remove(it) }
+            seen.forEach { (id, state) -> editor.putString("seen.$id", state.text()) }
             editor.apply()
 
             val statuses = trades.map { it.request.status } +
@@ -143,6 +141,26 @@ internal object BookTradeActivities {
         } }
 
     private data class Trade(val request: BookRequest, val listing: BookListing?, val seller: Boolean)
+}
+
+/** 一笔交易最近的状态，以及第一次看到它变成这样的时间。 */
+internal data class TradeSeen(val status: BookRequestStatus, val at: Long) {
+    fun text() = "${status.name}|$at"
+
+    companion object {
+        fun parse(text: String?): TradeSeen? {
+            val (name, at) = text?.split('|')?.takeIf { it.size == 2 } ?: return null
+            val status = BookRequestStatus.entries.firstOrNull { it.name == name } ?: return null
+            return TradeSeen(status, at.toLongOrNull() ?: return null)
+        }
+
+        /** 第一次见到就已经结束的旧交易不提醒，所以时间记为 0。 */
+        fun next(previous: TradeSeen?, status: BookRequestStatus, now: Long): TradeSeen = when {
+            previous?.status == status -> previous
+            previous == null && !status.unfinished -> TradeSeen(status, 0)
+            else -> TradeSeen(status, now)
+        }
+    }
 }
 
 class BookTradePollWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {

@@ -1,6 +1,14 @@
 package cn.tonglu.app.ui
 
 import cn.tonglu.app.ui.glass.GlassTopBar
+import cn.tonglu.app.data.ExternalSchedule
+import cn.tonglu.app.data.ExternalScheduleParser
+import cn.tonglu.app.data.jw.JW_PAGE_SCRIPT
+import cn.tonglu.app.data.jw.JW_PROBE_SCRIPT
+import cn.tonglu.app.data.jw.JwQuestion
+import cn.tonglu.app.data.jw.JwScriptSession
+import cn.tonglu.app.data.jw.jwAdapterFor
+import org.json.JSONObject
 import cn.tonglu.app.ui.components.BackButton
 import android.annotation.SuppressLint
 import android.content.ClipData
@@ -118,10 +126,12 @@ private const val RESET_ZOOM_SCRIPT = """
 private fun browserHostOf(url: String?): String =
     runCatching { Uri.parse(url).host }.getOrNull().orEmpty().removePrefix("www.")
 
-/** 统一身份认证 / 登录页：这些页面在电脑版下是二维码，需要提示用户怎么扫（手机上扫不了自己屏幕） */
-private fun looksLikeLoginPage(url: String?): Boolean {
+/** 辽东学院的登录页在电脑版下是企业微信二维码，要提示怎么扫；别的学校不是这样登录，不提示。 */
+internal fun needsWeComScan(url: String?): Boolean {
     val value = url.orEmpty().lowercase()
-    return value.contains("sso.") || value.contains("login")
+    val host = runCatching { java.net.URI(value.substringBefore('?').substringBefore('#')).host }.getOrNull().orEmpty()
+    return (host == "liaodongu.edu.cn" || host.endsWith(".liaodongu.edu.cn")) &&
+        (value.contains("sso.") || value.contains("login"))
 }
 
 /** 打开手机上的企业微信；没有安装返回 false */
@@ -160,6 +170,7 @@ fun CampusBrowserScreen(
     onClose: () -> Unit,
     initialDesktopMode: Boolean = false,
     onReadPage: ((String) -> Unit)? = null,
+    onReadSchedule: ((ExternalSchedule) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var desktopMode by rememberSaveable { mutableStateOf(initialDesktopMode) }
@@ -183,16 +194,50 @@ fun CampusBrowserScreen(
     // 网页能后退就先退一页，退不动了才关掉这一层。让跟手返回抢过去的话，
     // 用户往右拖一下看到的是「整层要关掉」，松手却只是网页退了一页，对不上。
     // 有网页历史时先退网页；没有历史时才由宿主接管预测返回并关闭窗口。
-    var pendingReadHtml by remember { mutableStateOf<String?>(null) }
+    var pendingResult by remember { mutableStateOf<(() -> Unit)?>(null) }
     val motion = rememberOverlayMotion(
         onClose = {
-            val html = pendingReadHtml
-            if (html != null && onReadPage != null) onReadPage(html) else onClose()
+            (pendingResult ?: onClose)()
         },
         predictive = OverlayMotion.enabledState,
         selfDrag = false,
         backEnabled = !canGoBack,
     )
+
+    var question by remember { mutableStateOf<JwQuestion?>(null) }
+    val importer = remember(onReadSchedule != null) {
+        if (onReadSchedule == null) null else JwScriptSession(
+            evaluate = { script, result -> webView?.evaluateJavascript(script) { result?.invoke(it) } },
+            onMessage = { if (it.isNotBlank()) hint = it },
+            onQuestion = { question = it },
+            onFinished = { schedule -> pendingResult = { onReadSchedule(schedule) }; motion.requestClose() },
+        )
+    }
+    fun readHtml(view: WebView) = view.evaluateJavascript(JW_PAGE_SCRIPT) { encoded ->
+        try {
+            val html = org.json.JSONTokener(encoded).nextValue() as? String ?: error("页面尚未就绪，请稍后再试")
+            require(html.toByteArray(Charsets.UTF_8).size <= ExternalScheduleParser.MAX_BYTES) {
+                "页面超过 2 MB，请改用课表导出文件"
+            }
+            pendingResult = { onReadPage?.invoke(html) }
+            motion.requestClose()
+        } catch (error: Exception) { hint = error.message ?: "读取页面失败，请重试" }
+    }
+    fun readTimetable() {
+        val view = webView ?: return
+        if (importer == null) return readHtml(view)
+        view.evaluateJavascript(JW_PROBE_SCRIPT) { encoded ->
+            val probe = runCatching { JSONObject(org.json.JSONTokener(encoded).nextValue() as String) }.getOrNull()
+            val marks = probe?.optJSONArray("marks")
+            val adapter = jwAdapterFor(probe?.optString("url") ?: currentUrl,
+                (0 until (marks?.length() ?: 0)).map { marks!!.optString(it) }.toSet())
+            if (adapter == null) readHtml(view) else {
+                hint = "正在读取课表…"
+                importer.start(jwScript(context, "jw/bridge.js"), jwScript(context, adapter.asset))
+            }
+        }
+    }
+    question?.let { JwQuestionDialog(it, importer ?: return@let) }
 
     BackHandler(enabled = canGoBack) {
         val view = webView
@@ -247,19 +292,7 @@ fun CampusBrowserScreen(
                         hint = if (desktopMode) "已切到电脑版页面" else "已切到手机版页面"
                         view.reload()
                     }
-                    if (onReadPage != null) androidx.compose.material3.TextButton(onClick = {
-                        webView?.evaluateJavascript("document.documentElement.outerHTML") { encoded ->
-                            try {
-                                val html = org.json.JSONTokener(encoded).nextValue() as? String
-                                    ?: error("页面尚未就绪，请稍后再试")
-                                require(html.toByteArray(Charsets.UTF_8).size <= cn.tonglu.app.data.ExternalScheduleParser.MAX_BYTES) {
-                                    "页面超过 2 MB，请改用课表导出文件"
-                                }
-                                pendingReadHtml = html
-                                motion.requestClose()
-                            } catch (error: Exception) { hint = error.message ?: "读取页面失败，请重试" }
-                        }
-                    }) { Text("读取课表") }
+                    if (onReadPage != null) androidx.compose.material3.TextButton(onClick = ::readTimetable) { Text("读取课表") }
                     IconButton(onClick = { webView?.reload() }) {
                         Icon(Icons.Outlined.Refresh, "刷新", tint = AppColors.TextPrimary)
                     }
@@ -305,9 +338,12 @@ fun CampusBrowserScreen(
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
+                        // 接口只在用户点了「读取课表」之后才理会网页发来的消息（见 JwScriptSession）。
+                        if (importer != null) addJavascriptInterface(JwNativeBridge(importer::receive), "_shiguangNativeBridge")
                         webViewClient = object : WebViewClient() {
                             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                                 if (!url.isNullOrBlank()) currentUrl = url
+                                importer?.stop()
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -405,7 +441,7 @@ fun CampusBrowserScreen(
         }
 
         // ---------------- 电脑版登录页提示 ----------------
-        if (desktopMode && looksLikeLoginPage(currentUrl)) {
+        if (desktopMode && needsWeComScan(currentUrl)) {
             Surface(color = noticeBackground(Color(0xFFFFF7E6))) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),

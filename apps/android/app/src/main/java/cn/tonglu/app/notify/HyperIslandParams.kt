@@ -30,17 +30,20 @@ private fun ring(percent: Int, accent: Int) = JSONObject().put("progress", perce
     .put("colorReach", String.format(Locale.ROOT, "#%08X", accent))
     .put("colorUnReach", String.format(Locale.ROOT, "#4D%06X", accent and 0xFFFFFF))
 
+/** 焦点通知只认百分比，分段进度要先折算。 */
+private fun IslandSpec.percent(): Int? = progress?.let { (it * 100L / progressMax).coerceIn(0, 100).toInt() }
+
 private fun bigIslandArea(scene: IslandScene, spec: IslandSpec, now: Long, accent: Int): JSONObject {
     val course = scene == IslandScene.Course
     val title = when (scene) {
         IslandScene.Course, IslandScene.Pomodoro -> spec.chipLeft.substringBefore(' ')
-        IslandScene.BookTrade -> shortName(spec.chipLeft.substringBeforeLast(' '))
+        IslandScene.BookTrade -> shortName(spec.chipLeft)
         IslandScene.Recording -> "录音"
-        IslandScene.CourseImport, IslandScene.AppUpdate -> spec.chipLeft
+        IslandScene.CourseImport, IslandScene.AppUpdate, IslandScene.Courier -> spec.chipLeft
         else -> shortName(spec.title)
     }
     val small = when (scene) {
-        IslandScene.Course -> "上课"
+        IslandScene.Course -> if (spec.chipLeft.endsWith(" 上课")) "上课" else ""
         IslandScene.Pomodoro -> spec.chipLeft.substringAfter(' ', "")
         else -> ""
     }
@@ -49,8 +52,8 @@ private fun bigIslandArea(scene: IslandScene, spec: IslandSpec, now: Long, accen
     val big = JSONObject().put("imageTextInfoLeft", JSONObject()
         .put("type", 1).put("picInfo", picInfo()).put("textInfo", left))
 
-    // 课前提醒的 endsAt 是上课时间，用于到期撤销，不能当成下课时间。
-    val end = spec.endsAt.takeUnless { course && spec.chipLeft.endsWith(" 上课") }
+    // 课前提醒的 endsAt 只用于到期撤销，右侧留给教室。
+    val end = spec.endsAt.takeUnless { course }
     val timer = end ?: spec.startedAt
     val right = spec.chipRight ?: if (scene == IslandScene.Exam) spec.chipLeft.removePrefix(spec.title).trim() else ""
     when {
@@ -61,11 +64,11 @@ private fun bigIslandArea(scene: IslandScene, spec: IslandSpec, now: Long, accen
                 else -> -1
             }
             val info = JSONObject().put("timerType", type).put("timerWhen", timer).put("timerSystemCurrent", now)
-            big.put("sameWidthDigitInfo", JSONObject().put("timerInfo", info).put("content", if (course) "下课" else ""))
+            big.put("sameWidthDigitInfo", JSONObject().put("timerInfo", info).put("content", ""))
         }
         !course && spec.progress != null -> {
-            val percent = (spec.progress * 100L / spec.progressMax).coerceIn(0, 100).toInt()
-            val progress = ring(percent, if (scene == IslandScene.AppUpdate) 0xFF6FE0AE.toInt() else accent)
+            val percent = spec.percent()!!
+            val progress = ring(percent, accent)
             if (scene == IslandScene.CourseImport) progress.put("isCCW", true)
             big.put("progressTextInfo", JSONObject().put("progressInfo", progress)
                 .put("textInfo", JSONObject().put("title", right.ifBlank { "$percent%" })))
@@ -85,9 +88,10 @@ internal fun hyperIslandParams(scene: IslandScene, spec: IslandSpec, now: Long, 
         IslandScene.Recording -> "recording"
         IslandScene.CourseImport -> "course-import"
         IslandScene.AppUpdate -> "app-update"
+        IslandScene.Courier -> "courier"
         IslandScene.Listening -> return null
     }
-    val importProgress = spec.progress.takeIf { scene == IslandScene.CourseImport }
+    val importProgress = spec.percent().takeIf { scene == IslandScene.CourseImport }
     val small = if (importProgress == null) JSONObject().put("picInfo", picInfo()) else {
         val combined = JSONObject().put("picInfo", picInfo())
             .put("progressInfo", ring(importProgress, accent).put("isCCW", true))
@@ -103,14 +107,13 @@ internal fun hyperIslandParams(scene: IslandScene, spec: IslandSpec, now: Long, 
         .put("tickerPic", FOCUS_PIC).put("aodPic", FOCUS_PIC)
         .put("param_island", island)
         .put("baseInfo", JSONObject().put("type", 2).put("title", spec.title).put("content", spec.text))
-    if (scene == IslandScene.AppUpdate && spec.progress != null) {
-        param.put("progressInfo", JSONObject().put("progress", spec.progress)
-            .put("colorProgress", "#6FE0AE").put("colorProgressEnd", "#6FE0AE").put("picForward", FOCUS_PIC))
-    }
-    if (importProgress != null) {
+    val barScene = scene == IslandScene.AppUpdate || scene == IslandScene.CourseImport ||
+        scene == IslandScene.Pomodoro || scene == IslandScene.Courier
+    spec.percent().takeIf { barScene }?.let { percent ->
         val color = String.format(Locale.ROOT, "#%08X", accent)
-        param.put("progressInfo", JSONObject().put("progress", importProgress)
-            .put("colorProgress", color).put("colorProgressEnd", color))
+        val bar = JSONObject().put("progress", percent).put("colorProgress", color).put("colorProgressEnd", color)
+        if (scene == IslandScene.AppUpdate) bar.put("picForward", FOCUS_PIC)
+        param.put("progressInfo", bar)
     }
     return JSONObject().put("param_v2", param).takeIf { it.toString().toByteArray().size <= 3072 }
 }

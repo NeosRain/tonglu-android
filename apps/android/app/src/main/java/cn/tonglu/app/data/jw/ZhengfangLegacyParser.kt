@@ -7,7 +7,8 @@ import org.jsoup.nodes.Element
 
 // HTML 结构参考公开的正方 Table1 页面说明，课程时间在同一行给出。
 internal object ZhengfangLegacyParser {
-    private val time = Regex("""((?:星期|周)[一二三四五六日天])\s*(第?[\d\s,，、~至-]+节)\s*\{\s*([^}]+)}\s*(?:\|\s*([单双])周)?""")
+    // 右花括号必须转义：安卓的正则引擎不接受裸的 }，电脑上的单测却能通过（#171）。
+    private val time = Regex("""((?:星期|周)[一二三四五六日天])\s*(第?[\d\s,，、~至-]+节)\s*\{\s*([^}]+)\}\s*(?:\|\s*([单双])周)?""")
 
     fun matches(table: Element): Boolean = table.id().equals("Table1", ignoreCase = true)
 

@@ -76,48 +76,50 @@ internal fun AudioPackPreview(onClose: () -> Unit) {
     val selected = pack?.items?.filter { it.voiceId == voice }.orEmpty()
     Dialog(onDismissRequest = { close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, enter = OverlayEnter.Right), color = AppColors.CanvasOpaque) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
-                GlassTopBar(horizontalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                GlassTopBar(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     BackButton(onClick = { close() })
                     TextButton(onClick = { stop() }) { Text("停止") }
                 }
-                Text("Heart / Emma 试听", style = MaterialTheme.typography.headlineSmall)
-                Text("20 条英语词句 · 候选试听\n下载后可离线播放，暂不替换默认朗读。", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("kokoro-v1-af-heart" to "美式 Heart", "kokoro-v1-bf-emma" to "英式 Emma").forEach { (id, name) ->
-                        ElevatedFilterChip(selected = voice == id, onClick = { stop(); voice = id }, label = { Text(name) })
-                    }
-                }
-                Text(message, style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { stop(); retry++ }) { Text("重试清单") }
-                    TextButton(enabled = selected.isNotEmpty() && !downloading, onClick = {
-                        stop(); downloading = true
-                        val generation = downloadGeneration
-                        download = scope.launch {
-                            var failures = 0
-                            var lastError: String? = null
-                            try {
-                                selected.forEachIndexed { index, item ->
-                                    try { store.file(item) }
-                                    catch (e: CancellationException) { throw e }
-                                    catch (e: Exception) { failures++; lastError = "${item.text}：${e.message}" }
-                                    if (generation == downloadGeneration) message = "已处理 ${index + 1}/${selected.size}，失败 $failures 条"
-                                }
-                                if (generation == downloadGeneration) message = if (failures == 0) "下载完成，可以离线试听" else "$failures 条下载失败，可重新下载。$lastError"
-                            } finally { if (generation == downloadGeneration) downloading = false }
+                Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                    Text("Heart / Emma 试听", style = MaterialTheme.typography.headlineSmall)
+                    Text("20 条英语词句 · 候选试听\n下载后可离线播放，暂不替换默认朗读。", style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("kokoro-v1-af-heart" to "美式 Heart", "kokoro-v1-bf-emma" to "英式 Emma").forEach { (id, name) ->
+                            ElevatedFilterChip(selected = voice == id, onClick = { stop(); voice = id }, label = { Text(name) })
                         }
-                    }) { Text(if (downloading) "下载中…" else "下载此声音") }
-                }
-                TextButton(enabled = selected.isNotEmpty() && !downloading,
-                    onClick = { player.play(selected.filter { it.purpose == "reading" }) }) { Text("连续朗读精读短文") }
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-                    items(selected, key = { it.key }) { item ->
-                        OutlinedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text(item.text)
-                                TextButton(enabled = !downloading, onClick = { player.play(listOf(item)) }) {
-                                    Text(if (active == item.id) "重新播放" else "试听")
+                    }
+                    Text(message, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { stop(); retry++ }) { Text("重试清单") }
+                        TextButton(enabled = selected.isNotEmpty() && !downloading, onClick = {
+                            stop(); downloading = true
+                            val generation = downloadGeneration
+                            download = scope.launch {
+                                var failures = 0
+                                var lastError: String? = null
+                                try {
+                                    selected.forEachIndexed { index, item ->
+                                        try { store.file(item) }
+                                        catch (e: CancellationException) { throw e }
+                                        catch (e: Exception) { failures++; lastError = "${item.text}：${e.message}" }
+                                        if (generation == downloadGeneration) message = "已处理 ${index + 1}/${selected.size}，失败 $failures 条"
+                                    }
+                                    if (generation == downloadGeneration) message = if (failures == 0) "下载完成，可以离线试听" else "$failures 条下载失败，可重新下载。$lastError"
+                                } finally { if (generation == downloadGeneration) downloading = false }
+                            }
+                        }) { Text(if (downloading) "下载中…" else "下载此声音") }
+                    }
+                    TextButton(enabled = selected.isNotEmpty() && !downloading,
+                        onClick = { player.play(selected.filter { it.purpose == "reading" }) }) { Text("连续朗读精读短文") }
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        items(selected, key = { it.key }) { item ->
+                            OutlinedCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(item.text)
+                                    TextButton(enabled = !downloading, onClick = { player.play(listOf(item)) }) {
+                                        Text(if (active == item.id) "重新播放" else "试听")
+                                    }
                                 }
                             }
                         }

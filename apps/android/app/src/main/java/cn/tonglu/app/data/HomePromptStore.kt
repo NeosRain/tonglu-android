@@ -15,15 +15,15 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-/** 首页「从教务导入课表」那张提示卡的状态。 */
+/** 首页「开始使用」清单卡的状态。 */
 enum class ImportPromptStatus {
-    /** 没关过、也没导入成功 —— 首页显示提示卡。 */
+    /** 没关过、也没做完 —— 首页显示清单卡。 */
     Unseen,
 
     /** 用户点了叉。 */
     Dismissed,
 
-    /** 导入成功了，没必要再提示。 */
+    /** 清单三步都做完了。旧版本里表示导入成功过，同样不再打扰。 */
     Completed,
 }
 
@@ -89,10 +89,10 @@ class HomePromptStore(private val context: Context) {
     suspend fun dismiss(): Boolean =
         write(ImportPromptStatus.Dismissed, System.currentTimeMillis())
 
-    /** 导入成功。**只在这里标 Completed**，导入失败不能误标。 */
+    /** 清单做完。 */
     suspend fun complete(): Boolean = write(ImportPromptStatus.Completed, 0L)
 
-    /** 「我的 → 首页设置 → 恢复导入提示」显式重置。 */
+    /** 「我的 → 首页设置 → 重新显示「开始使用」」显式重置。 */
     suspend fun reset(): Boolean = write(ImportPromptStatus.Unseen, 0L)
 
     private suspend fun write(status: ImportPromptStatus, dismissedAtMillis: Long): Boolean = try {

@@ -123,7 +123,13 @@ internal fun SchoolOverlays(viewModel: AppViewModel, sessionId: String?, dialog:
         Column(Modifier.fillMaxSize().background(AppColors.CanvasOpaque).safeDrawingPadding().imePadding()) {
             GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
                 BackButton(onClick = { if (!busy) { if (campusSchool != null) campusSchool = null else requestClose() } })
-                cn.tonglu.app.ui.components.SettingsTitle(if (campusSchool != null) "选择校区" else if (initial) "选择学校" else "更换学校")
+                cn.tonglu.app.ui.components.SettingsTitle(if (campusSchool != null) "选择校区" else if (initial) "" else "更换学校")
+            }
+            if (initial && campusSchool == null) Column(Modifier.padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("你在哪所学校？", color = AppColors.TextPrimary, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineSmall)
+                Text("选好后，空教室、社区和题库都会换成你们学校的", color = AppColors.TextSecondary)
             }
             error?.let { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = AppColors.Danger) }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = AppColors.Accent)

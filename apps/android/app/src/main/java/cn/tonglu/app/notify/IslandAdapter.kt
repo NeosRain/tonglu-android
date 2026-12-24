@@ -19,8 +19,6 @@ import cn.tonglu.app.MainActivity
 import cn.tonglu.app.R
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.ui.AppColors
-import cn.tonglu.app.widget.WidgetRom
-import cn.tonglu.app.widget.identifyWidgetRom
 
 object IslandAdapter {
     const val ACTION_OPEN = "cn.tonglu.app.action.OPEN_LIVE_ACTIVITY"
@@ -71,27 +69,28 @@ object IslandAdapter {
         channel: String = CHANNEL_ID,
         actionIntent: (IslandAction) -> PendingIntent? = { null },
     ): Notification {
+        val look = scene.look
         val icon = if (scene == IslandScene.Recording && channel == RECORDING_CHANNEL_ID)
-            android.R.drawable.ic_btn_speak_now else R.drawable.ic_stat_pinggai
-        val accent = AppColors.Accent.toArgb()
+            android.R.drawable.ic_btn_speak_now else look?.icon ?: R.drawable.ic_stat_pinggai
+        val accent = look?.deep ?: AppColors.Accent.toArgb()
         val course = scene == IslandScene.Course
         val completedImport = scene == IslandScene.CourseImport && spec.expiresAt != null
         val updating = scene == IslandScene.AppUpdate
         val live = channel == CHANNEL_ID && !completedImport && !spec.dismissible
         val importing = scene == IslandScene.CourseImport
         val params = if ((live || !importing && !updating) && hyperIslandSupported(context))
-            hyperIslandParams(scene, spec, System.currentTimeMillis(), accent) else null
+            hyperIslandParams(scene, spec, System.currentTimeMillis(), look?.light ?: accent) else null
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(icon)
             .setColor(accent)
-            .setContentTitle(if (course || importing || updating) spec.title else spec.chipLeft)
+            .setContentTitle(if (look != null) spec.title else spec.chipLeft)
             .setContentText(spec.text)
             .setContentIntent(if (updating) UpdateDownloadService.open(context) else open(context, spec.deepLink))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(!completedImport && !spec.dismissible)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
-        if (!course && !importing && !updating && spec.title != spec.chipLeft) builder.setSubText(spec.title)
+        if (look == null && spec.title != spec.chipLeft) builder.setSubText(spec.title)
         val timerAt = spec.endsAt ?: spec.startedAt
         if (!course && timerAt != null) builder.setWhen(timerAt).setShowWhen(true)
             .setUsesChronometer(true).setChronometerCountDown(spec.endsAt != null)
@@ -99,24 +98,17 @@ object IslandAdapter {
 
         if (Build.VERSION.SDK_INT >= 36 && live && !(importing && params != null)) {
             builder.setRequestPromotedOngoing(true)
-            // HyperOS 的标准实时通知摘要优先取短文本，未提供时才回退到标题。
-            val critical = if (course && identifyWidgetRom(Build.MANUFACTURER, emptyMap()) == WidgetRom.HyperOS)
-                spec.chipLeft else spec.chipRight
-            critical?.let { builder.setShortCriticalText(it) }
+            spec.chipRight?.let { builder.setShortCriticalText(it) }
             spec.progress?.let { progress ->
                 val style = NotificationCompat.ProgressStyle()
                 if (updating) {
                     style.setProgressTrackerIcon(IconCompat.createWithResource(context, R.drawable.ic_update_dot))
-                    style.addProgressSegment(NotificationCompat.ProgressStyle.Segment(spec.progressMax).setColor(0xFF22AE76.toInt()))
-                } else if (course) {
-                    style.setStyledByProgress(false)
-                    if (progress > 0) style.addProgressSegment(
-                        NotificationCompat.ProgressStyle.Segment(progress).setColor(accent))
-                    if (progress < spec.progressMax) style.addProgressSegment(
-                        NotificationCompat.ProgressStyle.Segment(spec.progressMax - progress)
-                            .setColor(AppColors.Accent.copy(alpha = 0.3f).toArgb()))
-                } else {
-                    style.addProgressSegment(NotificationCompat.ProgressStyle.Segment(spec.progressMax).setColor(accent))
+                }
+                // 段太多会挤成碎点，退回一整条。
+                val segments = spec.segments.takeIf { it in 1..12 } ?: 1
+                repeat(segments) {
+                    style.addProgressSegment(
+                        NotificationCompat.ProgressStyle.Segment(spec.progressMax / segments).setColor(accent))
                 }
                 builder.setStyle(style.setProgress(progress))
             }
@@ -132,7 +124,7 @@ object IslandAdapter {
         }
         if (params != null) {
             val pics = Bundle().apply {
-                putParcelable(FOCUS_PIC, Icon.createWithResource(context, if (updating) R.drawable.ic_update_dot else R.drawable.ic_stat_pinggai))
+                putParcelable(FOCUS_PIC, Icon.createWithResource(context, if (updating) R.drawable.ic_update_dot else look?.icon ?: R.drawable.ic_stat_pinggai))
             }
             builder.addExtras(Bundle().apply {
                 putString("miui.focus.param", params.toString())

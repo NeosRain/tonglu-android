@@ -96,6 +96,7 @@ internal fun HomeScreen(
     onRequestJw: () -> Unit,
     showImportPrompt: Boolean,
     onDismissImportPrompt: () -> Unit,
+    onFinishImportPrompt: () -> Unit,
     onImportBoth: () -> Unit,
     onSetTermStart: (String?) -> Unit,
     onEditPeriods: () -> Unit,
@@ -133,7 +134,9 @@ internal fun HomeScreen(
     val school = schools?.school
     val jwAccess = schools?.access(SchoolFeature.JW)
     val scoreAccess = schools?.access(SchoolFeature.SCORE)
-    val showJointImport = showImportPrompt && school.usesLiaodongData() && jwAccess?.canOpen != false && scoreAccess?.canOpen != false
+    val jointImport = school.usesLiaodongData() && jwAccess?.canOpen != false && scoreAccess?.canOpen != false
+    // 账号的学校还没查到时先不显示，免得「选好学校」闪一下。
+    val showStart = showImportPrompt && schools != null && (school != null || schools.assignmentReady) && schools.postRestriction == null
     val startTimetable: (TimetableStart) -> Unit = { start ->
         when (start) {
             TimetableStart.PICK_SCHOOL -> schools?.sheetOpen = true
@@ -542,8 +545,22 @@ internal fun HomeScreen(
                     ToolTile(ToolCatalog.classroom, onOpenTool, Modifier.widthIn(min = 72.dp))
                 }
                 holidayToday?.let { span -> item { HolidayBanner(span) } }
-                if (showJointImport) item(key = "academic_import_prompt") {
-                    ImportPromptCard(onImportBoth, onDismissImportPrompt)
+                if (showStart) item(key = "start_card") {
+                    val names = remember(scheduleState.courses) { scheduleState.courses.map { it.name }.distinct() }
+                    StartCard(quizOwner, school != null, names, canImport = jwAccess?.canOpen == true, StartActions(
+                        pickSchool = { startTimetable(TimetableStart.PICK_SCHOOL) },
+                        importTimetable = when {
+                            jointImport -> onImportBoth
+                            jwAccess?.canOpen == true -> onImport
+                            else -> onFileImport
+                        },
+                        login = { schools?.login?.invoke() },
+                        dismiss = onDismissImportPrompt,
+                        finish = {
+                            onFinishImportPrompt()
+                            scope.launch { snackbar.showSnackbar("都准备好了，首页往下拉就能刷题") }
+                        },
+                    ))
                 }
                 items(renderedKeys, key = { it }, contentType = { it }) { key ->
                     val widget = if (key == HomeTimetableKey) null else widgets.getValue(key)

@@ -28,10 +28,6 @@ import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.data.toFriendlyMessage
 import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -120,20 +116,9 @@ internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
             }
             val keys = schedule.mapTo(mutableSetOf(), ::courseKeyOf)
             names = sharedCourseNames(schedule, shared).filterNot { courseKeyOf(it) in keys }
-            // 联想只返回前 50 门，满页时还要查未命中的课。
-            val limit = Semaphore(4)
-            val details = schedule.filter { rows.size == 50 || courseKeyOf(it) in counts }.map { name ->
-                async {
-                    limit.withPermit {
-                        try {
-                            api.courseBanks(bearer, name, schoolId)
-                        } catch (e: Exception) {
-                            failures = failures + (name to e.courseMessage())
-                            emptyList()
-                        }
-                    }
-                }
-            }.awaitAll().flatten()
+            val details = api.scheduleBankDetails(bearer, schoolId, schedule, rows) { name, e ->
+                failures = failures + (name to e.courseMessage())
+            }
             banks = scheduleBanks(schedule.filterNot { it in failures }, details, store::downloadedIds)
         } catch (e: Exception) {
             error = e.courseMessage()

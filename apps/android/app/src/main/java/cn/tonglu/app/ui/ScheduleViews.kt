@@ -108,6 +108,10 @@ import cn.tonglu.app.data.CourseDeletion
 import cn.tonglu.app.ui.glass.ScrimUnderlay
 import cn.tonglu.app.ui.glass.blurScrimUnderlay
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntSize
@@ -1080,7 +1084,8 @@ internal fun PeriodEditorDialog(
                     modifier = Modifier.padding(top = 5.dp),
                 )
                 Column(
-                    Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(top = 12.dp),
+                    // 键盘弹出时先压缩列表，下面的按钮保持完整。
+                    Modifier.weight(1f, fill = false).heightIn(max = 320.dp).verticalScroll(rememberScrollState()).padding(top = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     rows.forEachIndexed { index, row ->
@@ -1161,19 +1166,27 @@ internal fun PeriodEditorDialog(
 
 /** HH:mm 输入框：只吃数字，打满 3 位自动补冒号（800 → 8:00，1230 → 12:30） */
 @Composable
-private fun TimeField(value: String, onChange: (String) -> Unit) {
+internal fun TimeField(value: String, onChange: (String) -> Unit) {
     AppTextField(
-        value = value,
-        onValueChange = { raw ->
-            val digits = raw.filter { it.isDigit() }.take(4)
-            onChange(
-                if (digits.length <= 2) digits
-                else digits.substring(0, digits.length - 2) + ":" + digits.substring(digits.length - 2),
-            )
-        },
+        // 输入框里只放数字，冒号只在显示时补上，光标才不会错位。
+        value = value.filter { it.isDigit() },
+        onValueChange = { raw -> onChange(timeWithColon(raw.filter { it.isDigit() }.take(4))) },
         singleLine = true,
         modifier = Modifier.width(82.dp),
         textStyle = MaterialTheme.typography.bodySmall,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        visualTransformation = TimeColonTransformation,
     )
+}
+
+private fun timeWithColon(digits: String): String =
+    if (digits.length <= 2) digits else digits.dropLast(2) + ":" + digits.takeLast(2)
+
+private val TimeColonTransformation = VisualTransformation { text ->
+    val digits = text.text.length
+    val colon = digits - 2
+    TransformedText(AnnotatedString(timeWithColon(text.text)), object : OffsetMapping {
+        override fun originalToTransformed(offset: Int) = if (digits > 2 && offset > colon) offset + 1 else offset
+        override fun transformedToOriginal(offset: Int) = if (digits > 2 && offset > colon) offset - 1 else offset
+    })
 }

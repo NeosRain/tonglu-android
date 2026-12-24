@@ -150,15 +150,7 @@ data class CourseDto(
     fun activeInWeek(week: Int): Boolean =
         week != 0 && (if (weeks.isNotEmpty()) weeks.contains(week) else week in startWeek..endWeek)
 
-    fun weekLabel(): String =
-        if (weeks.isNotEmpty()) weeks.sorted().let { list ->
-            when {
-                list == (list.first()..list.last()).toList() && list.all { it % 2 == 1 } -> "${list.first()}-${list.last()}周(单)"
-                list == (list.first()..list.last()).toList() && list.all { it % 2 == 0 } -> "${list.first()}-${list.last()}周(双)"
-                list == (list.first()..list.last()).toList() -> "${list.first()}-${list.last()}周"
-                else -> list.joinToString(",") + "周"
-            }
-        } else "${startWeek}-${endWeek}周"
+    fun weekLabel(): String = WeekSpec.label(weeks, startWeek, endWeek)
 
     fun timeText(): String = PeriodTable.timeText(startPeriod, endPeriod)
 

@@ -66,7 +66,8 @@ internal fun ScheduleImportChoices(
     importedAction: String = "去看课表",
     afterImport: () -> Unit = {},
 ) {
-    val url = school?.jwUrl
+    val entry = SchoolDirectory.find(school?.name)
+    val url = school?.jwUrl?.takeIf(String::isNotBlank) ?: entry?.url
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 已登录过教务时整个导入约 2 秒就结束，结果必须留在这页上（#119）。
         if (imported != null) ImportPrimaryCard("课表已更新", "共 $imported 门课", importedAction, afterImport)
@@ -76,7 +77,10 @@ internal fun ScheduleImportChoices(
                 "企业微信扫码导入", scan,
             )
             options.showJw && school != null && !url.isNullOrBlank() -> ImportPrimaryCard(
-                school.name, "在学校官网登录，打开课表后点「读取课表」", "打开教务",
+                school.name, listOfNotNull(
+                    entry?.guide ?: "在学校官网登录，打开课表后点「读取课表」",
+                    "这个网站没有加密，别在公共 Wi‑Fi 下登录".takeIf { url.startsWith("http://") },
+                ).joinToString("\n"), "打开教务",
                 { open(url, school.name, school.jwSystem ?: "UNKNOWN") }, enabled = !busy,
             )
             options.pickSchool != null -> ImportPrimaryCard(
@@ -220,7 +224,7 @@ fun ScheduleImportScreen(
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TextField(schoolQuery, { schoolQuery = it.take(80) }, label = { Text("搜索学校") }, singleLine = true,
                 shape = OutlinedTextFieldDefaults.shape, colors = filledSearchFieldColors())
-            Text("首批 6 所官方入口，课表读取待各校实测。未列出的学校可填写官方地址或导入文件。", style = MaterialTheme.typography.bodySmall)
+            Text("没有列出的学校，可以填写教务网址，或导入课表文件。", style = MaterialTheme.typography.bodySmall)
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
                 items(SchoolDirectory.search(schoolQuery)) { entry ->
                     TextButton(onClick = { closeWith { school = entry.name; address = entry.url; showSchools = false; if (messagePage == page) message = null } }, modifier = Modifier.fillMaxWidth()) { Text(entry.name) }
@@ -265,7 +269,7 @@ fun ScheduleImportScreen(
                                 AppTextField(school, { school = it.take(80) }, label = { Text("学校名称") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 AppTextField(address, { address = it.take(2048) }, label = { Text("学校官方教务 HTTPS 地址") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                                 SchoolDirectory.liaoning.firstOrNull { it.name == school && it.url == address }?.let { entry ->
-                                    Text(entry.guide + "\n官方入口已核对 · 课表读取待实测", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                                    Text(entry.guide, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                                 }
                                 Text("在官方页面自行登录，打开课表后点「读取课表」。无法识别时可使用导出文件。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                                 Button(enabled = !busy, onClick = {
@@ -293,6 +297,7 @@ fun ScheduleImportScreen(
                             if (data.periods.isNotEmpty()) Text(data.periods.joinToString("\n") { "第${it.period}节 ${it.start}–${it.end}" }, style = MaterialTheme.typography.bodySmall)
                             if (wakeUpBackup && data.periods.isNotEmpty()) Text("备份作息仅供预览，导入后沿用当前作息。", style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                             data.warning?.let { Text(it, color = AppColors.TextSecondary) }
+                            data.note?.let { Text(it, color = AppColors.TextSecondary) }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(replace && data.warning == null, { replace = it }, enabled = !busy && data.warning == null)
                                 Text(if (data.warning == null) "替换原导入课程（手动课程保留）" else "这份文件有无效记录，本次仅添加有效课程", modifier = Modifier.weight(1f))
@@ -361,7 +366,13 @@ fun ScheduleImportScreen(
                     initialDesktopMode = true, onReadPage = { html ->
                         route = "home"
                         uri = null
-                        if (plan.jwSystem == null) parse(html) else parse(html, plan::parse)
+                        parse(html, plan::parse)
+                    }, onReadSchedule = { schedule ->
+                        route = "home"
+                        uri = null
+                        resultPage = page
+                        message = null
+                        parsed = schedule
                     })
             }
         }

@@ -30,8 +30,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -410,24 +408,28 @@ private fun CommunityScopePicker(
 }
 
 @Composable
-private fun CommunityChannelTabs(
+internal fun CommunityChannelTabs(
     tab: CommunityHomeTab, onSelect: (CommunityHomeTab) -> Unit, onHot: () -> Unit, enabled: Boolean,
 ) {
+    val scroll = rememberScrollState()
+    val index = communityFeedTabs.indexOf(tab)
+    // 只滚频道栏自己。用 bringIntoView 会连外层主分页器一起滚，打断正在进行的切页（#168）。
+    LaunchedEffect(index, scroll.maxValue) {
+        if (scroll.maxValue in 1 until Int.MAX_VALUE) scroll.animateScrollTo(scroll.maxValue * index / communityFeedTabs.lastIndex)
+    }
     Row(
         Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup().padding(end = 4.dp),
+            Modifier.weight(1f).horizontalScroll(scroll).selectableGroup().padding(end = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             communityFeedTabs.forEach { channel ->
                 val selected = channel == tab
-                val reveal = remember { BringIntoViewRequester() }
-                LaunchedEffect(selected) { if (selected) reveal.bringIntoView() }
                 Box(
-                    Modifier.bringIntoViewRequester(reveal).sizeIn(minWidth = 44.dp, minHeight = 48.dp)
+                    Modifier.sizeIn(minWidth = 44.dp, minHeight = 48.dp)
                         .selectable(selected, enabled = enabled, role = Role.Tab, onClick = { onSelect(channel) }),
                     contentAlignment = Alignment.Center,
                 ) {

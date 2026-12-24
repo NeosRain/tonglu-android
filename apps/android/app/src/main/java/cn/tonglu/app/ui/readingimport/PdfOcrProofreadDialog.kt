@@ -102,8 +102,8 @@ fun PdfOcrProofreadDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().overlayMotion(motion, fade = false, onBack = { close() }),
             color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-                GlassTopBar {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                GlassTopBar(Modifier.padding(horizontal = 16.dp)) {
                     BackButton(onClick = { close() }, contentDescription = "返回 PDF 原版")
                     Column(Modifier.weight(1f)) {
                         Text("OCR 校对 · 第 $page 页", fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -111,56 +111,58 @@ fun PdfOcrProofreadDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
                 }
-                Text(
-                    "识别在本机离线进行（拉丁 + 中文两个模型），图片不上传、不调用云端。中文封面/说明用中文模型，英文用拉丁模型；" +
-                        "公式/水印/页边仍可能识别错。这里只生成页级文字草稿，不自动识别题目结构、不生成题目与答案、不承诺复刻字体版式；" +
-                        "请对照下面原图校对后再保存，你改过的文字才记为「已校对」。",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                metrics?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
-                }
-                warnings.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 2.dp))
-                }
-                error?.takeIf { it.isNotBlank() }?.let {
-                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(top = 6.dp))
-                }
-                bitmap?.let { image ->
-                    Image(
-                        image.asImageBitmap(),
-                        contentDescription = "PDF 第 $page 页原图",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(top = 8.dp),
+                Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+                    Text(
+                        "识别在本机离线进行（拉丁 + 中文两个模型），图片不上传、不调用云端。中文封面/说明用中文模型，英文用拉丁模型；" +
+                            "公式/水印/页边仍可能识别错。这里只生成页级文字草稿，不自动识别题目结构、不生成题目与答案、不承诺复刻字体版式；" +
+                            "请对照下面原图校对后再保存，你改过的文字才记为「已校对」。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                if (busy) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-                    Text("正在本机识别第 $page 页…", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
-                }
-                AppTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = { Text("识别文字（请对照原图校对）") },
-                    modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp),
-                )
-                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { attempt++ }, enabled = !busy) { Text("重新识别") }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { close() }) { Text("取消") }
-                    Button(onClick = {
-                        val verified = text.trim()
-                        if (verified.isNotEmpty()) {
-                            saveAfterExit = verified
-                            close()
-                        }
-                    }, enabled = !busy && text.isNotBlank()) { Text("保存校对文字") }
+                    metrics?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    warnings.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    error?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 6.dp))
+                    }
+                    bitmap?.let { image ->
+                        Image(
+                            image.asImageBitmap(),
+                            contentDescription = "PDF 第 $page 页原图",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(top = 8.dp),
+                        )
+                    }
+                    if (busy) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                        Text("正在本机识别第 $page 页…", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    AppTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        label = { Text("识别文字（请对照原图校对）") },
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp),
+                    )
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { attempt++ }, enabled = !busy) { Text("重新识别") }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { close() }) { Text("取消") }
+                        Button(onClick = {
+                            val verified = text.trim()
+                            if (verified.isNotEmpty()) {
+                                saveAfterExit = verified
+                                close()
+                            }
+                        }, enabled = !busy && text.isNotBlank()) { Text("保存校对文字") }
+                    }
                 }
             }
         }

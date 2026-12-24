@@ -186,9 +186,11 @@ object ClassReminder {
     private fun refreshIsland(context: Context, store: ScheduleStore, courses: List<CourseDto>) {
         val now = System.currentTimeMillis()
         val starts = plan(courses, store.termStart, 0, now, includeStartsOnly = true)
-        val active = if (Holidays.isHoliday(now)) null else starts.firstNotNullOfOrNull { IslandContent.course(it, now) }
+        val exact = canScheduleExact(context)
+        val active = if (Holidays.isHoliday(now)) null else starts.firstNotNullOfOrNull { IslandContent.course(it, now, minutes = exact) }
         val next = starts.firstOrNull { it.fireAt - IslandContent.COURSE_WINDOW > now }
-        IslandActivities.updateTimed(context, IslandScene.Course, active, next?.fireAt?.minus(IslandContent.COURSE_WINDOW))
+        IslandActivities.updateTimed(context, IslandScene.Course, active, next?.fireAt?.minus(IslandContent.COURSE_WINDOW),
+            tick = active?.endsAt?.takeIf { exact }?.let { now + (it - now - 1) % 60_000 + 1 })
     }
 
     fun cancelAll(context: Context) {

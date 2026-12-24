@@ -14,19 +14,22 @@ class CourseImportIslandTest {
         // 场景：只导一门课，转到一半时只显示课名和真实进度（issue #112）
         val row = CourseImportRow("遥感", "AI 出题", progress = 50)
         val spec = requireNotNull(IslandContent.courseImport(reading.copy(rows = listOf(row))))
-        assertEquals("遥感", spec.text)
+        assertEquals("遥感 · 50%", spec.text)
+        assertEquals("50%", spec.chipRight)
         assertEquals(50, spec.progress)
     }
 
-    @Test fun 转换中通知显示当前课和总进度() {
-        // 场景：第一门结束，第二门转题时通知显示课名、门次和总进度（issue #112）
+    @Test fun 转换中一门课一段进度() {
+        // 场景：第一门结束，第二门转题时通知显示课名、门次，进度走到第二段的四成（island-v5）
         val current = CourseImportRow("遥感", "AI 正在转第 3 / 12 块 · 已认出 40 题", progress = 40)
         val spec = requireNotNull(IslandContent.courseImport(reading.copy(rows = listOf(done, current))))
         assertEquals("导题", spec.chipLeft)
-        assertEquals("正在导入题库", spec.title)
-        assertEquals("70%", spec.chipRight)
-        assertEquals("遥感 · 第 2/2 门", spec.text)
-        assertEquals(70, spec.progress)
+        assertEquals("正在导入第 2 门，共 2 门", spec.title)
+        assertEquals("2/2 门", spec.chipRight)
+        assertEquals("遥感 · 40%", spec.text)
+        assertEquals(140, spec.progress)
+        assertEquals(200, spec.progressMax)
+        assertEquals(2, spec.segments)
         assertNull(spec.expiresAt)
     }
 

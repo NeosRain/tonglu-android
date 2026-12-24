@@ -28,6 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.books.*
+import cn.tonglu.app.notify.IslandActivities
 import cn.tonglu.app.ui.HeaderSearchColors
 import cn.tonglu.app.ui.SearchField
 import cn.tonglu.app.ui.glass.TopEdgeContentLayout
@@ -39,15 +40,16 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
-private enum class CourierList(val key: String, val label: String) {
+internal enum class CourierList(val key: String, val label: String) {
     Open("open", "本校待接"), Sent("sent", "我发的"), Taken("taken", "我接的"),
 }
 
 @Composable
 internal fun CourierHome(
     repository: BooksMarketSource?,
+    list: CourierList,
+    onList: (CourierList) -> Unit,
     onLogin: () -> Unit,
     onBooks: () -> Unit,
     topInset: Dp,
@@ -56,7 +58,7 @@ internal fun CourierHome(
     backdrop: LayerBackdrop?,
     headerBackdrop: LayerBackdrop?,
 ) {
-    var list by rememberSaveable { mutableStateOf(CourierList.Open) }
+    val context = LocalContext.current.applicationContext
     var query by rememberSaveable { mutableStateOf("") }
     var posting by rememberSaveable { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
@@ -68,10 +70,11 @@ internal fun CourierHome(
     fun submit(target: CourierList, request: suspend () -> Unit) {
         scope.launch {
             operation.run(onCampus = {}, onConflict = { revision++ }, block = request) {
-                list = target
+                onList(target)
                 posting = false
                 query = ""
                 revision++
+                IslandActivities.run { CourierActivities.refresh(context, repository) }
             }
         }
     }
@@ -109,7 +112,7 @@ internal fun CourierHome(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             CourierList.entries.forEach { choice ->
                                 BookChip(choice.label, {
-                                    list = choice
+                                    onList(choice)
                                     query = ""
                                     operation.error = null
                                 }, selected = choice == list, enabled = !operation.busy)
@@ -163,10 +166,6 @@ internal fun CourierHome(
             }
         }
     }
-}
-
-private fun courierUtc() = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
-    timeZone = TimeZone.getTimeZone("UTC")
 }
 
 private fun courierTime(date: Date): String {

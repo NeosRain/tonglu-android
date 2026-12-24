@@ -579,7 +579,7 @@ internal fun ProfileSettingsScreen(
                         SettingsGroup("首页") {
                             SettingsSwitchRow("考试倒计时", "关掉后考试仍保留在考试日历",
                                 checked = examCountdown, onCheckedChange = onExamCountdownChange)
-                            SettingsRow("重新显示导入提示", onClick = onRestoreImportPrompt)
+                            SettingsRow("重新显示「开始使用」", onClick = onRestoreImportPrompt)
                         }
                     }
                     item {

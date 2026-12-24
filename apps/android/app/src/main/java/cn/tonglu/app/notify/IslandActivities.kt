@@ -12,6 +12,7 @@ import cn.tonglu.app.data.exam.ExamEvent
 import cn.tonglu.app.data.exam.ExamStore
 import cn.tonglu.app.data.focus.PomodoroController
 import cn.tonglu.app.data.books.BookTradeActivities
+import cn.tonglu.app.data.books.CourierActivities
 import cn.tonglu.app.data.listening.ListeningMedia
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +53,7 @@ internal object IslandActivities {
                     if (!settings.allows(scene)) IslandAdapter.cancelAll(app, scene)
                     run { BookTradeActivities.refresh(app) }
                 }
+                IslandScene.Courier -> run { CourierActivities.refresh(app) }
                 IslandScene.AppUpdate -> UpdateDownloadService.enabled.value = settings.allows(scene)
                 IslandScene.CourseImport -> CourseImportService.enabled.value = settings.allows(scene)
                 IslandScene.Recording -> RecordingActivity.refresh(app)
@@ -74,7 +76,8 @@ internal object IslandActivities {
 
     private data class ExamActivity(val event: ExamEvent, val window: IslandContent.ExamWindow)
 
-    fun updateTimed(context: Context, scene: IslandScene, active: IslandSpec?, nextStart: Long?) {
+    /** [tick] 是下次更新文案的时间；只在亮屏时需要，不为它唤醒手机。 */
+    fun updateTimed(context: Context, scene: IslandScene, active: IslandSpec?, nextStart: Long?, tick: Long? = null) {
         val alarm = context.getSystemService(AlarmManager::class.java)
         val intent = PendingIntent.getBroadcast(context, IslandAdapter.id(scene),
             Intent(context, IslandAlarmReceiver::class.java).setAction(scene.name),
@@ -84,6 +87,10 @@ internal object IslandActivities {
         if (!IslandSettings.read(context).allows(scene)) return
         val boundary = listOfNotNull(active?.expiresAt, nextStart).minOrNull() ?: return
         try {
+            if (tick != null && tick < boundary) {
+                alarm.setExact(AlarmManager.RTC, tick, intent)
+                return
+            }
             if (Build.VERSION.SDK_INT < 31 || alarm.canScheduleExactAlarms()) {
                 alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, boundary, intent)
             } else {

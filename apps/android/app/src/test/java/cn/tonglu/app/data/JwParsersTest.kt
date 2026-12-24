@@ -94,6 +94,19 @@ class JwParsersTest {
         assertEquals("实验楼B102", courses.last().location)
     }
 
+    @Test fun `强智行标题写大节时按格子里的节次`() {
+        // 场景：第一列写「第一大节」，节次写在格子的「1-16(周)[01-02节]」里，课程不能整行丢掉（issue #172）
+        val html = """<table id="kbtable"><tr><th></th><th>星期一</th><th>星期二</th><th>星期三</th></tr>
+            <tr><th>第一大节</th><td><div class="kbcontent">大学物理<br/><font title="老师">孙老师</font><br/><font title="周次(节次)">1-16(周)[01-02节]</font><br/><font title="教室">教学楼 201</font><br/></div></td>
+            <td><div class="kbcontent">&nbsp;</div></td><td><div class="kbcontent">&nbsp;</div></td></tr></table>"""
+        val course = ScheduleParsers.parseAuto(html).courses.single()
+        assertEquals("大学物理", course.name)
+        assertEquals(1, course.weekday)
+        assertEquals(1 to 2, course.startPeriod to course.endPeriod)
+        assertEquals((1..16).toList(), course.weeks)
+        assertEquals("教学楼 201", course.location)
+    }
+
     private fun parse(file: String) = ScheduleParsers.parseAuto(jwFixture(file)).courses
 }
 

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 默认只走 HTTPS。下面是只提供 http 的学校教务，和 SchoolDirectory.kt 保持一致（SchoolDirectoryTest 会核对）。 -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">111.117.146.166</domain>
+        <domain includeSubdomains="false">bdjw.bhu.edu.cn</domain>
+        <domain includeSubdomains="false">cas.cipuc.edu.cn</domain>
+        <domain includeSubdomains="false">cas.dlufl.edu.cn</domain>
+        <domain includeSubdomains="false">jw.cmu.edu.cn</domain>
+        <domain includeSubdomains="false">jw.djtu.edu.cn</domain>
+        <domain includeSubdomains="false">jw.xpaas.dlmu.edu.cn</domain>
+        <domain includeSubdomains="false">jwgl.dlpu.edu.cn</domain>
+        <domain includeSubdomains="false">jwgl.jzmu.edu.cn</domain>
+        <domain includeSubdomains="false">jwgl.syty.edu.cn</domain>
+        <domain includeSubdomains="false">jwgl2022.lnnu.edu.cn</domain>
+        <domain includeSubdomains="false">jwstudent.lnu.edu.cn</domain>
+        <domain includeSubdomains="false">jwxt.lshhxy.edu.cn</domain>
+        <domain includeSubdomains="false">jwxt.syist.edu.cn</domain>
+        <domain includeSubdomains="false">jwxt.synu.edu.cn</domain>
+        <domain includeSubdomains="false">jwyd.dlnu.edu.cn</domain>
+        <domain includeSubdomains="false">jxgl.dlut.edu.cn</domain>
+        <domain includeSubdomains="false">zhjw.dufe.edu.cn</domain>
+    </domain-config>
+</network-security-config>

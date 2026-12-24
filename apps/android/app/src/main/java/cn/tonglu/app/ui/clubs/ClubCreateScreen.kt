@@ -93,198 +93,192 @@ internal fun ClubCreateScreen(
             .overlayMotion(motion, fade = false, enter = OverlayEnter.Right)
             .background(AppColors.Canvas)
     ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-        ) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             // ---- 顶栏：返回 + 标题（表单页不做玻璃顶栏，阅读优先——DESIGN-SYSTEM §2「编辑」行） ----
-            GlassTopBar {
+            GlassTopBar(Modifier.padding(horizontal = 16.dp)) {
                 BackButton(onClick = motion::requestClose)
                 Text("创建社团", color = AppColors.TextPrimary, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
 
-            Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(4.dp))
 
-            // ---- 名称 ----
-            Surface(
-                color = AppColors.Surface,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Text("社团名称", color = AppColors.TextSecondary, fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 6.dp))
-                    AppTextField(
-                        value = name,
-                        onValueChange = { onNameChange(it.take(CLUB_NAME_MAX)) },
-                        placeholder = { Text("输入名称", color = AppColors.TextMuted, fontSize = 15.sp) },
-                        singleLine = true,
-                        isError = clubNameError(name) != null && name.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    nameErrorLine(name)?.let {
-                        Text(it, color = AppColors.TextMuted, fontSize = 11.sp,
-                            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // ---- 分类：唯一选择入口 ----
-            Surface(
-                color = AppColors.Surface,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column {
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clickable { categoryOpen = !categoryOpen }
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text("分类", color = AppColors.TextSecondary, fontSize = 12.sp)
-                            Text(
-                                category.ifBlank { "未选择" },
-                                color = AppColors.TextPrimary, fontSize = 15.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                        Icon(
-                            if (categoryOpen) Icons.Outlined.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = if (categoryOpen) "收起分类选择" else "展开分类选择",
-                            tint = AppColors.TextMuted,
-                        )
-                    }
-                    // 展开区：预设 chips（点选即填）+ 自定义输入（仍是同一入口内的同一字段）。
-                    if (categoryOpen) {
-                        Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
-                            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                CLUB_CATEGORY_PRESETS.forEach { preset ->
-                                    val picked = category == preset
-                                    Surface(
-                                        color = if (picked) AppColors.Accent.copy(alpha = .15f) else AppColors.ChipIdle,
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.clickable {
-                                            onCategoryChange(preset)
-                                            categoryOpen = false
-                                        },
-                                    ) {
-                                        Text(preset,
-                                            color = if (picked) AppColors.Accent else AppColors.TextSecondary,
-                                            fontSize = 12.sp,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
-                                    }
-                                }
-                            }
-                            AppTextField(
-                                value = if (CLUB_CATEGORY_PRESETS.contains(category)) "" else category,
-                                onValueChange = { onCategoryChange(it.take(CLUB_CATEGORY_MAX)) },
-                                placeholder = { Text("自定义分类（2-30 字）", color = AppColors.TextMuted, fontSize = 13.sp) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            )
-                            categoryErrorLine(category)?.let {
-                                Text(it, color = AppColors.TextMuted, fontSize = 11.sp,
-                                    modifier = Modifier.padding(start = 4.dp, top = 2.dp))
-                            }
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            // ---- 介绍 ----
-            Surface(
-                color = AppColors.Surface,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
-                    Text("社团介绍", color = AppColors.TextSecondary, fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 6.dp))
-                    AppTextField(
-                        value = description,
-                        onValueChange = { onDescriptionChange(it.take(CLUB_DESCRIPTION_MAX)) },
-                        placeholder = { Text("这个社团做什么、欢迎谁、平时怎么活动……",
-                            color = AppColors.TextMuted, fontSize = 14.sp) },
-                        minLines = 4,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    descriptionErrorLine(description)?.let {
-                        Text(it, color = AppColors.TextMuted, fontSize = 11.sp,
-                            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
-                    }
-                }
-            }
-
-            // ---- 说明 + 错误 + 主按钮 ----
-            Text(
-                "创建后你会成为该社团的负责人，并自动带上「公告」「闲聊」两个频道；名称与简介会经过安全检查。",
-                color = AppColors.TextMuted, fontSize = 11.sp, lineHeight = 16.sp,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-            )
-
-            // 服务端失败：原样解释，字段全保留（onCreate 失败时宿主回调 message）。
-            serverError?.let {
+                // ---- 名称 ----
                 Surface(
-                    color = AppColors.Danger.copy(alpha = .12f),
-                    shape = RoundedCornerShape(10.dp),
+                    color = AppColors.Surface,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(it, color = AppColors.Danger, fontSize = 12.sp, lineHeight = 17.sp,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-
-            // 主操作：禁用必须**看得出**（ChipIdle 底 + 次要字，与 Accent 实底反差），
-            // 无效时 hint 已经在字段边上解释了为什么；这里不重复铺红。
-            val canTap = ready && !submitting
-            Surface(
-                color = if (canTap) AppColors.Accent else AppColors.ChipIdle,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp)
-                    .clickable(enabled = canTap) {
-                        if (submitting) return@clickable // 防双击：提交中忽略
-                        submitting = true
-                        serverError = null
-                        onCreate(CreateClubRequest(name.trim(), description.trim(), category.trim())) { ok, msg ->
-                            submitting = false
-                            if (ok) {
-                                // 成功：页面自己播退出动画后经 onClose 回宿主（宿主在回调里清草稿）。
-                                motion.requestClose()
-                            } else {
-                                serverError = msg ?: "创建失败，请稍后重试。"
-                            }
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Text("社团名称", color = AppColors.TextSecondary, fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 6.dp))
+                        AppTextField(
+                            value = name,
+                            onValueChange = { onNameChange(it.take(CLUB_NAME_MAX)) },
+                            placeholder = { Text("输入名称", color = AppColors.TextMuted, fontSize = 15.sp) },
+                            singleLine = true,
+                            isError = clubNameError(name) != null && name.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        nameErrorLine(name)?.let {
+                            Text(it, color = AppColors.TextMuted, fontSize = 11.sp,
+                                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
                         }
-                    },
-            ) {
-                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    if (submitting) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp,
-                            color = AppColors.OnAccent)
-                        Spacer(Modifier.size(8.dp))
-                        Text("创建中…", color = AppColors.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                    } else {
-                        Text("创建社团", color = if (canTap) AppColors.OnAccent else AppColors.TextMuted,
-                            fontSize = 15.sp, fontWeight = FontWeight.Medium)
                     }
                 }
-            }
 
-            Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(12.dp))
+
+                // ---- 分类：唯一选择入口 ----
+                Surface(
+                    color = AppColors.Surface,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column {
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable { categoryOpen = !categoryOpen }
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("分类", color = AppColors.TextSecondary, fontSize = 12.sp)
+                                Text(
+                                    category.ifBlank { "未选择" },
+                                    color = AppColors.TextPrimary, fontSize = 15.sp,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                            Icon(
+                                if (categoryOpen) Icons.Outlined.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = if (categoryOpen) "收起分类选择" else "展开分类选择",
+                                tint = AppColors.TextMuted,
+                            )
+                        }
+                        // 展开区：预设 chips（点选即填）+ 自定义输入（仍是同一入口内的同一字段）。
+                        if (categoryOpen) {
+                            Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+                                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    CLUB_CATEGORY_PRESETS.forEach { preset ->
+                                        val picked = category == preset
+                                        Surface(
+                                            color = if (picked) AppColors.Accent.copy(alpha = .15f) else AppColors.ChipIdle,
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.clickable {
+                                                onCategoryChange(preset)
+                                                categoryOpen = false
+                                            },
+                                        ) {
+                                            Text(preset,
+                                                color = if (picked) AppColors.Accent else AppColors.TextSecondary,
+                                                fontSize = 12.sp,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                                        }
+                                    }
+                                }
+                                AppTextField(
+                                    value = if (CLUB_CATEGORY_PRESETS.contains(category)) "" else category,
+                                    onValueChange = { onCategoryChange(it.take(CLUB_CATEGORY_MAX)) },
+                                    placeholder = { Text("自定义分类（2-30 字）", color = AppColors.TextMuted, fontSize = 13.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                )
+                                categoryErrorLine(category)?.let {
+                                    Text(it, color = AppColors.TextMuted, fontSize = 11.sp,
+                                        modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // ---- 介绍 ----
+                Surface(
+                    color = AppColors.Surface,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        Text("社团介绍", color = AppColors.TextSecondary, fontSize = 12.sp,
+                            modifier = Modifier.padding(top = 6.dp))
+                        AppTextField(
+                            value = description,
+                            onValueChange = { onDescriptionChange(it.take(CLUB_DESCRIPTION_MAX)) },
+                            placeholder = { Text("这个社团做什么、欢迎谁、平时怎么活动……",
+                                color = AppColors.TextMuted, fontSize = 14.sp) },
+                            minLines = 4,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        descriptionErrorLine(description)?.let {
+                            Text(it, color = AppColors.TextMuted, fontSize = 11.sp,
+                                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+                        }
+                    }
+                }
+
+                // ---- 说明 + 错误 + 主按钮 ----
+                Text(
+                    "创建后你会成为该社团的负责人，并自动带上「公告」「闲聊」两个频道；名称与简介会经过安全检查。",
+                    color = AppColors.TextMuted, fontSize = 11.sp, lineHeight = 16.sp,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                )
+
+                // 服务端失败：原样解释，字段全保留（onCreate 失败时宿主回调 message）。
+                serverError?.let {
+                    Surface(
+                        color = AppColors.Danger.copy(alpha = .12f),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(it, color = AppColors.Danger, fontSize = 12.sp, lineHeight = 17.sp,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                }
+
+                // 主操作：禁用必须**看得出**（ChipIdle 底 + 次要字，与 Accent 实底反差），
+                // 无效时 hint 已经在字段边上解释了为什么；这里不重复铺红。
+                val canTap = ready && !submitting
+                Surface(
+                    color = if (canTap) AppColors.Accent else AppColors.ChipIdle,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                        .clickable(enabled = canTap) {
+                            if (submitting) return@clickable // 防双击：提交中忽略
+                            submitting = true
+                            serverError = null
+                            onCreate(CreateClubRequest(name.trim(), description.trim(), category.trim())) { ok, msg ->
+                                submitting = false
+                                if (ok) {
+                                    // 成功：页面自己播退出动画后经 onClose 回宿主（宿主在回调里清草稿）。
+                                    motion.requestClose()
+                                } else {
+                                    serverError = msg ?: "创建失败，请稍后重试。"
+                                }
+                            }
+                        },
+                ) {
+                    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (submitting) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp,
+                                color = AppColors.OnAccent)
+                            Spacer(Modifier.size(8.dp))
+                            Text("创建中…", color = AppColors.OnAccent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        } else {
+                            Text("创建社团", color = if (canTap) AppColors.OnAccent else AppColors.TextMuted,
+                                fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }

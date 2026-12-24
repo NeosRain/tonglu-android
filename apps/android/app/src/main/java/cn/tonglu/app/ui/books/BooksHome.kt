@@ -56,6 +56,9 @@ internal fun BooksHome(
     onWanted: (String, String?) -> Unit,
     examples: List<BookListing>? = null,
     onBuyback: (() -> Unit)? = null,
+    /** 从通知进来时直接打开快递员的「我发的」(sent) 或「我接的」(taken)。 */
+    courierLink: String? = null,
+    onCourierOpened: () -> Unit = {},
     navigationBottomInset: Dp = 0.dp,
     onScan: (() -> Unit)? = null,
     backdrop: LayerBackdrop? = null,
@@ -72,6 +75,13 @@ internal fun BooksHome(
     val viewedSchoolId = schools?.viewed?.id
     val mainMarket = onBack == null && examples == null
     var courier by rememberSaveable { mutableStateOf(false) }
+    var courierList by rememberSaveable { mutableStateOf(CourierList.Open) }
+    LaunchedEffect(courierLink) {
+        val link = courierLink ?: return@LaunchedEffect
+        courierList = CourierList.entries.firstOrNull { it.key == link } ?: CourierList.Open
+        courier = true
+        onCourierOpened()
+    }
     var selectedRange by rememberSaveable(repository) { mutableStateOf(DEFAULT_BOOK_RANGE) }
     val range = if (referenceSchoolId == null) DEFAULT_BOOK_RANGE else selectedRange
     var mine by rememberSaveable(course) { mutableStateOf(course == null) }
@@ -229,7 +239,7 @@ internal fun BooksHome(
             val gutter = if (wide) BookSize.wideInset else BookSize.inset
             if (mainMarket && courier) {
                 key(repository, referenceSchoolId) {
-                    CourierHome(repository, onLogin, { courier = false }, topInset, bottomInset,
+                    CourierHome(repository, courierList, { courierList = it }, onLogin, { courier = false }, topInset, bottomInset,
                         gutter, backdrop, headerBackdrop)
                 }
                 return@BoxWithConstraints

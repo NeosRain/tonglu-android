@@ -208,31 +208,33 @@ internal fun ToolTile(
 @Composable
 internal fun CampusWebsitesScreen(preferences: ToolPreferences, onOpen: (ToolEntry) -> Unit, onClose: () -> Unit) {
     val schools = LocalSchoolNavigation.current
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp)) {
-        GlassTopBar {
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        GlassTopBar(Modifier.padding(horizontal = 16.dp)) {
             BackButton(onClick = onClose)
             Text("校园网站", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-            items(preferences.websites.filter(preferences::isVisible), key = { it.id }) { entry ->
-                val service = (entry.destination as ToolDestination.Service).service
-                val status = entry.destination.schoolFeature?.let { schools?.access(it)?.label }
-                val source = rememberLaunchSource(entry.id, 12.dp)
-                Surface(
-                    onClick = { source.launch { onOpen(entry) } },
-                    modifier = Modifier.fillMaxWidth().launchOrigin(source),
-                    shape = RoundedCornerShape(12.dp),
-                    color = AppColors.Surface,
-                ) {
-                    Row(
-                        Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+                items(preferences.websites.filter(preferences::isVisible), key = { it.id }) { entry ->
+                    val service = (entry.destination as ToolDestination.Service).service
+                    val status = entry.destination.schoolFeature?.let { schools?.access(it)?.label }
+                    val source = rememberLaunchSource(entry.id, 12.dp)
+                    Surface(
+                        onClick = { source.launch { onOpen(entry) } },
+                        modifier = Modifier.fillMaxWidth().launchOrigin(source),
+                        shape = RoundedCornerShape(12.dp),
+                        color = AppColors.Surface,
                     ) {
-                        Icon(entry.icon, null, tint = if (status == null) AppColors.AccentInk else AppColors.TextSecondary)
-                        Column {
-                            Text(entry.title, color = AppColors.TextPrimary, style = MaterialTheme.typography.bodyLarge)
-                            Text(status ?: service.desc, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                        Row(
+                            Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(entry.icon, null, tint = if (status == null) AppColors.AccentInk else AppColors.TextSecondary)
+                            Column {
+                                Text(entry.title, color = AppColors.TextPrimary, style = MaterialTheme.typography.bodyLarge)
+                                Text(status ?: service.desc, color = AppColors.TextSecondary, style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }

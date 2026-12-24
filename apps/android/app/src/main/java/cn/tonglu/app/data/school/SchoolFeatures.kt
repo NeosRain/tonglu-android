@@ -1,6 +1,7 @@
 package cn.tonglu.app.data.school
 
 import cn.tonglu.app.data.CampusServices
+import cn.tonglu.app.data.SchoolDirectory
 
 internal enum class SchoolFeature(val key: String, val title: String) {
     JW("jw", "教务导入"), SCORE("score", "成绩"), CLASSROOM("classroom", "空教室"),
@@ -20,6 +21,8 @@ internal fun SchoolInfo?.usesLiaodongData(): Boolean = this?.name == CampusServi
 internal fun SchoolInfo?.featureAvailability(feature: SchoolFeature): SchoolFeatureAvailability =
     when {
         feature == SchoolFeature.SITE -> if (hasCampusSites()) SchoolFeatureAvailability.AVAILABLE else SchoolFeatureAvailability.REQUEST
+        // 教务入口和读取脚本随安装包提供，不等后台逐校开通。
+        feature == SchoolFeature.JW && SchoolDirectory.find(this?.name) != null -> SchoolFeatureAvailability.AVAILABLE
         this?.features?.contains(feature.key) ?: usesLiaodongData() -> SchoolFeatureAvailability.AVAILABLE
         else -> SchoolFeatureAvailability.REQUEST
     }

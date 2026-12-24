@@ -78,7 +78,7 @@ class PomodoroProgressTest {
     }
 
     @Test fun `过一分钟后进度前进`() {
-        // 场景：专注阶段静默刷新过一分钟后，实时通知的剩余进度从 100 降到 96（issue #153）
+        // 场景：专注阶段静默刷新过一分钟后，实时通知的进度从 0 走到 4（issue #153）
         val context = RuntimeEnvironment.getApplication()
         val manager = context.getSystemService(NotificationManager::class.java)
         val wall = System.currentTimeMillis()
@@ -88,8 +88,8 @@ class PomodoroProgressTest {
         PomodoroReminder.refreshProgress(context, focus, elapsed = 60_000L, wall = wall + 60_000L)
         val second = manager.activeNotifications.single { it.id == 27102 }
             .notification.extras.getInt(Notification.EXTRA_PROGRESS)
-        assertEquals(100, first)
-        assertEquals(96, second)
+        assertEquals(0, first)
+        assertEquals(4, second)
         assertEquals(listOf(27102), manager.activeNotifications.map { it.id })
     }
 }
