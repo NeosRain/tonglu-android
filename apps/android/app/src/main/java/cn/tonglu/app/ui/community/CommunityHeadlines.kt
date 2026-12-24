@@ -193,7 +193,7 @@ private fun CommunityHeadlineCard(
             .padding(start = 16.dp, end = 16.dp, top = 10.dp),
     ) {
         CommunityHeadlineAuthor(post, authors, userId) {
-            CommunityPostMenu(post.id, { actions.reportPost(post) }, { interactions.hidden[post.id] = Unit }, share)
+            CommunityFeedPostMenu(post, actions, share)
         }
         val labels = listOfNotNull("置顶".takeIf { post.pinnedAt != null }, "精华".takeIf { post.featuredAt != null })
         if (labels.isNotEmpty()) Text(labels.joinToString(" · "), color = accentInk, fontSize = 12.sp)

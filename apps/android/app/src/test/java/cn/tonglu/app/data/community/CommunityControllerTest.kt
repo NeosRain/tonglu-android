@@ -184,6 +184,40 @@ class CommunityControllerTest {
         assertEquals(CommunityUiState(), fixture.controller.state.value)
     }
 
+    @Test fun `test 删除自己的帖子后各列表都不再显示`() = runTest {
+        // 场景：帖子同时在动态、收藏和我的内容里，作者删除成功后三处都去掉，其他帖子保留（issue #129）
+        val fixture = Fixture(this)
+        fixture.controller.refreshPostsAndAwait(null)
+        fixture.controller.refreshFavorites()
+        fixture.controller.loadMyPosts()
+        runCurrent()
+        val deleted = mutableListOf<String>()
+        fixture.remote.removePost = { deleted += it }
+        val results = mutableListOf<Boolean>()
+        fixture.controller.deletePost("p1") { results += it }
+        fixture.controller.deletePost("mine") { results += it }
+        runCurrent()
+
+        val state = fixture.controller.state.value
+        assertEquals(listOf("p1", "mine"), deleted)
+        assertEquals(listOf(true, true), results)
+        assertEquals(listOf("p2"), state.posts.map { it.id })
+        assertEquals(listOf("p2"), state.favorites.map { it.id })
+        assertTrue(state.myPosts.isEmpty())
+    }
+
+    @Test fun `test 删除失败时帖子保留`() = runTest {
+        // 场景：删除请求失败，帖子仍在列表里，并告诉界面没有删除成功（issue #129）
+        val fixture = Fixture(this)
+        fixture.controller.refreshPostsAndAwait(null)
+        fixture.remote.removePost = { error("网络中断") }
+        val results = mutableListOf<Boolean>()
+        fixture.controller.deletePost("p1") { results += it }
+        runCurrent()
+        assertEquals(listOf(false), results)
+        assertEquals(listOf("p1", "p2"), fixture.controller.state.value.posts.map { it.id })
+    }
+
     private class Fixture(scope: TestScope) {
         var session: LocalSession? = account("a")
         val remote = FakeRemote()
@@ -206,6 +240,7 @@ class CommunityControllerTest {
         }
         var fetchDetail: suspend (String) -> PostDetailDto = { PostDetailDto(it, "talk", body = "帖子正文") }
         var fetchComments: suspend () -> List<PostCommentDto> = { listOf(PostCommentDto("c1")) }
+        var removePost: suspend (String) -> Unit = { unexpected() }
         var sendComment: () -> PostCommentDto = { unexpected() }
         var fetchFavorites: suspend () -> List<FavoritePostDto> = {
             listOf(FavoritePostDto("p1", "talk"), FavoritePostDto("p2", "talk"))
@@ -228,6 +263,7 @@ class CommunityControllerTest {
         override suspend fun reportComment(sessionId: String, postId: String, commentId: String, request: CreateReportRequest): Unit = unexpected()
         override suspend fun setAnswer(sessionId: String, postId: String, commentId: String?): AcceptAnswerResponse = unexpected()
         override suspend fun setCommentLiked(sessionId: String, postId: String, commentId: String, liked: Boolean): LikeResponse = unexpected()
+        override suspend fun deletePost(sessionId: String, postId: String) = removePost(postId)
         override suspend fun updatePost(sessionId: String, postId: String, request: UpdatePostRequest): PostDetailDto = unexpected()
         override suspend fun updateComment(sessionId: String, postId: String, commentId: String, request: UpdateCommentRequest): PostCommentDto = unexpected()
         override suspend fun createComment(sessionId: String, postId: String, ref: ClubPostRef?, request: CreateCommentRequest) = sendComment()

@@ -65,7 +65,11 @@ internal data class CommunityActions(
     val createClub: () -> Unit,
     val refreshFeeds: () -> Unit,
     val interactions: CommunityPostInteractions,
-)
+    val userId: String? = null,
+    val deletePost: (PostDto) -> Unit = {},
+) {
+    fun isMine(authorId: String?) = !userId.isNullOrBlank() && userId == authorId
+}
 
 @Composable
 internal fun CommunityPage(

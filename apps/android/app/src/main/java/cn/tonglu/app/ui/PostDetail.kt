@@ -140,6 +140,7 @@ import cn.tonglu.app.ui.community.PostInteractionCount
 import cn.tonglu.app.ui.community.parseCommunityPostMedia
 import cn.tonglu.app.ui.community.parsePostMedia
 import cn.tonglu.app.ui.community.shareCommunityPost
+import cn.tonglu.app.ui.community.DeletePostDialog
 import cn.tonglu.app.ui.community.TrackCommunityRead
 import cn.tonglu.app.ui.square.PostMediaGrid
 import cn.tonglu.app.ui.square.toCategoryName
@@ -183,6 +184,8 @@ internal fun PostDetailScreen(
         shareCount: Int? = state.activePost?.shares,
         onShareOpened: () -> Unit = {},
         onNotInterested: (() -> Unit)? = null,
+        /** 删除自己的帖子；成功后详情页自己关闭。 */
+        onDeletePost: ((Boolean) -> Unit) -> Unit = { it(false) },
         authorAction: @Composable (String) -> Unit = {},
         onStaffOperation: (suspend (StaffOperation, String, Int) -> StaffCommentResultDto?)? = null,
 ) {
@@ -240,6 +243,13 @@ internal fun PostDetailScreen(
     if (post != null && onRead != null && readingSession != null) {
         val visible = readingVisible && !staffWithheld && staffOperation == null && !editPostOpen && editCommentTarget == null && confirmDelete == null
         TrackCommunityRead(post.id, readingSession, visible, onRead)
+    }
+    var confirmDeletePost by remember(post?.id) { mutableStateOf(false) }
+    val publishGate = LocalPublishGate.current
+    fun openComposer(target: PostCommentDto?) {
+        if (session != null && publishGate?.pass() == false) return
+        composerTarget = target
+        composerOpen = true
     }
     val backdrop = rememberLayerBackdrop()
     val listState = rememberLazyListState()
@@ -399,8 +409,7 @@ internal fun PostDetailScreen(
                     }
                     if (!staffWithheld && state.postComments.isEmpty()) item(key = "empty") {
                         CommentEmptyState(accent = accent, signedIn = session != null) {
-                            composerTarget = null
-                            composerOpen = true
+                            openComposer(null)
                         }
                     }
                     if (!staffWithheld) items(state.postComments, key = { it.id }) { comment ->
@@ -408,11 +417,11 @@ internal fun PostDetailScreen(
                             comment = comment,
                             onStaffAction = selectCommentAction,
                             accent = accent,
-                            onReply = { composerTarget = comment; composerOpen = true },
+                            onReply = { openComposer(comment) },
                             state = state,
                             session = session,
                             onAction = ::action,
-                            onNestedReply = { composerTarget = it; composerOpen = true },
+                            onNestedReply = { openComposer(it) },
                             postAuthorId = post.author?.id,
                         )
                     }
@@ -476,17 +485,22 @@ internal fun PostDetailScreen(
                 }
             }
             if (authorId != null && session?.userId != authorId) authorAction(authorId)
+            val ownPost = authorId != null && session?.userId == authorId
             if (post != null) CommunityPostMenu(
                 postId = post.id,
-                onReport = onReport.takeIf { !staffWithheld && (state.activePostClubRef == null || community) },
+                onReport = onReport.takeIf { !ownPost && !staffWithheld && (state.activePostClubRef == null || community) },
                 onShare = share,
-                onHide = onNotInterested?.takeUnless { staffWithheld }?.let { hide -> { hide(); motion.requestClose() } },
+                onHide = onNotInterested?.takeUnless { ownPost || staffWithheld }?.let { hide -> { hide(); motion.requestClose() } },
                 onEdit = if (!staffWithheld && state.activePostClubRef == null && authorId != null &&
                     session?.userId == authorId && !state.postLoading
                 ) ({ editPostOpen = true }) else null,
                 onRefresh = onRefresh.takeUnless { state.postLoading || staffWithheld },
+                onDelete = { confirmDeletePost = true }.takeIf { ownPost && !staffWithheld && !isLocalPreview },
                 staffActions = staffPostActions,
             )
+        }
+        if (confirmDeletePost) DeletePostDialog(onDismiss = { confirmDeletePost = false }) {
+            onDeletePost { deleted -> if (deleted) motion.requestClose() }
         }
 
         // 贴底整条操作栏：不再是两块各自飘着的玻璃胶囊。
@@ -499,7 +513,7 @@ internal fun PostDetailScreen(
             replyTo = composerTarget.takeIf { composerOpen },
             signedIn = session != null,
             onCancelReplyTo = { composerTarget = null },
-            onOpenComposer = { composerTarget = it; composerOpen = true },
+            onOpenComposer = { openComposer(it) },
             postLiked = state.postLiked,
             postLikeCount = state.postLikeCount,
             postFavorited = state.postFavorited,

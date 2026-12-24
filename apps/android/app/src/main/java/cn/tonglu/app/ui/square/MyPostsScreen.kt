@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.square
 
+import cn.tonglu.app.ui.community.DeletePostDialog
 import cn.tonglu.app.ui.components.AppTextField
 import cn.tonglu.app.ui.PageGutter
 import cn.tonglu.app.ui.glass.GlassTopBar
@@ -69,9 +70,11 @@ internal fun MyPostsScreen(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onAppeal: (String, String, (Boolean, String) -> Unit) -> Unit,
+    onDelete: (String) -> Unit,
 ) {
     val context = LocalContext.current
     var appealTarget by remember { mutableStateOf<MyPostDto?>(null) }
+    var deleteTarget by remember { mutableStateOf<String?>(null) }
     Surface(Modifier.fillMaxSize(), color = Canvas) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             GlassTopBar(Modifier.padding(horizontal = 8.dp)) {
@@ -113,10 +116,11 @@ internal fun MyPostsScreen(
                     Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(start = PageGutter, end = PageGutter, top = 8.dp, bottom = 32.dp),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-                ) { items(posts) { post -> MyPostCard(post, onAppeal = { appealTarget = post }) } }
+                ) { items(posts) { post -> MyPostCard(post, onAppeal = { appealTarget = post }, onDelete = { deleteTarget = post.id }) } }
             }
         }
     }
+    deleteTarget?.let { id -> DeletePostDialog(onDismiss = { deleteTarget = null }) { onDelete(id) } }
     appealTarget?.let { post ->
         AppealDialog(post, onDismiss = { appealTarget = null }) { reason, done ->
             onAppeal(post.id, reason) { ok, message ->
@@ -129,7 +133,7 @@ internal fun MyPostsScreen(
 }
 
 @Composable
-private fun MyPostCard(post: MyPostDto, onAppeal: () -> Unit) {
+private fun MyPostCard(post: MyPostDto, onAppeal: () -> Unit, onDelete: () -> Unit) {
     val moderation = post.moderationState
     val label: String
     val tint: Color
@@ -148,6 +152,7 @@ private fun MyPostCard(post: MyPostDto, onAppeal: () -> Unit) {
                 }
                 Spacer(Modifier.weight(1f))
                 Text(post.category.toCategoryName(), color = Muted, fontSize = 11.sp)
+                TextButton(onClick = onDelete) { Text("删除", color = Muted, fontSize = 12.sp) }
             }
             post.title?.takeIf { it.isNotBlank() }?.let {
                 Text(it, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))

@@ -1,5 +1,7 @@
 package cn.tonglu.app.ui.community
 
+import cn.tonglu.app.ui.OriginAlertDialog
+
 import cn.tonglu.app.data.school.SchoolBadge
 import cn.tonglu.app.data.school.postSchoolLabel
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
@@ -137,6 +139,30 @@ private fun showPostMessage(context: Context, message: String) {
 
 internal data class CommunityMenuAction(val label: String, val onClick: () -> Unit)
 
+/** 自己的帖子给「删除」，别人的帖子给「举报」「不感兴趣」。 */
+@Composable
+internal fun CommunityFeedPostMenu(post: PostDto, actions: CommunityActions, onShare: (() -> Unit)?) {
+    val mine = actions.isMine(post.author?.id)
+    CommunityPostMenu(
+        post.id,
+        onReport = { actions.reportPost(post) }.takeUnless { mine },
+        onHide = { actions.interactions.hidden[post.id] = Unit }.takeUnless { mine },
+        onShare = onShare,
+        onDelete = { actions.deletePost(post) }.takeIf { mine },
+    )
+}
+
+@Composable
+internal fun DeletePostDialog(onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    OriginAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("删除这篇帖子？") },
+        text = { Text("删除后其他人看不到帖子和下面的回复，不能恢复。") },
+        confirmButton = { TextButton(onClick = { closeWith { onDismiss(); onConfirm() } }) { Text("删除", color = AppColors.Danger) } },
+        dismissButton = { TextButton(onClick = this::dismiss) { Text("取消") } },
+    )
+}
+
 @Composable
 internal fun CommunityPostMenu(
     postId: String,
@@ -145,6 +171,7 @@ internal fun CommunityPostMenu(
     onShare: (() -> Unit)?,
     onEdit: (() -> Unit)? = null,
     onRefresh: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
     staffActions: List<CommunityMenuAction> = emptyList(),
 ) {
     val context = LocalContext.current
@@ -167,6 +194,7 @@ internal fun CommunityPostMenu(
                 },
                 "分享" to onShare,
                 "编辑" to onEdit,
+                "删除" to onDelete,
                 "刷新评论" to onRefresh,
             ).forEach { (label, action) ->
                 if (action != null) DropdownMenuItem(text = { Text(label, color = AppColors.TextPrimary) }, onClick = {
@@ -266,7 +294,7 @@ internal fun CommunityPostCard(post: PostDto, source: String?, actions: Communit
                         color = if (appGlass) AppColors.TextSecondary else AppColors.TextMuted,
                         fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                CommunityPostMenu(post.id, { actions.reportPost(post) }, { interactions.hidden[post.id] = Unit }, share)
+                CommunityFeedPostMenu(post, actions, share)
             }
             val labels = listOfNotNull("置顶".takeIf { post.pinnedAt != null }, "精华".takeIf { post.featuredAt != null })
             if (labels.isNotEmpty()) {

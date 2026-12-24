@@ -320,6 +320,15 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         } else community.openPost(post.id)
         detailPostId = post.id
     }
+    val publishGate = LocalPublishGate.current
+    var deletingPost by remember { mutableStateOf<PostDto?>(null) }
+    fun removePost(id: String, done: (Boolean) -> Unit) = community.deletePost(id) { deleted ->
+        if (deleted) {
+            interactions.hidden[id] = Unit
+            localFeedRevision++
+        }
+        done(deleted)
+    }
     val actions = CommunityActions(::navigate, ::openPost, {
         if (sessionId == null) viewModel.openLogin() else reportTarget = it
     }, { openedPack = it },
@@ -328,16 +337,21 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             val restriction = schools?.postRestriction
             if (restriction != null) Toast.makeText(context, restriction, Toast.LENGTH_SHORT).show()
             else if (sessionId == null) viewModel.openLogin()
-            else {
+            else if (publishGate?.pass() != false) {
                 composeOrigin = origin
                 composeTarget = it
             }
         },
         openClub = { openedClubId = it; showClubLayer = true },
-        createClub = { showClubCreate = true },
+        createClub = { if (sessionId == null || publishGate?.pass() != false) showClubCreate = true },
         refreshFeeds = { localFeedRevision++ },
         interactions = interactions,
+        userId = state.session?.userId,
+        deletePost = { deletingPost = it },
     )
+    deletingPost?.let { post ->
+        DeletePostDialog(onDismiss = { deletingPost = null }) { removePost(post.id) {} }
+    }
     val showFeed = !clubsOnly && profileContent == null && legacy != null
     var bannerRequested by remember { mutableStateOf(false) }
     LaunchedEffect(visible, showFeed) {
@@ -596,6 +610,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                 onBack = requestClose,
                 onRefresh = { community.loadMyPosts() },
                 onAppeal = { id, reason, done -> community.appealPost(id, reason, done) },
+                onDelete = { id -> community.deletePost(id) { if (it) localFeedRevision++ } },
             )
         }
     }
@@ -712,6 +727,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
             { operation, reason, days -> staff.applyStaffOperation(owner, operation, reason, days) }
         },
         onEditPost = community::editPost,
+        onDeletePost = { done -> detailPostId?.let { removePost(it, done) } ?: done(false) },
         onEditComment = community::editComment,
         onOpenPack = { pack -> openedPack = pack },
         onToggleLike = community::togglePostLike,

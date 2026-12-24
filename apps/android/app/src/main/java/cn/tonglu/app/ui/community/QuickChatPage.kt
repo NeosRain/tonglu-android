@@ -145,6 +145,7 @@ private fun QuickChatMessages(messages: List<QuickChatItem>, now: Long) {
 private fun QuickChatInput(ready: Boolean, onRefresh: () -> Unit, publish: suspend (String) -> QuickChatReceipt) {
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    val publishGate = cn.tonglu.app.ui.LocalPublishGate.current
     var draft by rememberSaveable { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
@@ -171,6 +172,7 @@ private fun QuickChatInput(ready: Boolean, onRefresh: () -> Unit, publish: suspe
                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent),
                 contentPadding = PaddingValues(horizontal = 14.dp),
                 onClick = {
+                    if (publishGate?.pass() == false) return@Button
                     sending = true
                     scope.launch {
                         try {

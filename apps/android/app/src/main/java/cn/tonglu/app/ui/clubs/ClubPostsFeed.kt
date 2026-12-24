@@ -78,6 +78,7 @@ internal fun ClubPostsFeed(
     var loadFailed by remember(channel.id) { mutableStateOf(false) }
     var retryKey by remember(channel.id) { mutableIntStateOf(0) }
     var composerOpen by remember(channel.id) { mutableStateOf(false) }
+    val publishGate = cn.tonglu.app.ui.LocalPublishGate.current
     var publishing by remember(channel.id) { mutableStateOf(false) }
     /** 发布反馈（机审隔离提示等）；发布成功/待复核都要如实显示，不能静默。 */
     var publishNotice by remember(channel.id) { mutableStateOf<String?>(null) }
@@ -96,7 +97,7 @@ internal fun ClubPostsFeed(
         // 顶部动作行：发布讨论 + 反馈位。历史消息切换在宿主 ClubChannelBody。
         Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (channel.canPost) {
-                TextButton(onClick = { composerOpen = true }, enabled = !publishing) { Text("发布讨论", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                TextButton(onClick = { if (publishGate?.pass() != false) composerOpen = true }, enabled = !publishing) { Text("发布讨论", color = Accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
             } else {
                 Text(
                     if (channel.joined) "该频道仅管理员可发布" else "加入社团后才能发布讨论",

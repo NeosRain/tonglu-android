@@ -25,6 +25,7 @@ import cn.tonglu.app.data.ScheduleStore
 import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.ui.school.LocalSchoolNavigation
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.data.toFriendlyMessage
 import cn.tonglu.app.ui.components.BackButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -41,7 +42,9 @@ internal fun Exception.courseMessage(): String = when (this) {
     is CancellationException -> throw this
     is HttpException -> when (code()) {
         401 -> "请先登录"
-        403 -> "请先绑定本校，或检查操作权限"
+        403 -> toFriendlyMessage().takeIf { text -> text.any { it in '\u4e00'..'\u9fff' } && !text.startsWith("请求失败") }
+            ?: "请先绑定本校，或检查操作权限"
+        429 -> "操作太频繁，请稍后再试"
         409 -> "你已经举报过这份题库"
         404 -> "题库不存在或已下架"
         else -> "请求失败（HTTP ${code()}）"

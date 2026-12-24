@@ -44,6 +44,8 @@ internal class SchoolNavigation(
     var sheetOpen by mutableStateOf(false)
     var changeOpen by mutableStateOf(false)
     var refresh by mutableIntStateOf(0)
+    /** 已经确认账号没选过学校；还在查询时为 false。 */
+    val needsSchool: Boolean get() = assignmentReady && assignment.school == null
     val school: SchoolInfo? get() = activeSchool(assignment.school, viewed)
     val postRestriction: String? get() = schoolPostRestriction(assignment.school?.id, viewed?.id)
 

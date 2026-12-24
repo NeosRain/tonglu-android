@@ -317,6 +317,26 @@ class CommunityController(
         mutableState.update { it.copy(activePostId = null, activePost = null, activePostClubRef = null, staffRetainedPostId = null, postComments = emptyList(), postLoading = false) }
     }
 
+    /** 删除自己的帖子。成功后从本机各个列表里一并去掉，不必等下次刷新。 */
+    fun deletePost(id: String, done: (Boolean) -> Unit) {
+        val session = session() ?: return done(false)
+        requests.launch {
+            runCatching { remote.deletePost(session.sessionId, id) }
+                .onSuccess {
+                    mutableState.update { state ->
+                        state.copy(
+                            posts = state.posts.filterNot { it.id == id },
+                            favorites = state.favorites.filterNot { it.id == id },
+                            myPosts = state.myPosts.filterNot { it.id == id },
+                        )
+                    }
+                    onNotice("帖子已删除", false)
+                    done(true)
+                }
+                .onFailure { error -> if (error is CancellationException) throw error; onFailure(error, session.sessionId); done(false) }
+        }
+    }
+
     /** 编辑当前打开的帖子（标题/正文）。成功后用服务端返回直接更新详情（含重审状态）。 */
     fun editPost(title: String, body: String, done: (Boolean) -> Unit) {
         val session = session() ?: return done(false)

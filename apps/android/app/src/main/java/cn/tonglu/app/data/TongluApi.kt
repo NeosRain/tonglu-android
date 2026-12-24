@@ -773,6 +773,10 @@ interface TongluApi : BooksApi, CourseBankApi {
     @GET("posts/{id}/appeal")
     suspend fun myAppeal(@Header("Authorization") bearer: String, @Path("id") id: String): PostAppealDto?
 
+    /** 删除自己的帖子（服务端软删，不再公开显示） */
+    @DELETE("posts/{id}")
+    suspend fun deletePost(@Header("Authorization") bearer: String, @Path("id") id: String)
+
     /** 编辑自己的帖子（改标题/正文；编辑后重新进机审，服务端口径） */
     @retrofit2.http.PATCH("posts/{id}")
     suspend fun updatePost(@Header("Authorization") bearer: String, @Path("id") id: String, @Body body: UpdatePostRequest): PostDetailDto

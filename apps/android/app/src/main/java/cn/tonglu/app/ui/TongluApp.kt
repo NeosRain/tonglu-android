@@ -159,6 +159,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -373,6 +374,9 @@ internal fun TongluApp(
             BookTradeActivities.refresh(context, booksRepository)
         }
     }
+    val currentIdentity by rememberUpdatedState(schoolIdentity.campusIdentity)
+    val currentSession by rememberUpdatedState(startupState.session)
+    val publishGate = remember { PublishGate { publishBlock(currentSession, currentIdentity) } }
     val scrimUnderlay = remember { ScrimUnderlay() }
     cn.tonglu.app.ui.startup.LaunchAnimationHost(
         ready = startupState.ready, owner = launchOwner, onSettled = onStartupSettled,
@@ -385,6 +389,7 @@ internal fun TongluApp(
             LocalScrimUnderlay provides scrimUnderlay,
             LocalBooksAccess provides booksAccess,
             LocalSchoolNavigation provides schools,
+            LocalPublishGate provides publishGate,
             cn.tonglu.app.ui.timetable.LocalTimetableAppearance provides timetableAppearance,
         ) {
             PublicProfileNavigation(viewModel, startupState.session) {
@@ -793,6 +798,14 @@ private fun TongluAppContent(
     var pulledQuizFloor by rememberSaveable { mutableStateOf(false) }
     val floorState = remember(diaryOwner) { HomeFloorState() }
     fun openQuizFloor(pulled: Boolean) {
+        // 题库按学校分开：登录后先选学校才能进刷题室（issue #137）。
+        if (state.session != null && schools?.needsSchool == true) {
+            LaunchOrigin.takeContainer()
+            floorState.heldFrame = null
+            android.widget.Toast.makeText(context, "每个学校的题库不一样，请先选择学校", android.widget.Toast.LENGTH_SHORT).show()
+            schools.sheetOpen = true
+            return
+        }
         if (!pulled) LaunchOrigin.takeContainer()
         pulledQuizFloor = pulled
         learningTool = ToolDestination.Page.Questions
@@ -1962,6 +1975,8 @@ private fun TongluAppContent(
         openVerificationChsi = true
         showVerification = true
     }
+
+    LocalPublishGate.current?.let { gate -> PublishGateDialog(gate) { showVerification = true } }
 
     DiaryNavigation(diary, diaryRoutes, openDiary, writeFocusRequest = diaryWriteFocusRequest) { route ->
         if (diaryRoutes.lastOrNull() == route) closeLayer { diaryRoutes = ArrayList(diaryRoutes.dropLast(1)) }

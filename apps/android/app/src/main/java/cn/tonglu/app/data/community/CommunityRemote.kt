@@ -33,6 +33,7 @@ interface CommunityRemote {
     suspend fun reportComment(sessionId: String, postId: String, commentId: String, request: CreateReportRequest)
     suspend fun setAnswer(sessionId: String, postId: String, commentId: String?): AcceptAnswerResponse
     suspend fun setCommentLiked(sessionId: String, postId: String, commentId: String, liked: Boolean): LikeResponse
+    suspend fun deletePost(sessionId: String, postId: String)
     suspend fun updatePost(sessionId: String, postId: String, request: UpdatePostRequest): PostDetailDto
     suspend fun updateComment(sessionId: String, postId: String, commentId: String, request: UpdateCommentRequest): PostCommentDto
     suspend fun createComment(sessionId: String, postId: String, ref: ClubPostRef?, request: CreateCommentRequest): PostCommentDto

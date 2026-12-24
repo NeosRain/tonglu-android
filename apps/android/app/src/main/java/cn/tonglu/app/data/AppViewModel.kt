@@ -374,6 +374,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             override suspend fun setCommentLiked(sessionId: String, postId: String, commentId: String, liked: Boolean) =
                 communityAuthorized(sessionId) { if (liked) likeComment(it, postId, commentId) else unlikeComment(it, postId, commentId) }
 
+            override suspend fun deletePost(sessionId: String, postId: String) =
+                communityAuthorized(sessionId) { api.deletePost(it, postId) }
+
             override suspend fun updatePost(sessionId: String, postId: String, request: UpdatePostRequest) =
                 communityAuthorized(sessionId) { api.updatePost(it, postId, request) }
 
@@ -1071,7 +1074,7 @@ internal fun Throwable.toFriendlyMessage(): String = when (this) {
                 else -> null
             }
         }.getOrNull()
-        message ?: "请求失败（${code()}）"
+        message ?: if (code() == 429) "操作太频繁，请稍后再试" else "请求失败（${code()}）"
     }
     else -> if (message?.contains("Unable to resolve host", true) == true || message?.contains("failed to connect", true) == true) {
         "暂时无法连接服务器，请检查网络后重试。"
