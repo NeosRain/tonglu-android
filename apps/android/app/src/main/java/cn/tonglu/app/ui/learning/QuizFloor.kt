@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -73,7 +74,7 @@ import kotlinx.coroutines.withContext
 
 private enum class StudyMode(val title: String, val caption: String, val icon: ImageVector, val gradient: Brush) {
     Practice("一题一屏", "日常刷", Icons.Outlined.Article, practiceGradient),
-    Flash("闪卡", "背概念", Icons.Outlined.Style, flashGradient),
+    Recite("背诵", "名词简答", Icons.Outlined.MenuBook, flashGradient),
     Exam("模拟考", "考前练", Icons.Outlined.Timer, examGradient),
 }
 
@@ -109,6 +110,8 @@ internal fun QuizFloor(
     var message by remember { mutableStateOf<String?>(null) }
     var picking by remember(schoolId) { mutableStateOf<StudyMode?>(null) }
     var session by remember(schoolId) { mutableStateOf<StudySession?>(null) }
+    // 重建后只按 ID 从当前账号可读的本机题库恢复，避免把整份题库塞进 Bundle。
+    var reciting by rememberSaveable(owner, schoolId) { mutableStateOf<String?>(null) }
     var browse by remember { mutableStateOf(false) }
     var review by remember(schoolId) { mutableStateOf<ReviewTab?>(null) }
     var bookVersion by remember { mutableIntStateOf(0) }
@@ -129,6 +132,11 @@ internal fun QuizFloor(
         val local = store.downloads()
         last = store.lastPractice
         downloads = local
+        reciting?.let { id ->
+            val saved = local.find { it.info.id == id }
+            if (saved == null) reciting = null
+            else session = StudySession(StudyMode.Recite, saved)
+        }
         loaded = true
         // 与课程页一致：在线以可见列表为准，断网仍能做本机题。各门课独立加载。
         val courses = (upcoming.map { it.course } + local.map { it.info.courseName }).distinctBy(::courseKeyOf)
@@ -322,6 +330,7 @@ internal fun QuizFloor(
     }
     picking?.let { mode ->
         PickBank(mode, banks, { picking = null }, { picking = null; openImport() }) {
+            if (mode == StudyMode.Recite) reciting = it.info.id
             session = StudySession(mode, it)
             picking = null
         }
@@ -354,7 +363,7 @@ internal fun QuizFloor(
         val done = { session = null; refresh++; Unit }
         when (round.mode) {
             StudyMode.Practice -> CoursePractice(store, round.saved, false, history, changed, round.resume, round.review, done)
-            StudyMode.Flash -> FlashcardScreen(store, round.saved, changed, done)
+            StudyMode.Recite -> ReciteScreen(store, round.saved, changed) { reciting = null; done() }
             StudyMode.Exam -> MockExamScreen(store, round.saved, changed, done)
         }
     }

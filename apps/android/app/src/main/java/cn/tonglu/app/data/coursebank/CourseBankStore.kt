@@ -9,6 +9,7 @@ import cn.tonglu.app.data.SessionStore
 import cn.tonglu.app.data.school.*
 import com.google.gson.Gson
 import java.io.File
+import java.io.FileNotFoundException
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,6 +42,27 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
     private val preferences = app.getSharedPreferences("course_banks_$namespace", Context.MODE_PRIVATE)
     private val directory = File(app.noBackupFilesDir, "course-banks/$namespace")
     private fun file(id: String) = AtomicFile(File(directory, id.toByteArray().sha256() + ".json"))
+    private fun conceptFile(id: String) = AtomicFile(File(directory, id.toByteArray().sha256() + ".concepts.json"))
+
+    /** 仅背诵页使用，不写入带校验值的题库和发布草稿。 */
+    fun extracted(id: String): List<CourseConcept> {
+        val source = conceptFile(id)
+        return try {
+            gson.fromJson(source.readFully().decodeToString(), Array<CourseConcept>::class.java).toList()
+        } catch (e: FileNotFoundException) {
+            emptyList()
+        }
+    }
+
+    fun saveExtracted(id: String, concepts: List<CourseConcept>) {
+        conceptFile(id).writeBytes(gson.toJson(concepts).toByteArray())
+    }
+
+    private fun removeFiles(id: String) {
+        file(id).delete()
+        conceptFile(id).delete()
+    }
+
     val bearer: String get() {
         check(owner != SessionStore.LOCAL_OWNER) { "请先登录" }
         val current = session.read()
@@ -88,6 +110,8 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
                     if (saved == null || saved.info?.id != id) throw java.io.IOException("题库索引不匹配")
                     saveDownload(saved)
                 }
+                val concepts = guest.extracted(id)
+                if (concepts.isNotEmpty()) saveExtracted(id, (extracted(id) + concepts).distinctBy { it.term })
                 val edit = preferences.edit().putStringSet("favorites:$id", favorites(id) + guest.favorites(id))
                     .putStringSet("guessed:$id", guessed(id) + guest.guessed(id))
                 progress.forEach { (key, value) ->
@@ -187,7 +211,7 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
 
     /** 只删这台手机上的题库，不碰已发布的那份。本机导入的题库连同校对草稿一起删，否则同名课改不了名（#084）。 */
     suspend fun removeDownload(id: String) {
-        withContext(Dispatchers.IO) { file(id).delete() }
+        withContext(Dispatchers.IO) { removeFiles(id) }
         if (lastPractice?.bankId == id) lastPractice = null
         val edit = preferences.edit()
         if (id.startsWith("local:")) preferences.getString("bank:$id", null)?.let { edit.remove("draft:$it") }
@@ -206,7 +230,7 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
             val removed = downloads().map { it.info }.filterNot { it.mine || it.id.startsWith("local:") }.map { it.id }
             if (lastPractice?.bankId in removed) lastPractice = null
             val edit = preferences.edit()
-            removed.forEach { file(it).delete(); edit.remove("bank:$it") }
+            removed.forEach { removeFiles(it); edit.remove("bank:$it") }
             edit.apply()
         }
         preferences.edit().putString("school", schoolId).apply()
