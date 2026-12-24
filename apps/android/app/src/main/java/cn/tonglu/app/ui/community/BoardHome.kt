@@ -104,7 +104,8 @@ internal fun BoardHome(
         rememberBoardModeration(viewModel, sessionId, board, { source.attempt++ }, actions.refreshFeeds)
     val feed = if (sessionId == null) null else key(tab, revision) {
         rememberCommunityList(POST_PAGE_SIZE, PostDto::id, postError) { cursor, _ ->
-            viewModel.communityAuthorized(sessionId) { communityBoardPosts(it, id, tab.sort, cursor) }
+            actions.interactions.comments.refreshed(
+                viewModel.communityAuthorized(sessionId) { communityBoardPosts(it, id, tab.sort, cursor) })
         }
     }
     val posts = feed?.let { visibleCommunityPosts(it.items, actions, "") }.orEmpty()

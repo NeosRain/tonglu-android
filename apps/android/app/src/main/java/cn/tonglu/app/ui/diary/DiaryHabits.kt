@@ -13,6 +13,14 @@ import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.diary.*
 import cn.tonglu.app.ui.AppColors
 
+private const val HABIT_TEXT_LIMIT = 60
+
+internal fun limitHabitText(current: String, next: String): String = when {
+    next.length <= HABIT_TEXT_LIMIT -> next
+    current.length > HABIT_TEXT_LIMIT && next.length < current.length -> next
+    else -> current
+}
+
 @Composable
 internal fun DiaryHabitsPage(state: DiaryState, data: DiaryData, close: () -> Unit, open: (String) -> Unit) {
     val week = state.week
@@ -58,12 +66,12 @@ internal fun DiaryHabitsPage(state: DiaryState, data: DiaryData, close: () -> Un
                 metric.answerCount == 0 -> "尚未作答"
                 else -> rankEstimate(metric.estimate)
             }
-            DiaryLink(habit.text, { open(DiaryPage.HABIT_EDITOR.route(habit.id)) }, detail)
+            DiaryLink(habit.text, { open(DiaryPage.HABIT_EDITOR.route(habit.id)) }, detail, titleMaxLines = 2)
         }
         if (stable.isNotEmpty()) item("stable") { DiaryHeading("已稳定 · ${stable.size}") }
         items(stable, key = { it.id }) { habit ->
             DiaryLink(habit.text, { open(DiaryPage.HABIT_EDITOR.route(habit.id)) },
-                "连续守住 ${stats.getValue(habit.id).zeroStreak} 周")
+                "连续守住 ${stats.getValue(habit.id).zeroStreak} 周", titleMaxLines = 2)
         }
     }
 }
@@ -84,9 +92,14 @@ internal fun DiaryHabitEditor(state: DiaryState, data: DiaryData, id: String, cl
                 else latest.prohibitions.map { if (it.id == id) it.copy(text = body, goalId = goal) else it }
                 latest.copy(prohibitions = habits)
             }, close)
-        }, text.isNotBlank() && !state.saving)
+        }, text.isNotBlank() && text.length <= HABIT_TEXT_LIMIT && !state.saving)
     }) {
-        item("text") { DiaryField(text, { text = it }, "我不想做什么") }
+        item("text") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DiaryField(text, { text = limitHabitText(text, it) }, "我不想做什么")
+                DiaryCaption("${text.length}/$HABIT_TEXT_LIMIT")
+            }
+        }
         item("goal") { DiaryGoalPicker(data.goals, goalId) { goalId = it } }
         if (existing != null && existing.archivedWeek == null) item("archive") {
             DiaryGroup {

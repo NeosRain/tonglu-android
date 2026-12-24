@@ -148,7 +148,7 @@ data class CourseDto(
     val source: String? = null,
 ) {
     fun activeInWeek(week: Int): Boolean =
-        if (weeks.isNotEmpty()) weeks.contains(week) else week in startWeek..endWeek
+        week != 0 && (if (weeks.isNotEmpty()) weeks.contains(week) else week in startWeek..endWeek)
 
     fun weekLabel(): String =
         if (weeks.isNotEmpty()) weeks.sorted().let { list ->

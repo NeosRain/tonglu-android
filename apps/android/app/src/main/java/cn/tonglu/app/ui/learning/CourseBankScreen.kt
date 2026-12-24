@@ -67,20 +67,22 @@ internal fun courseGuestAccess(owner: String): GuestAccess {
 }
 
 @Composable
-internal fun GuestBankActions(access: GuestAccess) {
+internal fun GuestBankActions(access: GuestAccess, onLogin: (() -> Unit)? = null) {
     val schools = LocalSchoolNavigation.current ?: return
     if (access.canScan) Button(onClick = { schools.requestScan = true }) {
         Text("企业微信扫码，免注册使用")
     }
     // 刷题室是深色面板，默认的灰字在浅色主题下看不见（#120）。
-    OutlinedButton(onClick = schools.login, colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current)) {
+    OutlinedButton(onClick = onLogin ?: schools.login,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalContentColor.current)) {
         Text("去登录")
     }
 }
 
 @Composable
 internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
-                             afterSchedule: @Composable () -> Unit = {}, onPracticeChanged: () -> Unit) {
+                             afterSchedule: @Composable () -> Unit = {}, onLogin: (() -> Unit)? = null,
+                             onPracticeChanged: () -> Unit) {
     val access = courseGuestAccess(owner)
     val schoolId = access.schoolId
     val opened = remember(owner, schoolId) { mutableStateOf<String?>(null) }
@@ -149,7 +151,7 @@ internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
         afterSchedule()
         CourseBankCard {
             Text("从全校分享导入", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            if (bearer == null && schoolId == null) GuestBankActions(access) else {
+            if (bearer == null && schoolId == null) GuestBankActions(access, onLogin) else {
                 AppTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("搜索课程名") })
                 error?.let { Text(it, color = AppColors.Danger) }
@@ -165,7 +167,7 @@ internal fun CourseBankEntry(owner: String, api: CourseBankApi, bearer: String?,
                     result != null && (result.rows.isNotEmpty() || result.missing.isNotEmpty() || failures.isNotEmpty()) ->
                         Text("本校其他课", fontWeight = FontWeight.Bold)
                 }
-                SharedCourses(owner, if (loading) emptyList() else names, counts, opened, onPracticeChanged)
+                SharedCourses(owner, if (loading) emptyList() else names, counts, opened, onLogin, onPracticeChanged)
             }
         }
     }
@@ -249,7 +251,8 @@ internal fun ScheduleBankCard(initial: List<ScheduleBank>, schoolId: String?, op
 
 @Composable
 internal fun SharedCourses(owner: String, names: List<String>, counts: Map<String, Int>,
-                           opened: MutableState<String?>, onPracticeChanged: () -> Unit) {
+                           opened: MutableState<String?>, onLogin: (() -> Unit)? = null,
+                           onPracticeChanged: () -> Unit) {
     names.forEach { name ->
         Row(Modifier.fillMaxWidth().clickable { opened.value = name }.padding(vertical = 10.dp)) {
             Text(name, Modifier.weight(1f))
@@ -257,7 +260,7 @@ internal fun SharedCourses(owner: String, names: List<String>, counts: Map<Strin
         }
     }
     opened.value?.let { course ->
-        CourseBankScreen(owner, course, onPracticeChanged) { opened.value = null }
+        CourseBankScreen(owner, course, onPracticeChanged, onLogin) { opened.value = null }
     }
 }
 
@@ -292,11 +295,12 @@ private fun CourseBankInfo.distribution() = typeCounts.entries.joinToString("  "
 }
 
 @Composable
-internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: () -> Unit, close: () -> Unit) {
+internal fun CourseBankScreen(owner: String, course: String, onPracticeChanged: () -> Unit,
+                              onLogin: (() -> Unit)? = null, close: () -> Unit) {
     val access = courseGuestAccess(owner)
     if (owner == SessionStore.LOCAL_OWNER && access.schoolId == null) {
         CourseBankPage(course, close) {
-            CourseBankCard(Modifier.padding(16.dp)) { GuestBankActions(access) }
+            CourseBankCard(Modifier.padding(16.dp)) { GuestBankActions(access, onLogin) }
         }
         return
     }

@@ -25,7 +25,10 @@ import cn.tonglu.app.ui.profile.rememberProfileActivity
 import cn.tonglu.app.ui.profile.ProfilePostTarget
 import cn.tonglu.app.notify.IslandActivities
 import cn.tonglu.app.notify.IslandOpenRequest
+import cn.tonglu.app.notify.NotificationAskDialog
 import cn.tonglu.app.notify.UpdateOpenRequest
+import cn.tonglu.app.notify.notificationsGranted
+import cn.tonglu.app.notify.shouldAskNotificationPermission
 import cn.tonglu.app.data.update.AppUpdates
 import cn.tonglu.app.notify.ClassReminder
 import cn.tonglu.app.notify.DeadlineReminder
@@ -57,6 +60,8 @@ import cn.tonglu.app.data.coursebank.CourseBankStore
 import cn.tonglu.app.ui.learning.CourseBankScreen
 import cn.tonglu.app.ui.learning.CourseUpload
 import cn.tonglu.app.ui.learning.QuizFloor
+import cn.tonglu.app.ui.learning.QuizReturnAction
+import cn.tonglu.app.ui.learning.quizReturnAction
 import cn.tonglu.app.ui.learning.HomeFloorSheet
 import cn.tonglu.app.ui.learning.HomeFloorState
 import cn.tonglu.app.ui.learning.homeFloorPaper
@@ -92,6 +97,8 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -161,6 +168,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.collectAsState
@@ -173,6 +182,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -536,8 +546,8 @@ private fun TongluAppContent(
     var timetableCourseId by rememberSaveable { mutableStateOf<String?>(null) }
     var communitySearch by rememberSaveable { mutableStateOf("") }
     var toolsAiQuery by rememberSaveable { mutableStateOf<String?>(null) }
-    var showCourseDialog by remember { mutableStateOf(false) }
-    var editingCourse by remember { mutableStateOf<CourseDto?>(null) }
+    var showCourseDialog by rememberSaveable { mutableStateOf(false) }
+    var editingCourse by rememberSaveable(stateSaver = CourseDtoSaver) { mutableStateOf<CourseDto?>(null) }
     var courseSaving by remember { mutableStateOf(false) }
     var courseSaveError by remember { mutableStateOf<String?>(null) }
     var showPeriodEditor by remember { mutableStateOf(false) }
@@ -645,6 +655,21 @@ private fun TongluAppContent(
     LaunchedEffect(context) { examCountdown = cn.tonglu.app.data.exam.ExamSettings.syncFrom(context) }
     var remindEnabled by remember { mutableStateOf(scheduleStore.remindEnabled) }
     var remindLead by remember { mutableIntStateOf(scheduleStore.remindLeadMinutes) }
+    var askNotifications by remember { mutableStateOf(false) }
+    fun askNotificationsIfNeeded(userInitiated: Boolean) {
+        askNotifications = shouldAskNotificationPermission(
+            granted = notificationsGranted(context),
+            askedBefore = settingsPrefs.getBoolean("notification_asked", false),
+            hasCourses = scheduleState.courses.isNotEmpty() && !state.previewMode,
+            remindEnabled = remindEnabled,
+            userInitiated = userInitiated,
+        )
+    }
+    val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) ClassReminder.scheduleAllAsync(context)
+        else scope.launch { snackbar.showSnackbar("没有通知权限，收不到课前提醒；可在系统设置里打开") }
+    }
+    LaunchedEffect(scheduleState.courses.isNotEmpty(), state.previewMode) { askNotificationsIfNeeded(userInitiated = false) }
     val useGlassNav = LocalGlassNavigationEnabled.current
     val liquidTabsEnabled = LocalLiquidTabsEnabled.current
     val darkGlassNav = useGlassNav && GlassTokens.DarkGlass
@@ -816,6 +841,30 @@ private fun TongluAppContent(
         if (!pulled) LaunchOrigin.takeContainer()
         pulledQuizFloor = pulled
         learningTool = ToolDestination.Page.Questions
+    }
+    var quizSchoolWaiting by remember { mutableStateOf(false) }
+    val quizNeedsSchool = state.session != null && schools?.needsSchool == true
+    val quizSchoolPickerOpen = schools?.let {
+        it.sheetOpen || it.changeOpen || (it.needsSchool && !it.skipped)
+    } == true
+    val quizSchoolReady = state.session == null || schools?.assignmentReady == true
+    LaunchedEffect(state.returnToQuizFloor, quizSchoolReady, quizNeedsSchool, quizSchoolPickerOpen) {
+        if (!state.returnToQuizFloor || !quizSchoolReady) return@LaunchedEffect
+        when (quizReturnAction(state.returnToQuizFloor, quizNeedsSchool, quizSchoolWaiting, quizSchoolPickerOpen)) {
+            QuizReturnAction.None -> Unit
+            QuizReturnAction.PickSchool -> {
+                quizSchoolWaiting = true
+                openQuizFloor(false)
+            }
+            QuizReturnAction.Open -> {
+                quizSchoolWaiting = false
+                if (viewModel.consumeReturnToQuizFloor()) openQuizFloor(false)
+            }
+            QuizReturnAction.Clear -> {
+                quizSchoolWaiting = false
+                viewModel.dismissReturnToQuizFloor()
+            }
+        }
     }
     var englishRoute by rememberSaveable { mutableStateOf<String?>(null) }
     var showCourseNotes by rememberSaveable { mutableStateOf(false) }
@@ -997,6 +1046,16 @@ private fun TongluAppContent(
         onPauseOrDispose { refresh?.cancel() }
     }
 
+    if (askNotifications && !showSyncNotice) {
+        val answered = {
+            askNotifications = false
+            settingsPrefs.edit().putBoolean("notification_asked", true).apply()
+        }
+        NotificationAskDialog(
+            onAllow = { answered(); requestNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) },
+            onLater = { OverlayDismissGuard.arm(); answered() },
+        )
+    }
     // 「课表成绩已默认开启同步」的一次性告知（0.6.47）。**放在所有全屏层的提前返回之后**
     // 才开始组合 —— 否则用户正走导入流程，这个弹窗会中途跳出来。
     if (showSyncNotice) OriginAlertDialog(
@@ -1044,7 +1103,6 @@ private fun TongluAppContent(
     val courseEditor: @Composable () -> Unit = {
         if (showCourseDialog) CourseDialog(
             initial = editingCourse, saving = courseSaving, saveError = courseSaveError,
-            periodEditorOpen = showPeriodEditor,
             onDismiss = { if (!courseSaving) closeLayer { showCourseDialog = false } },
             onSave = { course, onSaved ->
                 if (!courseSaving) {
@@ -1282,6 +1340,7 @@ private fun TongluAppContent(
                         onSetTermStart = schedule::setTermStart,
                         onEditPeriods = { showPeriodEditor = true },
                         shortcuts = toolPreferences.shortcuts,
+                        labEnabled = toolPreferences.labEnabled,
                         onOpenTool = openTool,
                         openingServiceId = openingServiceId,
                         onOpenScores = { openSchoolFeature(SchoolFeature.SCORE) { showScores = true } },
@@ -1518,6 +1577,7 @@ private fun TongluAppContent(
             onRemindEnabledChange = { enabled ->
                 remindEnabled = enabled
                 scheduleStore.remindEnabled = enabled
+                if (enabled) askNotificationsIfNeeded(userInitiated = true)
                 runCatching { ClassReminder.scheduleAllAsync(context) }
             },
             remindLead = remindLead,
@@ -1557,6 +1617,7 @@ private fun TongluAppContent(
 
     if (showPeriodEditor) PeriodEditorDialog(
         onDismiss = { closeLayer { showPeriodEditor = false } },
+        courses = scheduleState.courses,
         onSave = { slots ->
             scheduleStore.savePeriodTable(slots)
             closeLayer { showPeriodEditor = false }
@@ -1632,7 +1693,7 @@ private fun TongluAppContent(
     when (val destination = learningTool) {
         ToolDestination.Page.Questions -> key(diaryOwner) {
             QuizFloor(diaryOwner, examStore, pulledQuizFloor, floorState, viewModel.learning::schedulePracticeSync,
-                close = closeLearningTool)
+                close = closeLearningTool, onLogin = viewModel::openLoginFromQuizFloor)
         }
         ToolDestination.Page.Library, ToolDestination.Page.ResumeReading -> OverlayLayerHost(onClose = closeLearningTool) { requestClose ->
             learningScreen(destination, requestClose)
@@ -2355,20 +2416,37 @@ private fun fieldColor(onGlass: Boolean, flat: Color): Color =
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CourseDialog(
+internal fun CourseDialog(
     onDismiss: () -> Unit,
     onSave: (CreateCourseRequest, onSaved: () -> Unit) -> Unit,
     onEditPeriods: () -> Unit,
     initial: CourseDto?,
-    periodEditorOpen: Boolean,
     saving: Boolean = false,
     saveError: String? = null,
 ) {
     if (initial == null) {
-        // 作息表不是 Compose 状态，编辑器关闭后重新读取。
-        val slots = remember(periodEditorOpen) { PeriodTable.slots() }
-        OverlayLayerHost(onClose = onDismiss, dialog = true, backEnabled = !saving) { requestClose ->
-            AddCourseScreen(slots, saving, saveError, requestClose, onEditPeriods, onSave)
+        var dirty by remember { mutableStateOf(false) }
+        var discardRequest by remember { mutableIntStateOf(0) }
+        OverlayLayerHost(
+            onClose = onDismiss,
+            dialog = true,
+            backEnabled = !saving,
+            // 保存中由 backEnabled 和返回键拦住；这里读 saving 会拿到旧值，保存成功后反而关不掉。
+            beforeClose = {
+                if (dirty) discardRequest++
+                !dirty
+            },
+        ) { requestClose ->
+            AddCourseScreen(
+                slots = PeriodTable.slots(),
+                saving = saving,
+                saveError = saveError,
+                onBack = requestClose,
+                onEditPeriods = onEditPeriods,
+                onSave = onSave,
+                onDirtyChange = { dirty = it },
+                discardRequest = discardRequest,
+            )
         }
         return
     }
@@ -2382,17 +2460,33 @@ private fun CourseDialog(
     var startWeek by remember(initial.id) { mutableStateOf(initial.startWeek.toString()) }
     var endWeek by remember(initial.id) { mutableStateOf(initial.endWeek.toString()) }
     var customWeeks by remember(initial.id) { mutableStateOf(initial.weeks.joinToString(",")) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val scroll = rememberScrollState()
+    val nameRequester = remember { BringIntoViewRequester() }
+    val periodRequester = remember { BringIntoViewRequester() }
+    val weekRequester = remember { BringIntoViewRequester() }
+    val saveErrorRequester = remember { BringIntoViewRequester() }
+    var scrollTrigger by remember { mutableIntStateOf(0) }
+    var scrollTarget by remember { mutableStateOf<BringIntoViewRequester?>(null) }
 
     val fromPeriod = start.toIntOrNull() ?: 1
     val toPeriod = end.toIntOrNull() ?: fromPeriod
     val fromWeek = startWeek.toIntOrNull() ?: 1
     val toWeek = endWeek.toIntOrNull() ?: fromWeek
+    val nameError = if (name.isBlank()) "先写个课程名称" else null
+    val periodError = periodRangeError(fromPeriod, toPeriod)
+    val weekError = weekRangeError(weekMode, fromWeek, toWeek, customWeeks)
+    val periodTime = if (periodError == null) PeriodTable.timeText(fromPeriod, toPeriod).ifBlank { "—" } else "—"
     val previewWeeks = WeekSpec.build(weekMode, fromWeek, toWeek, customWeeks)
     val weekPreview = when {
         weekMode == WeekSpec.CUSTOM && previewWeeks.isEmpty() -> "还没填周次，按 1-8,10,12-16 写"
         weekMode == WeekSpec.EVERY -> "$fromWeek-$toWeek 周 · 每周都上"
         else -> WeekSpec.describe(previewWeeks) + "，共 ${previewWeeks.size} 次课"
+    }
+    LaunchedEffect(scrollTrigger) {
+        if (scrollTrigger > 0) scrollTarget?.bringIntoView()
+    }
+    LaunchedEffect(saveError) {
+        if (saveError != null) saveErrorRequester.bringIntoView()
     }
 
     OriginAlertDialog(
@@ -2405,10 +2499,13 @@ private fun CourseDialog(
         title = { Text("编辑课程") },
         text = {
             Column(
-                Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
+                Modifier.heightIn(max = 430.dp).verticalScroll(scroll),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 MiuixTextField(name, { name = it.take(40) }, label = "课程名称", singleLine = true, modifier = Modifier.fillMaxWidth())
+                nameError?.let {
+                    Text(it, Modifier.bringIntoViewRequester(nameRequester), color = AppColors.Danger, style = MaterialTheme.typography.bodySmall)
+                }
                 MiuixTextField(teacher, { teacher = it.take(20) }, label = "老师（可选）", singleLine = true, modifier = Modifier.fillMaxWidth())
                 MiuixTextField(location, { location = it.take(30) }, label = "教室（可选）", singleLine = true, modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -2428,8 +2525,11 @@ private fun CourseDialog(
                     NumberField(start, { start = it }, "开始节", Modifier.weight(1f))
                     NumberField(end, { end = it }, "结束节", Modifier.weight(1f))
                 }
+                periodError?.let {
+                    Text(it, Modifier.bringIntoViewRequester(periodRequester), color = AppColors.Danger, style = MaterialTheme.typography.bodySmall)
+                }
                 Text(
-                    "上课时间 " + PeriodTable.timeText(fromPeriod, toPeriod).ifBlank { "—" } + "（跟你的作息表走）",
+                    "上课时间 $periodTime（跟你的作息表走）",
                     color = Muted,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -2458,10 +2558,16 @@ private fun CourseDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    weekError?.let {
+                        Text(it, Modifier.bringIntoViewRequester(weekRequester), color = AppColors.Danger, style = MaterialTheme.typography.bodySmall)
+                    }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         NumberField(startWeek, { startWeek = it }, "开始周", Modifier.weight(1f))
                         NumberField(endWeek, { endWeek = it }, "结束周", Modifier.weight(1f))
+                    }
+                    weekError?.let {
+                        Text(it, Modifier.bringIntoViewRequester(weekRequester), color = AppColors.Danger, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 Text(weekPreview, color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -2474,7 +2580,9 @@ private fun CourseDialog(
                 }
                 // 🔴 不能用写死的深红：深色主题下 `#C92A2A` 压在 `#1D2027` 的面板上只有约 2.6:1，
                 //    正文级文字要 ≥4.5:1。`AppColors.Danger` 本来就分浅/深两套，用它。
-                (error ?: saveError)?.let { Text(it, color = AppColors.Danger, style = MaterialTheme.typography.bodySmall) }
+                saveError?.let {
+                    Text(it, Modifier.bringIntoViewRequester(saveErrorRequester), color = AppColors.Danger, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = {
@@ -2492,15 +2600,39 @@ private fun CourseDialog(
                     customWeeks = customWeeks,
                 )
                 val request = pair.first
-                if (request == null) error = pair.second ?: "信息还不完整"
-                else {
-                    error = null
+                if (request == null) {
+                    scrollTarget = when {
+                        nameError != null -> nameRequester
+                        periodError != null -> periodRequester
+                        weekError != null -> weekRequester
+                        else -> null
+                    }
+                    scrollTrigger++
+                } else {
                     onSave(request) { closeWith(onDismiss) }
                 }
             },enabled=!saving) { Text(if(saving) "保存中…" else "保存") }
         },
         dismissButton = { TextButton(onClick = this::dismiss,enabled=!saving) { Text("取消") } },
     )
+}
+
+internal fun periodRangeError(startPeriod: Int, endPeriod: Int): String? = when {
+    startPeriod < 1 -> "开始节要从第 1 节起"
+    endPeriod < startPeriod -> "结束节不能早于开始节"
+    endPeriod > 30 -> "最多支持第 30 节，请检查作息设置"
+    else -> null
+}
+
+internal fun weekRangeError(weekMode: String, startWeek: Int, endWeek: Int, customWeeks: String): String? {
+    if (weekMode != WeekSpec.CUSTOM) {
+        if (startWeek < 1) return "开始周要从第 1 周起"
+        if (endWeek < startWeek) return "结束周不能早于开始周"
+    }
+    val weeks = WeekSpec.build(weekMode, startWeek, endWeek, customWeeks)
+    if (weekMode == WeekSpec.CUSTOM && weeks.isEmpty()) return "自定义周次要写成 1-8,10,12-16 这样"
+    if (weekMode != WeekSpec.EVERY && weeks.isEmpty()) return "这个周次区间里没有课，检查一下"
+    return null
 }
 
 /**
@@ -2520,16 +2652,9 @@ private fun buildCourseRequest(
     customWeeks: String,
 ): Pair<CreateCourseRequest?, String?> {
     if (name.isBlank()) return null to "先写个课程名称"
-    if (startPeriod < 1) return null to "开始节要从第 1 节起"
-    if (endPeriod < startPeriod) return null to "结束节不能早于开始节"
-    if (endPeriod > 30) return null to "最多支持第 30 节，请检查作息设置"
-    if (weekMode != WeekSpec.CUSTOM) {
-        if (startWeek < 1) return null to "开始周要从第 1 周起"
-        if (endWeek < startWeek) return null to "结束周不能早于开始周"
-    }
+    periodRangeError(startPeriod, endPeriod)?.let { return null to it }
+    weekRangeError(weekMode, startWeek, endWeek, customWeeks)?.let { return null to it }
     val weeks = WeekSpec.build(weekMode, startWeek, endWeek, customWeeks)
-    if (weekMode == WeekSpec.CUSTOM && weeks.isEmpty()) return null to "自定义周次要写成 1-8,10,12-16 这样"
-    if (weekMode != WeekSpec.EVERY && weeks.isEmpty()) return null to "这个周次区间里没有课，检查一下"
     return CreateCourseRequest(
         name = name.trim(),
         location = location.trim().ifBlank { null },
@@ -2547,6 +2672,44 @@ private fun buildCourseRequest(
 private fun NumberField(value: String, onChange: (String) -> Unit, label: String, modifier: Modifier = Modifier) {
     MiuixTextField(value, onChange, modifier, label = label, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
 }
+
+private val CourseDtoSaver: androidx.compose.runtime.saveable.Saver<CourseDto?, Any> =
+    listSaver<CourseDto?, Any>(
+        save = { course ->
+            if (course == null) emptyList()
+            else listOf(
+                course.id,
+                course.name,
+                course.teacher.orEmpty(),
+                course.location.orEmpty(),
+                course.weekday,
+                course.startPeriod,
+                course.endPeriod,
+                course.startWeek,
+                course.endWeek,
+                ArrayList(course.weeks),
+                course.color.orEmpty(),
+                course.source.orEmpty(),
+            )
+        },
+        restore = { values ->
+            if (values.isEmpty()) null
+            else CourseDto(
+                id = values[0] as String,
+                name = values[1] as String,
+                teacher = (values[2] as String).ifBlank { null },
+                location = (values[3] as String).ifBlank { null },
+                weekday = values[4] as Int,
+                startPeriod = values[5] as Int,
+                endPeriod = values[6] as Int,
+                startWeek = values[7] as Int,
+                endWeek = values[8] as Int,
+                weeks = (values[9] as List<*>).map { it as Int },
+                color = (values[10] as String).ifBlank { null },
+                source = (values[11] as String).ifBlank { null },
+            )
+        },
+    )
 
 
 private fun todayWeekday(): Int {

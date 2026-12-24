@@ -93,7 +93,7 @@ private fun WeekContent(context: Context, snapshot: TodayWidgetSource.WeekSnapsh
     }
     Column(GlanceModifier.fillMaxSize().widgetAppearance(context, "Week", style, background)
         .clickable(actionStartActivity(widgetOpenAppIntent(context))).padding(8.dp)) {
-        val title = snapshot.week?.let { "第${it}周" } ?: "完整课表"
+        val title = when (val week = snapshot.week) { null -> "完整课表"; 0 -> "还没开学"; else -> "第${week}周" }
         WidgetDateHeader(title, "week", offset, colors)
         Row(GlanceModifier.fillMaxWidth().padding(bottom = 5.dp)) {
             Spacer(GlanceModifier.width(WeekGridArtwork.GUTTER_DP.dp))

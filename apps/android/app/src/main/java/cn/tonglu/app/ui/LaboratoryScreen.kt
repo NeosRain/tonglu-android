@@ -347,7 +347,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         rememberCommunityResource("首页横幅加载失败") { viewModel.apiOrNull().communityHomeBanners() }
     } else null
     val useFallbackBanners = bannerRequested &&
-        (managedBanners == null || managedBanners.error != null || managedBanners.value?.isEmpty() == true)
+        (managedBanners == null || managedBanners.error != null || managedBanners.value?.let(::visibleCommunityBanners)?.isEmpty() == true)
     val featured = if (useFallbackBanners && legacy == false) key(staffState.staffRevision, featuredScope, featuredSchoolId) {
         rememberCommunityResource("精选帖加载失败") {
             communityFeaturedPosts(viewModel.apiOrNull().scopedCommunityFeed("featured", null, null, featuredScope, featuredSchoolId))
@@ -358,7 +358,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     } else null
     val featuredPosts = featured?.value.orEmpty().filterNot { it.id in interactions.hidden }
     val upcomingActivities = activities?.value.orEmpty()
-    val managed = managedBanners?.value.orEmpty()
+    val managed = visibleCommunityBanners(managedBanners?.value.orEmpty())
     val banner: (@Composable (onHot: () -> Unit) -> Unit)? =
         if (featuredPosts.isEmpty() && upcomingActivities.isEmpty() && managed.isEmpty()) null else {
         { onHot ->
@@ -642,10 +642,11 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
         if (editor != null) key(editor.id) {
             CommunityComposer(
                 viewModel, sessionId, editor, legacy == true,
+                existing = drafts.any { it.id == editor.id },
                 onDismiss = { closeLayer { editingDraft = null } },
                 onSaveDraft = { draft -> updateDrafts { draftStore.save(draft) } },
+                onDeleteDraft = { id -> updateDrafts { draftStore.delete(id) } },
                 onPublished = {
-                    if (drafts.any { it.id == editor.id }) updateDrafts { draftStore.delete(editor.id) }
                     localFeedRevision++
                     showDraftList = false
                 },
@@ -661,10 +662,11 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
     val boardName = if (modernCommunity && boardId != null) key(boardId) {
         rememberCommunityResource("无法加载圈子名称") { viewModel.apiOrNull().communityBoard(boardId) }.value?.name
     } else null
-    LaunchedEffect(active?.id, active?._count?.favorites, communityState.postLiked, communityState.postLikeCount) {
+    LaunchedEffect(active?.id, active?._count?.favorites, active?._count?.comments, communityState.postLiked, communityState.postLikeCount) {
         if (active != null) {
             interactions.likes[active.id] = PostLikeState(communityState.postLiked, communityState.postLikeCount)
             active._count?.favorites?.let { interactions.favorites[active.id] = it }
+            active._count?.comments?.let { interactions.comments.sync(active.id, it) }
         }
     }
     if (detailPostId != null) CompositionLocalProvider(LocalScrimUnderlay provides detailUnderlay) {
@@ -682,6 +684,7 @@ internal fun LaboratoryCommunityScreen(state: AppUiState, viewModel: AppViewMode
                     hideOnClose = false
                 }
                 community.closePost()
+                interactions.comments.returned()
                 detailPostId = null
                 if (followChanged) {
                     followingRevision++

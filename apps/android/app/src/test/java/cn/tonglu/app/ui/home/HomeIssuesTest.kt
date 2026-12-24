@@ -9,8 +9,9 @@ import org.junit.Test
 
 class HomeIssuesTest {
     @Test fun `空教室和明天首节是两个组件`() {
-        // 场景：明日首节默认隐藏时，单独加回它，空教室仍可独立编排（issue #021）
-        val layout = HomeWidgetLayout.Default.add(HomeWidgetId.Tomorrow, "community_highlights")
+        // 场景：空教室和明日首节默认都隐藏，分别加回后各占一张卡（issue #021、#131）
+        val layout = HomeWidgetLayout.Default.add(HomeWidgetId.Classroom, "community_highlights")
+            .add(HomeWidgetId.Tomorrow, "community_highlights")
         assertEquals(listOf("empty_classroom", "tomorrow_first"), layout.visibleKeys.drop(2).take(2))
     }
 

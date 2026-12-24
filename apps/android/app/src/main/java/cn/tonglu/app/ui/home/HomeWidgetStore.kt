@@ -29,7 +29,7 @@ internal enum class HomeWidgetId(
 ) {
     Context("context", "情境卡", HomeWidgetCategory.Courses, "随时间显示课程、考试与空教室"),
     Exams("exam_countdown", "考试倒计时", HomeWidgetCategory.Learning, "查看最近的置顶考试", false),
-    Classroom("empty_classroom", "空教室", HomeWidgetCategory.Campus, "查看当前空闲教室"),
+    Classroom("empty_classroom", "空教室", HomeWidgetCategory.Campus, "查看当前空闲教室", false),
     Tomorrow("tomorrow_first", "明日首节", HomeWidgetCategory.Courses, "明天的第一节课", false),
     Community("community_highlights", "社区精选", HomeWidgetCategory.Community, "浏览社区推荐帖子"),
     Tools("tools", "快捷工具", HomeWidgetCategory.Campus, "打开常用校园工具"),
@@ -86,7 +86,9 @@ internal data class HomeWidgetLayout private constructor(
             val known = savedOrder.map(::migrate).filter { it == legacy || it in defaultOrder }.distinct()
             val normalized = (known + defaultOrder).distinct()
             val hidden = savedHidden.map(::migrate).flatMap(::split).filterTo(mutableSetOf()) { HomeWidgetId.fromKey(it) != null }
-            hidden += hiddenByDefault - known.toSet()
+            // 旧组合里本来就有空教室卡，按用户排过的处理，不当成新增组件收起。
+            val arranged = if (legacy in known) known + HomeWidgetId.Classroom.key else known
+            hidden += hiddenByDefault - arranged.toSet()
             val order = normalized.flatMap(::split).distinct()
             val context = HomeWidgetId.Context.key
             // 还原旧键保留原有拆分规则，只有升级已保存的布局时才重新定位情境卡。

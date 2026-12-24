@@ -944,7 +944,8 @@ fun rememberOverlayMotion(
      */
     backEnabled: Boolean = true,
     container: Boolean = false,
-): OverlayMotionState = rememberOverlayMotionImpl(onClose, predictive, selfDrag, backEnabled, container)
+    beforeClose: () -> Boolean = { true },
+): OverlayMotionState = rememberOverlayMotionImpl(onClose, predictive, selfDrag, backEnabled, container, beforeClose = beforeClose)
 
 @Composable
 internal fun rememberOverlayMotionImpl(
@@ -1027,6 +1028,7 @@ fun OverlayLayerHost(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     backEnabled: Boolean = true,
+    beforeClose: () -> Boolean = { true },
     dialog: Boolean = false,
     fadeIfOriginMissing: Boolean = false,
     /** 隐藏时保留内容组合（WebView 等不销毁），但不显示、不拦截输入和返回。 */
@@ -1039,6 +1041,7 @@ fun OverlayLayerHost(
         selfDrag = dialog,
         backEnabled = backEnabled,
         container = fadeIfOriginMissing,
+        beforeClose = beforeClose,
     )
     if (motion != null) SideEffect { motion.fadeIfOriginMissing = fadeIfOriginMissing }
     // 全屏二级页只平移前景。真实图标来源仍由容器转场接管。

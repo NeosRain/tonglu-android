@@ -1025,6 +1025,25 @@ internal fun aiAnswer(
 
 /* ------------------------------- 作息时间表 ------------------------------- */
 
+/** 删改作息后上课时间会发生变化的课程门数；只在节数变少时用于保存前确认。 */
+internal fun affectedPeriodCourseCount(
+    courses: List<CourseDto>,
+    oldSlots: List<PeriodSlot>,
+    newSlots: List<PeriodSlot>,
+): Int {
+    if (newSlots.size >= oldSlots.size) return 0
+    val oldByPeriod = oldSlots.associateBy { it.period }
+    val newByPeriod = newSlots.associateBy { it.period }
+    return courses.asSequence()
+        .filter { course ->
+            oldByPeriod[course.startPeriod]?.start != newByPeriod[course.startPeriod]?.start ||
+                oldByPeriod[course.endPeriod]?.end != newByPeriod[course.endPeriod]?.end
+        }
+        .map { it.name.trim() }
+        .distinct()
+        .count()
+}
+
 /**
  * 作息时间表：改每节的上下课时间。
  * 保存后只在本机生效 —— 课表格子里的时间、正在上课/已上完的判断、课前提醒都跟着变；
@@ -1034,6 +1053,7 @@ internal fun aiAnswer(
 internal fun PeriodEditorDialog(
     onDismiss: () -> Unit,
     onSave: (List<PeriodSlot>?) -> Unit,
+    courses: List<CourseDto> = emptyList(),
 ) {
     val initial = remember { PeriodTable.slots() }
     val periodSource = cn.tonglu.app.data.ScheduleStore(androidx.compose.ui.platform.LocalContext.current).periodTableSource
@@ -1041,8 +1061,11 @@ internal fun PeriodEditorDialog(
         mutableStateListOf<Pair<String, String>>().apply { initial.forEach { add(it.start to it.end) } }
     }
     var error by remember { mutableStateOf<String?>(null) }
+    var pendingSave by remember { mutableStateOf<List<PeriodSlot>?>(null) }
+    val outerScope = remember { arrayOfNulls<OriginDialogScope>(1) }
 
     OriginDialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        outerScope[0] = this
         Surface(
             color = AppColors.SurfaceOpaque,
             shape = RoundedCornerShape(22.dp),
@@ -1110,12 +1133,29 @@ internal fun PeriodEditorDialog(
                                 error = "第 ${badOrder.period} 节的下课时间要晚于上课时间"
                                 return@Button
                             }
-                            closeWith { onSave(parsed) }
+                            val affected = affectedPeriodCourseCount(courses, initial, parsed)
+                            if (affected > 0) pendingSave = parsed
+                            else closeWith { onSave(parsed) }
                         },
                     ) { MiuixText("保存", color = AppColors.OnAccent) }
                 }
             }
         }
+    }
+    pendingSave?.let { parsed ->
+        val affected = affectedPeriodCourseCount(courses, initial, parsed)
+        OriginAlertDialog(
+            onDismissRequest = { pendingSave = null },
+            title = { Text("后面的节次会前移") },
+            text = { Text("后面的节次会前移，$affected 门课的上课时间会跟着变") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingSave = null
+                    outerScope[0]?.closeWith { onSave(parsed) }
+                }) { Text("继续保存") }
+            },
+            dismissButton = { TextButton(onClick = { pendingSave = null }) { Text("取消") } },
+        )
     }
 }
 

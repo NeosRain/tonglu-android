@@ -117,6 +117,68 @@ internal class CommunityDraftStore(
     }
 }
 
+/**
+ * 编辑中切到后台时把内容存进草稿箱，防止进程被回收后全丢。
+ * [saved] 是打开编辑器前草稿箱里已有的那一份；用户选「不保存」时退回它，没有就删掉自动存的这份。
+ */
+internal class ComposerDraftAutoSave(
+    private val saved: CommunityDraft?,
+    private val saveDraft: (CommunityDraft) -> Boolean,
+    private val deleteDraft: (String) -> Unit,
+) {
+    private var autoSavedId: String? = null
+    private var finished = false
+
+    /** 返回 true 表示这次真的存了。 */
+    fun onStop(draft: CommunityDraft): Boolean {
+        if (finished) return false
+        if (!draft.hasContent) {
+            revert()
+            return false
+        }
+        return saveDraft(draft).also { if (it) autoSavedId = draft.id }
+    }
+
+    /** 用户点了「保存草稿」：草稿箱里就是最终内容，之后不再动它。 */
+    fun onSaved() { finished = true }
+
+    fun onDiscard() {
+        finished = true
+        revert()
+    }
+
+    fun onPublished() {
+        finished = true
+        (autoSavedId ?: saved?.id)?.let(deleteDraft)
+    }
+
+    private fun revert() {
+        val id = autoSavedId ?: return
+        autoSavedId = null
+        if (saved == null) deleteDraft(id) else saveDraft(saved)
+    }
+}
+
+internal enum class ComposerBackStep { HideKeyboard, ClosePanel, RequestClose }
+
+/** 返回一次只退一步：先收键盘，再收表情等面板，最后才离开编辑器。 */
+internal fun composerBackStep(imeVisible: Boolean, panelOpen: Boolean) = when {
+    imeVisible -> ComposerBackStep.HideKeyboard
+    panelOpen -> ComposerBackStep.ClosePanel
+    else -> ComposerBackStep.RequestClose
+}
+
+internal enum class ComposerExitAction { Close, Confirm, Wait }
+
+internal fun composerExitAction(
+    hasContent: Boolean, submitting: Boolean, preparingPhotos: Boolean, published: Boolean, keepClosing: Boolean,
+) = when {
+    preparingPhotos -> ComposerExitAction.Wait
+    published || keepClosing || !hasContent -> ComposerExitAction.Close
+    submitting -> ComposerExitAction.Wait
+    else -> ComposerExitAction.Confirm
+}
+
 internal fun communityDraftStore(context: Context, username: String): CommunityDraftStore {
     // 用户名与 SessionStore 一致，即使旧会话还没有 userId 也能找回本机草稿。
     val preferences = context.getSharedPreferences("community_post_drafts", Context.MODE_PRIVATE)

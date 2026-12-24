@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -144,11 +143,11 @@ internal fun ExamCalendarScreen(
     //    这条口径同时救活了**两个入口**的取消备考：我的考试行里的、和考试详情面板里的
     //    （后者走 TongluApp 的 examStore.setPinned(id,false)，同一个字段）。
     val nationalJoined = remember(mine) {
-        mine.filter { it.pinned && it.archivedAt == null }.mapNotNull { it.nationalExamId }.toSet()
+        mine.filter { it.preparing }.mapNotNull { it.nationalExamId }.toSet()
     }
 
     val nationalEntries = national.filter { groups.isEmpty() || it.group in groups }
-    val mineEntries = mine.filter { it.pinned && it.archivedAt == null }
+    val mineEntries = mine.filter { it.preparing }
 
     // 月历上要打点的日期：两个分区都算上
     val marked = remember(nationalEntries, mineEntries) {
@@ -493,28 +492,32 @@ private fun EmptyLine(text: String) {
     }
 }
 
+/** 月历格子：月初补 null 对齐星期，月末也补 null 让行数完整。星期从周日开始。 */
+internal fun monthCells(year: Int, month: Int): List<String?> {
+    val calendar = Calendar.getInstance().apply { clear(); set(year, month - 1, 1) }
+    val firstDayOfWeek = calendar.get(Calendar.DAY_OF_WEEK) // 1=周日
+    val daysInMonth = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val cells = mutableListOf<String?>()
+    repeat(firstDayOfWeek - 1) { cells.add(null) }
+    for (day in 1..daysInMonth) cells.add("%04d-%02d-%02d".format(year, month, day))
+    while (cells.size % 7 != 0) cells.add(null)
+    return cells
+}
+
 /**
  * 月历网格。有考试的日期打点，选中高亮。
  *
  * 星期从周日开始（与 `Calendar` 一致，也符合国内日历习惯）。
  */
 @Composable
-private fun MonthGrid(
+internal fun MonthGrid(
     year: Int,
     month: Int,
     marked: Set<String>,
     selected: String?,
     onSelect: (String) -> Unit,
 ) {
-    val cells = remember(year, month) {
-        val calendar = Calendar.getInstance().apply { clear(); set(year, month - 1, 1) }
-        val firstDayOfWeek = calendar.get(Calendar.DAY_OF_WEEK) // 1=周日
-        val daysInMonth = calendar.getActualMaximum(Calendar.DAY_OF_MONTH)
-        val list = mutableListOf<String?>()
-        repeat(firstDayOfWeek - 1) { list.add(null) }
-        for (day in 1..daysInMonth) list.add("%04d-%02d-%02d".format(year, month, day))
-        list
-    }
+    val cells = remember(year, month) { monthCells(year, month) }
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Row(Modifier.fillMaxWidth()) {
             listOf("日", "一", "二", "三", "四", "五", "六").forEach { label ->
@@ -523,12 +526,12 @@ private fun MonthGrid(
                 }
             }
         }
-        // 按周切行：cells 一定是 7 的倍数（前面补了占位）
+        // 按周切行：cells 一定是 7 的倍数（月初和月末都补了占位）
         cells.chunked(7).forEach { week ->
             Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
                 week.forEach { date ->
                     Box(
-                        Modifier.weight(1f).aspectRatio(1f).clickable(enabled = date != null) {
+                        Modifier.weight(1f).height(48.dp).clickable(enabled = date != null) {
                             if (date != null) onSelect(date)
                         },
                         contentAlignment = Alignment.Center,

@@ -64,6 +64,23 @@ internal val CommunityPostCardCorner = 10.dp
 internal val CommunityPostCardShape = RoundedCornerShape(CommunityPostCardCorner)
 internal val CommunityPostCardGap = 10.dp
 
+/** 帖子详情里评论增删后的最新数量。列表重新拉到这篇帖子后，以服务端的数字为准。 */
+internal class PostCommentCounts {
+    private val latest = mutableStateMapOf<String, Int>()
+
+    /** 每次从详情返回加一，列表据此按当前时间重算「几分钟前」。 */
+    var returns by mutableIntStateOf(0)
+        private set
+
+    fun of(post: PostDto): Int? = latest[post.id] ?: post._count?.comments
+
+    fun sync(postId: String, count: Int) { latest[postId] = count }
+
+    fun returned() { returns++ }
+
+    fun refreshed(posts: List<PostDto>): List<PostDto> = posts.onEach { latest.remove(it.id) }
+}
+
 internal class CommunityPostInteractions(
     private val viewModel: AppViewModel,
     private val sessionId: String?,
@@ -75,6 +92,7 @@ internal class CommunityPostInteractions(
     val favorites = mutableStateMapOf<String, Int>()
     val shares = mutableStateMapOf<String, Int>()
     val pendingLikes = mutableStateMapOf<String, Unit>()
+    val comments = PostCommentCounts()
 
     fun toggleLike(post: PostDto) {
         if (sessionId == null) {
@@ -276,7 +294,7 @@ internal fun CommunityPostCard(post: PostDto, source: String?, actions: Communit
     val share = if (post.visibility == "PUBLIC") {
         { shareCommunityPost(context, post.id, post.title, post.body) { interactions.recordShare(post.id, post.shares != null) } }
     } else null
-    val time = remember(post.createdAt) { relativeIsoTime(post.createdAt) }
+    val time = remember(post.createdAt, interactions.comments.returns) { relativeIsoTime(post.createdAt) }
     val sourceName = source ?: post.category.toCategoryName()
     val like = interactions.likes[post.id]
     Surface(Modifier.fillMaxWidth().launchOrigin(origin),
@@ -317,7 +335,7 @@ internal fun CommunityPostCard(post: PostDto, source: String?, actions: Communit
                 PostInteractionCount(if (liked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, "点赞",
                     like?.count ?: post._count?.likes ?: 0, Modifier.weight(1f), post.id !in interactions.pendingLikes,
                     selected = liked) { interactions.toggleLike(post) }
-                PostInteractionCount(Icons.Outlined.ChatBubbleOutline, "评论", post._count?.comments ?: 0, Modifier.weight(1f),
+                PostInteractionCount(Icons.Outlined.ChatBubbleOutline, "评论", interactions.comments.of(post) ?: 0, Modifier.weight(1f),
                     onClick = open)
                 PostInteractionCount(Icons.Outlined.BookmarkBorder, "收藏", interactions.favorites[post.id] ?: post._count?.favorites,
                     Modifier.weight(1f), onClick = open)

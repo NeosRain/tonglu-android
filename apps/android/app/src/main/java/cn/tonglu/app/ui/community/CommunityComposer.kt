@@ -29,7 +29,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -45,6 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import cn.tonglu.app.R
 import cn.tonglu.app.ui.components.BackButton
 import cn.tonglu.app.ui.dialogWindow
@@ -76,7 +79,8 @@ private enum class ComposerPanel { Emoji, Formatting, Formula }
 @Composable
 internal fun CommunityComposer(
     viewModel: AppViewModel, sessionId: String, initial: CommunityDraft, legacy: Boolean,
-    onDismiss: () -> Unit, onSaveDraft: (CommunityDraft) -> Boolean, onPublished: () -> Unit,
+    existing: Boolean,
+    onDismiss: () -> Unit, onSaveDraft: (CommunityDraft) -> Boolean, onDeleteDraft: (String) -> Unit, onPublished: () -> Unit,
 ) {
     var fields by remember { mutableStateOf(initial) }
     var value by remember { mutableStateOf(TextFieldValue(initial.body, TextRange(initial.body.length))) }
@@ -109,6 +113,23 @@ internal fun CommunityComposer(
     val imageFiles = remember { DraftImageFiles(appContext, initial.id) }
     var retainedUris by remember { mutableStateOf(initial.publishPhotos.map(DraftImage::uri).toSet()) }
     DisposableEffect(imageFiles) { onDispose { imageFiles.prune(retainedUris) } }
+    val latestSaveDraft by rememberUpdatedState(onSaveDraft)
+    val latestDeleteDraft by rememberUpdatedState(onDeleteDraft)
+    val autoSave = remember {
+        ComposerDraftAutoSave(initial.takeIf { existing }, { latestSaveDraft(it) }, { latestDeleteDraft(it) })
+    }
+    fun draftToSave() = if (draft.kind == CommunityPostKind.Article) {
+        draft.copy(photos = draft.inlinePhotos.distinctBy(DraftImage::id))
+    } else draft
+    fun retain(saved: CommunityDraft) { retainedUris = saved.publishPhotos.map(DraftImage::uri).toSet() }
+    fun discard() {
+        autoSave.onDiscard()
+        retain(initial)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        val saved = draftToSave()
+        if (autoSave.onStop(saved)) retain(saved)
+    }
     val article = draft.kind == CommunityPostKind.Article
     val images = draft.publishPhotos
     val enabled = !submitting && !preparingPhotos && !keepClosing && !published
@@ -180,6 +201,7 @@ internal fun CommunityComposer(
                 submitting = false
                 if (ok) {
                     published = true
+                    autoSave.onPublished()
                     onPublished()
                 }
                 else if (error == null) error = "发布失败，请重试"
@@ -190,12 +212,11 @@ internal fun CommunityComposer(
     val motion = rememberOverlayMotionImpl(
         onClose = { OverlayDismissGuard.arm(); onDismiss() },
         beforeClose = {
-            when {
-                preparingPhotos -> false
-                published || keepClosing || !draft.hasContent -> true
-                submitting -> false
-                else -> { confirmExit = true; false }
-            }
+            val action = composerExitAction(draft.hasContent, submitting, preparingPhotos, published, keepClosing)
+            if (action == ComposerExitAction.Confirm) confirmExit = true
+            // 内容删空后直接离开：之前切后台自动存过的那份也要一起清掉。
+            if (action == ComposerExitAction.Close && !published && !keepClosing) discard()
+            action == ComposerExitAction.Close
         },
         predictive = OverlayMotion.enabledState, selfDrag = true, container = false, takePending = false,
     )
@@ -210,16 +231,18 @@ internal fun CommunityComposer(
         val keyboard = LocalSoftwareKeyboardController.current
         val focus = LocalFocusManager.current
         val bodyFocus = remember { FocusRequester() }
-        val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         fun hideInput() {
             keyboard?.hide()
             focus.clearFocus()
         }
         fun requestBack() {
-            if (enabled) when {
-                imeVisible -> keyboard?.hide()
-                panel != null -> panel = null
-                else -> motion.requestClose()
+            if (!enabled) return
+            // 直接问窗口：重组里的键盘高度会慢一拍，收放动画中按返回会判错。
+            val imeVisible = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            when (composerBackStep(imeVisible, panel != null)) {
+                ComposerBackStep.HideKeyboard -> keyboard?.hide()
+                ComposerBackStep.ClosePanel -> panel = null
+                ComposerBackStep.RequestClose -> motion.requestClose()
             }
         }
         SideEffect {
@@ -524,15 +547,16 @@ internal fun CommunityComposer(
                 onDismissRequest = { confirmExit = false }, title = { Text("保存草稿？") },
                 confirmButton = {
                     TextButton(onClick = {
-                        val saved = draft.copy(photos = if (article) draft.inlinePhotos.distinctBy(DraftImage::id) else draft.photos)
+                        val saved = draftToSave()
                         if (onSaveDraft(saved)) {
-                            retainedUris = saved.publishPhotos.map(DraftImage::uri).toSet()
+                            autoSave.onSaved()
+                            retain(saved)
                             closeWith { confirmExit = false; keepClosing = true }
                         }
                     }) { Text("保存草稿") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { closeWith { confirmExit = false; keepClosing = true } }) { Text("不保存") }
+                    TextButton(onClick = { discard(); closeWith { confirmExit = false; keepClosing = true } }) { Text("不保存") }
                 },
             )
         }

@@ -1,17 +1,14 @@
 package cn.tonglu.app
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.ActivityInfo
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cn.tonglu.app.data.AppViewModel
@@ -37,6 +33,7 @@ import cn.tonglu.app.notify.IslandLink
 import cn.tonglu.app.notify.IslandOpenRequest
 import cn.tonglu.app.notify.UpdateDownloadService
 import cn.tonglu.app.notify.UpdateOpenRequest
+import cn.tonglu.app.notify.notificationsGranted
 import cn.tonglu.app.share.PostShareLinks
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.appMaterialColors
@@ -134,10 +131,6 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean("diary_write_pending", diaryRequest == DiaryOpenRequest.Write)
         outState.putString("post_link_id", postLinkId)
     }
-
-    private val notificationPermission = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { granted -> if (granted) ensureReminderRunning() }
 
     /**
      * 走查用的「下载并安装模型」入口（`adb shell am start -a ...TTS_INSTALL --es modelId zh-aishell3`）。
@@ -313,7 +306,7 @@ class MainActivity : ComponentActivity() {
                         ThemeWallpaperHost(Modifier.fillMaxSize()) {
                             TongluApp(
                                 viewModel, diaryRequest,
-                                onStartupSettled = ::requestNotificationPermissionIfNeeded,
+                                onStartupSettled = ::ensureReminderRunning,
                                 onDiaryRequestHandled = { diaryRequest = null },
                                 onDiaryWriteVisible = ::updateDiaryOrientation,
                                 postLinkId = postLinkId,
@@ -330,18 +323,8 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            ensureReminderRunning()
-            return
-        }
-        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        if (granted) ensureReminderRunning() else notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-    }
-
-    /** 有课表就重排课前提醒（每次打开 App 都会补排未来几天的闹钟） */
+    /** 有课表就重排课前提醒（每次打开 App 都会补排未来几天的闹钟）。没授权时不弹系统框，见 NotificationAsk。 */
     private fun ensureReminderRunning() {
-        ClassReminder.scheduleAllAsync(this)
+        if (notificationsGranted(this)) ClassReminder.scheduleAllAsync(this)
     }
 }

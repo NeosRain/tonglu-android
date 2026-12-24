@@ -44,7 +44,7 @@ internal fun tomorrowFirstLesson(courses: List<CourseDto>, termStart: String?, n
     if (Holidays.isHoliday(tomorrow)) return TomorrowFirstLesson(course = null, holiday = true)
     val weekday = (Calendar.getInstance().apply { timeInMillis = tomorrow }.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1
     return TomorrowFirstLesson(
-        course = ScheduleBoard.ofDay(courses, weekday, ScheduleText.weekOf(termStart, tomorrow)).firstOrNull(),
+        course = ScheduleBoard.ofDay(courses, weekday, ScheduleText.teachingWeek(termStart, tomorrow)).firstOrNull(),
         holiday = false,
     )
 }

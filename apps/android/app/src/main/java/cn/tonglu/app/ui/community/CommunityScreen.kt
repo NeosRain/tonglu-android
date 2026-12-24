@@ -119,7 +119,7 @@ private fun TopicPage(
     RecordTopicVisit(topic)
     val feed = key(revision) {
         rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "话题帖子加载失败") { cursor, _ ->
-            viewModel.apiOrNull().communityTopicPosts(id, cursor)
+            actions.interactions.comments.refreshed(viewModel.apiOrNull().communityTopicPosts(id, cursor))
         }
     }
     CommunityPostGrid(feed, actions, empty = "这个话题暂时没有帖子") {

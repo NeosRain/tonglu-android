@@ -174,7 +174,7 @@ private fun PreviewDeadlines(items: List<TodayWidgetDeadlines.Item>, primary: Co
 
 @Composable
 private fun WeekPreview(snapshot: TodayWidgetSource.WeekSnapshot, primary: Color, secondary: Color) {
-    Text(snapshot.week?.let { "第${it}周 · 上下滑动查看" } ?: "完整课表 · 上下滑动查看",
+    Text(when (val week = snapshot.week) { null -> "完整课表"; 0 -> "还没开学"; else -> "第${week}周" } + " · 上下滑动查看",
         color = primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
     Spacer(Modifier.height(8.dp))
     if (!snapshot.hasData) {

@@ -152,17 +152,11 @@ object ClassReminder {
     /** 读取课表并重排全部提醒（打开 App、导入课表、改设置后调用） */
     suspend fun scheduleAll(context: Context) = scheduleMutex.withLock {
         cancelReminderAlarms(context)
-        // 更新安装/打开应用时清掉此前已经发出的假期课程通知，仅清本频道。
-        if (Holidays.isHoliday(System.currentTimeMillis()) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.getSystemService(NotificationManager::class.java)?.let { manager ->
-                manager.activeNotifications.filter {
-                    it.notification.channelId == CHANNEL_ID && it.tag != cn.tonglu.app.data.diary.DiaryReminders.NOTIFICATION_TAG
-                }
-                    .forEach { manager.cancel(it.tag, it.id) }
-            }
-        }
         val owner = SessionStore.currentOwner(context)
         val store = ScheduleStore(context, owner)
+        // 今天放假或还没开学时，清掉此前已经发出的课程通知，仅清本频道。
+        val now = System.currentTimeMillis()
+        if (Holidays.isHoliday(now) || ScheduleText.teachingWeek(store.termStart, now) == 0) cancelShown(context)
         store.applyPeriodTable()
         val courses = store.loadCourses()
         refreshIsland(context, store, courses)
@@ -202,6 +196,15 @@ object ClassReminder {
         IslandActivities.updateTimed(context, IslandScene.Course, null, null)
     }
 
+    /** 撤掉已经显示的课程提醒，仅清本频道（不影响日记等其他复用该频道的通知）。 */
+    private fun cancelShown(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.activeNotifications.filter {
+            it.notification.channelId == CHANNEL_ID && it.tag != cn.tonglu.app.data.diary.DiaryReminders.NOTIFICATION_TAG
+        }.forEach { manager.cancel(it.tag, it.id) }
+    }
+
     private fun cancelReminderAlarms(context: Context) {
         val manager = context.getSystemService(AlarmManager::class.java) ?: return
         for (index in 0 until MAX_ALARMS) manager.cancel(pendingIntent(context, index, null))
@@ -231,7 +234,7 @@ object ClassReminder {
             val base = ScheduleText.plusDays(dayStart, offset)
             if (Holidays.isHoliday(base)) continue
             val weekday = ScheduleText.weekdayOf(base)
-            val week = ScheduleText.weekOf(termStart, base)
+            val week = ScheduleText.teachingWeek(termStart, base)
             courses
                 .filter { it.weekday == weekday && (week == null || it.activeInWeek(week)) }
                 .forEach { course ->

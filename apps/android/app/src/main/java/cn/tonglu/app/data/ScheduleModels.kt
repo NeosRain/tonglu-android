@@ -1,5 +1,8 @@
 package cn.tonglu.app.data
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import java.util.Calendar
 
 /**
@@ -21,7 +24,7 @@ data class ParsedCourse(
 ) {
     /** 该课程在第 [week] 周是否上课 */
     fun activeInWeek(week: Int): Boolean =
-        if (weeks.isNotEmpty()) weeks.contains(week) else week in startWeek..endWeek
+        week != 0 && (if (weeks.isNotEmpty()) weeks.contains(week) else week in startWeek..endWeek)
 
     fun weekLabel(): String {
         if (weeks.isNotEmpty()) {
@@ -77,7 +80,7 @@ object PeriodTable {
     )
 
     /** 用户自定义作息；null = 用默认。由 ScheduleStore 在启动时灌进来 */
-    private var customSlots: List<PeriodSlot>? = null
+    private var customSlots by mutableStateOf<List<PeriodSlot>?>(null)
 
     /** 当前生效的作息表 */
     fun slots(): List<PeriodSlot> = customSlots ?: DEFAULT
@@ -270,10 +273,15 @@ object ScheduleText {
     }
 
     /**
-     * 第几教学周。termStart 为空时返回 null（课表按"全部周次"展示）。
+     * 第几教学周。没设开学日期、或还没开学时返回 null（课表按"全部周次"展示）。
      * termStart 形如 2026-09-01，且约定那一周为第 1 周。
+     * 判断某天有没有课要用 [teachingWeek]，它能区分这两种情况。
      */
-    fun weekOf(termStart: String?, now: Long = System.currentTimeMillis()): Int? {
+    fun weekOf(termStart: String?, now: Long = System.currentTimeMillis()): Int? =
+        teachingWeek(termStart, now)?.takeIf { it > 0 }
+
+    /** 第几教学周：没设或无法解析返回 null（不限周次），开学前返回 0（任何课都不上）。 */
+    fun teachingWeek(termStart: String?, now: Long = System.currentTimeMillis()): Int? {
         if (termStart.isNullOrBlank()) return null
         val start = runCatching {
             val parts = termStart.split("-")
@@ -284,7 +292,7 @@ object ScheduleText {
             calendar.timeInMillis
         }.getOrNull() ?: return null
         val monday = weekStartMillis(start)
-        if (now < monday) return null
+        if (now < monday) return 0
         val days = Math.round((startOfDay(now) - monday) / (24.0 * 3600 * 1000))
         return (days / 7).toInt() + 1
     }

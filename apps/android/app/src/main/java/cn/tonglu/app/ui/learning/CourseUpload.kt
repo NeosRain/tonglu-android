@@ -219,7 +219,7 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, onPracticeC
             CourseBankEntry(store.owner, store.api,
                 if (store.owner == SessionStore.LOCAL_OWNER) null else store.bearer, {
                     ImportPicker(config.ready(), batch?.running == true, { pick.launch(arrayOf("*/*")) }) { settings = true }
-                }, onPracticeChanged)
+                }, onPracticeChanged = onPracticeChanged)
         }
     }
     renaming?.let { original ->

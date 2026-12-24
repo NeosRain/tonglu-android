@@ -108,15 +108,14 @@ class HomeWidgetStoreTest {
 
     @Test
     fun `新布局在课表下方显示情境卡`() = runBlocking {
-        // 场景：首次打开首页，课表下方展示情境卡并收起重复组件。
+        // 场景：首次打开首页，课表下方展示情境卡并收起重复组件（issue #131 起独立空教室卡默认收起）。
         val job = SupervisorJob()
         val store = PreferenceDataStoreFactory.create(scope = CoroutineScope(Dispatchers.IO + job)) {
             temporary.root.resolve("widgets.preferences_pb")
         }
         try {
             val layout = HomeWidgetStore(store).layouts.first()
-            assertEquals(listOf(HomeTimetableKey, "context", "empty_classroom",
-                "community_highlights", "tools"), layout.visibleKeys)
+            assertEquals(listOf(HomeTimetableKey, "context", "community_highlights", "tools"), layout.visibleKeys)
         } finally {
             job.cancelAndJoin()
         }
@@ -141,7 +140,7 @@ class HomeWidgetStoreTest {
         try {
             val restored = reader.layouts.first()
             assertEquals(expected, restored)
-            assertEquals(listOf("diary", HomeTimetableKey, "tools", "context", "empty_classroom"),
+            assertEquals(listOf("diary", HomeTimetableKey, "tools", "context"),
                 restored.visibleKeys)
         } finally {
             readJob.cancelAndJoin()

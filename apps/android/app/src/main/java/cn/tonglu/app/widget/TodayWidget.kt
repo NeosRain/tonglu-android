@@ -68,7 +68,7 @@ private fun TodayContent(context: Context, snapshot: TodayWidgetSource.Snapshot,
         .clickable(actionStartActivity(widgetOpenAppIntent(context))).padding(horizontal = 10.dp, vertical = 6.dp)) {
         val ongoing = (snapshot.state as? TodayWidgetModel.State.Courses)?.ongoing
         WidgetDateHeader(if (offset == 0 && ongoing != null) "正在上课" else "今天", "today", offset, colors)
-        Text("${snapshot.dateLabel} ${snapshot.weekdayLabel}" + (snapshot.week?.let { " · 第${it}周" } ?: ""),
+        Text("${snapshot.dateLabel} ${snapshot.weekdayLabel}" + (snapshot.week?.takeIf { it > 0 }?.let { " · 第${it}周" } ?: ""),
             style = TextStyle(color = colors.secondary, fontSize = 10.sp), maxLines = 1)
         Spacer(GlanceModifier.height(TodayWidgetLayout.listGap))
         // 让普通容器分配余高，避免 HyperOS 将直接带权重的集合量成零高。

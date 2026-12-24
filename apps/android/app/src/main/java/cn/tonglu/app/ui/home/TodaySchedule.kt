@@ -36,7 +36,7 @@ internal fun todaySchedule(
     val weekday = (clock.get(Calendar.DAY_OF_WEEK) + 5) % 7 + 1
     val minute = clock.get(Calendar.HOUR_OF_DAY) * 60 + clock.get(Calendar.MINUTE)
     val holiday = Holidays.holidayAt(now)
-    val today = ScheduleBoard.ofDay(courses, weekday, ScheduleText.weekOf(termStart, now))
+    val today = ScheduleBoard.ofDay(courses, weekday, ScheduleText.teachingWeek(termStart, now))
     val slots = periods.associateBy { it.period }
     val timings = if (holiday == null) today.associateWith { course ->
         todayCourseTiming(
@@ -61,7 +61,7 @@ internal fun todaySchedule(
             ((today.isEmpty() || holiday != null) && minute >= 20 * 60) -> {
             val tomorrow = ScheduleText.plusDays(now, 1)
             val first = if (Holidays.isHoliday(tomorrow)) null else ScheduleBoard.ofDay(
-                courses, weekday % 7 + 1, ScheduleText.weekOf(termStart, tomorrow),
+                courses, weekday % 7 + 1, ScheduleText.teachingWeek(termStart, tomorrow),
             ).firstOrNull()
             val remainingMinutes = first?.let { course ->
                 val start = slots[course.startPeriod]?.start?.let(PeriodTable::parseMinutes)

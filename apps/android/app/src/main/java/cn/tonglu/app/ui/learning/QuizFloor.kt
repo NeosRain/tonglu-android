@@ -72,7 +72,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class StudyMode(val title: String, val caption: String, val icon: ImageVector, val gradient: Brush) {
+internal enum class StudyMode(val title: String, val caption: String, val icon: ImageVector, val gradient: Brush) {
     Practice("一题一屏", "日常刷", Icons.Outlined.Article, practiceGradient),
     Recite("背诵", "名词简答", Icons.Outlined.MenuBook, flashGradient),
     Exam("模拟考", "考前练", Icons.Outlined.Timer, examGradient),
@@ -83,7 +83,7 @@ private data class StudySession(val mode: StudyMode, val saved: SavedBank, val r
 @Composable
 internal fun QuizFloor(
     owner: String, exams: ExamStore, pulled: Boolean, floorState: HomeFloorState,
-    changed: () -> Unit, close: () -> Unit,
+    changed: () -> Unit, close: () -> Unit, onLogin: () -> Unit,
 ) {
     val context = LocalContext.current
     val access = courseGuestAccess(owner)
@@ -124,6 +124,11 @@ internal fun QuizFloor(
     var loaded by remember { mutableStateOf(!readable) }
 
     fun openImport() { upload = true }
+    fun begin(mode: StudyMode, bank: SavedBank) {
+        if (mode == StudyMode.Recite) reciting = bank.info.id
+        session = StudySession(mode, bank)
+        picking = null
+    }
 
     LaunchedEffect(refresh, upcoming, owner, schoolId) {
         recommended.clear()
@@ -247,7 +252,7 @@ internal fun QuizFloor(
                             if (readable) {
                                 FloorLabel("按课程下载同学分享的题库")
                                 FloorAction(emptyAction.title) { openImport() }
-                            } else GuestBankActions(access)
+                            } else GuestBankActions(access, onLogin)
                         }
                     }
                 }
@@ -282,7 +287,7 @@ internal fun QuizFloor(
                         StudyMode.entries.forEach { mode ->
                             Column(Modifier.weight(1f).fillMaxHeight().alpha(if (emptyAction == null) 1f else .5f)
                                 .clip(RoundedCornerShape(16.dp)).background(mode.gradient).clickable {
-                                    if (emptyAction == null) picking = mode
+                                    if (emptyAction == null) startQuizMode(banks, { picking = mode }) { begin(mode, it) }
                                     else Toast.makeText(context, "请先下载一份课程题库", Toast.LENGTH_SHORT).show()
                                 }.padding(vertical = 14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -330,9 +335,7 @@ internal fun QuizFloor(
     }
     picking?.let { mode ->
         PickBank(mode, banks, { picking = null }, { picking = null; openImport() }) {
-            if (mode == StudyMode.Recite) reciting = it.info.id
-            session = StudySession(mode, it)
-            picking = null
+            begin(mode, it)
         }
     }
     review?.let { tab ->
@@ -351,14 +354,14 @@ internal fun QuizFloor(
     }
     if (upload && !signedIn) CourseBankPage("导入题库", { upload = false; refresh++ }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-            CourseBankEntry(owner, store.api, null, onPracticeChanged = changed)
+            CourseBankEntry(owner, store.api, null, onPracticeChanged = changed, onLogin = onLogin)
         }
     }
     if (upload && signedIn) CourseUpload(store, "", null, close = { upload = false; refresh++ }, onPracticeChanged = changed, published = {
         upload = false
         course = it
     })
-    course?.let { CourseBankScreen(owner, it, changed) { course = null; refresh++ } }
+    course?.let { CourseBankScreen(owner, it, changed, close = { course = null; refresh++ }, onLogin = onLogin) }
     session?.let { round ->
         val done = { session = null; refresh++; Unit }
         when (round.mode) {
@@ -500,10 +503,11 @@ private fun FloorLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun BankRow(row: CourseBankInfo, time: String?, local: Boolean, busy: Boolean, click: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun BankRow(row: CourseBankInfo, time: String?, local: Boolean, busy: Boolean, click: () -> Unit) {
+    val rowClick = if (local) Modifier.clickable(enabled = !busy, onClick = click) else Modifier
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(rowClick), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("${row.courseName} · ${time ?: row.title}", maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(bankLabel(row.courseName, time ?: row.title), maxLines = 2, overflow = TextOverflow.Ellipsis)
             FloorLabel("★ ${row.starCount} · ${row.authorName ?: "同学"} · ${row.count} 题")
         }
         Button(onClick = click, enabled = !busy, contentPadding = PaddingValues(horizontal = 14.dp),
@@ -514,22 +518,16 @@ private fun BankRow(row: CourseBankInfo, time: String?, local: Boolean, busy: Bo
 }
 
 @Composable
-private fun PickBank(mode: StudyMode, banks: List<SavedBank>, dismiss: () -> Unit, browse: () -> Unit, start: (SavedBank) -> Unit) {
-    var id by remember { mutableStateOf<String?>(null) }
-    val selected = banks.find { it.info.id == id } ?: banks.firstOrNull()
+internal fun PickBank(mode: StudyMode, banks: List<SavedBank>, dismiss: () -> Unit, browse: () -> Unit, start: (SavedBank) -> Unit) {
     AlertDialog(onDismissRequest = dismiss, title = { Text("${mode.title} · 选择题库") }, text = {
         if (banks.isEmpty()) Text("请先下载一份课程题库") else LazyColumn {
             items(banks) { bank ->
-                Row(Modifier.fillMaxWidth().clickable { id = bank.info.id }.padding(vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(bank == selected, onClick = null)
-                    Text("${bank.info.courseName} · ${bank.info.title}", Modifier.padding(start = 10.dp))
-                }
+                Text(bankLabel(bank.info.courseName, bank.info.title), Modifier.fillMaxWidth()
+                    .clickable { start(bank) }.padding(vertical = 14.dp))
             }
         }
     }, confirmButton = {
-        if (selected == null) TextButton(onClick = browse) { Text("导入题库") }
-        else TextButton(onClick = { start(selected) }) { Text("开始") }
+        if (banks.isEmpty()) TextButton(onClick = browse) { Text("导入题库") }
     }, dismissButton = { TextButton(onClick = dismiss) { Text("取消") } })
 }
 

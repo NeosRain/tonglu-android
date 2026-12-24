@@ -300,7 +300,12 @@ internal fun DiaryNotice(text: String, error: Boolean = false) {
 }
 
 @Composable
-internal fun DiaryLink(title: String, onClick: () -> Unit, detail: String? = null) {
+internal fun DiaryLink(
+    title: String,
+    onClick: () -> Unit,
+    detail: String? = null,
+    titleMaxLines: Int = Int.MAX_VALUE,
+) {
     val origin = rememberLaunchSource(title, 14.dp)
     Surface(
         onClick = { origin.launch(onClick) },
@@ -311,7 +316,8 @@ internal fun DiaryLink(title: String, onClick: () -> Unit, detail: String? = nul
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(title, style = MaterialTheme.typography.bodyLarge,
+                    maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
                 if (detail != null) DiaryCaption(detail)
             }
             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = AppColors.TextSecondary)

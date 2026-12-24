@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import android.os.Build
 import cn.tonglu.app.ui.glass.AppSurfaceShape
 import cn.tonglu.app.ui.glass.appSurface
 
@@ -275,6 +276,16 @@ private fun OriginAlertButtons(content: @Composable () -> Unit) {
     }
 }
 
+@Suppress("DEPRECATION")
+private fun Window.clearSystemBarColors() {
+    statusBarColor = android.graphics.Color.TRANSPARENT
+    navigationBarColor = android.graphics.Color.TRANSPARENT
+    if (Build.VERSION.SDK_INT >= 29) {
+        isStatusBarContrastEnforced = false
+        isNavigationBarContrastEnforced = false
+    }
+}
+
 @Composable
 private fun OriginDialogWindow(
     actions: OriginDialogScope,
@@ -297,6 +308,8 @@ private fun OriginDialogWindow(
             dimAmount = if (attributes.flags and FLAG_DIM_BEHIND != 0) attributes.dimAmount else 0f
             window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
             window.clearFlags(FLAG_DIM_BEHIND)
+            // 铺满全屏的弹窗自己画遮罩；系统栏不透明会在上下各留一条黑边（issue #149）。
+            if (!properties.decorFitsSystemWindows) window.clearSystemBarColors()
             onDispose { }
         }
         DisposableEffect(window, properties.usePlatformDefaultWidth, properties.decorFitsSystemWindows) {
@@ -306,6 +319,7 @@ private fun OriginDialogWindow(
             updatePomodoroDialogContentSize(window.decorView, IntSize.Zero)
             onDispose { updatePomodoroDialogContentSize(window.decorView, null) }
         }
+        if (!properties.decorFitsSystemWindows) ThemeSystemBars()
         RecordDialogLaunchTouches(window)
         val backOwner = remember(view) { checkNotNull(view.findViewTreeOnBackPressedDispatcherOwner()) }
         // 绑定 Dialog 自己的 dispatcher，让输入法先处理它的返回。

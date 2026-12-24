@@ -102,7 +102,7 @@ object TodayWidgetSource {
 
         if (courses.isEmpty()) return empty(nowMillis, deadlines)
 
-        val week = runCatching { ScheduleText.weekOf(store.termStart, nowMillis) }.getOrNull()
+        val week = runCatching { ScheduleText.teachingWeek(store.termStart, nowMillis) }.getOrNull()
         val weekday = ScheduleText.weekdayOf(nowMillis)
         // 取色失败不该让整个小部件退化成「没有数据」：颜色错了还能看，课表丢了才是事故。
         val colors: Map<String, Int> = runCatching {
@@ -192,7 +192,7 @@ object TodayWidgetSource {
         val deadlines = loadDeadlines(context, owner, nowMillis)
         val week = runCatching {
             val store = ScheduleStore(context.applicationContext, owner)
-            ScheduleText.weekOf(store.termStart, nowMillis)
+            ScheduleText.teachingWeek(store.termStart, nowMillis)
         }.getOrNull()
         val weekday = ScheduleText.weekdayOf(nowMillis)
         return CalendarSnapshot(
@@ -239,7 +239,7 @@ object TodayWidgetSource {
         }.getOrNull() ?: return WeekSnapshot(WeekWidgetModel.build(emptyList(), null), ScheduleText.weekdayOf(nowMillis), hasData = false)
 
         val courses = runCatching { store.loadCourses() }.getOrDefault(emptyList())
-        val week = runCatching { ScheduleText.weekOf(store.termStart, nowMillis) }.getOrNull()
+        val week = runCatching { ScheduleText.teachingWeek(store.termStart, nowMillis) }.getOrNull()
         val colors: Map<String, Int> = runCatching {
             cn.tonglu.app.ui.buildCourseColors(courses).mapValues { (_, color) -> color.toArgb() }
         }.getOrDefault(emptyMap())

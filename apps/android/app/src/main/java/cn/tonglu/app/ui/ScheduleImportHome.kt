@@ -47,6 +47,12 @@ internal fun scheduleImportOptions(school: SchoolInfo?, select: () -> Unit): Sch
     return ScheduleImportOptions(select.takeIf { school == null }, jw, jw && school.usesLiaodongData())
 }
 
+internal enum class ScheduleImportBackTarget { Home, Close }
+
+/** 导入子页返回时的去向：直接进文件页时关闭整个导入，否则回导入首页。 */
+internal fun scheduleImportBackTarget(page: String, startWithFile: Boolean): ScheduleImportBackTarget =
+    if (page == "file" && startWithFile) ScheduleImportBackTarget.Close else ScheduleImportBackTarget.Home
+
 @Composable
 internal fun ScheduleImportChoices(
     school: SchoolInfo?,
@@ -323,7 +329,10 @@ fun ScheduleImportScreen(
     Box(Modifier.fillMaxSize()) {
         ImportPage("home", onClose)
         if (page == "file" || page == "schools" && showJw) {
-            ScheduleImportChild(onClose = { page = "home" }) { requestClose ->
+            ScheduleImportChild(onClose = {
+                if (scheduleImportBackTarget(page, startWithFile) == ScheduleImportBackTarget.Close) onClose()
+                else page = "home"
+            }) { requestClose ->
                 ImportPage(page, requestClose)
             }
         }

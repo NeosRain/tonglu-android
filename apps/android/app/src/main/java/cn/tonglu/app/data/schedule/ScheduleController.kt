@@ -203,6 +203,7 @@ class ScheduleController(
     fun setTermStart(value: String?) {
         scheduleStore.termStart = value
         updateTermStart(value)
+        rescheduleReminders()
     }
 
     private fun updateTermStart(value: String?) {

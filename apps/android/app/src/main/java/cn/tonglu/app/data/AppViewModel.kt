@@ -78,12 +78,22 @@ data class AppUiState(
      * ViewModel 活过重组，把标签提到这里才能原样回去（S57）。
      */
     val lastMainTab: String = "Home",
+    val returnToQuizFloor: Boolean = false,
     val busy: Boolean = false,
     val error: String? = null,
     val notice: String? = null,
     /** 改名引导；null = 不弹。见 [UsernamePromptState]。 */
     val usernamePrompt: UsernamePromptState? = null,
 )
+
+internal fun AppUiState.openLoginPage(fromQuizFloor: Boolean): AppUiState =
+    copy(previewMode = false, error = null, notice = null, returnToQuizFloor = fromQuizFloor)
+
+internal fun AppUiState.backToMainFromLogin(): AppUiState =
+    copy(previewMode = true, error = null, notice = null)
+
+internal fun AppUiState.consumeQuizReturn(): Pair<AppUiState, Boolean> =
+    if (returnToQuizFloor) copy(returnToQuizFloor = false) to true else this to false
 
 /**
  * 社团帖的定位（C0 契约 §3.2）：详情/评论/点赞收藏都必须带上这对参数打社团路由。
@@ -949,7 +959,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun showNotice(message: String) = mutableState.update { it.copy(notice = message) }
 
     fun openLogin() {
-        mutableState.update { it.copy(previewMode = false, error = null, notice = null) }
+        mutableState.update { it.openLoginPage(fromQuizFloor = false) }
+    }
+
+    /** 从刷题室点「去登录」：登录或取消登录返回主界面后回到刷题室（#142）。 */
+    fun openLoginFromQuizFloor() {
+        mutableState.update { it.openLoginPage(fromQuizFloor = true) }
+    }
+
+    /** 消费一次性「登录后回刷题室」标记。 */
+    fun consumeReturnToQuizFloor(): Boolean {
+        var taken = false
+        mutableState.update { current ->
+            val (next, consumed) = current.consumeQuizReturn()
+            taken = consumed
+            next
+        }
+        return taken
+    }
+
+    /** 用户放弃选学校时清掉「登录后回刷题室」标记。 */
+    fun dismissReturnToQuizFloor() {
+        mutableState.update { it.copy(returnToQuizFloor = false) }
     }
 
     /**
@@ -969,7 +1000,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * 按个返回键就刷一遍列表是不必要的副作用。
      */
     fun backFromLogin() {
-        mutableState.update { it.copy(previewMode = true, error = null, notice = null) }
+        mutableState.update { it.backToMainFromLogin() }
     }
 
     /** 记住主界面停留的标签（原因见 [AppUiState.lastMainTab]）。 */

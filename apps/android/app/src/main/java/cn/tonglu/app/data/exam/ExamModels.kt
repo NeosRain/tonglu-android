@@ -37,7 +37,10 @@ data class ExamEvent(
     /** 考试结束 30 天后自动打上，仅归档不删除 */
     val archivedAt: Long? = null,
     val location: String? = null,
-)
+) {
+    /** 正在备考：首页、情境卡、刷题室、实时通知和考试日历共用这一口径 */
+    val preparing: Boolean get() = pinned && archivedAt == null
+}
 
 object ExamCategory {
     /** 国家考证（四六级 / NCRE / 考研 / 教资…） */

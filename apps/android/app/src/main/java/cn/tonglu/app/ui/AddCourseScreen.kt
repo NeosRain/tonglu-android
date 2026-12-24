@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -16,7 +17,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -43,6 +48,11 @@ import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 
+internal val PeriodSelectionSaver: Saver<PeriodSelection, Any> = listSaver(
+    save = { listOf(it.weekday, it.periods.first, it.periods.last) },
+    restore = { PeriodSelection(it[0], it[1]..it[2]) },
+)
+
 @Composable
 internal fun AddCourseScreen(
     slots: List<PeriodSlot>,
@@ -51,15 +61,27 @@ internal fun AddCourseScreen(
     onBack: () -> Unit,
     onEditPeriods: () -> Unit,
     onSave: (CreateCourseRequest, onSaved: () -> Unit) -> Unit,
+    onDirtyChange: (Boolean) -> Unit = {},
+    discardRequest: Int = 0,
 ) {
     val maxPeriod = slots.last().period.coerceAtMost(30)
-    var name by remember { mutableStateOf("") }
-    var location by remember { mutableStateOf("") }
-    var teacher by remember { mutableStateOf("") }
-    var selection by remember {
+    var name by rememberSaveable { mutableStateOf("") }
+    var location by rememberSaveable { mutableStateOf("") }
+    var teacher by rememberSaveable { mutableStateOf("") }
+    var selection by rememberSaveable(stateSaver = PeriodSelectionSaver) {
         mutableStateOf(PeriodSelection(ScheduleText.todayWeekday(), 1..minOf(2, maxPeriod)))
     }
-    var weeks by remember { mutableStateOf(WeekPreset.ALL.weeks) }
+    var weeks by rememberSaveable { mutableStateOf(WeekPreset.ALL.weeks) }
+    var dirty by rememberSaveable { mutableStateOf(false) }
+    var showDiscard by rememberSaveable { mutableStateOf(false) }
+    fun markDirty(value: Boolean = true) {
+        dirty = value
+        onDirtyChange(value)
+    }
+    LaunchedEffect(dirty) { onDirtyChange(dirty) }
+    LaunchedEffect(discardRequest) { if (discardRequest > 0) showDiscard = true }
+    val requestBack = { if (dirty) showDiscard = true else onBack() }
+    BackHandler(enabled = dirty && !saving && !showDiscard) { requestBack() }
     val scroll = rememberScrollState()
     val backdrop = rememberLayerBackdrop()
     val top = WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + GlassTokens.TopBarInsetDp.dp
@@ -73,10 +95,10 @@ internal fun AddCourseScreen(
                 .padding(horizontal = 12.dp).padding(top = top + 10.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            MiuixTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), label = "课程名称（必填）", singleLine = true)
+            MiuixTextField(name, { name = it.take(40); markDirty() }, Modifier.fillMaxWidth(), label = "课程名称（必填）", singleLine = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiuixTextField(location, { location = it.take(30) }, Modifier.weight(1f), label = "教室", singleLine = true)
-                MiuixTextField(teacher, { teacher = it.take(20) }, Modifier.weight(1f), label = "老师", singleLine = true)
+                MiuixTextField(location, { location = it.take(30); markDirty() }, Modifier.weight(1f), label = "教室", singleLine = true)
+                MiuixTextField(teacher, { teacher = it.take(20); markDirty() }, Modifier.weight(1f), label = "老师", singleLine = true)
             }
             saveError?.let { Text(it, color = AppColors.Danger) }
             PickerCard {
@@ -85,10 +107,10 @@ internal fun AddCourseScreen(
                 val time = PeriodTable.timeText(periods.first, periods.last)
                 val detail = if (time.isEmpty()) "" else "（$time）"
                 PickerHeading("节次网格拖选", if (validPeriods) "已选：$day $range 节$detail" else "请重新选择节次")
-                PeriodGrid(maxOf(maxPeriod, periods.last.coerceAtMost(30)), selection) { selection = it }
+                PeriodGrid(maxOf(maxPeriod, periods.last.coerceAtMost(30)), selection) { selection = it; markDirty() }
             }
             PickerCard {
-                WeekPicker(weeks) { weeks = it }
+                WeekPicker(weeks) { weeks = it; markDirty() }
             }
             Surface(
                 Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = AppColors.SurfaceOpaque,
@@ -116,21 +138,46 @@ internal fun AddCourseScreen(
                         val mode = draft.weekMode ?: WeekSpec.EVERY
                         weeks = if (mode == WeekSpec.EVERY) (from..to).toList() else WeekSpec.build(mode, from, to)
                     }
+                    markDirty()
                 }
             }
         }
         GlassTopBar(backdrop = backdrop, scrollOffsetPx = { scroll.value.toFloat() }) {
-            BackButton(onClick = onBack, enabled = !saving)
+            BackButton(onClick = requestBack, enabled = !saving)
             Text("添加课程", Modifier.weight(1f).padding(start = 8.dp), color = AppColors.TextPrimary,
                 style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Button(
-                onClick = { onSave(selection.request(name, location, teacher, weeks), onBack) },
+                onClick = {
+                    onSave(selection.request(name, location, teacher, weeks)) {
+                        showDiscard = false
+                        markDirty(false)
+                        onBack()
+                    }
+                },
                 enabled = !saving && validPeriods && canSaveCourse(name, weeks),
                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent),
                 contentPadding = PaddingValues(horizontal = 16.dp),
             ) { Text(if (saving) "保存中…" else "保存") }
         }
     }
+    if (showDiscard) OriginAlertDialog(
+        onDismissRequest = { if (!saving) showDiscard = false },
+        title = { Text("放弃这门课？") },
+        text = { Text("已填写的内容不会保存") },
+        confirmButton = {
+            TextButton(
+                enabled = !saving,
+                onClick = {
+                    showDiscard = false
+                    markDirty(false)
+                    onBack()
+                },
+            ) { Text("放弃", color = AppColors.Danger) }
+        },
+        dismissButton = {
+            TextButton(enabled = !saving, onClick = { showDiscard = false }) { Text("继续填写") }
+        },
+    )
 }
 
 @Composable

@@ -124,6 +124,10 @@ private sealed interface BannerPage {
     }
 }
 
+/** 后台没配广告时，服务端仍会下发「广告位招租」占位；没有图片也没有副标题就不占一页。 */
+internal fun visibleCommunityBanners(banners: List<CommunityHomeBannerDto>): List<CommunityHomeBannerDto> =
+    banners.filterNot { it.key == "ad" && it.imageUrl.isNullOrBlank() && it.subtitle.isNullOrBlank() }
+
 @Composable
 internal fun CommunityBanner(
     posts: List<PostDto>,

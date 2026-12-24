@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material3.*
 import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
@@ -205,16 +204,8 @@ internal fun ProfileAvatar(
         .then(if (onCover) Modifier.background(AppColors.SurfaceOpaque).border(2.dp, Color.White, CircleShape).padding(2.dp)
             else Modifier.border(1.dp, AppColors.Accent.copy(alpha = .45f), CircleShape).padding(4.dp)),
         contentAlignment = Alignment.Center) {
-        if (name == null) {
-            Surface(Modifier.fillMaxSize(), shape = CircleShape, color = AppColors.ChipIdle) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.PersonOutline, null, Modifier.size(30.dp), tint = AppColors.Accent)
-                }
-            }
-        } else {
-            ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
-                UserAvatar(name, url, Modifier.fillMaxSize())
-            }
+        ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+            UserAvatar(name, url, Modifier.fillMaxSize())
         }
     }
 }

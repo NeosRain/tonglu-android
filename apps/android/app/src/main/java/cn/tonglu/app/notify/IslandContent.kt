@@ -225,7 +225,7 @@ object IslandContent {
     internal data class ExamWindow(val begins: Long, val ends: Long)
 
     internal fun examWindow(event: ExamEvent, deviceZone: TimeZone): ExamWindow? {
-        if (event.archivedAt != null) return null
+        if (!event.preparing) return null
         val day = ExamCountdown.dateToEpochDay(event.date) ?: return null
         val time = examTime.find(event.timeText.orEmpty()) ?: return null
         val minutes = examStartMinutes(time) ?: return null

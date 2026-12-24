@@ -10,7 +10,7 @@ import java.util.Calendar
 
 class ContextPagesTest {
     private val math = CourseDto("math", "高等数学", "刘老师", "3 教 201", 5, 1, 2, 1, 20)
-    private val exam = ExamEvent("exam", "马原", date = "2026-12-20", pinned = false)
+    private val exam = ExamEvent("exam", "马原", date = "2026-12-20", pinned = true)
     private val periods = listOf(
         PeriodSlot(1, "08:00", "08:45"), PeriodSlot(2, "08:55", "09:35"), PeriodSlot(3, "19:00", "19:45"),
     )
@@ -68,7 +68,7 @@ class ContextPagesTest {
     }
 
     @Test fun `考试周晚上显示刷题`() {
-        // 场景：21:30 有两天后未置顶的马原考试，展示刷题提醒。
+        // 场景：21:30 有两天后正在备考的马原考试，展示刷题提醒。
         val page = contextPages(friday(21, 30), emptyList(), null, listOf(exam), null).first()
         assertEquals(ContextKind.Exam, page.kind)
         assertEquals("今晚刷 20 道马原", page.title)

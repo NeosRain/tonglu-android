@@ -172,12 +172,12 @@ internal fun CommunityHome(
     val boardNames = remember(catalog) { catalog.associate { it.id to it.name } }
     val headlines = if (requested(CommunityHomeTab.Recommended)) key(revision, scopeQuery, schoolId) {
         rememberCommunityList(POST_PAGE_SIZE, PostDto::id, "社区帖子加载失败") { cursor, page ->
-            loadCommunityFeedPage(loadScopedFeed, "recommended", cursor, page)
+            actions.interactions.comments.refreshed(loadCommunityFeedPage(loadScopedFeed, "recommended", cursor, page))
         }
     } else null
     val following = if (requested(CommunityHomeTab.Following) && sessionId != null) {
         key(sessionId, revision, followingRevision, followChanges, scopeQuery, schoolId) {
-            rememberFollowingPosts(viewModel, sessionId, userId, scopeQuery, schoolId)
+            rememberFollowingPosts(viewModel, sessionId, userId, scopeQuery, schoolId, actions.interactions.comments)
         }
     } else null
     val joinedError = stringResource(R.string.community_joined_boards_failed)
@@ -455,6 +455,7 @@ private fun CommunityChannelTabs(
 @Composable
 private fun rememberFollowingPosts(
     viewModel: AppViewModel, sessionId: String, userId: String?, scope: String?, schoolId: String?,
+    comments: PostCommentCounts,
 ): CommunityList<PostDto> {
     val followedAuthors = remember { mutableMapOf<String, Boolean>() }
     var joinedIds by remember { mutableStateOf(emptySet<String>()) }
@@ -471,7 +472,7 @@ private fun rememberFollowingPosts(
                     emptySet()
                 }
             }
-            val page = communityFollowing(bearer, cursor, scope, schoolId)
+            val page = comments.refreshed(communityFollowing(bearer, cursor, scope, schoolId))
             val authorIds = page.filterNot { it.boardId in joinedIds }
                 .mapNotNull { it.author?.id }.distinct().filter { it != userId }
             val unknown = if (cursor == null) authorIds else authorIds.filterNot(followedAuthors::containsKey)

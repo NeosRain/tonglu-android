@@ -2,6 +2,7 @@ package cn.tonglu.app.ui.learning
 
 import cn.tonglu.app.data.coursebank.Accuracy
 import cn.tonglu.app.data.coursebank.CourseBankInfo
+import cn.tonglu.app.data.coursebank.SavedBank
 import cn.tonglu.app.data.coursebank.courseKeyOf
 import cn.tonglu.app.data.exam.ExamCountdown
 import cn.tonglu.app.data.exam.ExamEvent
@@ -10,6 +11,29 @@ import cn.tonglu.app.data.listening.QuestionAttempt
 
 internal data class FloorExam(val course: String, val days: Int, val time: String? = null)
 internal data class FloorStats(val wrong: Int, val streak: Int, val weekly: String)
+
+internal enum class QuizReturnAction { None, Open, PickSchool, Clear }
+
+internal fun quizReturnAction(
+    pending: Boolean, needsSchool: Boolean, waitingSchool: Boolean, pickerOpen: Boolean,
+): QuizReturnAction = when {
+    !pending -> QuizReturnAction.None
+    !needsSchool -> QuizReturnAction.Open
+    !waitingSchool -> QuizReturnAction.PickSchool
+    !pickerOpen -> QuizReturnAction.Clear
+    else -> QuizReturnAction.None
+}
+
+internal fun bankLabel(course: String, title: String): String {
+    val courseName = course.trim()
+    val bankTitle = title.trim()
+    return if (courseName == bankTitle) courseName else "$courseName · $bankTitle"
+}
+
+internal fun startQuizMode(banks: List<SavedBank>, pick: () -> Unit, start: (SavedBank) -> Unit) {
+    val only = banks.singleOrNull()
+    if (only != null) start(only) else pick()
+}
 
 internal class FloorExit(
     private val thresholdPx: Float,
@@ -97,7 +121,7 @@ internal fun quizFloorStats(rows: List<QuestionAttempt>, downloaded: Set<String>
 }
 
 internal fun floorExams(events: List<ExamEvent>, today: Long) = events.mapNotNull { event ->
-    if (event.archivedAt != null) return@mapNotNull null
+    if (!event.preparing) return@mapNotNull null
     val days = (ExamCountdown.dateToEpochDay(event.date) ?: return@mapNotNull null) - today
     if (days !in 0L..14L) return@mapNotNull null
     FloorExam(event.title.ifBlank { ExamSubjects.labelOf(event.subjectKey) }, days.toInt(), event.timeText)

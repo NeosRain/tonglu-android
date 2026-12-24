@@ -19,9 +19,10 @@ import cn.tonglu.app.data.ai.AssistantPersona
 import cn.tonglu.app.data.focus.*
 import kotlinx.coroutines.*
 
-/** One persisted deadline, one alarm. Does not run a background per-second loop. */
+/** One persisted deadline alarm plus a non-waking minute refresh. Does not run a background per-second loop. */
 object PomodoroReminder {
     private const val ALARM = 27041
+    private const val REFRESH_ALARM = 27047
     private const val NOTICE = 27042
     private const val STAGE_NOTICE = 27046
     private fun pending(context: Context, state: PomodoroState?, action: String = "tick", request: Int = ALARM): PendingIntent {
@@ -30,8 +31,13 @@ object PomodoroReminder {
         return PendingIntent.getBroadcast(context,request,intent,PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun refreshIsland(context: Context, state: PomodoroState?): Boolean {
-        val clock = PomodoroClock(SystemClock.elapsedRealtime(), System.currentTimeMillis(), state?.boot ?: 0)
+    private fun refreshIsland(
+        context: Context,
+        state: PomodoroState?,
+        elapsed: Long = SystemClock.elapsedRealtime(),
+        wall: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val clock = PomodoroClock(elapsed, wall, state?.boot ?: 0)
         return IslandAdapter.publish(context, IslandScene.Pomodoro, IslandContent.pomodoro(state, clock)) { action ->
             state?.let {
                 when (action) {
@@ -46,6 +52,7 @@ object PomodoroReminder {
 
     fun sync(context: Context, state: PomodoroState?, options: PomodoroStore.Options, previous: PomodoroState?): String? {
         val alarms=context.getSystemService(AlarmManager::class.java)
+        alarms.cancel(pending(context,null,"refresh",REFRESH_ALARM))
         alarms.cancel(pending(context,null))
         var warning: String?=null
         if(state?.running==true) {
@@ -61,8 +68,27 @@ object PomodoroReminder {
                 alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,state.deadlineElapsed,alarm)
                 warning="后台提醒可能延迟，可在系统设置中允许闹钟和提醒"
             }
+            nextPomodoroRefresh(state,SystemClock.elapsedRealtime())?.let { at ->
+                alarms.set(AlarmManager.ELAPSED_REALTIME,at,pending(context,state,"refresh",REFRESH_ALARM))
+            }
         }
         return refreshNotifications(context,state,options,previous,warning)
+    }
+
+    internal fun refreshProgress(
+        context: Context,
+        state: PomodoroState?,
+        elapsed: Long = SystemClock.elapsedRealtime(),
+        wall: Long = System.currentTimeMillis(),
+    ) {
+        val alarms=context.getSystemService(AlarmManager::class.java)
+        alarms.cancel(pending(context,null,"refresh",REFRESH_ALARM))
+        val running=state?.takeIf { it.running } ?: return
+        if(elapsed>=running.deadlineElapsed) return
+        refreshIsland(context,running,elapsed,wall)
+        nextPomodoroRefresh(running,elapsed)?.let { at ->
+            alarms.set(AlarmManager.ELAPSED_REALTIME,at,pending(context,running,"refresh",REFRESH_ALARM))
+        }
     }
 
     internal fun refreshNotifications(
@@ -148,10 +174,19 @@ class PomodoroReceiver: BroadcastReceiver() {
                 val owner=SessionStore(context).ownerKey()
                 val expectedOwner=intent.getStringExtra("owner")
                 if(expectedOwner!=null && expectedOwner!=owner) return@launch
+                val action=intent.action?.substringAfterLast('.') ?: "tick"
+                val id=intent.getStringExtra("id")
+                val sequence=intent.getLongExtra("sequence",-1)
+                if(action=="refresh") {
+                    if(id==null) return@launch
+                    val saved=PomodoroStore(context).load(owner) ?: return@launch
+                    if(saved.id!=id || saved.sequence!=sequence || !saved.running) return@launch
+                    PomodoroReminder.refreshProgress(context.applicationContext,saved)
+                    return@launch
+                }
                 val controller=PomodoroController.get(context)
                 controller.bindOwner(owner)
-                val id=intent.getStringExtra("id")
-                if(id!=null) controller.expected(owner,id,intent.getLongExtra("sequence",-1),intent.action?.substringAfterLast('.') ?: "tick")
+                if(id!=null) controller.expected(owner,id,sequence,action)
                 else controller.refresh()
             } catch(e:Exception) {
                 Log.e("Pomodoro","番茄钟提醒恢复失败",e)

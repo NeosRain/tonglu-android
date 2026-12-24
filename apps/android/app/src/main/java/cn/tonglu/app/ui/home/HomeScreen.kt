@@ -100,6 +100,7 @@ internal fun HomeScreen(
     onSetTermStart: (String?) -> Unit,
     onEditPeriods: () -> Unit,
     shortcuts: List<ToolEntry>,
+    labEnabled: Set<String> = emptySet(),
     onOpenTool: (ToolEntry) -> Unit,
     openingServiceId: String? = null,
     topInset: Dp = 0.dp,
@@ -232,10 +233,12 @@ internal fun HomeScreen(
         search.isNotBlank() -> "没搜到这门课，换个词或切到全部周次看看"
         else -> "这一周没有课"
     }
+    val beforeTerm = ScheduleText.teachingWeek(scheduleState.termStart, System.currentTimeMillis()) == 0
     val weekLabel = when {
-        week == null -> if (scheduleState.termStart.isNullOrBlank()) "未设置开学日期" else "全部周次"
-        week == scheduleState.currentWeek -> "第 $week 周"
-        else -> "第 $week 周"
+        week != null -> "第 $week 周"
+        scheduleState.termStart.isNullOrBlank() -> "未设置开学日期"
+        beforeTerm -> "还没开学"
+        else -> "全部周次"
     }
 
     if (showTermStartDialog) {
@@ -393,7 +396,7 @@ internal fun HomeScreen(
             if (display == ContextDisplay.Placeholder) {
                 HomeWidgetPanel { WidgetPreview("此刻暂无提醒") }
             } else {
-                ContextCard(pages, canMap) { destination ->
+                ContextCard(pages, canMap, labEnabled) { destination ->
                     source.launch { onOpenTool(ToolCatalog.entries.first { it.destination == destination }) }
                 }
             }
@@ -484,7 +487,7 @@ internal fun HomeScreen(
     val floor = rememberFloorOverview(quizOwner, examStore, epochDay, active && quizHomeVisible)
     val shopExamDays = if (widgetShopOpen) remember(contextExams, epochDay) {
         val now = System.currentTimeMillis()
-        contextExams.asSequence().filter { it.archivedAt == null }.mapNotNull {
+        contextExams.asSequence().filter { it.preparing }.mapNotNull {
             ExamCountdown.of(it, now, it.category == ExamCategory.NATIONAL)?.days
         }.filter { it >= 0 }.minOrNull()
     } else null

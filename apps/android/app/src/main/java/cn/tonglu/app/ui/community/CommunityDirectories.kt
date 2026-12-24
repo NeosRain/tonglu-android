@@ -69,7 +69,7 @@ internal fun CommunityHotPage(
                 api.scopedCommunityFeed("recommended", null, 0, scopeQuery, schoolId)
             }) { failure -> Log.w("Community", "今日热榜加载失败，退回推荐流", failure) }
             updated = SimpleDateFormat("HH:mm", Locale.CHINA).format(Date())
-            posts
+            actions.interactions.comments.refreshed(posts)
         }
         PullRefreshQuote(onRefresh = {
             coroutineScope {

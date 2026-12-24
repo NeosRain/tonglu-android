@@ -30,6 +30,8 @@ import cn.tonglu.app.data.exam.ExamSubjects
 import cn.tonglu.app.ui.AppPalette
 import cn.tonglu.app.ui.glass.AppSurface
 import cn.tonglu.app.ui.tools.ToolDestination.Page
+import cn.tonglu.app.ui.rememberToolPreferences
+import cn.tonglu.app.ui.tools.ToolLab
 import cn.tonglu.app.ui.timetable.TodayCourseState
 import kotlinx.coroutines.delay
 import java.util.Calendar
@@ -56,7 +58,7 @@ internal fun contextDisplay(pages: List<ContextPage>, editing: Boolean) = when {
 private fun CourseDto.contextTitle() = listOfNotNull(name, location?.takeIf { it.isNotBlank() }).joinToString(" · ")
 
 private fun examPage(exams: List<ExamEvent>, now: Long): ContextPage? {
-    val (exam, countdown) = exams.asSequence().filter { it.archivedAt == null }.mapNotNull { event ->
+    val (exam, countdown) = exams.asSequence().filter { it.preparing }.mapNotNull { event ->
         val result = ExamCountdown.of(event, now, event.category == ExamCategory.NATIONAL)
         result?.takeIf { it.days in 0..7 }?.let { event to it }
     }.minByOrNull { it.second.days } ?: return null
@@ -136,7 +138,12 @@ internal fun rememberContextPages(
 }
 
 @Composable
-internal fun ContextCard(pages: List<ContextPage>, mapAvailable: Boolean, onOpen: (Page) -> Unit) {
+internal fun ContextCard(
+    pages: List<ContextPage>,
+    mapAvailable: Boolean,
+    labEnabled: Set<String> = rememberToolPreferences().labEnabled,
+    onOpen: (Page) -> Unit,
+) {
     // 首要情境切换时回到首页，倒计时每分钟更新时保留用户翻到的页。
     key(pages.first().kind, pages.first().title) {
         val pager = rememberPagerState { pages.size }
@@ -145,14 +152,21 @@ internal fun ContextCard(pages: List<ContextPage>, mapAvailable: Boolean, onOpen
                 state = pager, modifier = Modifier.fillMaxWidth(),
                 beyondViewportPageCount = pages.lastIndex, userScrollEnabled = pages.size > 1,
             ) { index ->
-                ContextPanel(pages[index], index, pages.size, mapAvailable, onOpen)
+                ContextPanel(pages[index], index, pages.size, mapAvailable, labEnabled, onOpen)
             }
         }
     }
 }
 
 @Composable
-private fun ContextPanel(page: ContextPage, index: Int, count: Int, mapAvailable: Boolean, onOpen: (Page) -> Unit) {
+private fun ContextPanel(
+    page: ContextPage,
+    index: Int,
+    count: Int,
+    mapAvailable: Boolean,
+    labEnabled: Set<String>,
+    onOpen: (Page) -> Unit,
+) {
     // 固定蓝色横幅配同一套前景，避免用户的自定义强调色改变白字对比度。
     val palette = AppPalette.Alipay.colors(isDark = false)
     val ink = palette.onAccent
@@ -174,36 +188,46 @@ private fun ContextPanel(page: ContextPage, index: Int, count: Int, mapAvailable
         Text(page.title, color = ink, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (page.detail.isNotEmpty()) Text(page.detail, color = ink, style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                @Composable
-                fun action(text: String, destination: Page, primary: Boolean = true) {
-                    Button(
-                        onClick = { onOpen(destination) },
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (primary) ink else Color.Transparent,
-                            contentColor = if (primary) blue else ink,
-                        ),
-                    ) { Text(text) }
-                }
-                when (page.kind) {
-                    ContextKind.Exam -> action("进刷题室", Page.Questions)
-                    ContextKind.Before -> {
-                        if (mapAvailable) action("怎么走", Page.CampusMap)
-                        action("课堂笔记", Page.CourseNotes, primary = !mapAvailable)
+        val notesVisible = !ToolLab.isClosed(Page.CourseNotes.id, labEnabled)
+        val hasActions = when (page.kind) {
+            ContextKind.Exam -> true
+            ContextKind.Before -> mapAvailable || notesVisible
+            ContextKind.Ongoing -> notesVisible
+            ContextKind.Classroom -> true
+            ContextKind.Tomorrow -> false
+        }
+        if (hasActions || count > 1) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    @Composable
+                    fun action(text: String, destination: Page, primary: Boolean = true) {
+                        Button(
+                            onClick = { onOpen(destination) },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            shape = MaterialTheme.shapes.medium,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (primary) ink else Color.Transparent,
+                                contentColor = if (primary) blue else ink,
+                            ),
+                        ) { Text(text) }
                     }
-                    ContextKind.Ongoing -> action("课堂笔记", Page.CourseNotes)
-                    ContextKind.Classroom -> action("去看看", Page.EmptyClassroom)
-                    ContextKind.Tomorrow -> Unit
+                    when (page.kind) {
+                        ContextKind.Exam -> action("进刷题室", Page.Questions)
+                        ContextKind.Before -> {
+                            if (mapAvailable) action("怎么走", Page.CampusMap)
+                            if (notesVisible) action("课堂笔记", Page.CourseNotes, primary = !mapAvailable)
+                        }
+                        ContextKind.Ongoing -> if (notesVisible) action("课堂笔记", Page.CourseNotes)
+                        ContextKind.Classroom -> action("去看看", Page.EmptyClassroom)
+                        ContextKind.Tomorrow -> Unit
+                    }
                 }
-            }
-            if (count > 1) Row(Modifier.padding(start = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                repeat(count) { dot ->
-                    val selected = dot == index
-                    Box(Modifier.size(if (selected) 14.dp else 5.dp, 5.dp)
-                        .background(if (selected) ink else ink.copy(alpha = .5f), CircleShape))
+                if (count > 1) Row(Modifier.padding(start = 8.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    repeat(count) { dot ->
+                        val selected = dot == index
+                        Box(Modifier.size(if (selected) 14.dp else 5.dp, 5.dp)
+                            .background(if (selected) ink else ink.copy(alpha = .5f), CircleShape))
+                    }
                 }
             }
         }

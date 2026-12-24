@@ -39,6 +39,9 @@ import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.rememberOverlayMotionImpl
 import cn.tonglu.app.ui.books.CourseBooksLink
 import cn.tonglu.app.ui.glass.ScrimUnderlay
+import cn.tonglu.app.ui.rememberToolPreferences
+import cn.tonglu.app.ui.tools.ToolDestination
+import cn.tonglu.app.ui.tools.ToolLab
 import kotlinx.coroutines.launch
 
 internal data class CourseSelection(
@@ -112,6 +115,7 @@ internal fun CourseDetailDialog(
     deletionWeek: Int?,
     onDelete: ((CourseDeletion) -> Unit)?,
     onEdit: ((CourseDto) -> Unit)? = null,
+    labEnabled: Set<String> = rememberToolPreferences().labEnabled,
     onDismiss: () -> Unit,
 ) {
     val course = selection.course
@@ -205,9 +209,11 @@ internal fun CourseDetailDialog(
             }) {
                 Text("删除课程", color = AppColors.Danger)
             }
-            val origin = rememberLaunchSource(course.id, 20.dp)
-            TextButton(onClick = { origin.launch { showClassNotes = true } }, modifier = Modifier.launchOrigin(origin)) {
-                Text("课堂笔记", color = AppColors.Accent)
+            if (!ToolLab.isClosed(ToolDestination.Page.CourseNotes.id, labEnabled)) {
+                val origin = rememberLaunchSource(course.id, 20.dp)
+                TextButton(onClick = { origin.launch { showClassNotes = true } }, modifier = Modifier.launchOrigin(origin)) {
+                    Text("课堂笔记", color = AppColors.Accent)
+                }
             }
             if (onEdit != null) TextButton(onClick={afterClose={onEdit(course)};close()}) { Text("编辑",color=AppColors.Accent) }
             Spacer(Modifier.weight(1f))

@@ -128,7 +128,7 @@ object ExamCountdown {
     }
 
     /**
-     * 首页要显示的那几条：备考中（pinned）且**还没结束**的，按剩余天数升序。
+     * 首页要显示的那几条：备考中（[ExamEvent.preparing]）且**还没结束**的，按剩余天数升序。
      *
      * 已结束的从首页移除（M8 状态规则表），但**不删数据** —— 日历页的「已结束」分组还要看。
      */
@@ -137,7 +137,7 @@ object ExamCountdown {
 
     fun homeList(events: List<ExamEvent>, nowMillis: Long = System.currentTimeMillis(), limit: Int = 3): List<ExamEvent> =
         events
-            .filter { it.pinned && it.archivedAt == null }
+            .filter { it.preparing }
             .mapNotNull { event ->
                 val result = of(event, nowMillis, fixedUtcPlus8 = event.category == ExamCategory.NATIONAL)
                     ?: return@mapNotNull null

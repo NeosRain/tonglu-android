@@ -192,7 +192,7 @@ private fun CommunityHeadlineCard(
             .clip(CommunityPostCardShape).background(AppColors.SurfaceOpaque).clickable(onClick = open)
             .padding(start = 16.dp, end = 16.dp, top = 10.dp),
     ) {
-        CommunityHeadlineAuthor(post, authors, userId) {
+        CommunityHeadlineAuthor(post, authors, userId, interactions.comments.returns) {
             CommunityFeedPostMenu(post, actions, share)
         }
         val labels = listOfNotNull("置顶".takeIf { post.pinnedAt != null }, "精华".takeIf { post.featuredAt != null })
@@ -222,7 +222,7 @@ private fun CommunityHeadlineCard(
                 like?.count ?: post._count?.likes, Modifier.weight(1f),
                 enabled = post.id !in interactions.pendingLikes, selected = liked,
             ) { interactions.toggleLike(post) }
-            PostInteractionCount(Icons.Outlined.ChatBubbleOutline, "评论", post._count?.comments,
+            PostInteractionCount(Icons.Outlined.ChatBubbleOutline, "评论", interactions.comments.of(post),
                 Modifier.weight(1f), onClick = open)
             PostInteractionCount(Icons.Outlined.BookmarkBorder, "收藏", null, Modifier.weight(1f), caption = "收藏", onClick = open)
             PostInteractionCount(Icons.Outlined.Share, "分享", null, Modifier.weight(1f),
@@ -233,13 +233,13 @@ private fun CommunityHeadlineCard(
 
 @Composable
 private fun CommunityHeadlineAuthor(
-    post: PostDto, authors: CommunityFeedAuthors, userId: String?, menu: @Composable () -> Unit,
+    post: PostDto, authors: CommunityFeedAuthors, userId: String?, returns: Int, menu: @Composable () -> Unit,
 ) {
     val author = post.author
     val authorId = author?.id
     val profile = authorId?.let(authors.profiles::get)
     LaunchedEffect(authors, authorId) { authorId?.let(authors::load) }
-    val time = remember(post.createdAt) { relativeIsoTime(post.createdAt) }
+    val time = remember(post.createdAt, returns) { relativeIsoTime(post.createdAt) }
     val meta = listOfNotNull(time.takeIf(String::isNotBlank), author?.cohortYear?.let { "$it 级" }).joinToString(" · ")
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         UserAvatar(author?.displayName, author?.avatarUrl, Modifier.size(40.dp).publicProfileLink(authorId, 20.dp))
