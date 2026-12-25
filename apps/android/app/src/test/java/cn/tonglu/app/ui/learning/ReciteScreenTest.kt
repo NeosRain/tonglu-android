@@ -38,6 +38,57 @@ class ReciteScreenTest {
     private fun node(label: String) = compose.onNodeWithText(label)
     private fun click(label: String) { node(label).performClick() }
 
+    private fun peek(index: Int = 0) {
+        compose.onAllNodesWithText("先想一想，点开对照")[index].performClick()
+    }
+
+    private fun many(count: Int) = Array(count) {
+        q.copy(id = "q$it", prompt = "第${it}问", reference = "答案$it")
+    } + q.copy(id = "e", type = "essay", prompt = "试述")
+
+    @Test fun `往上翻时题型栏收起往下拉再回来`() {
+        // 场景：题目很多，列表往上翻后题型栏让出位置，往回拉一点就重新出现（issue #186）。
+        open(*many(30))
+        node("简答 30").assertIsDisplayed()
+        compose.onNodeWithTag("recite-list").performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        node("简答 30").assertIsNotDisplayed()
+        compose.onNodeWithTag("recite-list").performTouchInput { swipeDown(startY = centerY, endY = centerY + 200f) }
+        compose.waitForIdle()
+        node("简答 30").assertIsDisplayed()
+    }
+
+    @Test fun `点题目进专属页并能翻到下一题`() {
+        // 场景：看答案时点第二题，打开只有这一题的大字页面，点下一题翻到第三题，返回后回到列表（issue #186）。
+        open(*many(3))
+        click("第1问")
+        node("第 2 / 3 题").assertIsDisplayed()
+        click("下一题")
+        compose.waitForIdle()
+        node("第 3 / 3 题").assertIsDisplayed()
+        compose.onNodeWithTag("recite-focus").assert(hasAnyDescendant(hasText("答案2")))
+        compose.onAllNodesWithContentDescription("返回").onLast().performClick()
+        compose.waitForIdle()
+        node("第 3 / 3 题").assertDoesNotExist()
+        node("简答 3").assertIsDisplayed()
+    }
+
+    @Test fun `专属页里评完自动到下一题`() {
+        // 场景：遮住答案后点题目，专属页先不露答案，点开评分后翻到下一题且评分已记下（issue #186）。
+        open(q, q.copy(id = "b", prompt = "再举例", reference = "航空平台"))
+        click("遮住答案")
+        // 卡片正中是「点开对照」，要点题目那一行。
+        node("举例").performTouchInput { click(topLeft + androidx.compose.ui.geometry.Offset(60f, 50f)) }
+        compose.waitForIdle()
+        node("第 1 / 2 题").assertIsDisplayed()
+        node("地面平台").assertDoesNotExist()
+        compose.onNode(hasText("先想一想，点开对照") and hasAnyAncestor(hasTestTag("recite-focus"))).performClick()
+        compose.onNode(hasText("会了") and hasAnyAncestor(hasTestTag("recite-focus"))).performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("第 2 / 2 题").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(2, store.practice.attempts().first().chosen)
+        node("航空平台").assertDoesNotExist()
+    }
+
     @Test fun `先看答案再遮住背`() {
         // 场景：默认显示答案，遮住后点第一条，只展开第一条。
         open(q, q.copy(id = "b", prompt = "再举例", reference = "航空平台"))
@@ -45,7 +96,7 @@ class ReciteScreenTest {
         node("航空平台").assertIsDisplayed()
         click("过完了，遮住背")
         node("地面平台").assertDoesNotExist()
-        click("举例")
+        peek(0)
         node("地面平台").assertIsDisplayed()
         node("航空平台").assertDoesNotExist()
         click("显示答案")
@@ -56,7 +107,7 @@ class ReciteScreenTest {
         // 场景：三点简答只露出第一点，逐步提示直到最后才能评分。
         open(q.copy(reference = "①地面②航空③航天"))
         click("遮住答案")
-        click("举例")
+        peek()
         node("①地面").assertIsDisplayed()
         node("②航空").assertDoesNotExist()
         node("会了").assertDoesNotExist()
@@ -74,7 +125,7 @@ class ReciteScreenTest {
         File(store.app.filesDir, "practice").writeText("占位")
         open(q)
         click("遮住答案")
-        click("举例")
+        peek()
         click("会了")
         compose.waitUntil(5000) {
             compose.onAllNodesWithText("作答保存失败", substring = true).fetchSemanticsNodes().isNotEmpty()
@@ -101,7 +152,7 @@ class ReciteScreenTest {
         // 场景：简答提示到第二点后切到论述再回来，仍在背诵且只露出两点。
         open(q.copy(reference = "①地面②航空③航天"), q.copy(id = "e", type = "essay", prompt = "试述"))
         click("遮住答案")
-        click("举例")
+        peek()
         click("提示下一点")
         click("论述 1")
         node("地面平台").assertDoesNotExist()
@@ -115,7 +166,7 @@ class ReciteScreenTest {
         val restoration = open(q, q.copy(id = "e", type = "essay", prompt = "试述", reference = "①地面②航空"))
         click("论述 1")
         click("遮住答案")
-        click("试述")
+        peek()
         restoration.emulateSavedInstanceStateRestore()
         waitForPage()
         node("①地面").assertIsDisplayed()
@@ -129,7 +180,7 @@ class ReciteScreenTest {
         open(q)
         click("遮住答案")
         node("上次没背会 · 1").assertIsDisplayed()
-        click("举例")
+        peek()
         click("会了")
         compose.waitUntil(5000) { compose.onAllNodesWithText("会了 1").fetchSemanticsNodes().isNotEmpty() }
         node("地面平台").assertDoesNotExist()

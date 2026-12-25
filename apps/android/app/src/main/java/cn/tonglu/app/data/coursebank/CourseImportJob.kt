@@ -112,9 +112,15 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
                 if (texts.isNotEmpty()) {
                     if (merged.duplicates > 0) notes += "原文重复的 ${merged.duplicates} 题已合并"
                     bank = bank.withTermQuestions()
-                    val reviewed = SourceText.review(bank, texts.joinToString("\n"), excelKeys)
-                    bank = reviewed.bank
+                    val source = texts.joinToString("\n")
+                    val reviewed = SourceRepair.rework(SourceText.review(bank, source, excelKeys), source, { n, all ->
+                        show(rows[index].copy(message = "正在核对原文 $n / $all"))
+                    }, ask)
                     doubts = reviewed.doubts
+                    val fromExcel = reviewed.bank.questions.filter { CourseDedupe.key(it.prompt) in excelKeys }.map { it.id }
+                    bank = CalcSteps.fill(reviewed.bank, doubts.keys + fromExcel, { n, all ->
+                        show(rows[index].copy(message = "正在补计算步骤 $n / $all"))
+                    }, ask)
                     SourceCheck.notice(texts, bank)?.let { notes += it }
                 }
                 if (bank.questions.isEmpty()) {

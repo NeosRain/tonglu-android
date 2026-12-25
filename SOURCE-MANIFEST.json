@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "9128bfb070d9161e61144cc38ab9e516f0ad8520",
+  "sourceCommit": "f56b779b0f6cf28430682883d202cfb45bc52962",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -36,8 +36,8 @@
     },
     {
       "path": "apps/android/app/build.gradle.kts",
-      "bytes": 26758,
-      "sha256": "527b2f9720191821b214e0990ec5a36a63791c7b1e917505cdb8e92e82bf28f2"
+      "bytes": 26750,
+      "sha256": "ba87bcbc4994a0f95e2b6ee4545fde262dd48f759e63e58a94c9b1dc9aca7950"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -646,13 +646,18 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/AiQuestionDraft.kt",
-      "bytes": 20660,
-      "sha256": "580058449cb95fc2e1554880713e1611c8497c7697e9249b8579eb2885abbaa2"
+      "bytes": 20661,
+      "sha256": "dd028f663c1023eed3ddeb9474043289a371ddafe4b0d6db95ed50cfa05e61a1"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/BankUpdates.kt",
       "bytes": 660,
       "sha256": "46f02949107ebbb472be8ab6d14342e59120a66b080830c6edaf59275c4048cb"
+    },
+    {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/CalcSteps.kt",
+      "bytes": 4158,
+      "sha256": "7f379e0b9bf027fd76c92d0a56015442bc1ac4a7489c7205b78b8076f15a18fb"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/ConceptExtract.kt",
@@ -671,8 +676,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/CourseBank.kt",
-      "bytes": 8547,
-      "sha256": "615b4ea217219a13a709121dd8d54884039989a4190c38691470db2a7a8a2371"
+      "bytes": 9128,
+      "sha256": "e64cfb18bbcdaa03dc72a9601b76a94e8acd7d53fc10c3b4b6a4adfac18479a5"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/CourseBankApi.kt",
@@ -696,8 +701,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/CourseImportJob.kt",
-      "bytes": 13309,
-      "sha256": "e16ef3a232233a113bf75337fdd37232142a32fd56932aa229cc95eba460ae30"
+      "bytes": 13812,
+      "sha256": "8ae299bd0f737a89a88bacfc9f72836d9c886651259b1b0f40b95eaf6288a387"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/CourseImportPlan.kt",
@@ -751,13 +756,23 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/SourceCheck.kt",
-      "bytes": 9314,
-      "sha256": "37266da53a1251e869926b9a8cc3b128b927650356e7b8d1dfb2cc4226c70b02"
+      "bytes": 9543,
+      "sha256": "3fae83f7e2aee7cb5820a76766f0952e6daa29b73be5ef7c02a2ca673ffa9fbc"
+    },
+    {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/SourceRepair.kt",
+      "bytes": 4749,
+      "sha256": "3ee03d423c59801af3d68041b75647d78a82f49fbede483273ba933018b01bd8"
+    },
+    {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/SourceSwap.kt",
+      "bytes": 1354,
+      "sha256": "2197b68d1b9da31abc843315694c4b78273bad2c16c92b460095f348eb116b16"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/coursebank/SourceText.kt",
-      "bytes": 22799,
-      "sha256": "cab62af865a1b07422316d5ebdae1c1c9a382a0edc32d3bafdc7e547bc210242"
+      "bytes": 31159,
+      "sha256": "b96d1d346856eaf437daf00f65827752374c7f8a8c6c965a1ea6ec6a6ef2659e"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/CourseEditRules.kt",
@@ -2421,13 +2436,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/CoursePractice.kt",
-      "bytes": 34486,
-      "sha256": "aa7432397d0be6bece4b7ff87d9e2499c8fa78e9c3f842472b055f023f5eb6c4"
+      "bytes": 37158,
+      "sha256": "a8cb4140672a9396f8144fefc4a3fd0fa335982126d7a85e46db358e0c1e9c83"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/CourseUpload.kt",
-      "bytes": 32453,
-      "sha256": "f9ecc33e76b1c6f6efbeb049e171634331f40e3b19fb9aa6b38a72630c19fc47"
+      "bytes": 34592,
+      "sha256": "bedcf0f3aeb87c24525727ed13a872bd4adfad473f4586b0c9ba807a364a7b2d"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/DailySentencePane.kt",
@@ -2536,8 +2551,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/PracticeNav.kt",
-      "bytes": 2066,
-      "sha256": "59cc5aaf7bb76b38079d3ca3724caef88473f5f3c6a23b3f676804b8669dd0d2"
+      "bytes": 2375,
+      "sha256": "9491fd05b928234a21de62a754eacf45956692bfbec9bfc396aeac7d34630919"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/QuestionBankCatalog.kt",
@@ -2600,9 +2615,14 @@
       "sha256": "7b2bc3c82b2caaf336e92b1a3a254b979484f605f9abc135b7c4d74c9f6f9a64"
     },
     {
+      "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/ReciteFocus.kt",
+      "bytes": 5266,
+      "sha256": "bc904ed5bf2ba323c5bfc14ee477bb52adfe239103f57db076aec2026fc4bbb0"
+    },
+    {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/ReciteScreen.kt",
-      "bytes": 17211,
-      "sha256": "d7cc18da7103f72a729e4231f5e917d654a78b9f2b5c722d78494b1d4e17f92b"
+      "bytes": 21901,
+      "sha256": "1492ee20326e785075f09423b8d6f1e3fc3251356b7a281208c908d6009930ea"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/learning/ReviewBookPage.kt",
@@ -3865,6 +3885,11 @@
       "sha256": "62e9c97181e8a46b302990ce0c2b54a81f0c3b992f7ecccc102fda361e743a42"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/CalcStepsTest.kt",
+      "bytes": 2288,
+      "sha256": "1a7817c3651abf67e1fb8b626b439b68bb2e4f32df2fa797ca5307c7ae815236"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/ConceptExtractTest.kt",
       "bytes": 3769,
       "sha256": "27bbe927ea0afd7663c0d9777bc270c15a5c28bf62f0d12602d56afc6200bf7a"
@@ -3891,8 +3916,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/CourseBankPublishTest.kt",
-      "bytes": 2549,
-      "sha256": "dc4dca0574985ab9cf73c009e93cd84786c33fb5572235456ee47c7b04082f5f"
+      "bytes": 3549,
+      "sha256": "56a4c582c6b59ec796cbd3f84de17c683badb5e107b57200af030458b6328bea"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/CourseDedupeTest.kt",
@@ -3901,8 +3926,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/CourseImportJobTest.kt",
-      "bytes": 10995,
-      "sha256": "22a2d72125d62fec1397b45c664aec27d27bc30adc76efaeb963b72ea804dbfc"
+      "bytes": 11017,
+      "sha256": "2b3e4483573c1596e65181f2f21d2d6470a805cdd951e10775c752fdb56b4197"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/CourseImportPlanTest.kt",
@@ -3973,6 +3998,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/SourceCheckTest.kt",
       "bytes": 6653,
       "sha256": "5c514edac9e11efa3c55e3e9c4869cbbc86f58ea37b0e045d4a7787d1ba9b02f"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/SourceRepairTest.kt",
+      "bytes": 9849,
+      "sha256": "3f25912d5a86dd464f0043ef00575b491121cde0c4087de8b7ced0a7d28a9609"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/coursebank/SourceTextTest.kt",
@@ -4921,8 +4951,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/CourseReviewScreenTest.kt",
-      "bytes": 3459,
-      "sha256": "4eb1f0be7364dac4cfc4b07c37f004052867e6da5c0ac15e1e1096c4b2586eb1"
+      "bytes": 6466,
+      "sha256": "38b621c4734575b0e7b4ad61e4361e81c571adee2b89c1e7fdfda3772a79d974"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/EnglishHubNavigationTest.kt",
@@ -5021,8 +5051,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/ReciteScreenTest.kt",
-      "bytes": 6429,
-      "sha256": "b07ee1d3fb7a0c001a12e1083ae6644553d4b0308338f8d05254eaed44d7bb3c"
+      "bytes": 9191,
+      "sha256": "e329905caeacff24ab9bbf99233f0aee4fc032ac349f0d356c705579118a6f6d"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/learning/ReviewBookPageTest.kt",

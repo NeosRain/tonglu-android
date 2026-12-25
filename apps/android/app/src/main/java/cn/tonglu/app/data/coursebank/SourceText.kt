@@ -7,7 +7,8 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-internal data class SourceReview(val bank: CourseBank, val doubts: Map<String, Doubt>)
+/** [partial] 里的题答案和原文一致，但后面还有话，可能没抄全；只请 AI 再看一眼，不麻烦人确认。 */
+internal data class SourceReview(val bank: CourseBank, val doubts: Map<String, Doubt>, val partial: Set<String> = emptySet())
 
 internal data class SourceMatch(val text: String, val start: Int, val end: Int, val similarity: Double)
 
@@ -350,11 +351,120 @@ internal object SourceText {
         return text.trimEnd()
     }
 
-    private data class Checked(val question: CourseQuestion, val cursor: Int, val doubt: Doubt?)
+    private val answerLabel = Regex("""^\s*(?:【(?:参考)?答案】|(?:参考答案|答案|答)\s*[:：])\s*""")
+    private val answerPage = Regex("""^(?:参考)?答案(?:与解析|及解析|解析|汇总|部分|页)?\s*[:：]?$""")
+    private val numberedLine = Regex("""^\s*(?:第\s*)?(\d{1,5})\s*(?:题|[、.．:：)）])(?!\d)""")
+    private val chapter = Regex("""^\s*第[一二三四五六七八九十百\d]+[章节]""")
+    private val bareSection = Regex("""^\s*[一二三四五六七八九十]+\s*[、.．]""")
+
+    /** 原文里的一处题干：[start] 是所在行的行首，[end] 是题干结尾，[number] 是题号。 */
+    private data class Stem(val start: Int, val end: Int, val number: Int?)
+
+    /** 题干在原文中独占一行（前面最多一个题号，后面空着或直接写「答案：」）的每一处。空白版和答案版会各有一处。 */
+    private fun stems(sc: Scanned, prompt: String): List<Stem> {
+        val ai = scan(prompt.withoutTermPrefix())
+        if (ai.key.isEmpty()) return emptyList()
+        val out = mutableListOf<Stem>()
+        var at = sc.key.indexOf(ai.key)
+        while (at >= 0) {
+            val start = sc.refs[at].start
+            val line = sc.raw.lastIndexOf('\n', start - 1) + 1
+            val before = sc.raw.substring(line, start)
+            val number = numberedLine.find(before)
+            if (before.none { it.isLetterOrDigit() } || number != null && before.substring(number.range.last + 1).none { it.isLetterOrDigit() }) {
+                val end = extendEnd(sc.raw, sc.refs[at + ai.key.length - 1].end, sc.ignored)
+                val rest = sc.raw.substring(end, sc.raw.indexOf('\n', end).let { if (it < 0) sc.raw.length else it })
+                if (rest.isBlank() || answerLabel.containsMatchIn(rest)) out += Stem(line, end, number?.groupValues?.get(1)?.toInt())
+            }
+            at = sc.key.indexOf(ai.key, at + 1)
+        }
+        return out
+    }
+
+    /** 每道题的题干位置，再加上原文里有题号、AI 却没转出来的题。 */
+    private fun stops(sc: Scanned, bank: CourseBank): List<Stem> =
+        (bank.questions.map { it.prompt } + SourceCheck.sections(listOf(sc.raw)).flatten().map { it.prompt })
+            .distinct().flatMap { stems(sc, it) }.distinctBy { it.start }.sortedBy { it.start }
+
+    /** 从题干后面到下一道题之间的原文。拿不准边界（页末统一给答案、夹着没标题的「一、」）就返回 null。 */
+    private fun answerAfter(sc: Scanned, stem: Stem, stops: List<Stem>): String? {
+        val following = stops.firstOrNull { it.start > stem.start }
+        val next = following?.start ?: sc.raw.length
+        // 已经知道下一题在哪，中间出现的题号就都是分点。
+        val certain = following?.number != null && following.number == stem.number?.plus(1)
+        val out = StringBuilder()
+        var point = 0
+        var closed = following == null || certain || following.number == 1
+        var at = stem.end
+        while (at < next) {
+            val end = sc.raw.indexOf('\n', at).let { if (it < 0 || it > next) next else it }
+            val line = sc.raw.substring(at, end)
+            if (SourceCheck.isTitle(line) || chapter.containsMatchIn(line)) {
+                closed = true
+                break
+            }
+            if (bareSection.containsMatchIn(line)) return null
+            if (answerPage.matches(line.trim())) {
+                // 前一道题后面没有答案，这里又另起一页写「答案」，是整页的统一答案。
+                val previous = stops.lastOrNull { it.start < stem.start }
+                if (previous != null && sc.raw.substring(previous.start, stem.start).trim().lines().size == 1) return null
+            }
+            val number = numberedLine.find(line)?.groupValues?.get(1)?.toInt()
+            if (number != null && !certain) {
+                if (number == stem.number?.plus(1) && number != 1) {
+                    if (point == number - 1) return null // 可能是分点，也可能是漏转的下一题
+                    closed = true
+                    break
+                }
+                point = number
+            }
+            out.append(unwrap(sc.raw, at, min(end + 1, next), sc.ignored))
+            at = end + 1
+        }
+        if (!closed) return null // 一直读到一道没题号的题，中间可能夹着别的标题
+        val text = out.toString().trim().lines().joinToString("\n") { it.trimEnd() }.replaceFirst(answerLabel, "").trim()
+        return text.takeIf { key(it).isNotEmpty() && it.length <= 3000 }
+    }
+
+    private val nextPoint = Regex("""^(?:[（(]?\d{1,2}\s*[、.．)）]|[①-⑳]|[（(]?[一二三四五六七八九十]\s*(?:[、)）]|是))""")
+
+    /** 抄到的地方后面还有话：同一行没完，或者下一行接着是分点。 */
+    private fun goesOn(source: String, end: Int): Boolean {
+        val line = source.substring(end).lineSequence().first()
+        if (line.any { it.isLetterOrDigit() }) return true
+        return source.substring(min(source.length, end + line.length)).trimStart().let { nextPoint.containsMatchIn(it) }
+    }
+
+    private fun overlap(a: String, b: String): Int {
+        val pairs = key(b).windowed(2).toSet()
+        return key(a).windowed(2).count { it in pairs }
+    }
+
+    /** 题干后面的原文答案；有几处时取和 AI 答案最像的一处。没有题号的资料分不清下一段是不是标题，不取。 */
+    private fun answer(sc: Scanned, question: CourseQuestion, stops: List<Stem>): String? =
+        stems(sc, question.prompt).filter { it.number != null }.mapNotNull { answerAfter(sc, it, stops) }
+            .maxByOrNull { overlap(question.reference.orEmpty(), it) }
+
+    /** 给 AI 返工看的原文：题干往后一段；题干也没找到时，取答案最像的位置。 */
+    fun context(source: String, question: CourseQuestion): String? {
+        val sc = scan(source)
+        val at = stems(sc, question.prompt).map { it.start }.maxByOrNull {
+            overlap(question.reference.orEmpty(), source.substring(it, min(source.length, it + 1500)))
+        } ?: (located(sc, question.prompt, 0) ?: question.reference?.let { located(sc, it, 0) })?.start ?: return null
+        val from = max(0, at - 100)
+        return unwrap(source, from, min(source.length, at + 1500), sc.ignored)
+    }
+
+    /** 两段文字像不像，1 为完全一样（不看标点和空白）。 */
+    fun likeness(a: String, b: String): Double = similarity(key(a), key(b))
+
+    fun contains(source: String, text: String): Boolean = key(text).let { it.isNotEmpty() && it in key(source) }
+
+    private data class Checked(val question: CourseQuestion, val cursor: Int, val doubt: Doubt?, val partial: Boolean)
 
     private fun check(
         question: CourseQuestion, sc: Scanned, cursor: Int, materials: Map<String, String>,
-        missingMaterials: Set<String>,
+        missingMaterials: Set<String>, stops: () -> List<Stem>,
     ): Checked {
         val q = question
         var stem = q.prompt
@@ -419,10 +529,21 @@ internal object SourceText {
 
         var reference = q.reference?.takeIf(String::isNotBlank)
         var answerMissing = false
+        var partial = false
         var answerMissingText: String? = null
         if (reference != null) {
             val found = locate(sc, reference, local)
-            if (found == null) {
+            // 对不上就取题干后面的整段原文；对得上但明显只抄了一截的，也补成整段。
+            var whole = if (q.type in setOf("short", "essay", "open") && !stemMissing) answer(sc, q, stops()) else null
+            if (whole != null && found != null && found.similarity == 1.0) {
+                val part = key(reference)
+                val all = key(whole)
+                partial = part != all && part in all && !goesOn(sc.raw, found.end)
+                if (part == all || part !in all || partial) whole = null
+            }
+            if (whole != null) {
+                reference = whole
+            } else if (found == null) {
                 answerMissing = true
                 answerMissingText = reference
             } else {
@@ -476,9 +597,14 @@ internal object SourceText {
             ANSWER_REASON -> answerMissingText ?: q.reference ?: q.points.firstOrNull().orEmpty()
             else -> missingText ?: q.prompt
         }
-        val doubt = reason?.let { Doubt(it, excerpt(sc.raw, excerptText, anchor)) }
+        val replacement = when {
+            reason == ANSWER_REASON && answerMissingText == q.reference -> q.reference
+            reason == STEM_REASON && stemMissing && q.type != "blank" -> q.prompt
+            else -> null
+        }?.let { fuzzy(sc, scan(it), 0, 0.5)?.text }
+        val doubt = reason?.let { Doubt(it, excerpt(sc.raw, excerptText, anchor), replacement) }
         return Checked(q.copy(prompt = stem, options = options, reference = reference, points = points,
-            explanation = explanation), anchor, doubt)
+            explanation = explanation), anchor, doubt, partial)
     }
 
     fun review(bank: CourseBank, source: String, skipKeys: Set<String> = emptySet()): SourceReview {
@@ -490,7 +616,9 @@ internal object SourceText {
         val materials = restoredMaterials.map { it.first }
         val materialText = materials.associate { it.id to it.content }
         val missingMaterials = restoredMaterials.filterNot { it.second }.map { it.first.id }.toSet()
+        val stops by lazy { stops(sc, bank) }
         val doubts = linkedMapOf<String, Doubt>()
+        val partial = mutableSetOf<String>()
         val questions = mutableListOf<CourseQuestion>()
         var cursor = 0
         for (question in bank.questions) {
@@ -498,14 +626,17 @@ internal object SourceText {
                 questions += question
                 continue
             }
-            val checked = check(question, sc, cursor, materialText, missingMaterials)
+            val checked = check(question, sc, cursor, materialText, missingMaterials) { stops }
             questions += checked.question
             cursor = checked.cursor
             checked.doubt?.let { doubts[question.id] = it }
+            if (checked.doubt == null && checked.partial) partial += question.id
         }
+        val terms = questions.filter { it.id !in doubts }.associate { it.term to it.reference }
         val concepts = bank.concepts.map { concept ->
-            locate(sc, concept.definition, 0)?.let { concept.copy(definition = it.text) } ?: concept
+            val definition = locate(sc, concept.definition, 0)?.text ?: terms[concept.term.trim()]
+            if (definition.isNullOrBlank()) concept else concept.copy(definition = definition)
         }
-        return SourceReview(bank.copy(materials = materials, questions = questions, concepts = concepts), doubts)
+        return SourceReview(bank.copy(materials = materials, questions = questions, concepts = concepts), doubts, partial)
     }
 }

@@ -40,4 +40,17 @@ class CourseBankPublishTest {
         assertEquals("地理", draft.form.courseName)
         assertEquals(emptyMap<String, Doubt>(), draft.doubts)
     }
+
+    @Test fun `改自己发布的题后题目编号不变`() {
+        // 场景：刷到第 2 题改了答案，这一轮换上新内容，题目编号和已答的第 1 题都不变，做题记录不丢（issue #185）
+        val one = CourseQuestion("q1", "short", "甲", reference = "答案甲")
+        val two = CourseQuestion("q2", "short", "乙", reference = "错的")
+        val attempt = cn.tonglu.app.data.listening.QuestionAttempt(id = "a1", questionId = "q1", materialId = "b", materialTitle = "地理", chosen = 2, correct = true, answeredAt = 1)
+        val round = cn.tonglu.app.ui.learning.PracticeRound(listOf(one, two), 1, mapOf("q1" to attempt))
+        val after = round.withContent(listOf(one, two.copy(reference = "对的")))
+        assertEquals(listOf("q1", "q2"), after.questions.map { it.id })
+        assertEquals("对的", after.questions[1].reference)
+        assertEquals(1, after.index)
+        assertEquals(mapOf("q1" to attempt), after.answers)
+    }
 }

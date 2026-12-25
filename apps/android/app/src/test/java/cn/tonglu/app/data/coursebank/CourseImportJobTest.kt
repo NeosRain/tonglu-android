@@ -30,7 +30,7 @@ class CourseImportJobTest {
                 {"term":"都市区","definition":"城市及周边"},{"term":"腹地","definition":"辐射范围"}]}
             """ else """{"format":2,"questions":[{"id":"1","type":"short","prompt":"解释名词：都市区","reference":"原答案"}]}"""
         }.run(CourseImportPlan.plan(listOf("地理.txt")),
-            mapOf("地理.txt" to "一、名词解释\n1. 都市区\n原答案\n城市及周边\n2. 腹地\n辐射范围".toByteArray())) {}.single()
+            mapOf("地理.txt" to "一、名词解释\n1. 都市区\n原答案\n2. 腹地\n辐射范围".toByteArray())) {}.single()
     }
 
     @Test fun 概念补成名词解释题() {
@@ -124,8 +124,8 @@ class CourseImportJobTest {
     }
 
     @Test fun `和原文对不上的题要确认后才能发布`() = runBlocking {
-        // 场景：AI 的参考答案在原文找不到，导入后进入待确认并拦住发布，确认后才放行（issue #184）
-        val rows = run(mapOf("地理.txt" to "简答题\n1. 区域的基本属性有哪些？\n（1）区域具有整体性"),
+        // 场景：AI 的参考答案在原文找不到，资料没题号、返工也没挑出来，导入后进入待确认并拦住发布，确认后才放行（issue #184）
+        val rows = run(mapOf("地理.txt" to "简答题\n区域的基本属性有哪些？\n（1）区域具有整体性"),
             listOf("区域的基本属性有哪些")) {
             """{"format":2,"questions":[{"id":"1","type":"short","prompt":"区域的基本属性有哪些？","reference":"区域是AI编的答案"}]}"""
         }

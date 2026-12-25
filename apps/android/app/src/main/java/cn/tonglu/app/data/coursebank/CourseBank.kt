@@ -142,7 +142,15 @@ data class DraftQuestion(val question: CourseQuestion, val problems: List<String
 
 data class PublishForm(val courseName: String, val title: String, val description: String, val copyrightAgreed: Boolean)
 
-data class Doubt(val reason: String, val excerpt: String)
+/** [replacement] 是原文里最像的那一段，只对应对不上的那一项；[excerpt] 是给人看的前后文，不能拿来替换。 */
+data class Doubt(val reason: String, val excerpt: String, val replacement: String? = null)
+
+/** 点「用原文」：把对不上的那一项换成原文。没有可换的内容时返回 null。 */
+internal fun CourseQuestion.withSource(doubt: Doubt): CourseQuestion? {
+    val text = doubt.replacement ?: return null
+    return if (doubt.reason == SourceText.STEM_REASON) copy(prompt = text)
+    else copy(reference = text, points = points.filter { SourceText.contains(text, it) })
+}
 
 object CourseBankPublish {
     fun blockers(drafts: List<DraftQuestion>, form: PublishForm, materials: List<CourseMaterial> = emptyList(),

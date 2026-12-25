@@ -23,6 +23,12 @@ internal data class PracticeRound(
 ) {
     fun restart() = PracticeRound(questions)
 
+    /** 题目改过后换上新内容；题号、位置和作答不变，删掉的题这一轮里仍留着。 */
+    fun withContent(fresh: List<CourseQuestion>): PracticeRound {
+        val byId = fresh.associateBy { it.id }
+        return copy(questions = questions.map { byId[it.id] ?: it })
+    }
+
     /** 这一轮有的题型和当前范围内的题数，按固定顺序。 */
     fun typeCounts(filter: PracticeFilter): Map<String, Int> = courseKinds.keys
         .filter { key -> questions.any { it.kind == key } }.associateWith { numbers(filter, it).size }

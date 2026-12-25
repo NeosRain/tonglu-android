@@ -44,7 +44,7 @@ object AiQuestionDraft {
     private val escape = Regex("""\\(["\\/bfnrt]|u[0-9a-fA-F]{4})|\\""")
 
     /** 去掉前后说明和代码围栏；公式里没转义的反斜杠补成合法 JSON（issue #107）。 */
-    private fun body(reply: String): String {
+    internal fun body(reply: String): String {
         val text = reply.trim()
         val json = if (text.startsWith("{")) text else {
             val start = text.indexOf('{')

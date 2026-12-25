@@ -9,6 +9,11 @@ internal object SourceCheck {
     private val brackets = Regex("""[（(][^（）()]*[）)]""")
     private data class Block(val title: String, val lines: MutableList<String>)
 
+    /** 大题标题、章节标题或下一个文件。 */
+    fun isTitle(line: String): Boolean = line.trim().let {
+        it.startsWith("=== 文件：") || title.matches(it.replaceFirst(section, "").trimStart())
+    }
+
     private fun key(text: String) = CourseDedupe.key(text.withoutTermPrefix().replace(brackets, ""))
 
     data class Item(val title: String, val number: Int, val prompt: String) {

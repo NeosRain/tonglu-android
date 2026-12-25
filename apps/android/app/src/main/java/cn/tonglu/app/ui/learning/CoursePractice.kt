@@ -67,7 +67,7 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                             review: ReviewSet? = null, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf(saved.info) }
-    val bank = saved.bank
+    var bank by remember { mutableStateOf(saved.bank) }
     var history by remember { mutableStateOf(previous) }
     var saving by remember { mutableStateOf(false) }
     var favorites by remember { mutableStateOf(review?.favorites ?: store.favorites(info.id)) }
@@ -82,6 +82,8 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
     var summary by remember { mutableStateOf(summaryFirst) }
     var error by remember { mutableStateOf<String?>(null) }
     var starring by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Pair<SavedBank, String>?>(null) }
+    var opening by remember { mutableStateOf(false) }
     val stats = remember(mode, summary) {
         PracticeSummary.of(info.id, bank, answers.values.toList(), review?.history(history) ?: history)
     }
@@ -89,6 +91,35 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
     /** 重练时题目来自多份题库，读写都要落到原题库。 */
     fun source(q: CourseQuestion): Pair<CourseBankInfo, String> =
         review?.origin(q.id)?.let { it.saved.info to it.question.id } ?: (info to q.id)
+
+    /** 自己发布的题库，或还留着校对草稿的本机题库，可以从这里改题。 */
+    fun editable(q: CourseQuestion): SavedBank? {
+        val target = review?.origin(q.id)?.saved ?: saved.copy(info = info)
+        return target.takeIf { if (it.info.id.startsWith("local:")) store.canReview(it.info) else it.info.mine }
+    }
+
+    fun edit(target: SavedBank, id: String) {
+        if (target.info.id.startsWith("local:")) {
+            editing = target to id
+            return
+        }
+        opening = true
+        error = null
+        scope.launch {
+            try {
+                // 别的设备可能已发过新版本，拿旧版本改会把它盖掉。
+                val latest = store.api.courseBanks(store.bearer, target.info.courseName).find { it.id == target.info.id }
+                    ?: error("这份题库已被删除")
+                editing = (if (latest.version > target.info.version) store.download(latest) else target.copy(info = latest)) to id
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.courseMessage()
+            } finally {
+                opening = false
+            }
+        }
+    }
 
     fun toggleFavorite(q: CourseQuestion) {
         val (bankInfo, id) = source(q)
@@ -230,7 +261,8 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                         favorite = q.id in favorites, toggleFavorite = { toggleFavorite(q) },
                         guessed = answers[q.id]?.id in guesses,
                         toggleGuess = { answers[q.id]?.let { toggleGuess(q, it) } }, starLabel = starLabel, toggleStar = if (starring) null else ::toggleStar,
-                        report = { report = true })
+                        report = { report = true },
+                        edit = editable(q)?.takeIf { !saving && !opening }?.let { target -> { edit(target, source(q).second) } })
                 }
                 PracticeBar(index, questions.size, saving, backdrop,
                     previous = { scope.launch { pager.animateScrollToPage(index - 1) } },
@@ -259,6 +291,23 @@ internal fun CoursePractice(store: CourseBankStore, saved: SavedBank, summaryFir
                     begin(requireNotNull(mode), fresh)
                     pager.requestScrollToPage(fresh.index)
                 }, finish = { sheet = false; finishRound() })
+        }
+    }
+    editing?.let { (target, id) ->
+        val local = target.info.id.startsWith("local:")
+        CourseDraftPage(store, target.info.courseName, target.takeUnless { local }, close = {
+            editing = null
+            // 本机题库改完立即生效；正在做的这一轮换上新内容，题号和作答不变。
+            if (local && review == null) scope.launch {
+                val fresh = store.downloads(target.info.courseName).find { it.info.id == target.info.id }?.bank ?: return@launch
+                bank = fresh
+                round = round.withContent(fresh.questions)
+                // 空数、选项可能变了，没提交的输入从头填。
+                inputs.keys.filter { it !in round.answers }.forEach(inputs::remove)
+            }
+        }, focus = id) {
+            editing = null
+            error = "已提交新版本，审核通过后更新题库就能看到"
         }
     }
 }
@@ -379,7 +428,7 @@ private fun QuestionListSheet(round: PracticeRound, dismiss: () -> Unit, jump: (
 private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: AnswerInput,
                        attempt: QuestionAttempt?, update: (AnswerInput) -> Unit, submit: (CourseResponse) -> Unit,
                        favorite: Boolean, toggleFavorite: () -> Unit, guessed: Boolean, toggleGuess: () -> Unit, starLabel: String?,
-                       toggleStar: (() -> Unit)?, report: () -> Unit) {
+                       toggleStar: (() -> Unit)?, report: () -> Unit, edit: (() -> Unit)?) {
     var expanded by remember(q.id) { mutableStateOf(true) }
     val done = attempt != null
     var menu by remember(q.id) { mutableStateOf(false) }
@@ -397,6 +446,7 @@ private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: Answ
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text(if (favorite) "取消收藏" else "收藏") },
                             onClick = { menu = false; toggleFavorite() })
+                        if (edit != null) DropdownMenuItem(text = { Text("改这道题") }, onClick = { menu = false; edit() })
                         if (starLabel != null) {
                             DropdownMenuItem(text = { Text("题库 $starLabel") }, enabled = toggleStar != null,
                                 onClick = { menu = false; toggleStar?.invoke() })

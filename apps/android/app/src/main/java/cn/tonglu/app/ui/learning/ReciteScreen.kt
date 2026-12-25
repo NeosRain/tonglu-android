@@ -13,18 +13,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.ai.*
 import cn.tonglu.app.data.coursebank.*
 import cn.tonglu.app.ui.AppColors
+import cn.tonglu.app.ui.launchOrigin
+import cn.tonglu.app.ui.rememberLaunchSource
 import cn.tonglu.app.ui.ai.AiAccountSettingsDialog
 import cn.tonglu.app.ui.glass.AppSurface
 import cn.tonglu.app.ui.glass.AppSurfaceCapsule
+import cn.tonglu.app.ui.glass.AppSurfaceCorner
 import cn.tonglu.app.ui.glass.AppSurfaceShape
 import cn.tonglu.app.ui.glass.appSurface
+import cn.tonglu.app.ui.glass.rememberBarAutoHide
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -70,9 +83,9 @@ internal fun ReciteScreen(store: CourseBankStore, saved: SavedBank, changed: () 
         previous = if (testing) HashSet(Recite.missed(ratings)) else hashSetOf()
         onlyMissed = false
         opened = hashMapOf()
-        groups.keys.forEach { lists.removeState(it.name) }
+        groups.keys.forEach { lists.removeState("${it.name}$testing") }
     }
-    fun rate(item: ReciteItem, rating: SelfRating) {
+    fun rate(item: ReciteItem, rating: SelfRating, then: suspend () -> Unit = {}) {
         if (busy) return
         busy = true
         scope.launch {
@@ -82,9 +95,13 @@ internal fun ReciteScreen(store: CourseBankStore, saved: SavedBank, changed: () 
                         rating == SelfRating.KNOWN, "$id:${item.id}", mode = "flashcard")
                 }
                 ratings = ratings + (item.id to rating)
-                opened = HashMap(opened).apply { remove(item.id) }
                 error = null
                 changed()
+                // 专属页先翻到下一题再收起答案，免得答案在眼前闪没。
+                then()
+                opened = HashMap(opened).apply { remove(item.id) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 error = "作答保存失败 · ${e.courseMessage()}"
             } finally {
@@ -104,50 +121,69 @@ internal fun ReciteScreen(store: CourseBankStore, saved: SavedBank, changed: () 
             return@CourseBankPage
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-            Row(Modifier.fillMaxWidth().appSurface(AppSurfaceCapsule).padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                groups.forEach { (type, rows) ->
-                    val active = kind == type
-                    Text("${type.title} ${rows.size}", Modifier.weight(1f)
-                        .then(if (active) Modifier.background(AppColors.Accent, AppSurfaceCapsule) else Modifier)
-                        .clickable { selected = type }.padding(vertical = 12.dp),
-                        textAlign = TextAlign.Center, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                        color = if (active) AppColors.OnAccent else AppColors.TextPrimary)
-                }
-            }
             val rows = groups.getValue(kind)
-            lists.SaveableStateProvider(kind.name) {
+            lists.SaveableStateProvider("${kind.name}$testing") {
                 var chapter by rememberSaveable { mutableStateOf<String?>(null) }
                 val chapters = remember(rows) { rows.map { it.chapter }.distinct() }
                 val filtered = remember(rows, chapter) { rows.filter { chapter == null || it.chapter == chapter } }
-                val list = rememberLazyListState()
-                if (chapters.size > 1) ChapterPicker(chapters, chapter) {
-                    chapter = it
-                    scope.launch { list.scrollToItem(0) }
-                }
-                if (testing) ReciteStats(filtered, ratings, onlyMissed) {
-                    onlyMissed = !onlyMissed
-                    scope.launch { list.scrollToItem(0) }
-                }
                 val sections = remember(filtered, previous, ratings, onlyMissed) {
                     Recite.sections(filtered, previous, ratings, onlyMissed)
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list,
-                    contentPadding = PaddingValues(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (sections.isEmpty()) item { Text("这里的题都背会了", color = AppColors.TextSecondary) }
-                    sections.forEach { section ->
-                        item {
-                            Text("${section.title} · ${section.items.size}", color = AppColors.AccentInk,
-                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        items(section.items, key = { it.id }) { item ->
-                            val shown = if (testing) opened[item.id] ?: 0 else item.points.size
-                            ReciteCard(item, kind, testing, shown, ratings[item.id], busy, reveal = { count ->
-                                opened = HashMap(opened).apply { put(item.id, count) }
-                            }, rate = { rate(item, it) })
+                val list = rememberLazyListState()
+                val bar = rememberBarAutoHide()
+                fun toTop() {
+                    bar.show()
+                    scope.launch { list.scrollToItem(0) }
+                }
+                // 打开专属页那一刻的题目顺序；评完分列表会变，翻页顺序不能跟着变。
+                var pages by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+                var focused by rememberSaveable { mutableStateOf<String?>(null) }
+                // 当前这道题的卡片，翻页后换成新题的卡片，返回时就缩回它那里。
+                val origin = rememberLaunchSource("recite", AppSurfaceCorner, AppColors.SurfaceOpaque)
+                CollapsingHeader({ bar.hiddenFraction }, Modifier.weight(1f).nestedScroll(bar.connection), header = {
+                    KindTabs(groups, kind) { selected = it }
+                    if (chapters.size > 1) ChapterPicker(chapters, chapter) { chapter = it; toTop() }
+                    if (testing) ReciteStats(filtered, ratings, onlyMissed) { onlyMissed = !onlyMissed; toTop() }
+                }) { top ->
+                    LazyColumn(Modifier.fillMaxSize().testTag("recite-list"), state = list,
+                        contentPadding = PaddingValues(top = top + 8.dp, bottom = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (sections.isEmpty()) item { Text("这里的题都背会了", color = AppColors.TextSecondary) }
+                        sections.forEach { section ->
+                            item {
+                                Text("${section.title} · ${section.items.size}", color = AppColors.AccentInk,
+                                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                            items(section.items, key = { it.id }) { item ->
+                                val shown = if (testing) opened[item.id] ?: 0 else item.points.size
+                                val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
+                                val card = Modifier.onGloballyPositioned { place[0] = it }
+                                    .then(if (focused == item.id) Modifier.launchOrigin(origin) else Modifier)
+                                ReciteCard(item, kind, testing, shown, ratings[item.id], busy, card, open = {
+                                    origin.coordinates = place[0]
+                                    origin.launch {
+                                        pages = ArrayList(sections.flatMap { s -> s.items.map(ReciteItem::id) })
+                                        focused = item.id
+                                    }
+                                }, reveal = { count ->
+                                    opened = HashMap(opened).apply { put(item.id, count) }
+                                }, rate = { rate(item, it) })
+                            }
                         }
                     }
                 }
+                val focusItems = remember(rows, pages) {
+                    val byId = rows.associateBy { it.id }
+                    pages.mapNotNull(byId::get)
+                }
+                if (focusItems.isNotEmpty()) ReciteFocus(focusItems, focused, kind, testing, opened, ratings, busy, error,
+                    turned = { id ->
+                        focused = id
+                        val index = sections.listIndexOf(id)
+                        if (index >= 0 && list.layoutInfo.visibleItemsInfo.none { it.key == id }) list.scrollToItem(index)
+                    },
+                    reveal = { item, count -> opened = HashMap(opened).apply { put(item.id, count) } },
+                    rate = ::rate, close = { pages = arrayListOf(); focused = null })
             }
             if (!testing) Button(onClick = ::toggle, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) {
@@ -171,7 +207,7 @@ private fun ChapterPicker(chapters: List<String>, selected: String?, select: (St
     }
 }
 
-private fun SelfRating.ink() = when (this) {
+internal fun SelfRating.ink() = when (this) {
     SelfRating.KNOWN -> AppColors.AccentInk
     SelfRating.FUZZY -> AppColors.Warning
     SelfRating.UNKNOWN -> AppColors.Danger
@@ -191,18 +227,57 @@ private fun ReciteStats(rows: List<ReciteItem>, ratings: Map<String, SelfRating>
     }
 }
 
+/** 题型栏跟着列表往上收、往下拉就回来；列表铺满整块，收起时内容不会跳。 */
+@Composable
+private fun CollapsingHeader(
+    hidden: () -> Float, modifier: Modifier, header: @Composable ColumnScope.() -> Unit, content: @Composable (Dp) -> Unit,
+) {
+    SubcomposeLayout(modifier.fillMaxWidth().clipToBounds()) { constraints ->
+        val bar = subcompose("bar") {
+            Column(Modifier.fillMaxWidth().background(AppColors.CanvasOpaque), content = header)
+        }.single().measure(constraints.copy(minHeight = 0))
+        val body = subcompose("body") { content(bar.height.toDp()) }.map { it.measure(constraints) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            body.forEach { it.place(0, 0) }
+            bar.placeWithLayer(0, 0) { translationY = -bar.height * hidden() }
+        }
+    }
+}
+
+@Composable
+private fun KindTabs(groups: Map<ReciteKind, List<ReciteItem>>, kind: ReciteKind, select: (ReciteKind) -> Unit) {
+    Row(Modifier.fillMaxWidth().appSurface(AppSurfaceCapsule).padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        groups.forEach { (type, rows) ->
+            val active = kind == type
+            Text("${type.title} ${rows.size}", Modifier.weight(1f)
+                .then(if (active) Modifier.background(AppColors.Accent, AppSurfaceCapsule) else Modifier)
+                .clickable { select(type) }.padding(vertical = 12.dp),
+                textAlign = TextAlign.Center, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                color = if (active) AppColors.OnAccent else AppColors.TextPrimary)
+        }
+    }
+}
+
+/** 列表里每个分组前有一行标题，算位置时要一起数。 */
+private fun List<ReciteSection>.listIndexOf(id: String): Int {
+    var index = 0
+    for (section in this) {
+        val at = section.items.indexOfFirst { it.id == id }
+        if (at >= 0) return index + 1 + at
+        index += 1 + section.items.size
+    }
+    return -1
+}
+
 @Composable
 private fun ReciteCard(
     item: ReciteItem, kind: ReciteKind, testing: Boolean, shown: Int, rating: SelfRating?, busy: Boolean,
-    reveal: (Int) -> Unit, rate: (SelfRating) -> Unit,
+    modifier: Modifier, open: () -> Unit, reveal: (Int) -> Unit, rate: (SelfRating) -> Unit,
 ) {
-    val total = item.points.size
-    val hidden = testing && shown == 0 && total > 0
+    val hidden = testing && shown == 0 && item.points.isNotEmpty()
     val border = if (testing && shown > 0) Modifier.border(1.dp, AppColors.Accent, AppSurfaceShape) else Modifier
-    AppSurface(Modifier.fillMaxWidth().then(border),
-        onClick = if (hidden) {
-            { reveal(if (kind == ReciteKind.Term) total else 1) }
-        } else null) {
+    AppSurface(modifier.fillMaxWidth().then(border), onClick = open) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 QuizPrompt(item.prompt, Modifier.weight(1f),
@@ -210,24 +285,33 @@ private fun ReciteCard(
                 if (item.extracted) Text("AI 整理", Modifier.padding(start = 6.dp), color = AppColors.TextSecondary, fontSize = 12.sp)
                 if (hidden && rating != null) Text(rating.label, Modifier.padding(start = 8.dp), color = rating.ink())
             }
-            when {
-                total == 0 -> Text("题库里没有答案", color = AppColors.TextSecondary)
-                hidden -> if (rating == null) Text("先想一想，点开对照", Modifier.fillMaxWidth()
-                    .border(1.dp, AppColors.Divider, AppSurfaceShape).padding(8.dp),
-                    textAlign = TextAlign.Center, fontSize = 13.sp, color = AppColors.AccentInk)
-                else -> {
-                    item.points.take(shown).forEach {
-                        QuizAnswer(it, style = LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 23.sp))
-                    }
-                    if (shown < total) {
-                        Text("已显示 $shown / $total 点", color = AppColors.TextSecondary, fontSize = 13.sp)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { reveal(total) }, modifier = Modifier.weight(1f)) { Text("全部显示") }
-                            Button(onClick = { reveal(shown + 1) }, modifier = Modifier.weight(1f)) { Text("提示下一点") }
-                        }
-                    } else if (testing) RatingButtons(!busy, rate = rate)
+            ReciteAnswer(item, kind, testing, shown, busy, LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                8.dp, reveal, rate)
+        }
+    }
+}
+
+@Composable
+internal fun ReciteAnswer(
+    item: ReciteItem, kind: ReciteKind, testing: Boolean, shown: Int, busy: Boolean, style: TextStyle, hintPadding: Dp,
+    reveal: (Int) -> Unit, rate: (SelfRating) -> Unit,
+) {
+    val total = item.points.size
+    when {
+        total == 0 -> Text("题库里没有答案", color = AppColors.TextSecondary)
+        testing && shown == 0 -> Text("先想一想，点开对照", Modifier.fillMaxWidth()
+            .clip(AppSurfaceShape).clickable { reveal(if (kind == ReciteKind.Term) total else 1) }
+            .border(1.dp, AppColors.Divider, AppSurfaceShape).padding(hintPadding),
+            textAlign = TextAlign.Center, fontSize = 13.sp, color = AppColors.AccentInk)
+        else -> {
+            item.points.take(shown).forEach { QuizAnswer(it, style = style) }
+            if (shown < total) {
+                Text("已显示 $shown / $total 点", color = AppColors.TextSecondary, fontSize = 13.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { reveal(total) }, modifier = Modifier.weight(1f)) { Text("全部显示") }
+                    Button(onClick = { reveal(shown + 1) }, modifier = Modifier.weight(1f)) { Text("提示下一点") }
                 }
-            }
+            } else if (testing) RatingButtons(!busy, rate = rate)
         }
     }
 }

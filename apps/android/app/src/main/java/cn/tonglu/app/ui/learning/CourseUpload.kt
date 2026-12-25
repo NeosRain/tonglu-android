@@ -40,12 +40,12 @@ import kotlinx.coroutines.withContext
 internal fun CourseUpload(store: CourseBankStore, course: String, editing: SavedBank?,
                           close: () -> Unit, onPracticeChanged: () -> Unit = {}, published: (String) -> Unit) {
     if (editing == null) CourseImport(store, close, onPracticeChanged, published)
-    else CourseDraftPage(store, course, editing, close, published)
+    else CourseDraftPage(store, course, editing, close, published = published)
 }
 
 @Composable
 internal fun CourseDraftPage(store: CourseBankStore, course: String, editing: SavedBank?,
-                            close: () -> Unit, published: (String) -> Unit) {
+                            close: () -> Unit, focus: String? = null, published: (String) -> Unit) {
     val key = store.draftKey(course, editing?.info?.id)
     val scope = rememberCoroutineScope()
     var draft by remember(key) {
@@ -80,7 +80,7 @@ internal fun CourseDraftPage(store: CourseBankStore, course: String, editing: Sa
     }) {
         if (publishing) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { Text(it, color = AppColors.Danger, modifier = Modifier.padding(16.dp)) }
-        if (!publishing) DraftEditor(active, { draft = it }, ::saveAndClose) {
+        if (!publishing) DraftEditor(active, { draft = it }, ::saveAndClose, focus) {
             publishing = true
             error = null
             scope.launch {
@@ -282,23 +282,40 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, onPracticeC
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> Unit, save: () -> Unit, publish: () -> Unit) {
+private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> Unit, save: () -> Unit,
+                                    focus: String?, publish: () -> Unit) {
     val bank = draft.bank
     val form = draft.form
     val ids = remember(bank.materials) { bank.materials.map { it.id }.toSet() }
     val rows = remember(bank) { bank.questions.map { DraftQuestion.of(it, ids) } }
     val blockers = remember(draft) { CourseBankPublish.blockers(rows, form, bank.materials, bank.concepts, draft.doubts) }
-    var review by remember { mutableStateOf(ReviewFilter.of(rows, draft.doubts)) }
+    // 从刷题页「改这道题」进来时直接看全部，停在那一题上。
+    val target = remember { focus?.let { id -> rows.indexOfFirst { it.question.id == id } }?.takeIf { it >= 0 } }
+    var review by remember {
+        mutableStateOf(ReviewFilter.of(rows, draft.doubts).let { if (target == null) it else it.copy(pendingOnly = false) })
+    }
+    var undo by remember { mutableStateOf<SourceSwap?>(null) }
     var rename by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     val pending = review.pending.size
     val invalid = rows.count { it.pending }
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(if (target == null) 0 else target + 1)
+    val swaps = remember(draft) { SourceSwap.available(draft) }
     val visible = remember(rows, review) { review.indices(rows) }
     fun formChange(value: PublishForm) = update(draft.copy(form = value))
     fun confirm(id: String) {
         review = review.confirm(id)
         if (id in draft.doubts) update(draft.copy(doubts = draft.doubts - id))
+    }
+    /** 换成原文就算确认；答案还缺别的内容时仍留在待确认里。 */
+    fun useSource(ids: Set<String>) {
+        val swap = SourceSwap.of(draft, ids)
+        val next = swap.apply(draft)
+        val broken = next.bank.questions.filter { it.id in ids }.map { DraftQuestion.of(it, bank.materials.map { m -> m.id }.toSet()) }
+            .filter { it.pending }.map { it.question.id }.toSet()
+        (ids - broken).forEach { review = review.confirm(it) }
+        undo = swap
+        update(next)
     }
     fun change(index: Int, value: CourseQuestion?) {
         val questions = bank.questions.toMutableList()
@@ -344,6 +361,16 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
             Text(message, Modifier.fillMaxWidth().padding(top = 10.dp)
                 .background(color.copy(alpha = .14f), RoundedCornerShape(16.dp)).padding(14.dp, 12.dp),
                 color = color, fontSize = 13.sp, lineHeight = 20.sp)
+            val done = undo
+            if (done != null) TextButton(onClick = {
+                undo = null
+                val next = done.revert(draft)
+                review = review.copy(pending = review.pending + done.before.keys, pendingOnly = true)
+                update(next)
+            }) { Text("已换成原文 ${done.before.size} 题 · 撤销", color = AppColors.AccentInk) }
+            else if (swaps.size > 1) FilledTonalButton(onClick = { useSource(swaps) }, Modifier.fillMaxWidth()) {
+                Text("${swaps.size} 题全部用原文")
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 QuizFilterPill("待确认 $pending", review.pendingOnly) { review = review.copy(pendingOnly = true) }
                 QuizFilterPill("全部 ${rows.size}", !review.pendingOnly) { review = review.copy(pendingOnly = false) }
@@ -365,6 +392,8 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
             val material = bank.materials.find { it.id == row.question.materialId }
             QuestionEditor(i, row, material, row.question.id in review.pending, draft.doubts[row.question.id],
                 confirm = { confirm(row.question.id) },
+                useSource = if (row.question.id in swaps) ({ useSource(setOf(row.question.id)) }) else null,
+                open = row.question.id == focus,
                 update = { change(i, it) }, delete = { change(i, null) },
                 editMaterial = { edited ->
                     val materials = bank.materials.map { if (it.id == edited.id) edited else it }
@@ -431,10 +460,11 @@ private fun Field(label: String, text: String, onChange: (String) -> Unit) {
 
 @Composable
 private fun QuestionEditor(index: Int, row: DraftQuestion, material: CourseMaterial?, pending: Boolean, doubt: Doubt?,
-                           confirm: () -> Unit, update: (CourseQuestion) -> Unit, delete: () -> Unit,
+                           confirm: () -> Unit, useSource: (() -> Unit)?, open: Boolean,
+                           update: (CourseQuestion) -> Unit, delete: () -> Unit,
                            editMaterial: (CourseMaterial) -> Unit) {
     val q = row.question
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(open) }
     var showMaterial by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     CourseBankCard {
@@ -520,7 +550,7 @@ private fun QuestionEditor(index: Int, row: DraftQuestion, material: CourseMater
                 Text(if (showMaterial) "对照原文 ▾" else "对照原文 ▸", color = AppColors.AccentInk)
             }
             if (showMaterial) {
-                doubt?.let { Text(it.excerpt, color = AppColors.TextSecondary) }
+                doubt?.let { Text(it.replacement ?: it.excerpt, color = AppColors.TextSecondary) }
                 if (material != null) {
                     if (expanded) Field("材料 ${material.id}", material.content) { editMaterial(material.copy(content = it)) }
                     else Text(material.content, color = AppColors.TextSecondary)
@@ -533,6 +563,8 @@ private fun QuestionEditor(index: Int, row: DraftQuestion, material: CourseMater
                 colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent, contentColor = AppColors.OnAccent)) {
                 Text(if (pending) "没问题" else "已确认")
             }
+            if (pending && useSource != null) FilledTonalButton(onClick = { expanded = false; useSource() },
+                modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp)) { Text("用原文") }
             FilledTonalButton(onClick = {
                 if (expanded && !row.pending) confirm()
                 expanded = !expanded
