@@ -408,9 +408,9 @@ private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: Answ
             if (!q.gradable()) Text("无答案 · 不判对错", color = AppColors.TextSecondary)
             if (material != null) CourseBankCard(Modifier.clickable { expanded = !expanded }) {
                 Text(if (expanded) "材料  ▴" else "展开材料  ▾", color = AppColors.AccentInk)
-                if (expanded) Text(material.content)
+                if (expanded) QuizPrompt(material.content)
             }
-            Text(q.prompt, style = MaterialTheme.typography.titleMedium)
+            QuizPrompt(q.prompt, style = MaterialTheme.typography.titleMedium)
             when (q.type) {
                 "single", "multi", "judge" -> {
                     val judge = q.type == "judge"
@@ -452,12 +452,7 @@ private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: Answ
                         readOnly = input.revealed, minLines = 4, label = { Text("写下你的答案（可选）") })
                     if (!input.revealed) Button(onClick = { update(input.copy(revealed = true)) }) { Text("展开参考答案") }
                     else {
-                        CourseBankCard {
-                            q.reference?.let { Text("参考答案\n$it") }
-                            if (q.points.isNotEmpty()) Text("参考得分点")
-                            q.points.forEach { Text("• $it") }
-                            q.explanation?.let { Text(it) }
-                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { AnswerReference(q) }
                         if (!done) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                             SelfRating.entries.forEach { rating ->
                                 FilledTonalButton(onClick = { submit(CourseResponse.SelfRated(rating)) }) { Text(rating.label) }
@@ -471,7 +466,7 @@ private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: Answ
                 else {
                     Text(if (attempt.correct) "回答正确" else "回答错误", color = if (attempt.correct) success else AppColors.Danger)
                     Text("正确答案  ${q.answerText()}", fontWeight = FontWeight.Bold)
-                    q.explanation?.let { Text(it) }
+                    q.explanation?.let { QuizAnswer(it) }
                 }
                 if (!attempt.correct) Text("已自动加入错题", color = AppColors.TextSecondary, fontSize = 13.sp)
                 else if (!input.revealed) {

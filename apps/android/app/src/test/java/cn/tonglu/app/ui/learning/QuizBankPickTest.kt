@@ -1,6 +1,14 @@
 package cn.tonglu.app.ui.learning
 
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.core.app.ApplicationProvider
+import cn.tonglu.app.data.coursebank.BankUpdate
+import cn.tonglu.app.data.coursebank.CourseBankStore
+import cn.tonglu.app.data.coursebank.bankUpdates
 import androidx.compose.ui.test.*
 import cn.tonglu.app.data.coursebank.CourseBank
 import cn.tonglu.app.data.coursebank.CourseBankInfo
@@ -96,5 +104,53 @@ class QuizBankPickTest {
         startQuizMode(listOf(one, saved("b", "区域分析与规划", "模拟卷")), { picked++ }) { started = it.info.id }
         assertEquals(1, picked)
         assertNull(started)
+    }
+
+    @Test fun 旧版点更新不进入练习() {
+        // 场景：点更新仅更新该份，点旧版课程名仍进入练习（issue #170）
+        val old = saved("a", "城市地理学", "期末")
+        val update = BankUpdate(old, old.info.copy(version = 2, count = 24))
+        var action = ""
+        compose.setContent {
+            BankRow(old.info, null, true, false, update, { action = "更新" }) { action = "练习" }
+        }
+        compose.onNodeWithText("1 题 · 新增 23 题").assertIsDisplayed()
+        compose.onNodeWithText("更新").performTouchInput { click() }
+        compose.runOnIdle { assertEquals("更新", action) }
+        compose.onNodeWithText("城市地理学 · 期末").performTouchInput { click() }
+        compose.runOnIdle { assertEquals("练习", action) }
+    }
+
+    @Test fun 先继续刷只对当前新版生效() {
+        // 场景：先继续刷后再次进入直接刷旧版，下一版可选更新后再刷（issue #170）
+        val old = saved("a", "城市地理学", "期末")
+        val store = CourseBankStore(
+            ApplicationProvider.getApplicationContext(), "quiz")
+        val version = mutableIntStateOf(2)
+        val result = mutableStateOf("")
+        compose.setContent {
+            val remote = old.info.copy(version = version.intValue, count = 24)
+            val updates = bankUpdates(listOf(old), listOf(remote)).associateBy { it.remote.id }
+            val start = rememberBankStart(store, updates) { it.start(old.copy(info = it.update.remote)) }
+            Button(onClick = {
+                start(old) { result.value = "练习 v${it.info.version}" }
+            }) { Text("刷题") }
+        }
+        compose.onNodeWithText("刷题").performClick()
+        compose.onNodeWithText("城市地理学新增 23 题。更新后作答记录和收藏都保留。").assertIsDisplayed()
+        compose.onNodeWithText("先继续刷").performClick()
+        compose.runOnIdle {
+            assertEquals("练习 v1", result.value)
+            result.value = ""
+        }
+        compose.onNodeWithText("刷题").performClick()
+        compose.onNodeWithText("这份题库有新版").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals("练习 v1", result.value)
+            version.intValue = 3
+        }
+        compose.onNodeWithText("刷题").performClick()
+        compose.onNodeWithText("更新后再刷").performClick()
+        compose.runOnIdle { assertEquals("练习 v3", result.value) }
     }
 }

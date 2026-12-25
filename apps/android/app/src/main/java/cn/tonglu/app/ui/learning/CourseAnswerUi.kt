@@ -10,9 +10,15 @@ import cn.tonglu.app.ui.AppColors
 
 @Composable
 internal fun AnswerReference(q: CourseQuestion) {
-    q.answerText().takeIf { it.isNotBlank() }?.let { Text("参考答案  $it", color = AppColors.AccentInk) }
-    q.points.forEach { Text("• $it") }
-    q.explanation?.let { Text(it, color = AppColors.TextSecondary) }
+    val answer = q.answerText().trim()
+    if (q.type in setOf("single", "multi", "judge", "blank")) {
+        if (answer.isNotEmpty()) Text("参考答案  $answer", color = AppColors.AccentInk)
+    } else if (answer.isNotEmpty()) {
+        Text("参考答案", color = AppColors.AccentInk, style = MaterialTheme.typography.titleSmall)
+        QuizAnswer(answer)
+    }
+    QuizPoints(q.points, collapsed = answer.isNotEmpty())
+    q.explanation?.let { QuizAnswer(it, color = AppColors.TextSecondary) }
 }
 
 @Composable

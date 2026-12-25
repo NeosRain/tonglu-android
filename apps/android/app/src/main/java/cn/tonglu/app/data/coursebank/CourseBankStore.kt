@@ -85,10 +85,30 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
         saved
     }
 
+    fun markUpdatePrompt(info: CourseBankInfo): Boolean {
+        val key = "prompt:${info.id}"
+        if (preferences.getInt(key, -1) >= info.version) return false
+        preferences.edit().putInt(key, info.version).apply()
+        return true
+    }
+
     internal fun saveDownload(saved: SavedBank) {
         val info = saved.info
+        val edit = preferences.edit().putString("bank:${info.id}", courseKeyOf(info.courseName))
+        lastPractice?.takeIf { it.bankId == info.id }?.let {
+            edit.putString("lastPractice", gson.toJson(it.copy(total = info.count)))
+        }
+        // 只有保存过模拟考时才需要读旧文件，以旧版指纹定位试卷。
+        if (preferences.all.keys.any { it.startsWith("mock:${info.id}:") }) {
+            val old = readDownload(info.id)?.info
+            if (old != null && examKey(old) != examKey(info)) mockExam(old)?.let { paper ->
+                val ids = saved.bank.questions.mapTo(mutableSetOf()) { it.id }
+                if (paper.ids.all { it in ids }) edit.putString(examKey(info), gson.toJson(paper))
+                edit.remove(examKey(old))
+            }
+        }
         file(info.id).writeBytes(gson.toJson(saved).toByteArray())
-        if (!preferences.edit().putString("bank:${info.id}", courseKeyOf(info.courseName)).commit()) {
+        if (!edit.commit()) {
             throw java.io.IOException("题库索引保存失败")
         }
     }
@@ -157,17 +177,17 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
     }
 
     suspend fun downloads(course: String? = null): List<SavedBank> = withContext(Dispatchers.IO) {
-        downloadedIds(course).mapNotNull { id ->
-            try {
-                gson.fromJson(file(id).readFully().decodeToString(), SavedBank::class.java)
-            } catch (e: java.io.IOException) {
-                android.util.Log.w("CourseBank", "跳过无法读取的本机题库（${e.javaClass.simpleName}），可重新下载")
-                null
-            } catch (e: com.google.gson.JsonParseException) {
-                android.util.Log.w("CourseBank", "跳过格式损坏的本机题库（${e.javaClass.simpleName}），可重新下载")
-                null
-            }
-        }
+        downloadedIds(course).mapNotNull(::readDownload)
+    }
+
+    private fun readDownload(id: String): SavedBank? = try {
+        gson.fromJson(file(id).readFully().decodeToString(), SavedBank::class.java)
+    } catch (e: java.io.IOException) {
+        android.util.Log.w("CourseBank", "跳过无法读取的本机题库（${e.javaClass.simpleName}），可重新下载")
+        null
+    } catch (e: com.google.gson.JsonParseException) {
+        android.util.Log.w("CourseBank", "跳过格式损坏的本机题库（${e.javaClass.simpleName}），可重新下载")
+        null
     }
 
     private fun existingLocalId(course: String) = downloadedIds(course).firstOrNull { it.startsWith("local:") }

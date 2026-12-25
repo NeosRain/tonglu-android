@@ -148,18 +148,24 @@ private fun ReviewEntry(item: ReviewItem, tab: ReviewTab, removeFavorite: (Revie
             if (item.guessed) Text("蒙对加入", color = AppColors.Warning, fontSize = 12.sp)
             else if (item.wrongCount > 0) Text("错 ${item.wrongCount} 次", color = AppColors.Danger, fontSize = 12.sp)
         }
-        Text(q.prompt, fontSize = 15.sp, lineHeight = 22.sp, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
+        if (open) QuizPrompt(q.prompt, style = LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 22.sp))
+        else Text(q.prompt, fontSize = 15.sp, lineHeight = 22.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         // 收藏的题可能还没做过，点开才显示答案。
         if (open || tab != ReviewTab.Favorite) {
             if (last != null && !last.correct) q.chosenText(last.chosen)?.let {
                 Text(it, color = AppColors.Danger, fontSize = 13.sp,
                     textDecoration = if (it.startsWith("自评")) null else TextDecoration.LineThrough)
             }
-            if (right.isNotBlank()) Text("正确答案  $right", color = AppColors.AccentInk, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            if (open && q.reference != null && right == q.reference) {
+                Text("参考答案", color = AppColors.AccentInk, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                QuizAnswer(right, style = LocalTextStyle.current.copy(fontSize = 14.sp, lineHeight = 21.sp))
+            } else if (right.isNotBlank()) Text("正确答案  $right", color = AppColors.AccentInk, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 maxLines = if (open) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
         } else Text("点开看答案", color = AppColors.AccentInk, fontSize = 13.sp)
         if (open) {
-            q.explanation?.let { Text(it, color = AppColors.TextSecondary, fontSize = 13.sp) }
+            q.explanation?.let {
+                QuizAnswer(it, style = LocalTextStyle.current.copy(fontSize = 13.sp, lineHeight = 20.sp), color = AppColors.TextSecondary)
+            }
             if (tab == ReviewTab.Favorite) TextButton(onClick = { removeFavorite(item) }) { Text("取消收藏") }
         }
     }

@@ -104,7 +104,7 @@ internal fun QuizFloor(
     val upcoming = remember(events, today) { floorExams(events, today) }
     var refresh by remember { mutableIntStateOf(0) }
     var removing by remember(schoolId) { mutableStateOf<SavedBank?>(null) }
-    var downloads by remember(schoolId) { mutableStateOf(emptyList<SavedBank>()) }
+    var downloads by remember(owner, schoolId) { mutableStateOf(emptyList<SavedBank>()) }
     var history by remember { mutableStateOf(emptyList<QuestionAttempt>()) }
     var last by remember { mutableStateOf<LastPractice?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -118,20 +118,42 @@ internal fun QuizFloor(
     var course by remember { mutableStateOf<String?>(null) }
     var upload by remember { mutableStateOf(false) }
     val loading = remember { mutableStateMapOf<String, Boolean>() }
-    val recommended = remember(schoolId) { mutableStateMapOf<String, CourseBankInfo>() }
+    val available = remember(owner, schoolId) { mutableStateMapOf<String, CourseBankInfo>() }
+    val recommended = remember(owner, schoolId) { mutableStateMapOf<String, CourseBankInfo>() }
     val signedIn = owner != SessionStore.LOCAL_OWNER
     val readable = signedIn || schoolId != null
     var loaded by remember { mutableStateOf(!readable) }
 
     fun openImport() { upload = true }
-    fun begin(mode: StudyMode, bank: SavedBank) {
-        if (mode == StudyMode.Recite) reciting = bank.info.id
-        session = StudySession(mode, bank)
+    val updates by remember(owner, schoolId) {
+        derivedStateOf { bankUpdates(downloads, available.values.toList()).associateBy { it.remote.id } }
+    }
+    val queue = remember(store, schoolId) {
+        BankUpdateQueue(scope, { update ->
+            val saved = store.download(update.remote, schoolId)
+            downloads = downloads.map { if (it.info.id == saved.info.id) saved else it }
+            last = store.lastPractice
+            saved
+        }, { Toast.makeText(context, it, Toast.LENGTH_LONG).show() })
+    }
+    val startBank = rememberBankStart(store, updates) { prompt ->
+        queue.run(listOf(prompt.update), prompt.start)
+    }
+    fun begin(mode: StudyMode, bank: SavedBank, resume: Int? = null) {
+        if (queue.busy) {
+            Toast.makeText(context, "题库更新中，请稍后再试", Toast.LENGTH_SHORT).show()
+            return
+        }
         picking = null
+        startBank(bank) { saved ->
+            if (mode == StudyMode.Recite) reciting = saved.info.id
+            session = StudySession(mode, saved, resume?.coerceAtMost(saved.bank.questions.lastIndex))
+        }
     }
 
     LaunchedEffect(refresh, upcoming, owner, schoolId) {
         recommended.clear()
+        available.clear()
         if (!readable) return@LaunchedEffect
         history = withContext(Dispatchers.IO) { store.practice.attempts() }
         val local = store.downloads()
@@ -148,20 +170,20 @@ internal fun QuizFloor(
         courses.forEach { name ->
             launch {
                 val key = courseKeyOf(name)
-                val cached = local.filter { courseKeyOf(it.info.courseName) == key }
-                val visible = try {
+                try {
                     val remote = store.api.courseBanks(store.readBearer(schoolId), name, schoolId)
+                    remote.forEach { available[it.id] = it }
                     topCourseBank(remote)?.let { recommended[key] = it }
                     val ids = remote.mapTo(mutableSetOf()) { it.id }
-                    cached.filter { it.info.id in ids || it.info.id.startsWith("local:") }
+                    // 查询期间可能已更新，按可见性过滤当前列表，不写回查询前的旧版本。
+                    downloads = downloads.filter {
+                        courseKeyOf(it.info.courseName) != key || it.info.id in ids || it.info.id.startsWith("local:")
+                    }
                 } catch (e: IOException) {
                     Log.w("QuizFloor", "课程题库离线（${e.javaClass.simpleName}）")
-                    cached
                 } catch (e: Exception) {
                     Log.w("QuizFloor", "课程题库不可见：${e.courseMessage()}")
-                    cached
                 }
-                downloads = downloads.filterNot { courseKeyOf(it.info.courseName) == key } + visible
             }
         }
     }
@@ -240,6 +262,7 @@ internal fun QuizFloor(
                 openImport()
             }
             QuizFloorExitList(list, exitState, pulled, isClosing = { motion.isClosing }, exit = exit) {
+                if (updates.isNotEmpty()) item { BankUpdateBar(updates.values.toList(), queue) }
                 item { FloorStatsRow(if (pulled && (!entered || !loaded)) floorState.overview.stats else stats) { review = ReviewTab.Wrong } }
                 message?.let { item { Text(it, color = floorColors.textPrimary) } }
                 if (emptyAction != null) item {
@@ -259,7 +282,7 @@ internal fun QuizFloor(
                 if (progress != null) item {
                     val saved = banks.first()
                     val resume = {
-                        session = StudySession(StudyMode.Practice, saved, progress.startIndex.coerceAtMost(saved.bank.questions.lastIndex))
+                        begin(StudyMode.Practice, saved, progress.startIndex)
                     }
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(resumeGradient)
                         .clickable(onClick = resume).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -301,7 +324,7 @@ internal fun QuizFloor(
                     }
                 }
                 items(papers) { (bank, paper) ->
-                    FloorPanel(Modifier.clickable { session = StudySession(StudyMode.Exam, bank) }) {
+                    FloorPanel(Modifier.clickable { begin(StudyMode.Exam, bank) }) {
                         val ended = paper.submitted || paper.remaining(System.currentTimeMillis()) == 0L
                         FloorLabel(if (ended) "模拟考 · 已交卷" else "进行中 · 模拟考")
                         Text(bank.info.title, fontWeight = FontWeight.Bold)
@@ -316,7 +339,8 @@ internal fun QuizFloor(
                         }
                         if (upcoming.isEmpty()) {
                             banks.forEach { bank ->
-                                BankRow(bank.info, null, true, false) { session = StudySession(StudyMode.Practice, bank) }
+                                BankRow(bank.info, null, true, queue.busy, updates[bank.info.id],
+                                    { queue.run(listOf(it)) }) { begin(StudyMode.Practice, bank) }
                             }
                         }
                         upcoming.forEach { exam ->
@@ -324,8 +348,9 @@ internal fun QuizFloor(
                             val saved = banks.find { it.info.id == row?.id }
                             val whenText = (if (exam.days == 0) "今天" else "${exam.days} 天后") + " " + exam.time.orEmpty()
                             if (row == null) Text("${exam.course}    $whenText", fontSize = 14.sp)
-                            else BankRow(row, whenText, saved != null, loading[row.id] == true) {
-                                if (saved == null) download(row) else session = StudySession(StudyMode.Practice, saved)
+                            else BankRow(row, whenText, saved != null, loading[row.id] == true || (saved != null && queue.busy),
+                                updates[row.id], { queue.run(listOf(it)) }) {
+                                if (saved == null) download(row) else begin(StudyMode.Practice, saved)
                             }
                         }
                     }
@@ -345,7 +370,8 @@ internal fun QuizFloor(
             bookVersion++
         }) { set -> session = StudySession(StudyMode.Practice, set.saved, review = set) }
     }
-    if (browse) MyBanksPage(banks, { browse = false; refresh++ }, { course = it }, { removing = it }, ::openImport)
+    if (browse) MyBanksPage(banks, { browse = false; refresh++ }, { course = it }, { removing = it }, ::openImport,
+        updates, queue.busy, { queue.run(listOf(it)) }, { begin(StudyMode.Practice, it) })
     removing?.let { bank ->
         RemoveBankDialog(bank, { removing = null }) {
             removing = null
@@ -490,7 +516,7 @@ private fun FloorAction(title: String, click: () -> Unit) {
 }
 
 @Composable
-private fun FloorPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun FloorPanel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Surface(modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = floorColors.textPrimary.copy(alpha = .075f),
         contentColor = floorColors.textPrimary, border = BorderStroke(1.dp, floorColors.textPrimary.copy(alpha = .14f))) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
@@ -498,21 +524,23 @@ private fun FloorPanel(modifier: Modifier = Modifier, content: @Composable Colum
 }
 
 @Composable
-private fun FloorLabel(text: String, modifier: Modifier = Modifier) {
+internal fun FloorLabel(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier, color = floorColors.textSecondary, fontSize = 12.sp, lineHeight = 17.sp)
 }
 
 @Composable
-internal fun BankRow(row: CourseBankInfo, time: String?, local: Boolean, busy: Boolean, click: () -> Unit) {
+internal fun BankRow(row: CourseBankInfo, time: String?, local: Boolean, busy: Boolean,
+                     update: BankUpdate? = null, onUpdate: (BankUpdate) -> Unit = {}, click: () -> Unit) {
     val rowClick = if (local) Modifier.clickable(enabled = !busy, onClick = click) else Modifier
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).then(rowClick), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(bankLabel(row.courseName, time ?: row.title), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            FloorLabel("★ ${row.starCount} · ${row.authorName ?: "同学"} · ${row.count} 题")
+            if (update != null) FloorLabel("${update.local.info.count} 题 · ${update.detail}")
+            else FloorLabel("★ ${row.starCount} · ${row.authorName ?: "同学"} · ${row.count} 题")
         }
-        Button(onClick = click, enabled = !busy, contentPadding = PaddingValues(horizontal = 14.dp),
+        Button(onClick = { if (update != null) onUpdate(update) else click() }, enabled = !busy, contentPadding = PaddingValues(horizontal = 14.dp),
             colors = ButtonDefaults.buttonColors(containerColor = floorColors.accentInk, contentColor = floorColors.canvas)) {
-            Text(if (local) "已下载" else if (busy) "下载中" else "下载")
+            Text(if (update != null) "更新" else if (local) "已下载" else if (busy) "下载中" else "下载")
         }
     }
 }
@@ -533,7 +561,9 @@ internal fun PickBank(mode: StudyMode, banks: List<SavedBank>, dismiss: () -> Un
 
 @Composable
 internal fun MyBanksPage(banks: List<SavedBank>, close: () -> Unit, open: (String) -> Unit,
-                         remove: (SavedBank) -> Unit, importBanks: () -> Unit) {
+                         remove: (SavedBank) -> Unit, importBanks: () -> Unit,
+                         updates: Map<String, BankUpdate> = emptyMap(), busy: Boolean = false,
+                         update: (BankUpdate) -> Unit = {}, practice: (SavedBank) -> Unit = {}) {
     CourseBankPage("我的题库", close) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -541,9 +571,16 @@ internal fun MyBanksPage(banks: List<SavedBank>, close: () -> Unit, open: (Strin
                 Text("我下载和导入的", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 banks.forEach { bank ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${bank.info.title} · ${bank.info.count} 题  ›", Modifier.weight(1f)
-                            .clickable { open(bank.info.courseName) }.padding(vertical = 14.dp))
-                        TextButton(onClick = { remove(bank) }) { Text("删除", color = AppColors.Danger) }
+                        val next = updates[bank.info.id]
+                        if (next != null) {
+                            Column(Modifier.weight(1f).clickable(enabled = !busy) { practice(bank) }.padding(vertical = 10.dp)) {
+                                Text(bankLabel(bank.info.courseName, bank.info.title))
+                                Text("${bank.info.count} 题 · ${next.detail}", color = AppColors.TextSecondary)
+                            }
+                            Button(onClick = { update(next) }, enabled = !busy) { Text("更新") }
+                        } else Text("${bank.info.title} · ${bank.info.count} 题  ›", Modifier.weight(1f)
+                            .clickable(enabled = !busy) { open(bank.info.courseName) }.padding(vertical = 14.dp))
+                        TextButton(enabled = !busy, onClick = { remove(bank) }) { Text("删除", color = AppColors.Danger) }
                     }
                 }
             } else CourseBankCard {

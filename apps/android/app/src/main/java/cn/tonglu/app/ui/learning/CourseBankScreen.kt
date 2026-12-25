@@ -355,16 +355,35 @@ private fun ReadableCourseBank(owner: String, course: String, schoolId: String?,
         }
     }
 
-    fun download(row: CourseBankInfo, edit: Boolean = false) = runAction {
+    suspend fun fetch(row: CourseBankInfo): SavedBank {
         val saved = store.download(row, schoolId)
         local = local.filterNot { it.info.id == row.id } + saved
         remote = remote.map { if (it.id == row.id) it.copy(downloadCount = it.downloadCount + 1) else it }
+        return saved
+    }
+
+    fun download(row: CourseBankInfo, edit: Boolean = false) = runAction {
+        val saved = fetch(row)
         if (edit) { editing = saved; uploading = true }
     }
 
+    val updates = bankUpdates(local, remote).associateBy { it.remote.id }
+    val startBank = rememberBankStart(store, updates) { prompt ->
+        runAction {
+            val saved = try {
+                fetch(prompt.update.remote)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.widget.Toast.makeText(context, e.courseMessage(), android.widget.Toast.LENGTH_LONG).show()
+                prompt.update.local
+            }
+            prompt.start(saved)
+        }
+    }
     fun open(saved: SavedBank, showSummary: Boolean) {
         summary = showSummary
-        practice = saved
+        if (showSummary) practice = saved else startBank(saved) { practice = it }
     }
 
     CourseBankPage(course, close, actions = {
@@ -396,8 +415,8 @@ private fun ReadableCourseBank(owner: String, course: String, schoolId: String?,
                                 // 导入结果只在内存里；草稿还在就能从这里回去校对和发布（#101）。
                                 if (!importing && store.canReview(saved.info)) TextButton(onClick = { proofing = saved }, enabled = !busy) { Text("校对") }
                                 Spacer(Modifier.weight(1f))
-                                TextButton(onClick = { open(saved, true) }) { Text("总结") }
-                                Button(onClick = { open(saved, false) }) { Text("刷题") }
+                                TextButton(enabled = !busy, onClick = { open(saved, true) }) { Text("总结") }
+                                Button(enabled = !busy, onClick = { open(saved, false) }) { Text("刷题") }
                             }
                         }
                     }
@@ -414,7 +433,7 @@ private fun ReadableCourseBank(owner: String, course: String, schoolId: String?,
                                 Text("${row.authorName ?: "同学"} · ${row.count} 题 · v${row.version}" +
                                     if (row.status == "REVIEWING") " · 审核中" else "", color = AppColors.TextSecondary)
                             }
-                            val latest = saved?.info?.version == row.version
+                            val latest = row.id !in updates
                             Button(enabled = !busy, onClick = {
                                 if (saved != null && latest) open(saved, false) else download(row)
                             }) { Text(if (saved == null) "下载" else if (latest) "刷题" else "更新") }
@@ -473,7 +492,7 @@ private fun ReadableCourseBank(owner: String, course: String, schoolId: String?,
         }
     }
     practice?.let { saved ->
-        val current = remote.find { it.id == saved.info.id } ?: saved.info
+        val current = remote.find { it.id == saved.info.id && it.version == saved.info.version } ?: saved.info
         CoursePractice(store, saved.copy(info = current), summary, attempts, onPracticeChanged) {
             practice = null
             message = null

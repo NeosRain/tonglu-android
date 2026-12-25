@@ -205,7 +205,8 @@ private fun ReciteCard(
         } else null) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(item.prompt, Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                QuizPrompt(item.prompt, Modifier.weight(1f),
+                    LocalTextStyle.current.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp))
                 if (item.extracted) Text("AI 整理", Modifier.padding(start = 6.dp), color = AppColors.TextSecondary, fontSize = 12.sp)
                 if (hidden && rating != null) Text(rating.label, Modifier.padding(start = 8.dp), color = rating.ink())
             }
@@ -215,7 +216,9 @@ private fun ReciteCard(
                     .border(1.dp, AppColors.Divider, AppSurfaceShape).padding(8.dp),
                     textAlign = TextAlign.Center, fontSize = 13.sp, color = AppColors.AccentInk)
                 else -> {
-                    item.points.take(shown).forEach { Text(it, fontSize = 15.sp, lineHeight = 23.sp) }
+                    item.points.take(shown).forEach {
+                        QuizAnswer(it, style = LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 23.sp))
+                    }
                     if (shown < total) {
                         Text("已显示 $shown / $total 点", color = AppColors.TextSecondary, fontSize = 13.sp)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

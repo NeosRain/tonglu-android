@@ -81,8 +81,8 @@ internal fun MockExamScreen(store: CourseBankStore, saved: SavedBank, changed: (
                 items(written, key = { it.id }) { q ->
                     val answer = exam.answers[q.id]
                     CourseBankCard {
-                        visibleMaterial(bank, q)?.let { Text(it.content) }
-                        Text(q.prompt, fontWeight = FontWeight.Bold)
+                        visibleMaterial(bank, q)?.let { QuizPrompt(it.content) }
+                        QuizPrompt(q.prompt, style = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold))
                         Text("我的答案  ${answer?.text?.ifBlank { "未答" } ?: "未答"}")
                         AnswerReference(q)
                         RatingButtons(true, answer?.rating) { save(exam.rate(q.id, it)) }
@@ -125,7 +125,7 @@ private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuesti
         var expanded by remember(source.id) { mutableStateOf(true) }
         CourseBankCard(Modifier.clickable { expanded = !expanded }) {
             Text(if (expanded) "材料  ▴" else "展开材料  ▾", color = AppColors.AccentInk)
-            if (expanded) Text(source.content, Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState()))
+            if (expanded) QuizPrompt(source.content, Modifier.heightIn(max = 132.dp).verticalScroll(rememberScrollState()))
         }
     }
     LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list, contentPadding = PaddingValues(12.dp),
@@ -134,7 +134,7 @@ private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuesti
             val input = exam.answers[q.id] ?: ExamAnswer(blanks = List(q.blanks.size) { "" })
             CourseBankCard(Modifier.clickable { active = i }) {
                 Text("${i + 1} · ${courseTypes[q.type]}题", color = AppColors.TextSecondary)
-                Text(q.prompt, fontWeight = FontWeight.Medium)
+                QuizPrompt(q.prompt, style = LocalTextStyle.current.copy(fontWeight = FontWeight.Medium))
                 when (q.type) {
                     "single", "multi", "judge" -> {
                         q.choiceRows().forEach { (index, option) ->
@@ -223,7 +223,7 @@ private fun ExamReport(store: CourseBankStore, info: CourseBankInfo, questions: 
         item { Text("错题 · ${result.wrong.size}", fontWeight = FontWeight.Bold) }
         items(questions.filter { it.id in result.wrong }) { q ->
             CourseBankCard {
-                Text(q.prompt)
+                QuizPrompt(q.prompt)
                 q.options.forEachIndexed { i, option -> Text("${if (i < 26) 'A' + i else i + 1}   $option") }
                 AnswerReference(q)
             }

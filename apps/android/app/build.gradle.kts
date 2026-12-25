@@ -97,8 +97,8 @@ android {
         //              今日/整周小组件裁切与清晰度；网盘容量口径与分享链。
         // M0 内测候选：Android 收口首页/学习/我的，社区入口隐藏，数据与后端保留。
         // 每日预览进preview、每周正式进stable；0.16起预览序号1–98、正式槽99。
-        versionCode = 1050016
-        versionName = "1.5.0-beta.16"
+        versionCode = 1050017
+        versionName = "1.5.0-beta.17"
         if (updateQa) {
             applicationId = "cn.tonglu.app.updateqa"
             versionCode = providers.gradleProperty("updateQaCode").get().toInt().also { require(it in 1..2_100_000_000) }
@@ -209,7 +209,7 @@ android {
      * 结果 debug 包照样带着 armeabi-v7a（实测 95MB），“debug 只打 arm64”没生效。
      *
      * 默认只打真机的 arm64-v8a（本项目自用，验证机是小米 12S）。
-     * 要在模拟器（MuMu 是 x86_64）上验收离线语音时加 `-PabiAll=true`。
+     * 要在官方模拟器（x86_64）上验收离线语音时加 `-PabiAll=true`。
      */
     val allAbi = (project.findProperty("abiAll") as String?)?.toBoolean() ?: false
     val targetAbis = if (allAbi) {
