@@ -1,6 +1,7 @@
 package cn.tonglu.app.ui.timetable
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,23 +11,25 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.tonglu.app.data.CourseDto
+import cn.tonglu.app.data.theme.TimetableCellStyle
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.ContainerOrigin
+import cn.tonglu.app.ui.courseColor
 import cn.tonglu.app.ui.launchOrigin
 import cn.tonglu.app.ui.rememberLaunchSource
 
 internal val courseTileCorner = 14.dp
-internal val courseTileShape = RoundedCornerShape(courseTileCorner)
-private val glassCourseTileCorner = 8.dp
-private val glassCourseTileShape = RoundedCornerShape(glassCourseTileCorner)
 
 @Composable
 internal fun TimetableSegmentRow(
@@ -46,14 +49,32 @@ internal fun TimetableSegmentRow(
     }
 }
 
-internal fun Modifier.courseTile(color: Color, glass: Boolean = false): Modifier =
-    (if (glass) glassCourseTileShape else courseTileShape).let { shape ->
-        clip(shape).background(color)
+internal fun Modifier.courseTile(
+    original: Color,
+    fill: Color,
+    style: TimetableCellStyle,
+    corner: Dp,
+): Modifier {
+    val shape = RoundedCornerShape(corner)
+    val tile = clip(shape).background(fill)
+    return when (style) {
+        TimetableCellStyle.Lined -> tile.border(.75.dp, original.copy(alpha = .45f), shape)
+        TimetableCellStyle.Bar -> tile.drawBehind {
+            val barWidth = 3.dp.toPx()
+            val cap = barWidth / 2f
+            val x = 4.dp.toPx() + cap
+            val top = 4.dp.toPx() + cap
+            val bottom = size.height - 4.dp.toPx() - cap
+            drawLine(original, Offset(x, top), Offset(x, bottom), barWidth, StrokeCap.Round)
+        }
+        TimetableCellStyle.Solid,
+        TimetableCellStyle.Glass -> tile
             .background(Brush.verticalGradient(listOf(
-                Color.White.copy(alpha = .12f * color.alpha), Color.Transparent,
+                Color.White.copy(alpha = .12f * fill.alpha), Color.Transparent,
             )))
-            .border(.75.dp, Color.White.copy(alpha = .30f * color.alpha), shape)
+            .border(.75.dp, Color.White.copy(alpha = .30f * fill.alpha), shape)
     }
+}
 
 @Composable
 internal fun CourseOverlapBadge(count: Int, modifier: Modifier = Modifier) {
@@ -75,16 +96,19 @@ internal fun ReadOnlyCourseTile(
     interactive: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val glass = LocalTimetablePaint.current?.glassTiles == true
-    val fill = timetableCourseFill(course.name)
-    val origin = rememberLaunchSource(course.id, if (glass) glassCourseTileCorner else courseTileCorner, fill)
+    val paint = LocalTimetablePaint.current
+    val style = paint?.style ?: TimetableCellStyle.Lined
+    val corner = paint?.corner?.dp ?: courseTileCorner
+    val original = courseColor(course.name)
+    val fill = paint?.fill(original) ?: original
+    val origin = rememberLaunchSource(course.id, corner, fill)
     val interaction = if (interactive) Modifier.launchOrigin(origin).combinedClickable(
         role = Role.Button,
         onClickLabel = if (hiddenCount > 0) "查看全部 ${hiddenCount + 1} 门重叠课程" else "查看课程",
         onClick = { onTap(origin.capture()) },
         onLongClick = onLongPress,
     ) else Modifier
-    Box(modifier.courseTile(fill, glass).then(interaction)) {
+    Box(modifier.courseTile(original, fill, style, corner).then(interaction)) {
         content()
         if (hiddenCount > 0) CourseOverlapBadge(hiddenCount, Modifier.align(Alignment.TopEnd).padding(top = 3.dp, end = 3.dp))
     }

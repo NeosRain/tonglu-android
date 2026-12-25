@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "3de280d2c5d5d3ef06c2bf408f62dab732e6bda9",
+  "sourceCommit": "21e8805063fe104fab4110750eac22cd5f7b9f80",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -37,7 +37,7 @@
     {
       "path": "apps/android/app/build.gradle.kts",
       "bytes": 26758,
-      "sha256": "b673dd744ec35ce7ff41714640c01034efcc351b5d12c0b141bb2e7705b138ff"
+      "sha256": "4d860347e0fbc5068beea03f59f323d2a10f90efd685cba41d6fead1b1b23cde"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -151,8 +151,8 @@
     },
     {
       "path": "apps/android/app/src/debug/java/cn/tonglu/app/ui/TimetableAppearancePreviewActivity.kt",
-      "bytes": 14791,
-      "sha256": "a18ce951e28c78938979daf0daa9d21b644bb89ae7b388ea15d2bdfd1297bc94"
+      "bytes": 15074,
+      "sha256": "03902cb43de2ea91ca97c6094ad2d85627cf0fcc2cd5de67156a671e4f019861"
     },
     {
       "path": "apps/android/app/src/debug/java/cn/tonglu/app/ui/TimetableOverlapPreviewActivity.kt",
@@ -1406,8 +1406,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/theme/TimetableAppearance.kt",
-      "bytes": 2301,
-      "sha256": "ef3dfbbd445a4ae6eff792ed04db8b1996d28c5b402f773bd09769005541ccb1"
+      "bytes": 5204,
+      "sha256": "739e0855a13949385ef69fb6b74cfad8ef78f30a7dbe7c39044b4e887d391a46"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/timetable/CourseRecognition.kt",
@@ -3001,8 +3001,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/ScheduleViews.kt",
-      "bytes": 62590,
-      "sha256": "c2bf15ef81bb23bb2f902820e0e52f10c5a3ab00bc9b99a87b42ef1cca50f3c3"
+      "bytes": 62661,
+      "sha256": "e9e08e1e3674ab39c14dd5622e155417143252bd5984166d6de52975f6cf0d37"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/school/SchoolNavigation.kt",
@@ -3211,8 +3211,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/CourseCardContent.kt",
-      "bytes": 3431,
-      "sha256": "065474d6558dc144d26c7a909835337ed7b878748805b6be438db122a2dc0daa"
+      "bytes": 4997,
+      "sha256": "89600a9f8f70eb6c2e0a6c197cb0844ba2209410a16d284524b0395a8f6df833"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/CoursePopup.kt",
@@ -3226,8 +3226,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableAppearanceScreen.kt",
-      "bytes": 17589,
-      "sha256": "d97ad7e5344a17d1224792994600295939082cf06a60f55d665a294b6e3bdc43"
+      "bytes": 21389,
+      "sha256": "565391c1bd03f1894beeafd42c32c9dcc6bd7f492e25a02444297b476064748a"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableAppearanceState.kt",
@@ -3236,13 +3236,13 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableBackdrop.kt",
-      "bytes": 13731,
-      "sha256": "c82fd74fa3e2ffa6a9baa42950b6a4988d9d7996b5694a04709f966b5ba2926b"
+      "bytes": 15954,
+      "sha256": "d645ce8f55c07597dd8a24bb54f2c6abaed6ccb59dcd351e6ecc54757f052175"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableGlass.kt",
-      "bytes": 4040,
-      "sha256": "c0ebe82eee955a11b6660440b5d12db7cf4db5009ef94798453e91ac51513e49"
+      "bytes": 4169,
+      "sha256": "e0f8d1f874b0408412b610a8fc02ab65cfe6ba95b468ca45e31fbfa9f7226336"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableGlassComponents.kt",
@@ -3261,8 +3261,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableSegmentRow.kt",
-      "bytes": 3735,
-      "sha256": "6f98dda1bcc94d17d0651daf4b809336301fb85abdd2da07e522821a517d4731"
+      "bytes": 4517,
+      "sha256": "1ccd6f4fffccefdf27d17032a527986729d7d8e0d0e6b0cc2b9465388a513479"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/timetable/TimetableSegments.kt",
@@ -3271,8 +3271,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TimetableEditGrid.kt",
-      "bytes": 20369,
-      "sha256": "616ed8ab1975c87cb21240921a2e81f3c5873e4d63ccbc2f7801cfa1db77ad6a"
+      "bytes": 20846,
+      "sha256": "d5e56180f476e968d20b62c05f798d468e83de114399dde9278efa1e272fc784"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/TimetableMotion.kt",
@@ -4356,8 +4356,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/theme/TimetableAppearanceTest.kt",
-      "bytes": 1882,
-      "sha256": "5882491d7536052dc02427ea62b83a74a68d174f36b543f3fca9fefd5a2fdb8f"
+      "bytes": 7237,
+      "sha256": "0f7c99fd6d78efa1924de59da50ec501abeef59f7109acf31e02ec9a8e0bd4de"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/timetable/CourseRecognitionTest.kt",
@@ -5315,19 +5315,24 @@
       "sha256": "b50b1a8867770953e8cb6a2c258afadec310611be5c2d9e914950f1a8e88b32b"
     },
     {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/timetable/TimetableCellPaintTest.kt",
+      "bytes": 7512,
+      "sha256": "1f81471400680bd5e45b720d741a9dc96cb0dd5e84b1ee477138b138523bd99d"
+    },
+    {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/timetable/TimetableGlassTest.kt",
       "bytes": 5056,
       "sha256": "2cc32dcc0b4470e5873e5e6ed0caba8313fcdfe5d4120c3503fd12c501928fe3"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/timetable/TimetableInkTest.kt",
-      "bytes": 5307,
-      "sha256": "6f0b1aee6160100bb10ec8d7027e337fb2722c0947631eb724da07985557b0c2"
+      "bytes": 5303,
+      "sha256": "1ddfed069dc56fb2cdc9c9925f6e01c27ee12b934a71ece8354c44898e28df27"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/timetable/TimetablePaintTest.kt",
-      "bytes": 2571,
-      "sha256": "36fb08afee4ddf52a9e60b9f8dfd56b1b4bddacac098b17d263749a44a00e41a"
+      "bytes": 4110,
+      "sha256": "9a4e36b947ce09cec2656a57168356133cc4cf0bedfba4ff9e9924bc692aab97"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ui/timetable/TimetableSegmentsTest.kt",

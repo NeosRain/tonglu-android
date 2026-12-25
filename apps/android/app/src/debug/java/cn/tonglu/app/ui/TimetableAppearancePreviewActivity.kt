@@ -43,6 +43,7 @@ import cn.tonglu.app.data.theme.BackgroundImageSlot
 import cn.tonglu.app.data.theme.BackgroundImageStore
 import cn.tonglu.app.data.theme.TimetableAppearance
 import cn.tonglu.app.data.theme.TimetableBackground
+import cn.tonglu.app.data.theme.TimetableCellStyle
 import cn.tonglu.app.ui.glass.GlassTopBar
 import cn.tonglu.app.ui.glass.LocalGlassBaseBackdrop
 import cn.tonglu.app.ui.glass.LocalGlassNavigationEnabled
@@ -111,8 +112,11 @@ class TimetableAppearancePreviewActivity : ComponentActivity() {
                 }
                 ThemeWallpaper.load(previewContext)
                 appearance.update(
-                    TimetableAppearance(background = source, opacity = if (source == TimetableBackground.Theme) 100 else 60,
+                    TimetableAppearance(background = source,
+                        style = if (source == TimetableBackground.Theme) TimetableCellStyle.Lined else TimetableCellStyle.Glass,
+                        depth = if (source == TimetableBackground.Theme) 16 else 60,
                         blur = if (source == TimetableBackground.Photo) 6 else 0, grid = source != TimetableBackground.Theme,
+                        gridCustomized = source != TimetableBackground.Theme,
                         customArgb = if (verify) QA_TIMETABLE_SOLID else null, dim = if (verify) 0 else null),
                 )
                 if (photo != null) appearance.usePhoto(photo)

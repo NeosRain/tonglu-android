@@ -15,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -51,6 +52,7 @@ import cn.tonglu.app.data.CourseDto
 import cn.tonglu.app.data.ScheduleText
 import cn.tonglu.app.data.theme.TimetableAppearance
 import cn.tonglu.app.data.theme.TimetableBackground
+import cn.tonglu.app.data.theme.TimetableCellStyle
 import cn.tonglu.app.data.theme.TimetableTextColor
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AppTheme
@@ -59,6 +61,7 @@ import cn.tonglu.app.ui.OverlayDismissGuard
 import cn.tonglu.app.ui.TimetableGrid
 import cn.tonglu.app.ui.TimetableScoreLabel
 import cn.tonglu.app.ui.components.FilledPillSegments
+import cn.tonglu.app.ui.courseColor
 import cn.tonglu.app.ui.theme.ThemeAccent
 import cn.tonglu.app.ui.theme.ThemeWallpaperHost
 import kotlinx.coroutines.launch
@@ -113,6 +116,40 @@ internal fun TimetableAppearanceScreen(
                         .heightIn(max = previewMaxHeight),
                 )
                 AppearanceSettingsList(Modifier.weight(1f)) {
+                    SettingsGroup("格子") { SettingsBlock {
+                    TimetableStylePicker(settings, !resetting) { style ->
+                        if (style != settings.style) {
+                            notice = null
+                            appearance.update(settings.withStyle(style))
+                        }
+                    }
+                    AppearanceSlider("颜色深浅", settings.depth, settings.style.depthRange.first,
+                        settings.style.depthRange.last, "%", !resetting) {
+                        appearance.update(settings.copy(depth = it))
+                    }
+                    AppearanceSlider("格子高度", settings.cellHeight, 48, 88, " dp", !resetting) {
+                        appearance.update(settings.copy(cellHeight = it))
+                    }
+                    AppearanceSlider("圆角", settings.corner, 0, 16, " dp", !resetting) {
+                        appearance.update(settings.copy(corner = it))
+                    }
+                    AppearanceSlider("字号", settings.fontPercent, 85, 130, "%", !resetting) {
+                        appearance.update(settings.copy(fontPercent = it))
+                    }
+                    Text("文字颜色", style = MaterialTheme.typography.bodyLarge)
+                    FilledPillSegments(listOf("自动", "浅", "深"), settings.textColor.ordinal, !resetting) {
+                        appearance.update(settings.copy(textColor = TimetableTextColor.entries[it]))
+                    }
+                    }
+                    SettingsSwitchRow("显示地点", checked = settings.showLocation, enabled = !resetting) {
+                        appearance.update(settings.copy(showLocation = it))
+                    }
+                    SettingsSwitchRow("显示老师", checked = settings.showTeacher, enabled = !resetting) {
+                        appearance.update(settings.copy(showTeacher = it))
+                    }
+                    SettingsSwitchRow("显示网格线", checked = settings.grid, enabled = !resetting) {
+                        appearance.update(settings.copy(grid = it, gridCustomized = true))
+                    } }
                     SettingsGroup("背景") { SettingsBlock {
                     FilledPillSegments(listOf("跟随主题", "纯色", "图片"), settings.background.ordinal, !resetting) { index ->
                         notice = null
@@ -172,18 +209,6 @@ internal fun TimetableAppearanceScreen(
                         appearance.update(settings.copy(dim = it))
                     }
                     } }
-                    SettingsGroup("格子") { SettingsBlock {
-                    AppearanceSlider("格子不透明度", settings.opacity, 30, 100, "%", !resetting) {
-                        appearance.update(settings.copy(opacity = it))
-                    }
-                    Text("文字颜色", style = MaterialTheme.typography.bodyLarge)
-                    FilledPillSegments(listOf("自动", "浅", "深"), settings.textColor.ordinal, !resetting) {
-                        appearance.update(settings.copy(textColor = TimetableTextColor.entries[it]))
-                    }
-                    }
-                    SettingsSwitchRow("显示网格线", checked = settings.grid, enabled = !resetting) {
-                        appearance.update(settings.copy(grid = it))
-                    } }
                     SettingsGroup { SettingsActionRow(if (resetting) "正在恢复…" else "恢复默认", danger = true, enabled = !resetting) {
                         resetting = true
                         scope.launch {
@@ -202,6 +227,56 @@ internal fun TimetableAppearanceScreen(
             }
             cropUri?.let { uri ->
                 TimetablePhotoCrop(uri, cropAspect, appearance.images, onClose = { cropUri = null }, onSaved = appearance::usePhoto)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimetableStylePicker(
+    settings: TimetableAppearance,
+    enabled: Boolean,
+    onSelect: (TimetableCellStyle) -> Unit,
+) {
+    val original = courseColor("课程")
+    val hasPhoto = settings.background == TimetableBackground.Photo
+    val background = AppColors.SurfaceOpaque
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        TimetableCellStyle.entries.forEach { style ->
+            val selected = settings.style == style
+            val sample = settings.copy(
+                style = style,
+                depth = if (selected) settings.depth else style.defaultDepth(hasPhoto),
+            )
+            val paint = TimetablePaint(
+                sample, background,
+                courseGlass = if (style == TimetableCellStyle.Glass && hasPhoto) AppColors.CourseGlass else null,
+                dark = AppTheme.darkState,
+            )
+            val fill = paint.fill(original)
+            val ink = paint.ink(original, fill)
+            val shape = RoundedCornerShape(12.dp)
+            val outline = if (selected) AppColors.Accent else AppColors.Divider
+            Column(
+                Modifier.widthIn(min = 66.dp)
+                    .clip(shape)
+                    .border(if (selected) 2.dp else 1.dp, outline, shape)
+                    .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { onSelect(style) }
+                    .padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    Modifier.height(38.dp).widthIn(min = 48.dp)
+                        .courseTile(original, fill, style, minOf(settings.corner, 10).dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("课程", color = ink.color, style = MaterialTheme.typography.labelSmall)
+                }
+                Text(style.label, color = AppColors.TextPrimary, style = MaterialTheme.typography.bodySmall)
             }
         }
     }

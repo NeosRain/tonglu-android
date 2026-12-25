@@ -809,7 +809,8 @@ internal fun TimetableGrid(
     val maxPeriod = maxOf(PeriodTable.maxPeriod(), courses.maxOfOrNull { it.endPeriod } ?: 8).coerceIn(8, 30)
     val segmentsByDay = remember(courses) { courses.groupBy { it.weekday }.mapValues { (_, items) -> timetableSegments(items) } }
     var overlapping by remember(courses) { mutableStateOf<CourseOverlapSelection?>(null) }
-    val rowHeight = if (expanded) 76.dp else 56.dp
+    val paint = LocalTimetablePaint.current
+    val rowHeight = timetableRowHeight(paint?.cellHeight ?: 56, expanded).dp
     val slots = PeriodTable.slots()
     val breaks = timetableBreaks(slots).filter { it.afterPeriod < maxPeriod }
     val gridHeight = courseGridHeight(1, maxPeriod, rowHeight.value, breaks, 22f).dp

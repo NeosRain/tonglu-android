@@ -14,6 +14,9 @@ internal fun timetableBreaks(slots: List<PeriodSlot>): List<TimetableBreak> =
         } else null
     }
 
+internal fun timetableRowHeight(cellHeight: Int, expanded: Boolean): Int =
+    if (expanded) cellHeight + 20 else cellHeight
+
 internal fun periodTop(period: Int, rowHeight: Float, breaks: List<TimetableBreak>, breakHeight: Float): Float =
     (period - 1) * rowHeight + breaks.count { it.afterPeriod < period } * breakHeight
 

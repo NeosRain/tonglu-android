@@ -1,54 +1,77 @@
 package cn.tonglu.app.ui.timetable
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import cn.tonglu.app.data.theme.TimetableAppearance
+import cn.tonglu.app.data.theme.TimetableBackground
+import cn.tonglu.app.data.theme.TimetableCellStyle
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class TimetablePaintTest {
-    @Test fun `主题课表使用浅色整格`() {
-        // 场景：默认课表使用白色面板，课程色呈低饱和浅色（四大板块配色）
-        val paint = TimetablePaint(TimetableAppearance(), Color.White, legacy = true)
-        val fill = paint.fill(Color(0xFF295824))
-        assertEquals(Color(0xFFECF0EB), fill)
-        assertEquals(Color.Black, paint.ink(Color.White, fill).color)
-    }
-
-    @Test fun `深色课程叠在面板上`() {
-        // 场景：深色课表使用主题面板，课程以三成透明度整格着色（四大板块配色）
-        val paint = TimetablePaint(TimetableAppearance(), Color.Black, legacy = true,
-            headerSurface = Color(0xFF191919), dark = true)
-        val fill = paint.fill(Color(0xFF295824))
-        assertEquals(Color(0xFF1E2C1C), fill)
-        assertEquals(Color.White, paint.ink(Color.Black, fill).color)
-    }
-
-    @Test
-    fun `玻璃主题保留课程色`() {
-        // 场景：浅色玻璃下展示两门课，整格填充分别保留各自课程色（#034）
-        val paint = TimetablePaint(TimetableAppearance(), Color.White, courseGlass = Color(0x99FFFFFF))
-        assertEquals(Color(0xC093AB90), paint.fill(Color(0xFF295824)))
-        assertEquals(Color(0xC090A1C3), paint.fill(Color(0xFF244688)))
-    }
-
-    @Test
-    fun `不透明度作用于课程色`() {
-        // 场景：外观不透明度设为一半，合成后的填充只减半透明通道（#034）
-        val paint = TimetablePaint(TimetableAppearance(opacity = 50), Color.White, courseGlass = Color(0x99FFFFFF))
-        assertEquals(Color(0x6093AB90), paint.fill(Color(0xFF295824)))
-    }
-
-    @Test
-    fun `玻璃主题不画竖条`() {
-        // 场景：深色玻璃下，原竖条的课程色由整格填充呈现（#034）
-        val paint = TimetablePaint(TimetableAppearance(), Color.Black, courseGlass = Color(0x94121621), dark = true)
-        assertEquals(Color(0xCF224323), paint.fill(Color(0xFF295824)))
-    }
-
-    @Test
-    fun `全屏课表保持彩色实底无竖条`() {
-        // 场景：全屏课表没有玻璃底，移除竖条后仍保留课程原色（#034）
+    @Test fun `默认格线款式使用浅底色同色字`() {
+        // 场景：默认格线款式在浅色面板上以 16% 课程色合成浅底，并自动使用深色同色字（issue #174）
         val paint = TimetablePaint(TimetableAppearance(), Color.White)
-        assertEquals(Color(0xFF295824), paint.fill(Color(0xFF295824)))
+        val original = Color(0xFF295824)
+        val fill = paint.fill(original)
+        assertEquals(0xFFDDE4DC.toInt(), fill.toArgb())
+        assertEquals(original, paint.ink(original, fill).color)
+    }
+
+    @Test fun `格线和色条款式不受背景图颜色影响`() {
+        // 场景：选了彩色背景图后，格线和色条的浅底仍和没有背景图时一样，不能混成灰色分不清课程（issue #174）
+        for (style in listOf(TimetableCellStyle.Lined, TimetableCellStyle.Bar)) {
+            val paint = TimetablePaint(TimetableAppearance(style = style, depth = 16), Color(0xFF6B2060), headerSurface = Color.White)
+            assertEquals(0xFFDDE4DC.toInt(), paint.fill(Color(0xFF295824)).toArgb())
+        }
+    }
+
+    @Test fun `实色款式按深浅决定课程色不透明度`() {
+        // 场景：实色款式深浅为 50% 时保留课程色但只铺一半不透明度（issue #174）
+        val original = Color(0xFF295824)
+        val paint = TimetablePaint(TimetableAppearance(style = TimetableCellStyle.Solid, depth = 50), Color.White)
+        assertEquals(0x80295824.toInt(), paint.fill(original).toArgb())
+    }
+
+    @Test
+    fun `玻璃款式有背景图时按深浅叠在液态玻璃上`() {
+        // 场景：浅色玻璃下深浅 38% 时，两门课的整格填充保留同一套液态玻璃透感（issue #174）
+        val paint = TimetablePaint(
+            TimetableAppearance(style = TimetableCellStyle.Glass, background = TimetableBackground.Photo, depth = 38),
+            Color.White, courseGlass = Color(0x99FFFFFF),
+        )
+        assertEquals(0xC093AB90.toInt(), paint.fill(Color(0xFF295824)).toArgb())
+        assertEquals(0xC090A1C3.toInt(), paint.fill(Color(0xFF244688)).toArgb())
+    }
+
+    @Test
+    fun `玻璃款式无背景图时默认九个百分点`() {
+        // 场景：玻璃款式没有背景图时默认以 9% 课程色显示（issue #174）
+        val paint = TimetablePaint(TimetableAppearance(style = TimetableCellStyle.Glass), Color.White)
+        val fill = paint.fill(Color(0xFF295824))
+        assertEquals(.09f, fill.alpha, .001f)
+        assertEquals(9, paint.depth)
+    }
+
+    @Test
+    fun `深色主题下玻璃款式自动加深一档`() {
+        // 场景：深色主题下用默认深浅，有没有背景图都要和改版前差不多亮，不能淡得看不见（issue #174）
+        val plain = TimetablePaint(TimetableAppearance(style = TimetableCellStyle.Glass, depth = 9), Color.Black, dark = true)
+        assertEquals(.3175f, plain.fill(Color(0xFF295824)).alpha, .003f)
+        val paint = TimetablePaint(
+            TimetableAppearance(style = TimetableCellStyle.Glass, depth = 38),
+            Color.Black, courseGlass = Color(0x94121621), dark = true,
+        )
+        assertEquals(0xCD214223.toInt(), paint.fill(Color(0xFF295824)).toArgb())
+    }
+
+    @Test
+    fun `全屏课表同样使用玻璃款式深浅`() {
+        // 场景：全屏课表没有背景图，玻璃款式按 9% 透明课程色叠在画布上（issue #174）
+        val paint = TimetablePaint(TimetableAppearance(style = TimetableCellStyle.Glass, depth = 9), Color.White)
+        val fill = paint.fill(Color(0xFF295824))
+        assertEquals(.09f, fill.alpha, .001f)
+        assertEquals(0xFFECF0EB.toInt(), fill.compositeOver(Color.White).toArgb())
     }
 }

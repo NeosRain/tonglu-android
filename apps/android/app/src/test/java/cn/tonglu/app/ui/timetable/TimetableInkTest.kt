@@ -14,7 +14,7 @@ class TimetableInkTest {
     fun `课程色格子文字对比度`() {
         // 场景：深色玻璃课程格覆盖明暗照片，自动课程名文字对比度至少为 4.5（#034）
         val paint = TimetablePaint(
-            TimetableAppearance(background = TimetableBackground.Photo, opacity = 50),
+            TimetableAppearance(background = TimetableBackground.Photo, depth = 50),
             background = Color.Black, darkest = Color.Black, lightest = Color.White,
             courseGlass = Color(0x94121621), dark = true,
         )
@@ -36,7 +36,7 @@ class TimetableInkTest {
 
     @Test fun automaticPhotoInkKeepsContrastAtBothPixelExtremes() {
         val paint = TimetablePaint(
-            TimetableAppearance(background = TimetableBackground.Photo, opacity = 30),
+            TimetableAppearance(background = TimetableBackground.Photo, depth = 30),
             background = Color(0xFFBBBBBB), darkest = Color.Black, lightest = Color.White,
         )
         val fill = paint.fill(Color(0xFF295824))

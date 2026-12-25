@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import cn.tonglu.app.data.*
+import cn.tonglu.app.data.theme.TimetableCellStyle
 import kotlinx.coroutines.delay
 
 /** The normal expanded timetable is editable: middle moves, top/bottom grips change its duration. */
@@ -63,7 +64,11 @@ internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<Course
     var overlapping by remember(courses) { mutableStateOf<CourseOverlapSelection?>(null) }
     val slots = PeriodTable.slots()
     val breaks = timetableBreaks(slots).filter { it.afterPeriod < rows }
-    val rowHeight = 76.dp
+    val paint = LocalTimetablePaint.current
+    val style = paint?.style ?: TimetableCellStyle.Lined
+    val corner = paint?.corner?.dp ?: courseTileCorner
+    val tileShape = RoundedCornerShape(corner)
+    val rowHeight = timetableRowHeight(paint?.cellHeight ?: 56, expanded = true).dp
     var pointerStartY by remember { mutableFloatStateOf(0f) }
     val rowPx = with(density) { rowHeight.toPx() }
     val breakPx = with(density) { 22.dp.toPx() }
@@ -168,9 +173,10 @@ internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<Course
                             TimetableSegmentRow(segment, Modifier.offset(x = timeWidth + dayWidth * (day - 1),
                                 y = periodTop(segment.startPeriod, rowHeight.value, breaks, 22f).dp).width(dayWidth)
                                 .padding(horizontal = courseColumnInsetDp.dp)) { course, cell, hiddenCount ->
-                                val origin = rememberLaunchSource(course.id, courseTileCorner)
-                                val fill = timetableCourseFill(course.name)
-                                val gripInk = timetableInk(AppColors.OnAccent, fill).color
+                                val original = courseColor(course.name)
+                                val fill = paint?.fill(original) ?: original
+                                val origin = rememberLaunchSource(course.id, corner, fill)
+                                val gripInk = timetableInk(original, fill).color
                                 val showStart = segment.startPeriod == course.startPeriod
                                 val showEnd = segment.endPeriod == course.endPeriod
                                 var rootY by remember { mutableFloatStateOf(0f) }
@@ -182,7 +188,7 @@ internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<Course
                                 Box(cell.height(height).padding(vertical = 2.dp)
                                     .onGloballyPositioned { rootY = it.positionInRoot().y }
                                     .launchOrigin(origin).alpha(if (active?.id == course.id && proposed != course) .35f else 1f)
-                                    .courseTile(fill)
+                                    .courseTile(original, fill, style, corner)
                                     .semantics {
                                         contentDescription = "${course.name}，${ScheduleText.weekdayLabel(day)}，${segment.startPeriod}–${segment.endPeriod}节"
                                         if (!busy) onClick(if (hiddenCount > 0) "查看全部 ${hiddenCount + 1} 门重叠课程" else "查看课程") {
@@ -231,12 +237,13 @@ internal fun TimetableEditGrid(courses: List<CourseDto>, allCourses: List<Course
                         }
                     }
                     proposed?.takeIf { it != active }?.let { course ->
-                        val fill = timetableCourseFill(course.name)
-                        val gripInk = timetableInk(AppColors.OnAccent, fill).color
+                        val original = courseColor(course.name)
+                        val fill = paint?.fill(original) ?: original
+                        val gripInk = timetableInk(original, fill).color
                         Box(Modifier.offset(x = timeWidth + dayWidth * (course.weekday - 1),
                             y = periodTop(course.startPeriod, rowHeight.value, breaks, 22f).dp).width(dayWidth)
                             .height(courseGridHeight(course.startPeriod, course.endPeriod, rowHeight.value, breaks, 22f).dp)
-                            .padding(2.dp).zIndex(2f).shadow(8.dp, courseTileShape).courseTile(fill)) {
+                            .padding(2.dp).zIndex(2f).shadow(8.dp, tileShape).courseTile(original, fill, style, corner)) {
                             CourseCardContent(course)
                             CourseGrip(gripInk, Modifier.align(Alignment.TopCenter).padding(top = 3.dp))
                             CourseGrip(gripInk, Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp))

@@ -17,12 +17,14 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.tonglu.app.data.theme.TimetableAppearance
 import cn.tonglu.app.data.theme.TimetableBackground
+import cn.tonglu.app.data.theme.TimetableCellStyle
 import cn.tonglu.app.data.theme.TimetableTextColor
 import cn.tonglu.app.ui.AppColors
 import cn.tonglu.app.ui.AppTheme
@@ -75,20 +77,30 @@ internal class TimetablePaint(
     private val dark: Boolean = false,
     private val headerScrim: Boolean = true,
 ) {
+    val style: TimetableCellStyle get() = appearance.style
+    val depth: Int get() = appearance.depth
+    val corner: Int get() = appearance.corner
+    val cellHeight: Int get() = appearance.cellHeight
+    val fontPercent: Int get() = appearance.fontPercent
+    val showLocation: Boolean get() = appearance.showLocation
+    val showTeacher: Boolean get() = appearance.showTeacher
     val grid: Boolean get() = appearance.grid
-    val glassTiles: Boolean get() = courseGlass != null
-    val legacyTiles: Boolean get() = legacy && appearance.opacity == 100
+    val glassTiles: Boolean get() = style == TimetableCellStyle.Glass && courseGlass != null
     val legacyBackdrop: Boolean get() = legacy
     val headerTint: Color = headerSurface.copy(alpha = timetableHeaderScrimAlpha)
+
     fun fill(original: Color): Color {
-        val tile = when {
-            legacy && !themePhoto ->
-                original.copy(alpha = if (dark) .30f else .09f).compositeOver(headerSurface)
-            courseGlass != null ->
-                original.copy(alpha = if (dark) .55f else .38f).compositeOver(courseGlass)
-            else -> original
+        val alpha = depth / 100f
+        return when (style) {
+            TimetableCellStyle.Lined,
+            TimetableCellStyle.Bar -> original.copy(alpha = alpha).compositeOver(headerSurface.compositeOver(background))
+            TimetableCellStyle.Solid -> original.copy(alpha = alpha)
+            TimetableCellStyle.Glass -> {
+                // 深色背景会吃掉颜色，同一深浅值要多铺一些才和浅色主题差不多明显
+                val tint = original.copy(alpha = if (dark) alpha + (1f - alpha) * .25f else alpha)
+                if (courseGlass != null) tint.compositeOver(courseGlass) else tint
+            }
         }
-        return tile.copy(alpha = tile.alpha * appearance.opacity / 100f)
     }
 
     fun headingInk(original: Color): TimetableLabelInk =
@@ -133,13 +145,33 @@ internal class TimetablePaint(
     fun ink(original: Color, fill: Color = Color.Transparent): TimetableInk = when (appearance.textColor) {
         TimetableTextColor.Light -> TimetableInk(Color.White)
         TimetableTextColor.Dark -> TimetableInk(Color.Black)
-        TimetableTextColor.Auto -> if (legacy && fill.alpha == 0f) {
-            TimetableInk(original)
-        } else {
-            val color = timetableAutoInk(fill.compositeOver(background))
-            val worst = fill.compositeOver(if (color == Color.White) lightest else darkest)
-            TimetableInk(color, timetableInkBacking(color, worst))
+        TimetableTextColor.Auto -> when (style) {
+            TimetableCellStyle.Lined,
+            TimetableCellStyle.Bar -> TimetableInk(sameHueInk(original, fill.compositeOver(background)))
+            TimetableCellStyle.Solid -> {
+                val actual = fill.compositeOver(background)
+                val color = if (timetableContrast(Color.White, actual) >= 4.5f) Color.White else Color.Black
+                val worst = fill.compositeOver(if (color == Color.White) lightest else darkest)
+                TimetableInk(color, timetableInkBacking(color, worst))
+            }
+            TimetableCellStyle.Glass -> {
+                val actual = fill.compositeOver(background)
+                val color = timetableAutoInk(actual)
+                val worst = fill.compositeOver(if (color == Color.White) lightest else darkest)
+                TimetableInk(color, timetableInkBacking(color, worst))
+            }
         }
+    }
+
+    private fun sameHueInk(original: Color, backdrop: Color): Color {
+        if (timetableContrast(original, backdrop) >= 4.5f) return original
+        val preferred = if (dark) Color.White else Color.Black
+        val target = if (timetableContrast(preferred, backdrop) >= 4.5f) preferred else timetableAutoInk(backdrop)
+        for (step in 1..20) {
+            val candidate = lerp(original, target, step / 20f)
+            if (timetableContrast(candidate, backdrop) >= 4.5f) return candidate
+        }
+        return target
     }
 }
 
@@ -198,12 +230,18 @@ internal fun TimetableBackdrop(
         settings.customArgb?.let { Color(it) } ?: timetableShades()[settings.shade]
     } else null
     val localPhoto = photo?.takeIf { settings.background == TimetableBackground.Photo }
-    val paint = timetablePaint(settings, themeSurface, solid, localPhoto, mask, courseGlass, showHeaderScrim)
+    val glassStyle = settings.style == TimetableCellStyle.Glass
+    val themePhoto = solid == null && localPhoto == null && themeSurface.alpha < 1f &&
+        ThemeWallpaper.active && ThemeWallpaper.image != null
+    val effectiveGlass = if (glassStyle && (localPhoto != null || themePhoto)) {
+        courseGlass ?: AppColors.CourseGlass
+    } else null
+    val paint = timetablePaint(settings, themeSurface, solid, localPhoto, mask, effectiveGlass, showHeaderScrim)
     val header = rememberTimetableHeader()
     // 玻璃取样的是课表自己的背景图，不要求全局壁纸，只看用户开关和系统支持。
     val enabled = LocalLiquidTabsEnabled.current
-    val useGlass = remember(enabled, localPhoto != null) {
-        canUseNavigationGlass(enabled, Build.VERSION.SDK_INT, localPhoto != null) { isRuntimeShaderSupported() }
+    val useGlass = remember(enabled, glassStyle, localPhoto != null) {
+        glassStyle && canUseNavigationGlass(enabled, Build.VERSION.SDK_INT, localPhoto != null) { isRuntimeShaderSupported() }
     }
     val layer = if (useGlass) rememberLayerBackdrop() else null
     val glass = if (layer != null && localPhoto != null) {
