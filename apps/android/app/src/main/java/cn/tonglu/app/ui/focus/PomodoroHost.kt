@@ -10,24 +10,34 @@ import android.view.ViewGroup
 import android.view.inspector.WindowInspector
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.ComposeView
@@ -35,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -64,8 +75,8 @@ import kotlin.math.roundToInt
  * 🔴 Why this is not local to [PomodoroOverlay]: the app renders each full-screen page in its own
  * window (Compose `Dialog`). A new page therefore gets a fresh `ComposeView`/composition while the
  * old one is still visible behind it. If `expanded`/the measured height live in the composition,
- * the new page briefly draws a collapsed 42dp avatar (and `animateContentSize` starts from zero),
- * which is the "switch a page and it flashes" report. One shared state keeps every window identical.
+ * the new page briefly draws a collapsed 42dp avatar (and expansion restarts from zero), which is
+ * the "switch a page and it flashes" report. One shared state keeps every window identical.
  */
 object PomodoroUi {
     var requested by mutableStateOf(false)
@@ -74,7 +85,7 @@ object PomodoroUi {
 
     /** Floating control card expanded, shared across page-sized windows. */
     internal var expanded by mutableStateOf(false)
-    /** Last measured surface height (without the shadow room); avoids a first-frame 48dp estimate. */
+    /** Expanded content height measured at its final width; drives the card height without reflow. */
     internal var bubbleHeight by mutableFloatStateOf(0f)
     internal var dragging by mutableStateOf(false)
     /** Session whose card state is current; a new timer starts collapsed. */
@@ -286,6 +297,59 @@ internal fun timerText(ms:Long):String {
     return "%02d:%02d".format(seconds/60,seconds%60)
 }
 
+internal data class PomodoroBubbleSize(
+    val width: Float,
+    val height: Float,
+    val corner: Float,
+    val shadow: Float,
+)
+
+internal data class PomodoroBubbleFrame(
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val corner: Float,
+    val shadow: Float,
+    val contentAlpha: Float,
+)
+
+internal fun pomodoroBubbleFrame(
+    progress: Float,
+    screenWidth: Float,
+    screenHeight: Float,
+    collapsed: PomodoroBubbleSize,
+    expanded: PomodoroBubbleSize,
+    anchorRight: Boolean,
+    yFraction: Float,
+    edgeInset: Float,
+    topInset: Float,
+    bottomInset: Float,
+    dragX: Float = 0f,
+    dragY: Float = 0f,
+    collapsedInset: Float = edgeInset,
+): PomodoroBubbleFrame {
+    val t = progress.coerceIn(0f, 1f)
+    val width = collapsed.width + (expanded.width - collapsed.width) * t
+    val height = collapsed.height + (expanded.height - collapsed.height) * t
+    val corner = collapsed.corner + (expanded.corner - collapsed.corner) * t
+    val shadow = collapsed.shadow + (expanded.shadow - collapsed.shadow) * t
+    // 收起时有一小截藏进屏幕边，少挡内容；展开时完整露出。
+    val inset = collapsedInset + (edgeInset - collapsedInset) * t
+    val x = (if (anchorRight) screenWidth - inset - width else inset) + dragX
+    val maxY = (screenHeight - bottomInset - height).coerceAtLeast(topInset)
+    val y = (screenHeight * yFraction + dragY).coerceIn(topInset, maxY)
+    return PomodoroBubbleFrame(
+        x = x,
+        y = y,
+        width = width,
+        height = height,
+        corner = corner,
+        shadow = shadow,
+        contentAlpha = t,
+    )
+}
+
 @Composable
 private fun PomodoroOverlay(controller: PomodoroController, focused: Boolean) {
     val state by controller.state.collectAsState()
@@ -345,26 +409,76 @@ private fun PomodoroOverlay(controller: PomodoroController, focused: Boolean) {
         // can briefly have no focused window and must not blank the avatar.
         if(current!=null && current.phase!=PomodoroPhase.Stopped) {
             val wide=PomodoroUi.expanded
-            val w=if(wide) minOf(232.dp,maxWidth-16.dp) else 42.dp
-            // animateContentSize() includes clipToBounds(). The 3dp rounded shadow is drawn outside
-            // the Surface bounds and would be cut into a grey rectangle at the four corners (the
-            // "rounded corners look wrong, grey rectangle underneath" report). Give the shadow real
-            // room inside the animated box and shift the box back so the Surface itself stays put.
-            val shadowRoom=6.dp
-            val shadowPx=with(density){shadowRoom.toPx()}
-            val safeTop=WindowInsets.statusBars.getTop(density).toFloat()+with(density) { 12.dp.toPx() }
-            val measuredHeight=if(PomodoroUi.bubbleHeight>0f) PomodoroUi.bubbleHeight else with(density) { 46.dp.toPx() }
-            val safeBottom=heightPx-maxOf(WindowInsets.navigationBars.getBottom(density),WindowInsets.ime.getBottom(density))-measuredHeight-with(density) { 85.dp.toPx() }
-            val x=if(edgeRight) widthPx-with(density) { w.toPx() }+(if(wide) -with(density) { 8.dp.toPx() } else with(density) { 10.dp.toPx() }) else if(wide) with(density) { 8.dp.toPx() } else -with(density) { 10.dp.toPx() }
-            val y=(heightPx*yFraction+dragY).coerceIn(safeTop,safeBottom.coerceAtLeast(safeTop))
             val motion=if(options.reduceMotion) 0 else 240
-            val animatedX by animateFloatAsState(x+dragX,
-                animationSpec=if(PomodoroUi.dragging) snap() else tween(motion,easing=FastOutSlowInEasing),label="pomodoro-edge")
-            val animatedY by animateFloatAsState(y,
-                animationSpec=if(PomodoroUi.dragging) snap() else tween(motion,easing=FastOutSlowInEasing),label="pomodoro-height")
+            val progress by animateFloatAsState(
+                targetValue=if(wide) 1f else 0f,
+                animationSpec=if(options.reduceMotion) snap() else tween(motion,easing=FastOutSlowInEasing),
+                label="pomodoro-expand",
+            )
+            val edgeInset=with(density){8.dp.toPx()}
+            val collapsedInset=with(density){(-10).dp.toPx()}
+            val collapsedSize=PomodoroBubbleSize(
+                with(density){42.dp.toPx()},with(density){46.dp.toPx()},
+                with(density){18.dp.toPx()},with(density){3.dp.toPx()},
+            )
+            val expandedWidth=minOf(with(density){232.dp.toPx()},widthPx-with(density){16.dp.toPx()})
+            val expandedHeight=if(PomodoroUi.bubbleHeight>0f) PomodoroUi.bubbleHeight else with(density){180.dp.toPx()}
+            val expandedSize=PomodoroBubbleSize(
+                expandedWidth,expandedHeight,
+                with(density){20.dp.toPx()},with(density){6.dp.toPx()},
+            )
+            val safeTop=WindowInsets.statusBars.getTop(density).toFloat()+with(density){12.dp.toPx()}
+            val bottomInset=maxOf(WindowInsets.navigationBars.getBottom(density),WindowInsets.ime.getBottom(density))
+                .toFloat()+with(density){85.dp.toPx()}
+            val frameAt: (Boolean,Float,Float,Float) -> PomodoroBubbleFrame = { anchorRight,fraction,offsetX,offsetY ->
+                pomodoroBubbleFrame(
+                    progress=progress,screenWidth=widthPx,screenHeight=heightPx,
+                    collapsed=collapsedSize,expanded=expandedSize,anchorRight=anchorRight,
+                    yFraction=fraction,edgeInset=edgeInset,topInset=safeTop,bottomInset=bottomInset,
+                    dragX=offsetX,dragY=offsetY,collapsedInset=collapsedInset,
+                )
+            }
+            val latestFrameAt by rememberUpdatedState(frameAt)
+            val frame=frameAt(edgeRight,yFraction,dragX,dragY)
+            var pendingSnap by remember { mutableStateOf<Float?>(null) }
+            var snapTrigger by remember { mutableStateOf(0) }
+            var snapActive by remember { mutableStateOf(false) }
+            val snapAnim=remember { Animatable(0f) }
+            LaunchedEffect(snapTrigger) {
+                val start=pendingSnap ?: return@LaunchedEffect
+                snapAnim.snapTo(start)
+                snapActive=true
+                pendingSnap=null
+                snapAnim.animateTo(0f,tween(motion,easing=FastOutSlowInEasing))
+                snapActive=false
+            }
+            val snapCorrection=pendingSnap ?: if(snapActive) snapAnim.value else 0f
+            val displayX=frame.x+snapCorrection
+            val cardWidth=frame.width.roundToInt()
+            val cardHeight=frame.height.roundToInt()
+            val cardX=if(edgeRight) (displayX+frame.width-cardWidth).roundToInt() else displayX.roundToInt()
+            val cardShape=RoundedCornerShape(CornerSize(frame.corner))
+            val settledWide=wide && progress>=1f
+            var avatarRowY by remember { mutableFloatStateOf(0f) }
+            // 动画途中按钮不可点，但不变灰，否则展开收起时会闪一下。
+            val buttonColors=if(settledWide) ButtonDefaults.textButtonColors()
+                else ButtonDefaults.textButtonColors(disabledContentColor=MaterialTheme.colorScheme.primary)
+            val saySomething:()->Unit={
+                scope.launch {
+                    line=controller.companion(quiet=quiet,automatic=false)
+                    if(line!=null) lineMood=AssistantPersona.Mood.Encourage
+                }
+            }
+            val interaction=remember { MutableInteractionSource() }
+            val pressed by interaction.collectIsPressedAsState()
+            val pressScale by animateFloatAsState(
+                targetValue=if(pressed && !settledWide) 0.96f else 1f,
+                animationSpec=if(options.reduceMotion) snap() else tween(90),
+                label="pomodoro-press",
+            )
             BackHandler(enabled=focused && !panel && wide) { PomodoroUi.expanded=false }
             fun perform(block:suspend ()->Unit) {
-                if(actionBusy) return
+                if(!wide || actionBusy) return
                 scope.launch {
                     actionBusy=true;actionError=null
                     try { block() } catch(e:Exception) {
@@ -373,61 +487,121 @@ private fun PomodoroOverlay(controller: PomodoroController, focused: Boolean) {
                     } finally { actionBusy=false }
                 }
             }
-            Box(Modifier.offset { IntOffset((animatedX-shadowPx).roundToInt(),(animatedY-shadowPx).roundToInt()) }
-                .animateContentSize(tween(motion,easing=FastOutSlowInEasing),alignment=if(edgeRight) Alignment.CenterEnd else Alignment.CenterStart)
-                .padding(shadowRoom)) {
-            Surface(shape=RoundedCornerShape(if(wide) 20.dp else 18.dp),color=MaterialTheme.colorScheme.surface,
-                shadowElevation=3.dp,modifier=Modifier.width(w)
-                    .onSizeChanged { PomodoroUi.bubbleHeight=it.height.toFloat() }
-                    .pointerInput(widthPx,heightPx,wide) {
-                        detectDragGestures(onDragStart={PomodoroUi.dragging=true},onDragEnd={
-                            edgeRight=x+dragX+with(density) { w.toPx() }/2>widthPx/2
-                            yFraction=(y/heightPx).coerceIn(0f,1f);dragX=0f;dragY=0f;PomodoroUi.dragging=false
-                            scope.launch {
-                                try { controller.updateOptions(controller.options.value.copy(edgeRight=edgeRight,edgeY=yFraction)) }
-                                catch(e:Exception) {
-                                    if(e is kotlinx.coroutines.CancellationException) throw e
-                                    android.util.Log.w("Pomodoro","小窗位置保存失败",e);line="小窗位置保存失败，请重试"
-                                }
-                            }
-                        },onDragCancel={dragX=0f;dragY=0f;PomodoroUi.dragging=false}) { change,delta ->
-                            change.consume();dragX+=delta.x;dragY+=delta.y
-                        }
-                    }.combinedClickable(onClickLabel="展开番茄钟小窗",onLongClickLabel="让番茄酱说句话",
-                        onLongClick={
-                            scope.launch {
-                                line=controller.companion(quiet=quiet,automatic=false)
-                                if(line!=null) lineMood=AssistantPersona.Mood.Encourage
-                            }
-                        },onClick={ PomodoroUi.expanded=true })) {
-                if(!wide) Box(Modifier.height(46.dp),contentAlignment=Alignment.Center) {
-                    Image(painterResource(AssistantPersona.avatar(lineMood ?: current.mood())),
-                        "${AssistantPersona.NAME}，${current.phase.label()}，${timerText(current.remaining(now))}，点按展开",Modifier.size(40.dp))
-                } else Column(Modifier.padding(horizontal=12.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Image(painterResource(AssistantPersona.avatar(lineMood ?: current.mood())),null,Modifier.size(38.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("${current.phase.label()} · ${current.round}/${current.preset.rounds}",style=MaterialTheme.typography.labelMedium)
-                            Text(timerText(current.remaining(now)),style=MaterialTheme.typography.headlineSmall)
-                        }
-                        TextButton(onClick={ PomodoroUi.expanded=false },contentPadding=PaddingValues(horizontal=4.dp)) { Text("收起",style=MaterialTheme.typography.labelMedium) }
-                    }
-                    val detail=when(current.phase) {
-                        PomodoroPhase.Rest -> if(current.round==current.preset.rounds) "最后一次休息，随后结束" else if(current.remaining(now)<=3000) "马上开始 ${current.preset.focusMinutes} 分钟专注 · 还剩 ${current.preset.rounds-current.round} 轮" else "接下来专注 ${current.preset.focusMinutes} 分钟 · 还剩 ${current.preset.rounds-current.round} 轮"
-                        PomodoroPhase.Preparing -> "即将开始 ${current.preset.focusMinutes} 分钟专注"
-                        else -> current.label
-                    }
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(detail,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-                        if(current.running) TextButton(enabled=!actionBusy,onClick={perform { controller.pause() }},contentPadding=PaddingValues(horizontal=8.dp)) { Text("暂停") }
-                        if(current.phase==PomodoroPhase.Paused) TextButton(enabled=!actionBusy,onClick={perform { controller.resume() }},contentPadding=PaddingValues(horizontal=8.dp)) { Text("继续") }
-                        if(current.phase==PomodoroPhase.Rest) TextButton(enabled=!actionBusy,onClick={perform { controller.skipRest() }},contentPadding=PaddingValues(horizontal=8.dp)) { Text("跳过休息") }
-                        TextButton(onClick={panel=true},contentPadding=PaddingValues(horizontal=8.dp)) { Text("设置") }
-                    }
-                    actionError?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall) }
+            Box(Modifier.offset { IntOffset(cardX,frame.y.roundToInt()) }
+                .size(with(density){cardWidth.toDp()},with(density){cardHeight.toDp()})
+                .graphicsLayer {
+                    shape=cardShape
+                    shadowElevation=frame.shadow
+                    clip=true
+                    scaleX=pressScale
+                    scaleY=pressScale
                 }
-            } // Surface (rounded card)
-            } // shadow-room Box
+                .background(MaterialTheme.colorScheme.surface,cardShape)
+                .pointerInput(widthPx,heightPx) {
+                    detectDragGestures(onDragStart={
+                        val correction=pendingSnap ?: if(snapActive) snapAnim.value else 0f
+                        if(pendingSnap!=null || snapActive) {
+                            if(correction!=0f) dragX=correction
+                            pendingSnap=null;snapActive=false;snapTrigger++
+                        }
+                        PomodoroUi.dragging=true
+                    },onDragEnd={
+                        val dropped=latestFrameAt(edgeRight,yFraction,dragX,dragY)
+                        val nextEdge=dropped.x+dropped.width/2f>widthPx/2f
+                        val nextFraction=(dropped.y/heightPx).coerceIn(0f,1f)
+                        edgeRight=nextEdge;yFraction=nextFraction;dragX=0f;dragY=0f;PomodoroUi.dragging=false
+                        if(!options.reduceMotion) {
+                            val targetX=latestFrameAt(nextEdge,nextFraction,0f,0f).x
+                            pendingSnap=dropped.x-targetX;snapTrigger++
+                        }
+                        scope.launch {
+                            try { controller.updateOptions(controller.options.value.copy(edgeRight=edgeRight,edgeY=yFraction)) }
+                            catch(e:Exception) {
+                                if(e is kotlinx.coroutines.CancellationException) throw e
+                                android.util.Log.w("Pomodoro","小窗位置保存失败",e);line="小窗位置保存失败，请重试"
+                            }
+                        }
+                    },onDragCancel={
+                        dragX=0f;dragY=0f;pendingSnap=null;snapActive=false;snapTrigger++;PomodoroUi.dragging=false
+                    }) { change,delta ->
+                        change.consume();dragX+=delta.x;dragY+=delta.y
+                    }
+                }
+            ) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    Layout(
+                        modifier=Modifier.fillMaxSize(),
+                        content={
+                            Column(
+                                Modifier.onSizeChanged { PomodoroUi.bubbleHeight=it.height.toFloat() }
+                                    .fillMaxWidth()
+                                    .alpha(frame.contentAlpha)
+                                    .then(if(!settledWide) Modifier.clearAndSetSemantics {} else Modifier)
+                                    .padding(horizontal=12.dp,vertical=10.dp),
+                                verticalArrangement=Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    // 头像只画一个，由下面那张从小窗中间移到这里；这里只占位。
+                                    Spacer(Modifier.size(38.dp).onPlaced { avatarRowY=it.positionInParent().y })
+                                    Column(Modifier.weight(1f)) {
+                                        Text("${current.phase.label()} · ${current.round}/${current.preset.rounds}",style=MaterialTheme.typography.labelMedium)
+                                        Text(timerText(current.remaining(now)),style=MaterialTheme.typography.headlineSmall)
+                                    }
+                                    TextButton(colors=buttonColors,enabled=settledWide,onClick={ PomodoroUi.expanded=false },contentPadding=PaddingValues(horizontal=4.dp)) { Text("收起",style=MaterialTheme.typography.labelMedium) }
+                                }
+                                val detail=when(current.phase) {
+                                    PomodoroPhase.Rest -> if(current.round==current.preset.rounds) "最后一次休息，随后结束" else if(current.remaining(now)<=3000) "马上开始 ${current.preset.focusMinutes} 分钟专注 · 还剩 ${current.preset.rounds-current.round} 轮" else "接下来专注 ${current.preset.focusMinutes} 分钟 · 还剩 ${current.preset.rounds-current.round} 轮"
+                                    PomodoroPhase.Preparing -> "即将开始 ${current.preset.focusMinutes} 分钟专注"
+                                    else -> current.label
+                                }
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.CenterVertically) {
+                                    Text(detail,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                    if(current.running) TextButton(colors=buttonColors,enabled=settledWide && !actionBusy,onClick={perform { controller.pause() }},contentPadding=PaddingValues(horizontal=8.dp)) { Text("暂停") }
+                                    if(current.phase==PomodoroPhase.Paused) TextButton(colors=buttonColors,enabled=settledWide && !actionBusy,onClick={perform { controller.resume() }},contentPadding=PaddingValues(horizontal=8.dp)) { Text("继续") }
+                                    if(current.phase==PomodoroPhase.Rest) TextButton(colors=buttonColors,enabled=settledWide && !actionBusy,onClick={perform { controller.skipRest() }},contentPadding=PaddingValues(horizontal=8.dp)) { Text("跳过休息") }
+                                    TextButton(colors=buttonColors,enabled=settledWide,onClick={panel=true},contentPadding=PaddingValues(horizontal=8.dp)) { Text("设置") }
+                                }
+                                actionError?.let { Text(it,color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodySmall) }
+                            }
+                            Box(Modifier.size(40.dp)
+                                .graphicsLayer { val scale=1f-.05f*progress;scaleX=scale;scaleY=scale }
+                                .then(if(settledWide) Modifier.clearAndSetSemantics {} else Modifier),
+                                contentAlignment=Alignment.Center) {
+                                Image(painterResource(AssistantPersona.avatar(lineMood ?: current.mood())),null,Modifier.size(40.dp))
+                            }
+                            // 收起后透明的卡片按钮仍在原处，会吃掉点击；没完全展开前由最上面这层统一接收。
+                            if(!settledWide) Box(Modifier.fillMaxSize()
+                                .combinedClickable(
+                                    interactionSource=interaction,indication=null,
+                                    onClickLabel=if(wide) "收起番茄钟小窗" else "展开番茄钟小窗",
+                                    onLongClickLabel=if(!wide) "让番茄酱说句话" else null,
+                                    onLongClick=saySomething.takeIf { !wide },
+                                    onClick={ PomodoroUi.expanded=!wide },
+                                )
+                                .semantics {
+                                    if(!wide) contentDescription="${AssistantPersona.NAME}，${current.phase.label()}，${timerText(current.remaining(now))}，点按展开"
+                                })
+                        }
+                    ) { measurables,constraints ->
+                        val content=measurables[0].measure(Constraints(
+                            minWidth=expandedWidth.roundToInt(),maxWidth=expandedWidth.roundToInt(),
+                            minHeight=0,maxHeight=Constraints.Infinity,
+                        ))
+                        val avatar=measurables[1].measure(Constraints())
+                        val touch=measurables.getOrNull(2)?.measure(constraints)
+                        layout(constraints.maxWidth,constraints.maxHeight) {
+                            content.place(0,0)
+                            val fromX=(collapsedSize.width-avatar.width)/2f
+                            val fromY=(collapsedSize.height-avatar.height)/2f
+                            // 40 与 38 的头像对齐中心，各边差 1。
+                            val toX=11.dp.toPx()
+                            val toY=9.dp.toPx()+avatarRowY
+                            avatar.place((fromX+(toX-fromX)*progress).roundToInt(),(fromY+(toY-fromY)*progress).roundToInt())
+                            touch?.place(0,0)
+                        }
+                    }
+                }
+            }
             if(line!=null && !quiet) {
                 // A single unobtrusive line; never overlaps the keyboard or timer controls.
                 val moving=!options.reduceMotion && Build.VERSION.SDK_INT>=26 && android.animation.ValueAnimator.areAnimatorsEnabled()

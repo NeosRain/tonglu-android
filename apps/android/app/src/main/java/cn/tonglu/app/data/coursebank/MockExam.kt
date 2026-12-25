@@ -63,7 +63,7 @@ internal data class MockExam(
                 else -> 0.0
             }
         }
-        val types = ids.groupBy { bank.getValue(it).type }.mapValues { (_, group) ->
+        val types = ids.groupBy { bank.getValue(it).kind }.mapValues { (_, group) ->
             Accuracy(group.count { grades.getValue(it).correct }, group.size)
         }
         return ExamResult(points * 100 / ids.size, grades, types)

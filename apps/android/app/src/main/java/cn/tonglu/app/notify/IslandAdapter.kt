@@ -124,7 +124,13 @@ object IslandAdapter {
         }
         if (params != null) {
             val pics = Bundle().apply {
-                putParcelable(FOCUS_PIC, Icon.createWithResource(context, if (updating) R.drawable.ic_update_dot else look?.icon ?: R.drawable.ic_stat_pinggai))
+                putParcelable(FOCUS_PIC, Icon.createWithResource(context, look?.icon ?: R.drawable.ic_stat_pinggai))
+                if (updating) {
+                    putParcelable(FOCUS_DOT, Icon.createWithResource(context, R.drawable.ic_update_dot))
+                    spec.percent()?.let {
+                        putParcelable(FOCUS_RING, Icon.createWithBitmap(islandRing(context, icon, it, look?.light ?: accent)))
+                    }
+                }
             }
             builder.addExtras(Bundle().apply {
                 putString("miui.focus.param", params.toString())

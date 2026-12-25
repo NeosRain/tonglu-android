@@ -5,6 +5,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AiQuestionDraftTest {
+    @Test fun 漏列的题再问一次() = runTest {
+        // 场景：目录漏两题，带题干追问补回，最终无提示（issue #169）
+        val source = "简答题\n1. 甲\n2. 乙\n3. 丙"
+        val result = AiQuestionDraft.generate(listOf(source)) { message ->
+            val task = message.substringAfter("任务：")
+            when {
+                "整理目录" in task -> """{"format":2,"outline":[{"n":1,"head":"甲"}]}"""
+                "outline" in task && "乙" in task && "丙" in task ->
+                    """{"format":2,"outline":[{"n":2,"head":"乙"},{"n":3,"head":"丙"}]}"""
+                "丙" in task -> """{"format":2,"questions":[{"id":"1","type":"short","prompt":"甲"},{"id":"2","type":"short","prompt":"乙"},{"id":"3","type":"short","prompt":"丙"}]}"""
+                else -> """{"format":2,"questions":[{"id":"1","type":"short","prompt":"甲"}]}"""
+            }
+        }
+        val questions = result.drafts.map { it.question }
+        assertEquals(listOf("甲", "乙", "丙"), questions.map { it.prompt })
+        assertEquals(emptyList<DraftFailure>(), result.failures)
+        assertEquals(null, SourceCheck.notice(listOf(source), CourseBank(emptyList(), questions)))
+    }
+
     @Test fun `解析包裹结果并标记待确认`() {
         // 场景：AI 把 format=2 JSON 包在 ```json 代码块里，其中一道单选题缺答案，解析后两题都保留，缺答案的标为待确认
         val reply = "好的，以下是题目：\n```json\n" + """
@@ -248,6 +267,52 @@ class AiQuestionDraftTest {
         }
         assertEquals((1..400).toList(), result.drafts.map { Regex("""编号(\d+)""").find(it.question.prompt)!!.groupValues[1].toInt() })
         assertEquals(emptyList<DraftFailure>(), result.failures)
+    }
+
+    @Test fun `追问目录时又把旧题重列一遍不会变成新题`() = runTest {
+        // 场景：长资料追问「还有没有」，AI 从头重列且题头长短不一，每道题仍只算一次、只出一次（issue #169）
+        val file = (1..60).joinToString("\n", "=== 文件：答案.docx ===\n") { "$it. 第${it}种地理数据的来源和分类方法是什么？" + "解答".repeat(120) }
+        var pages = 0
+        val result = AiQuestionDraft.generate(listOf(file)) { message ->
+            val task = message.substringAfter("\n\n任务：")
+            if ("outline" in task) {
+                val from = Regex("""从第 (\d+) 题起""").find(task)?.groupValues?.get(1)?.toInt() ?: 1
+                val part = Regex("""第 (\d)/""").find(task)!!.groupValues[1].toInt()
+                val numbers = if (part == 1) 1..5 else 6..10
+                numbers.withIndex().joinToString(",", """{"format":2,"outline":[""", """],"done":true}""") { (i, n) ->
+                    """{"n":${from + i},"head":"第${n}种地理数据的来源和分类方法${if (from > 1) "是什么？" else ""}"}"""
+                }
+            } else {
+                pages++
+                Regex("""第(\d+)种地理数据""").findAll(task.substringAfter("题头：")).map { it.groupValues[1] }
+                    .joinToString(",", """{"format":2,"questions":[""", "]}") { """{"type":"judge","prompt":"第${it}种地理数据的来源和分类方法是什么？","judge":true}""" }
+            }
+        }
+        assertEquals((1..5).toList(), result.drafts.take(5).map { Regex("""第(\d+)种""").find(it.question.prompt)!!.groupValues[1].toInt() })
+        assertEquals(result.drafts.size, result.drafts.distinctBy { it.question.prompt }.size)
+        assertEquals(emptyList<DraftFailure>(), result.failures)
+    }
+
+    @Test fun `每一段都把整份题库重列一遍时每题仍只出一次`() = runTest {
+        // 场景：资料分两段，AI 处理每段都列出全部题；其中两道题开头相同，两道都要保留（issue #169）
+        val heads = listOf("下列关于空间数据结构的说法正确的一项是", "下列关于空间数据结构的说法错误的一项是", "简述地理数据的来源和分类方法")
+        val file = "=== 文件：题库.docx ===\n" + heads.mapIndexed { i, h -> "${i + 1}. $h" + "资料".repeat(4600) }.joinToString("\n")
+        val result = AiQuestionDraft.generate(listOf(file)) { message ->
+            val task = message.substringAfter("\n\n任务：")
+            if ("outline" in task) {
+                if (Regex("""从第 \d+ 题起""").containsMatchIn(task)) """{"format":2,"outline":[],"done":true}"""
+                else """{"format":2,"outline":[{"n":1,"head":"下列关于空间数据结构的说法"},{"n":2,"head":"下列关于空间数据结构的说法"},{"n":3,"head":"简述地理数据的来源和分类方法"}],"done":true}"""
+            } else heads.joinToString(",", """{"format":2,"questions":[""", "]}") { """{"type":"judge","prompt":"$it","judge":true}""" }
+        }
+        assertEquals(3, result.drafts.size)
+        assertEquals(heads, result.drafts.map { it.question.prompt })
+    }
+
+    @Test fun `出题时附带没编号的概念不影响题目`() {
+        // 场景：AI 出题时顺手附上名词解释，但没写编号，题目照常识别（issue #169）
+        val parsed = AiQuestionDraft.parseChunk("""{"format":2,"concepts":[{"term":"地理探测器","definition":"探测空间分异性的方法"}],"questions":[{"type":"judge","prompt":"地球是圆的","judge":true}]}""")
+        assertEquals(listOf("地球是圆的"), parsed.drafts.map { it.question.prompt })
+        assertEquals(listOf("地理探测器"), parsed.concepts.map { it.term })
     }
 
     @Test fun `少给的题只把缺的再要一次`() = runTest {

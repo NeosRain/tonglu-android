@@ -5,6 +5,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CourseBankExcelTest {
+    @Test fun 名词解释导出后不变() {
+        // 场景：名词解释导出再读回，题型仍为简答（issue #169）
+        val out = ByteArrayOutputStream()
+        val q = CourseQuestion("q1", "short", "名词解释：都市区", reference = "城市及周边")
+        CourseBankExcel.write(CourseBank(emptyList(), listOf(q)), out)
+        val back = CourseBankExcel.read(out.toByteArray()).bank.questions.single()
+        assertEquals(q, back)
+        assertEquals("简答", courseTypes[back.type])
+    }
+
     @Test fun `导出再导入一致`() {
         // 场景：一套含单选、多选、判断、分数填空、简答（带材料和得分点）的题导出 Excel，再导入，题目一字不差
         val bank = CourseBank(listOf(CourseMaterial("m1", "阅读材料：某市人口 120 万")), listOf(

@@ -12,6 +12,41 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "zh-rCN", application = android.app.Application::class)
 class CourseImportJobTest {
+    @Test fun 目录补问仍缺题只提醒() {
+        // 场景：补问仍未列出简答第 2 题，保存已识别题并提醒，可继续发布（issue #169）
+        val row = run(mapOf("遥感.txt" to "简答题\n1. 甲\n2. 乙"), listOf("甲")) { message ->
+            if ("outline" in message) """{"format":2,"outline":[]}"""
+            else """{"format":2,"questions":[{"id":"1","type":"short","prompt":"甲","reference":"答案"}]}"""
+        }.single()
+        assertEquals("1 题 · 可发布 · 可能漏了 1 题：简答题第 2 题「乙」", row.message)
+        assertEquals(true, row.ready)
+    }
+
+    private fun importTerms(outline: String) = runBlocking {
+        CourseImporter(store) { message ->
+            if ("整理目录" in message) """
+                {"format":2,"outline":[$outline],"concepts":[
+                {"term":"都市区","definition":"城市及周边"},{"term":"腹地","definition":"辐射范围"}]}
+            """ else """{"format":2,"questions":[{"id":"1","type":"short","prompt":"解释名词：都市区","reference":"原答案"}]}"""
+        }.run(CourseImportPlan.plan(listOf("地理.txt")),
+            mapOf("地理.txt" to "一、名词解释\n1. 都市区\n2. 腹地".toByteArray())) {}.single()
+    }
+
+    @Test fun 概念补成名词解释题() {
+        // 场景：两个概念中一个已有题，只补缺的一个，背诵不重复（issue #169）
+        importTerms("""{"n":1,"head":"解释名词：都市区"}""")
+        val bank = runBlocking { store.downloads("地理").single().bank }
+        assertEquals(2, bank.concepts.size)
+        assertEquals(listOf("原答案", "辐射范围"), bank.questions.map { it.reference })
+        assertEquals(CourseQuestion("q2", "short", "名词解释：腹地", reference = "辐射范围"), bank.questions.last())
+        assertEquals(listOf("都市区", "腹地"), Recite.items(bank).getValue(ReciteKind.Term).map { it.prompt })
+    }
+
+    @Test fun 只有名词解释也能导入() {
+        // 场景：目录只有概念，导入后可直接刷题（issue #169）
+        assertEquals("2 题 · 可发布", importTerms("").message)
+    }
+
     private val store = CourseBankStore(ApplicationProvider.getApplicationContext(), "u1")
     private val judge = """{"format":2,"questions":[{"id":"1","type":"judge","prompt":"遥感是非接触探测","judge":true}]}"""
 

@@ -35,6 +35,8 @@ data class PracticeAttemptDto(
     val chosen: Int? = null,
     val correct: Boolean? = null,
     val answeredAt: Long? = null,
+    /** 作答来源；旧记录没有这一项，由本机按题目键推断。 */
+    val mode: String? = null,
 )
 
 /** `GET /sync/practice` 响应。`version=0, payload=null` = 云端还没有记录。 */
@@ -81,6 +83,7 @@ data class PracticeEventDto(
                 put("chosen", attempt.chosen)
                 put("correct", attempt.correct)
                 put("answeredAt", attempt.answeredAt)
+                put("mode", attempt.mode)
             },
         )
     }

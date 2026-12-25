@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OriginDialogTest {
@@ -28,28 +29,31 @@ class OriginDialogTest {
         assertEquals(source.center, tracker.takeDialogOrigin(screenCenter))
     }
 
-    @Test fun `a recent press expires after nine hundred milliseconds`() {
+    @Test fun `裸触点不会成为弹窗来源`() {
+        // 场景：用户最近按过屏幕但没有登记按钮来源时，弹窗按无来源处理并清掉触点（issue #177）
         var now = 0L
         val tracker = LaunchOriginTracker { now }
         val press = Offset(20f, 30f)
         tracker.touch(press, Offset.Zero)
         now = 900L
-        assertEquals(press, tracker.takeDialogOrigin(screenCenter))
+        assertEquals(screenCenter, tracker.takeDialogOrigin(screenCenter))
+        assertNull(tracker.take(96f))
 
         tracker.touch(press, Offset.Zero)
         now += 901L
         assertEquals(screenCenter, tracker.takeDialogOrigin(screenCenter))
+        assertNull(tracker.take(96f))
     }
 
-    @Test fun `a dialog press defines the next dialog origin across window offsets`() {
+    @Test fun `上一个弹窗里的按点不会成为下一个弹窗的来源`() {
+        // 场景：在弹窗里按过按钮后关闭，再打开下一个弹窗时不能把弹窗内触点当来源（issue #177）
         val tracker = LaunchOriginTracker { 10L }
         val firstWindow = Offset(320f, 600f)
         val mainWindow = Offset(50f, 90f)
         tracker.touch(firstWindow + Offset(20f, 70f), mainWindow, inDialog = true)
 
-        val source = tracker.takeDialogOrigin(screenCenter)
-        val bounds = dialogBoundsAtOrigin(source, Rect(390f, 520f, 590f, 620f))
-        assertEquals(Rect(346f, 652f, 370f, 664f), bounds)
+        assertEquals(screenCenter, tracker.takeDialogOrigin(screenCenter))
+        assertNull(tracker.take(96f))
     }
 
     @Test fun `an alert without a source starts at ninety percent of its measured size`() {

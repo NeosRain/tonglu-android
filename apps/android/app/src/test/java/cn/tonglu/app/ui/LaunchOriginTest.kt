@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.coroutines.CoroutineContext
@@ -238,5 +239,39 @@ class LaunchOriginTest {
         gesture.cancel(125L)
         assertEquals(.4f, start, 0f)
         assertEquals(-5f, speed, .001f)
+    }
+
+    @Test fun `只有随手一碰时弹窗没有来源`() {
+        // 场景：只随手按过屏幕而没有登记来源，弹窗应视为无来源并清掉触点（issue #177）
+        val tracker = LaunchOriginTracker { 10L }
+        tracker.touch(Offset(320f, 700f), Offset.Zero)
+
+        assertEquals(Offset.Unspecified, tracker.takeDialogOrigin(Offset.Unspecified))
+        assertNull(tracker.take(96f))
+    }
+
+    @Test fun `上一个弹窗的按钮不会成为下一个弹窗的来源`() {
+        // 场景：从登记过的按钮打开弹窗后又在弹窗内按下按钮，下一个弹窗不能把它当来源（issue #177）
+        val tracker = LaunchOriginTracker { 10L }
+        val button = Rect(200f, 300f, 260f, 340f)
+        tracker.arm(ContainerOrigin(button, 8f, LaunchSource(8f, Color.White)))
+        assertEquals(button.center, tracker.takeDialogOrigin(Offset.Unspecified))
+
+        tracker.touch(Offset(230f, 320f), Offset.Zero, inDialog = true)
+        assertEquals(Offset.Unspecified, tracker.takeDialogOrigin(Offset.Unspecified))
+        assertNull(tracker.take(96f))
+    }
+
+    @Test fun `从登记过的按钮打开的弹窗仍回到那个按钮`() {
+        // 场景：弹窗来源由 LaunchSource / launchOrigin 明确登记时，仍返回登记按钮的中心（issue #177）
+        val tracker = LaunchOriginTracker { 10L }
+        val marked = Rect(110f, 160f, 190f, 220f)
+        tracker.touch(Offset(20f, 30f), Offset(50f, 90f))
+        tracker.armFromScreen(marked)
+        assertEquals(marked.center, tracker.takeDialogOrigin(Offset.Unspecified))
+
+        val source = Rect(300f, 400f, 420f, 460f)
+        tracker.arm(ContainerOrigin(source, 12f, LaunchSource(12f, Color.White)))
+        assertEquals(source.center, tracker.takeDialogOrigin(Offset.Unspecified))
     }
 }

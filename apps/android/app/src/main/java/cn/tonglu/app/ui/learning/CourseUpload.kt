@@ -345,7 +345,7 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 QuizFilterPill("全部题型", review.type == null) { review = review.copy(type = null) }
                 types.forEach { (type, count) ->
-                    QuizFilterPill("${courseTypes[type]} $count", review.type == type) { review = review.copy(type = type) }
+                    QuizFilterPill("${courseKinds[type]} $count", review.type == type) { review = review.copy(type = type) }
                 }
             }
             if (visible.isEmpty()) Text("这里没有题目，换个题型或点「全部」看看", Modifier.padding(16.dp), color = AppColors.TextSecondary)
@@ -394,7 +394,7 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
                 }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${i + 1}", Modifier.widthIn(min = 30.dp), color = AppColors.TextSecondary, fontSize = 13.sp)
-                    Text(courseTypes[rows[i].question.type] ?: "未知", color = AppColors.TextSecondary, fontSize = 12.sp)
+                    Text(courseKinds[rows[i].question.kind] ?: "未知", color = AppColors.TextSecondary, fontSize = 12.sp)
                     Text(rows[i].question.prompt, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
                 }
                 HorizontalDivider(color = AppColors.Divider)
@@ -429,7 +429,7 @@ private fun QuestionEditor(index: Int, row: DraftQuestion, material: CourseMater
     var menu by remember { mutableStateOf(false) }
     CourseBankCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("第 ${index + 1} 题 · ${courseTypes[q.type] ?: "未知"}", Modifier.weight(1f),
+            Text("第 ${index + 1} 题 · ${courseKinds[q.kind] ?: "未知"}", Modifier.weight(1f),
                 color = AppColors.TextSecondary, fontSize = 13.sp)
             if (pending) Text("待确认", color = AppColors.Warning, fontSize = 12.sp)
         }

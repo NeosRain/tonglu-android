@@ -2,7 +2,9 @@ package cn.tonglu.app.ui.learning
 
 import cn.tonglu.app.data.coursebank.Accuracy
 import cn.tonglu.app.data.coursebank.CourseQuestion
-import cn.tonglu.app.data.coursebank.courseTypes
+import cn.tonglu.app.data.coursebank.courseKinds
+import cn.tonglu.app.data.coursebank.kind
+import cn.tonglu.app.data.coursebank.term
 import cn.tonglu.app.data.listening.QuestionAttempt
 
 internal enum class PracticeFilter(val title: String) {
@@ -12,7 +14,7 @@ internal enum class PracticeFilter(val title: String) {
 internal data class PracticeRow(val type: String, val prompt: String)
 
 internal fun CourseQuestion.practiceRow() =
-    PracticeRow(courseTypes[type] ?: "未知", prompt.lineSequence().joinToString(""))
+    PracticeRow(courseKinds[kind] ?: "未知", (term ?: prompt).lineSequence().joinToString(""))
 
 internal data class PracticeRound(
     val questions: List<CourseQuestion>,
@@ -22,8 +24,8 @@ internal data class PracticeRound(
     fun restart() = PracticeRound(questions)
 
     /** 这一轮有的题型和当前范围内的题数，按固定顺序。 */
-    fun typeCounts(filter: PracticeFilter): Map<String, Int> = courseTypes.keys
-        .filter { key -> questions.any { it.type == key } }.associateWith { numbers(filter, it).size }
+    fun typeCounts(filter: PracticeFilter): Map<String, Int> = courseKinds.keys
+        .filter { key -> questions.any { it.kind == key } }.associateWith { numbers(filter, it).size }
 
     fun numbers(filter: PracticeFilter, type: String? = null) = questions.mapIndexedNotNull { i, q ->
         val matches = when (filter) {
@@ -31,11 +33,11 @@ internal data class PracticeRound(
             PracticeFilter.Unanswered -> q.id !in answers
             PracticeFilter.Wrong -> answers[q.id]?.correct == false
         }
-        if (matches && (type == null || q.type == type)) i + 1 else null
+        if (matches && (type == null || q.kind == type)) i + 1 else null
     }
 
     val accuracy get() = Accuracy(answers.values.count { it.correct }, answers.size)
-    val byType get() = questions.filter { it.id in answers }.groupBy { it.type }.mapValues { (_, group) ->
+    val byType get() = questions.filter { it.id in answers }.groupBy { it.kind }.mapValues { (_, group) ->
         Accuracy(group.count { answers.getValue(it.id).correct }, group.size)
     }
 }

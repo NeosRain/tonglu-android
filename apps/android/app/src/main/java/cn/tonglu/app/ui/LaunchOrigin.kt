@@ -53,9 +53,12 @@ import androidx.compose.ui.util.lerp
  * 一镜到底：记录「这一层是从哪里打开的」。
  *
  * 覆盖层（[overlayMotion]）创建时取走一次：有来源就从来源矩形展开成全屏，关闭时收回来源；
- * 没有来源（程序触发、超时）就沿用原来的进场方向。普通弹窗以主窗口中心兜底。
+ * 没有来源（程序触发、超时）就沿用原来的进场方向。
  *
- * 元素用 [launchOrigin] 标记时记录它的整块边界，否则使用最近一次按下的位置。
+ * 普通弹窗只认明确登记过的来源（[LaunchSource]、[launchOrigin] 或 [arm]），只有裸触点时视为
+ * 没有来源，交给弹窗自己居中轻微缩放并淡出。取用过来源后清掉触点，免得留给下一层。
+ *
+ * 元素用 [launchOrigin] 标记时记录它的整块边界；全屏层在弹窗内按下时也可使用触点。
  * 主窗口与弹窗的触点统一存主窗口坐标，取用时转成屏幕坐标。
  */
 internal val LaunchOrigin = LaunchOriginTracker { SystemClock.uptimeMillis() }
@@ -132,8 +135,19 @@ internal class LaunchOriginTracker(private val now: () -> Long) {
         return r to r
     }
 
-    fun takeDialogOrigin(screenCenter: Offset): Offset =
-        takeContainer()?.initial?.center ?: take(0f)?.first?.center ?: screenCenter
+    /** 取走弹窗来源点；只认明确登记过的按钮/容器，裸触点不算来源，取用后清空触点。 */
+    fun takeDialogOrigin(screenCenter: Offset): Offset {
+        val time = now()
+        val fromContainer = container?.takeIf { time - armedAt <= timeoutMs }?.initial?.center
+        val fromElement = enter?.takeIf { time - armedAt <= timeoutMs }
+            ?.translate(mainWindowOnScreen)?.center
+        container = null
+        enter = null
+        exit = null
+        touch = null
+        touchedInDialog = false
+        return fromContainer ?: fromElement ?: screenCenter
+    }
 }
 
 /** 一次导航的起点和实时返回目标。源与目标可能位于不同的 Dialog 窗口。 */

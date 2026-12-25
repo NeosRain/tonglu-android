@@ -10,7 +10,6 @@ internal data class ReciteSection(val title: String, val items: List<ReciteItem>
 
 internal object Recite {
     private val written = setOf("short", "essay", "open")
-    private val prefix = Regex("""^(名词解释|解释名词)\s*[:：、]?\s*""")
     private val boundary = Regex("""[\r\n]+|(?=[①-⑳]|（[0-9０-９]+）)""")
 
     fun points(reference: String): List<String> =
@@ -30,12 +29,11 @@ internal object Recite {
         bank.concepts.forEach { addConcept(it, false) }
         for (q in bank.questions) {
             if (q.type !in written) continue
-            val prompt = q.prompt.trim()
-            val term = prompt.replaceFirst(prefix, "")
-            val item = ReciteItem(q.id, term.ifBlank { prompt }, q.points.ifEmpty { points(q.reference.orEmpty()) },
+            val term = q.term
+            val item = ReciteItem(q.id, term ?: q.prompt.trim(), q.points.ifEmpty { points(q.reference.orEmpty()) },
                 chapter(q.tags))
             when {
-                term != prompt && term.isNotBlank() -> terms.putIfAbsent(term, item)
+                term != null -> terms.putIfAbsent(term, item)
                 q.type == "short" -> short += item
                 else -> essays += item
             }

@@ -3,7 +3,6 @@ package cn.tonglu.app.ui
 import cn.tonglu.app.ui.glass.GlassTopBar
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
-import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
@@ -14,10 +13,11 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,12 +29,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,6 +51,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import androidx.compose.ui.Alignment
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -78,10 +81,11 @@ private val SCORE_SSO_URL = ssoLoginUrl(SCORE_PAGE)
  * 响应抄一份给原生、Cookie 留在 WebView 里），差别是：
  *  · 落点是「成绩查询」应用 `sys/cjcx` 下的 `*default/index.do`（入口取自教务首页 myApps.do 的真实返回）；
  *  · 解析走 [ScoreParsers] 的自适应识别，认出来的字段映射会显示出来让你核对；
- *  · **不自动保存** —— 成绩是结论性数据，宁可多一次点击，也不要存错。
+ *  · 教务报出总数后自动逐页读完，到齐自动保存并退出；缺页时交回用户决定。
  *
  * 抓不到时可以直接「载入示例成绩」，先看分析结果长什么样。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun ScoreImportScreen(
@@ -106,6 +110,8 @@ fun ScoreImportScreen(
     val saveQrToGallery = rememberQrGallerySaver { status = it }
     var qrBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var webView by remember { mutableStateOf<WebView?>(null) }
+    val progress = remember { ScoreImportProgress() }
+    var progressRevision by remember { mutableStateOf(0) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
     val logDir = remember { File(appContext.getExternalFilesDir(null), "jw").apply { mkdirs() } }
@@ -124,20 +130,17 @@ fun ScoreImportScreen(
         object {
             /** 累积识别到的记录：按「课程名 | 学年学期 | 考试类型」去重合并 */
             val merged = linkedMapOf<String, ScoreRecord>()
-            var jumped = false
             var lastQrKey = ""
             var lastQrAt = 0L
             var lastMapping: List<String> = emptyList()
             var lastTotal = -1
-            var lastNote = ""
-            var lastSource = ""
 
             fun keyOf(r: ScoreRecord): String =
                 listOf(r.courseName, r.termCode.orEmpty(), r.examType.orEmpty()).joinToString("|")
 
             /** 合并一份解析结果；返回有没有带来新东西 */
             @Synchronized
-            fun accept(result: ScoreParsers.ParseResult, source: String): Boolean {
+            fun accept(result: ScoreParsers.ParseResult): Boolean {
                 if (result.records.isEmpty()) return false
                 var changed = false
                 result.records.forEach { record ->
@@ -151,7 +154,6 @@ fun ScoreImportScreen(
                 }
                 if (result.mapping.isNotEmpty()) lastMapping = result.mapping
                 if (result.total > 0) lastTotal = result.total
-                if (changed) lastSource = source
                 return changed
             }
 
@@ -173,8 +175,88 @@ fun ScoreImportScreen(
                     totalSize = total
                     demoLoaded = false
                     stage = "fetching"
-                    status = "已识别 ${records.size} 条成绩记录，核对后点「保存到成绩」"
+                    status = "已识别 ${records.size} 条成绩"
                 }
+            }
+
+            fun syncProgress() {
+                progressRevision++
+            }
+
+            fun save(records: List<ScoreRecord>, demo: Boolean, auto: Boolean) {
+                if (busy || records.isEmpty() || stage == "done") return
+                busy = true
+                if (auto) status = "正在保存 ${records.size} 条成绩…"
+                onSaveState.value(records, demo) { ok, message ->
+                    busy = false
+                    if (ok) {
+                        stage = "done"
+                        status = "已保存 ${records.size} 条成绩"
+                        mainHandler.postDelayed({ onCloseState.value() }, 700)
+                    } else {
+                        status = message.ifBlank { "保存失败，请重试" }
+                    }
+                }
+            }
+
+            fun autoSaveIfReady() {
+                if (busy || demoLoaded || stage == "done") return
+                if (!progress.takeAutoSave()) return
+                syncProgress()
+                save(snapshot(), demo = false, auto = true)
+            }
+
+            fun issueNext() {
+                val request = progress.next()
+                syncProgress()
+                if (request == null) {
+                    autoSaveIfReady()
+                    return
+                }
+                val view = webView
+                if (view == null) {
+                    progress.templateLost(request)
+                    syncProgress()
+                    return
+                }
+                view.evaluateJavascript(jwFetchScorePageScript(request.page, request.id), null)
+            }
+
+            fun beginRead(total: Int, pageSize: Int, content: List<ScoreRecord>) {
+                progress.firstPage(total, pageSize, content = content)
+                syncProgress()
+                issueNext()
+            }
+
+            fun useDemo(records: List<ScoreRecord>, message: String, map: List<String>) {
+                parsed = records
+                parseInfo = message
+                mapping = map
+                totalSize = -1
+                demoLoaded = true
+                stage = "fetching"
+                status = "已载入示例成绩 ${records.size} 条 —— 这是演示数据，不是你的真实成绩"
+                progress.firstPage(records.size, records.size, demo = true)
+                syncProgress()
+            }
+
+            fun reloadPage() {
+                if (stage != "fetching") return
+                progress.reload()
+                syncProgress()
+            }
+
+            fun resumeReading() {
+                progress.resume()
+                syncProgress()
+                // 页面里的查询信息已经没了，只能重开成绩页；第 1 页到了会从缺的页接着读。
+                if (progress.needsReload) webView?.loadUrl(SCORE_PAGE) else issueNext()
+            }
+
+            fun stalled() {
+                progress.stalled()
+                syncProgress()
+                status = "教务一直没有回应，已读到 ${parsed.size} 条"
             }
 
             /** 页面自己的 XHR/fetch 响应会送到这里 */
@@ -183,9 +265,18 @@ fun ScoreImportScreen(
                 if (body.length < 30) return
                 logToFile("接口", url, body)
                 if (!ScoreParsers.looksLikeScores(body)) return
-                android.util.Log.d(SCORE_TAG, "capture url=$url len=${body.length}")
+                android.util.Log.d(SCORE_TAG, "capture len=${body.length}")
                 val result = runCatching { ScoreParsers.parseAuto(body) }.getOrNull() ?: return
-                if (accept(result, "接口")) publish(result.message)
+                if (result.records.isEmpty()) return
+                if (accept(result)) publish(result.message)
+                val total = result.total
+                val pageSize = result.pageSize.takeIf { it > 0 } ?: result.records.size
+                mainHandler.post {
+                    if (progress.needsFirstPage || (total > 0 && progress.totalPages == 0)) {
+                        demoLoaded = false
+                        beginRead(total, pageSize, result.records)
+                    }
+                }
             }
 
             /**
@@ -208,7 +299,7 @@ fun ScoreImportScreen(
                             frameCount++
                             val result = runCatching { ScoreParsers.parseAuto(html) }.getOrNull() ?: continue
                             if (firstMessage.isBlank() && result.records.isEmpty()) firstMessage = result.message
-                            accept(result, "页面")
+                            accept(result)
                         }
                     }
                     root.optJSONArray("apiLog")?.let { logs ->
@@ -218,7 +309,7 @@ fun ScoreImportScreen(
                             apiCount++
                             val result = runCatching { ScoreParsers.parseAuto(body) }.getOrNull() ?: continue
                             if (firstMessage.isBlank() && result.records.isEmpty()) firstMessage = result.message
-                            accept(result, "接口")
+                            accept(result)
                         }
                     }
                 }.onFailure { android.util.Log.d(SCORE_TAG, "grab failed: ${it.message}") }
@@ -230,12 +321,12 @@ fun ScoreImportScreen(
                     if (added > 0) {
                         publish("本次新增 $added 条（共 $after 条）")
                     } else if (after > 0) {
-                        status = "这一页没有新的成绩（已识别 $after 条）。要补齐别的学期，先在教务页切换学期再抓一次"
-                    } else {
+                        if (!progress.reading) status = "这一页没有新的成绩（已识别 $after 条）"
+                    } else if (!progress.reading) {
                         status = "这一页没抓到成绩（看了 $frameCount 个框架、$apiCount 条接口响应）。" +
-                            (firstMessage.ifBlank { "请确认页面上能看到成绩列表" }) +
-                            "　原始内容已存 files/jw/score_capture.log"
+                            firstMessage.ifBlank { "请确认页面上能看到成绩列表" }
                     }
+                    mainHandler.post { autoSaveIfReady() }
                 }
             }
 
@@ -266,22 +357,62 @@ fun ScoreImportScreen(
                     return
                 }
 
-                // 离开 SSO 落到教务 = 登录成功：直接进成绩查询页
-                if (host.contains(JW_HOST) && !jumped) {
-                    jumped = true
+                // 离开 SSO 落到教务 = 登录成功：已经在成绩页就不再重载，落在别处才跳一次
+                if (host.contains(JW_HOST)) {
+                    val href = json.optString("href", "")
                     mainHandler.post {
+                        if (stage != "login") return@post
+                        val jump = progress.shouldJump(href)
+                        syncProgress()
                         stage = "fetching"
-                        // 真实秒数由顶部横幅报（rememberElapsedSeconds），这里不要再写死「约 10 秒」
-                        status = "扫码登录成功，正在加载成绩，请勿重复扫码"
-                        webView?.loadUrl(SCORE_PAGE)
+                        qrBitmap = null
+                        status = if (jump) "扫码登录成功，正在加载成绩" else "扫码登录成功，正在读取成绩"
+                        if (jump) webView?.loadUrl(SCORE_PAGE)
                     }
                 }
             }
 
             @JavascriptInterface
             fun note(message: String) {
-                lastNote = message
-                mainHandler.post { status = message }
+                mainHandler.post {
+                    if (busy) {
+                        busy = false
+                        if (!progress.reading && parsed.isEmpty()) status = message
+                    }
+                }
+            }
+
+            @JavascriptInterface
+            fun scoreTemplateReady() {
+                mainHandler.post {
+                    progress.templateReady()
+                    syncProgress()
+                    issueNext()
+                }
+            }
+
+            @JavascriptInterface
+            fun scoreTemplateLost(requestId: Int, page: Int) {
+                mainHandler.post {
+                    progress.templateLost(ScoreImportProgress.Request(page, requestId))
+                    syncProgress()
+                }
+            }
+
+            @JavascriptInterface
+            fun scorePage(requestId: Int, page: Int, ok: Boolean, message: String, body: String) {
+                val records = if (ok) runCatching { ScoreParsers.parseAuto(body).records }.getOrDefault(emptyList()) else emptyList()
+                mainHandler.post {
+                    val request = ScoreImportProgress.Request(page, requestId)
+                    if (ok) {
+                        progress.received(request, records)
+                    } else {
+                        progress.failed(request)
+                        android.util.Log.d(SCORE_TAG, "score page $page failed: $message")
+                    }
+                    syncProgress()
+                    issueNext()
+                }
             }
 
             /**
@@ -307,115 +438,46 @@ fun ScoreImportScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // 等待实际新增记录，慢网络不会因为固定 2.6 秒截止而漏页。
-    var autoPaging by remember { mutableStateOf(false) }
-    var pageTries by remember { mutableStateOf(0) }
-    var nextPage by remember { mutableStateOf(2) }
-    val flipNextPage: () -> Unit = { autoPaging = true }
-    LaunchedEffect(autoPaging) {
-        if (!autoPaging) return@LaunchedEffect
-        while (autoPaging && pageTries < 200) {
-            if (totalSize > 0 && parsed.size >= totalSize) { status = "全部 $totalSize 条已补齐，请核对后保存"; break }
-            val view = webView ?: break
-            val before = parsed.size
-            status = "正在补齐第 $nextPage 页 · 已识别 ${parsed.size}/${if (totalSize > 0) totalSize else "未知"} 条，请勿关闭页面"
-            var received = false
-            for (attempt in 0..1) {
-                view.evaluateJavascript(jwFetchScorePageScript(nextPage), null)
-                repeat(30) {
-                    if (!received) {
-                        kotlinx.coroutines.delay(500)
-                        received = parsed.size > before
-                    }
-                }
-                if (received) break
-            }
-            if (!received) { status = "第 $nextPage 页尚未收到新数据，可重试补齐或手动翻页；已识别 ${parsed.size} 条"; break }
-            nextPage++; pageTries++
-        }
-        autoPaging = false
-    }
     DisposableEffect(Unit) { onDispose { mainHandler.removeCallbacksAndMessages(null); webView?.stopLoading(); webView?.destroy() } }
-
-    // 识别到「不止一页」就自己补齐：网格每页只给 10 条，接口自报总数往往远大于已识别数。
-    // 只自动开一次（autoStarted 兜底），最多翻 12 次，够了或没进展就停手。
-    var autoStarted by remember { mutableStateOf(false) }
-    LaunchedEffect(totalSize, parsed.size) {
-        if (!autoStarted && totalSize > 0 && parsed.size > 0 && parsed.size < totalSize) {
-            autoStarted = true
-            autoPaging = true
-            pageTries = 0
-            nextPage = 2
-            status = "这一页 ${parsed.size} 条，教务说一共 $totalSize 条 —— 正在自动补齐…"
-            flipNextPage()
-        }
-    }
-
-    val save: () -> Unit = {
-        if (!busy && parsed.isNotEmpty()) {
-            busy = true
-            onSaveState.value(parsed, demoLoaded) { ok, message ->
-                busy = false
-                status = message
-                if (ok) {
-                    stage = "done"
-                    mainHandler.postDelayed({ onCloseState.value() }, 700)
-                }
-            }
-        }
-    }
 
     // 网络体检：VPN / 境外 IP 下教务根本打不开，以前只能干等白屏，现在明确告诉用户导不进来。
     // 与课表导入共用同一份实现，文案与判定口径不至于走偏。
     val netCheck = rememberCampusNetworkCheck()
 
+    // progress 是纯状态机：revision 变化后重新取快照，供 Compose 渲染。
+    val reading = progressRevision.let { progress.reading }
+    val missing = progressRevision.let { progress.missing }
+    val completedPages = progressRevision.let { progress.completedPages }
+    val totalPages = progressRevision.let { progress.totalPages }
+    // 单页请求自己 15 秒超时；20 秒没有任何进展就是页面没了，不能让按钮一直灰着。
+    LaunchedEffect(progressRevision, reading) {
+        if (reading) {
+            kotlinx.coroutines.delay(20_000)
+            bridge.stalled()
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(AppColors.Canvas).then(Modifier.safeDrawingPadding())) {
         CampusNetworkNotice(netCheck)
-        // 扫码登录成功后的加载期：报**真实**等待秒数，超过 45 秒换成琥珀色并给出可操作提示。
-        // 以前这里是一句写死的「通常需要约 10 秒」—— 慢网络下等到 1 分钟还不变，用户只能干等。
-        val loading = stage == "fetching"
-        val waited = rememberElapsedSeconds(loading)
-        val stalled = loading && waited >= 45
-        Surface(color = if (stalled) noticeBackground(Color(0xFFFFF3E0)) else noticeBackground(Color(0xFFE8F0FE)), modifier = Modifier.fillMaxWidth()) {
-            Text(
-                when {
-                    stage == "login" -> "请使用企业微信扫码登录 · 不要使用应用账号登录教务"
-                    stalled -> "还在加载成绩（已等待 $waited 秒）。教务在慢网络下会更久；始终没有数据就点下方「抓取当前页」重试，或先在教务页切换学期。"
-                    loading -> "$status · 已等待 $waited 秒"
-                    else -> status
-                },
-                color = if (stalled) noticeForeground(Color(0xFFB26A00)) else noticeForeground(Color(0xFF254E78)),
-                modifier = Modifier.padding(14.dp),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+        // 等待成绩时只报真实秒数；超过 45 秒的提示与普通状态共用标题栏同一处文案。
+        val waiting = stage == "fetching" && parsed.isEmpty()
+        val waited = rememberElapsedSeconds(waiting)
+        val stalled = waiting && waited >= 45
+        val topStatus = when {
+            stage == "login" -> status
+            stalled -> "还在等待成绩（已等待 $waited 秒）。若教务页没有显示成绩，可点下方「抓取当前页」重试。"
+            waiting -> "$status · 已等待 $waited 秒"
+            else -> status
         }
         GlassTopBar(Modifier.padding(horizontal = 12.dp)) {
             BackButton(onClick = onClose)
             Column(Modifier.weight(1f)) {
                 Text("从教务导入成绩", fontWeight = FontWeight.SemiBold)
-                Text(status, color = themeColor(Color(0xFF6B7280), AppColors.TextMuted), style = MaterialTheme.typography.bodySmall, maxLines = 3)
-            }
-            Surface(
-                color = when (stage) {
-                    "login" -> noticeBackground(Color(0xFFFFF3E0))
-                    "fetching" -> noticeBackground(Color(0xFFE8F0FE))
-                    else -> noticeBackground(Color(0xFFE7F7EC))
-                },
-                shape = RoundedCornerShape(10.dp),
-            ) {
                 Text(
-                    when (stage) {
-                        "login" -> "待扫码"
-                        "fetching" -> "已识别"
-                        else -> "已完成"
-                    },
-                    color = when (stage) {
-                        "login" -> noticeForeground(Color(0xFFB26A00))
-                        "fetching" -> noticeForeground(noticeForeground(Color(0xFF1A56DB)))
-                        else -> noticeForeground(Color(0xFF12833B))
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    topStatus,
+                    color = if (stalled) noticeForeground(Color(0xFFB26A00)) else themeColor(Color(0xFF6B7280), AppColors.TextMuted),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 4,
                 )
             }
         }
@@ -437,7 +499,12 @@ fun ScoreImportScreen(
                         CookieManager.getInstance().setAcceptCookie(true)
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                         webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) { qrBitmap = null; if (!isSsoUrl(url.orEmpty()) && parsed.isEmpty()) status = "正在完成登录并加载成绩，通常需要约 10 秒，请稍候…" }
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                qrBitmap = null
+                                if (isSsoUrl(url.orEmpty())) return
+                                if (stage == "fetching") bridge.reloadPage()
+                                if (parsed.isEmpty() && stage != "done") status = "正在完成登录并加载成绩…"
+                            }
                             // 体检通过但页面照样打不开（中途断网、被拦）时，靠这条兜底把提示亮出来。
                             override fun onReceivedError(
                                 view: WebView?,
@@ -458,6 +525,10 @@ fun ScoreImportScreen(
                             }
                         }
                         addJavascriptInterface(bridge, "TongluBridge")
+                        // 赶在页面自己的脚本之前装好监听；等加载完再装，会漏掉第一次成绩查询。
+                        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                            WebViewCompat.addDocumentStartJavaScript(this, BOOTSTRAP_SCRIPT, setOf(JW_BASE))
+                        }
                         setInitialScale(jwDesktopScalePercent(this))
                         loadUrl(SCORE_SSO_URL)
                         webView = this
@@ -508,29 +579,89 @@ fun ScoreImportScreen(
         // ---------------- 底部：预览 + 操作 ----------------
         Surface(color = AppColors.SurfaceOpaque, shadowElevation = 8.dp) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                Text(
+                    when {
+                        reading -> "正在读取 ${parsed.size} / $totalSize"
+                        parsed.isEmpty() -> "等待成绩数据…"
+                        demoLoaded -> "已载入示例成绩 ${parsed.size} 条"
+                        else -> "已识别 ${parsed.size} 条记录"
+                    },
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (reading) {
+                    Spacer(Modifier.height(6.dp))
+                    LinearProgressIndicator(
+                        progress = { if (totalPages > 0) completedPages.toFloat() / totalPages else 0f },
+                        modifier = Modifier.fillMaxWidth(),
+                        color = AppColors.Accent,
+                    )
+                }
+                Text(
+                    parseInfo.ifBlank { "登录后打开「成绩查询」页面，数据会自动抓取" },
+                    color = themeColor(Color(0xFF6B7280), AppColors.TextMuted),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 2.dp),
+                    maxLines = 4,
+                )
+
+                Spacer(Modifier.height(8.dp))
+                when {
+                    reading -> Button(
+                        enabled = false,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent),
+                        onClick = {},
+                    ) { Text(if (demoLoaded) "保存示例数据" else "保存到成绩") }
+
+                    busy -> Row(
+                        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
                         Text(
-                            if (parsed.isEmpty()) "等待成绩数据…" else "已识别 ${parsed.size} 条记录",
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Text(
-                            parseInfo.ifBlank { "登录后打开「成绩查询」页面，数据会自动抓取" },
+                            "正在处理…",
                             color = themeColor(Color(0xFF6B7280), AppColors.TextMuted),
                             style = MaterialTheme.typography.bodySmall,
-                            maxLines = 2,
                         )
                     }
-                    if (busy) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
-                    } else {
+
+                    missing.isNotEmpty() && !demoLoaded -> Column {
+                        Surface(
+                            color = noticeBackground(Color(0xFFFFF3E0)),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text(
+                                "还缺第 ${missing.joinToString("、")} 页，继续读取会从缺的页接着抓。",
+                                color = noticeForeground(Color(0xFFB26A00)),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
                         Button(
-                            enabled = parsed.isNotEmpty(),
+                            enabled = true,
+                            modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent),
-                            onClick = save,
-                        ) { Text(if (demoLoaded) "保存示例数据" else "保存到成绩") }
+                            onClick = { bridge.resumeReading() },
+                        ) { Text("继续读取") }
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            enabled = parsed.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = AppColors.Accent),
+                            onClick = { bridge.save(parsed, demoLoaded, auto = false) },
+                        ) { Text("只保存已读到的 ${parsed.size} 条") }
                     }
+
+                    else -> Button(
+                        enabled = parsed.isNotEmpty() && stage != "done",
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = AppColors.Accent),
+                        onClick = { bridge.save(parsed, demoLoaded, auto = false) },
+                    ) { Text(if (demoLoaded) "保存示例数据" else "保存到成绩") }
                 }
 
                 if (mapping.isNotEmpty()) {
@@ -558,36 +689,15 @@ fun ScoreImportScreen(
                     }
                 }
 
-                if (totalSize > parsed.size) {
-                    Spacer(Modifier.height(6.dp))
-                    Surface(
-                        color = noticeBackground(Color(0xFFE8F0FE)),
-                        shape = RoundedCornerShape(10.dp),
-                    ) {
-                        Text(
-                            "已抓到 ${parsed.size} / 共 $totalSize 条 —— 成绩页默认每页只加载 10 条。"
-                                + "在页面下方翻页（或把每页条数调到最大），每显示一页就会自动累计进来，再点保存。",
-                            color = noticeForeground(noticeForeground(Color(0xFF1A56DB))),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-
                 if (parsed.isNotEmpty()) {
                     val terms = remember(parsed) { parsed.mapNotNull { it.termCode }.distinct().sorted() }
                     if (terms.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "覆盖 ${terms.size} 个学期：" + terms.joinToString("、") +
-                                if (!demoLoaded && terms.size <= 1) {
-                                    " —— 不止这些？教务页可能默认只显示一个学期，在页面里切换学期后再点「抓取当前页」即可补齐"
-                                } else {
-                                    ""
-                                },
+                            "覆盖 ${terms.size} 个学期：" + terms.joinToString("、"),
                             color = themeColor(Color(0xFF6B7280), AppColors.TextMuted),
                             style = MaterialTheme.typography.labelSmall,
-                            maxLines = 3,
+                            maxLines = 4,
                         )
                     }
                 }
@@ -632,18 +742,10 @@ fun ScoreImportScreen(
                 }
 
                 Spacer(Modifier.height(6.dp))
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()),
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    ToolChip("自动翻页补齐") {
-                        // 网格每页 10 条、总数 61：点一次翻一页，每页的响应自动累计进来。
-                        // 最多翻 12 次；够了或没进展就停手，绝不空转。
-                        autoPaging = true
-                        pageTries = 0
-                        status = "正在翻页补齐（每翻一页自动累计）…"
-                        flipNextPage()
-                    }
                     ToolChip("抓取当前页") {
                         busy = true
                         status = "正在翻页面和接口记录找成绩…"
@@ -661,12 +763,7 @@ fun ScoreImportScreen(
                     ToolChip("教务首页") { webView?.loadUrl("$JW_BASE$JW_APP/sys/homeapp/home/index.html") }
                     ToolChip("载入示例成绩") {
                         val result = ScoreParsers.parseAuto(ScoreParsers.demoPayload())
-                        parsed = result.records
-                        parseInfo = result.message + "（示例数据）"
-                        mapping = result.mapping
-                        demoLoaded = true
-                        stage = "fetching"
-                        status = "已载入示例成绩 ${result.records.size} 条 —— 这是演示数据，不是你的真实成绩"
+                        bridge.useDemo(result.records, result.message + "（示例数据）", result.mapping)
                     }
                 }
             }

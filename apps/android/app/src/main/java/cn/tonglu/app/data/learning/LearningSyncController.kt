@@ -627,7 +627,7 @@ private fun sha256Nfc(text: String): String =
  * `answeredAt` 缺失按 0（会在列表底部，不影响判分）。`questionKey` 可能为空 ——
  * 那是老同步数据，交给 `PracticeStore.restoreIfEmpty` 走同一套迁移规则补键。
  */
-private fun PracticeAttemptDto.toAttempt(): QuestionAttempt = QuestionAttempt(
+internal fun PracticeAttemptDto.toAttempt(): QuestionAttempt = QuestionAttempt(
     id = id.orEmpty(),
     questionId = questionId.orEmpty(),
     questionKey = questionKey.orEmpty(),
@@ -636,11 +636,12 @@ private fun PracticeAttemptDto.toAttempt(): QuestionAttempt = QuestionAttempt(
     chosen = chosen ?: -1,
     correct = correct ?: false,
     answeredAt = answeredAt ?: 0L,
+    mode = mode.orEmpty(),
 )
 
 /** 本机记录 → 云端记录（全字段上传，服务端不解释内容）。 */
-private fun QuestionAttempt.toDto(): PracticeAttemptDto = PracticeAttemptDto(
+internal fun QuestionAttempt.toDto(): PracticeAttemptDto = PracticeAttemptDto(
     id = id, questionId = questionId, questionKey = questionKey,
     materialId = materialId, materialTitle = materialTitle,
-    chosen = chosen, correct = correct, answeredAt = answeredAt,
+    chosen = chosen, correct = correct, answeredAt = answeredAt, mode = mode,
 )

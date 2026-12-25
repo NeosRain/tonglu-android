@@ -133,7 +133,7 @@ private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuesti
         itemsIndexed(questions, key = { _, q -> q.id }) { i, q ->
             val input = exam.answers[q.id] ?: ExamAnswer(blanks = List(q.blanks.size) { "" })
             CourseBankCard(Modifier.clickable { active = i }) {
-                Text("${i + 1} · ${courseTypes[q.type]}题", color = AppColors.TextSecondary)
+                Text("${i + 1} · ${courseKinds[q.kind]}题", color = AppColors.TextSecondary)
                 QuizPrompt(q.prompt, style = LocalTextStyle.current.copy(fontWeight = FontWeight.Medium))
                 when (q.type) {
                     "single", "multi", "judge" -> {
@@ -211,7 +211,7 @@ private fun ExamReport(store: CourseBankStore, info: CourseBankInfo, questions: 
                 Text(String.format(Locale.CHINA, "%.1f 分", result.score), style = MaterialTheme.typography.headlineLarge,
                     color = AppColors.AccentInk, fontWeight = FontWeight.Bold)
                 result.byType.forEach { (type, stats) ->
-                    Text("${courseTypes[type]}   ${stats.correct}/${stats.total}    正确率 ${stats.percent}%")
+                    Text("${courseKinds[type]}   ${stats.correct}/${stats.total}    正确率 ${stats.percent}%")
                 }
                 error?.let {
                     Text(it, color = AppColors.Danger)

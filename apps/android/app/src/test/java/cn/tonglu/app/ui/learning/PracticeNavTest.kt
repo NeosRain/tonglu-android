@@ -6,6 +6,18 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class PracticeNavTest {
+    @Test fun 名词解释单独筛选() {
+        // 场景：26 道名词解释与 29 道简答混排，单筛名词解释只见词条（issue #169）
+        val round = PracticeRound((1..55).map {
+            CourseQuestion("$it", "short", if (it <= 26) "名词解释：词条$it" else "问题$it")
+        })
+        assertEquals(mapOf("term" to 26, "short" to 29), round.typeCounts(PracticeFilter.All))
+        val rows = round.numbers(PracticeFilter.All, "term").map { round.questions[it - 1].practiceRow() }
+        assertEquals(26, rows.size)
+        assertEquals(PracticeRow("名词解释", "词条1"), rows.first())
+        assertEquals("词条26", rows.last().prompt)
+    }
+
     private val questions = (1..10).map {
         CourseQuestion("$it", if (it == 5 || it == 9) "essay" else "single", "题干")
     }

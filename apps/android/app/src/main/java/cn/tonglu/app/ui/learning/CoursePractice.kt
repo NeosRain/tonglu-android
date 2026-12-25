@@ -328,7 +328,7 @@ private fun QuestionListSheet(round: PracticeRound, dismiss: () -> Unit, jump: (
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 QuizFilterPill("全部题型", type == null) { type = null }
                 types.forEach { (key, count) ->
-                    QuizFilterPill("${courseTypes[key]} $count", type == key) { type = key }
+                    QuizFilterPill("${courseKinds[key]} $count", type == key) { type = key }
                 }
             }
             key(filter, type) {
@@ -387,7 +387,7 @@ private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: Answ
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp, 12.dp, 12.dp, 112.dp)) {
         CourseBankCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TypeTag(courseTypes[q.type] ?: "未知")
+                TypeTag(courseKinds[q.kind] ?: "未知")
                 Text(q.tags.joinToString(" · "), Modifier.weight(1f).padding(start = 8.dp),
                     color = AppColors.TextSecondary, fontSize = 12.sp)
                 Box {
@@ -539,7 +539,7 @@ private fun CourseSummaryPane(bank: CourseBank, stats: CourseSummary, round: Pra
                         PracticeBand.Poor -> AppColors.Danger
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(courseTypes[type].orEmpty(), Modifier.width(62.dp), fontSize = 13.sp)
+                        Text(courseKinds[type].orEmpty(), Modifier.width(62.dp), fontSize = 13.sp)
                         Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(50)).background(AppColors.Divider)) {
                             Spacer(Modifier.fillMaxHeight().fillMaxWidth(score.percent / 100f).background(color))
                         }

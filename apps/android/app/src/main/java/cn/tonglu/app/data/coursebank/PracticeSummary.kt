@@ -16,7 +16,7 @@ object PracticeSummary {
     fun of(bankId: String, bank: CourseBank, round: List<QuestionAttempt>, all: List<QuestionAttempt>): CourseSummary {
         val questions = bank.questions.associateBy { "$bankId:${it.id}" }
         val history = all.filter { it.questionKey in questions }
-        val types = history.groupBy { questions.getValue(it.questionKey).type }.mapValues { it.value.accuracy() }
+        val types = history.groupBy { questions.getValue(it.questionKey).kind }.mapValues { it.value.accuracy() }
         val tags = mutableMapOf<String, MutableList<QuestionAttempt>>()
         history.forEach { attempt ->
             questions.getValue(attempt.questionKey).tags.distinct().forEach { tag ->

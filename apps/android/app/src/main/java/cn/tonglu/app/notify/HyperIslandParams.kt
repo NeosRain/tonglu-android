@@ -10,6 +10,9 @@ import org.json.JSONObject
 import java.util.Locale
 
 internal const val FOCUS_PIC = "miui.focus.pic_app"
+/** 更新下载专用：左侧自绘的进度环，和展开卡进度条的线头。 */
+internal const val FOCUS_RING = "miui.focus.pic_ring"
+internal const val FOCUS_DOT = "miui.focus.pic_dot"
 
 internal fun hyperIslandSupported(context: Context): Boolean {
     if (identifyWidgetRom(Build.MANUFACTURER, emptyMap()) != WidgetRom.HyperOS) return false
@@ -24,16 +27,22 @@ internal fun hyperIslandSupported(context: Context): Boolean {
 private fun shortName(title: String): String =
     if (title.codePointCount(0, title.length) <= 4) title else title.substring(0, title.offsetByCodePoints(0, 4))
 
-private fun picInfo() = JSONObject().put("type", 1).put("pic", FOCUS_PIC)
+private fun picInfo(pic: String = FOCUS_PIC) = JSONObject().put("type", 1).put("pic", pic)
 
 private fun ring(percent: Int, accent: Int) = JSONObject().put("progress", percent)
     .put("colorReach", String.format(Locale.ROOT, "#%08X", accent))
     .put("colorUnReach", String.format(Locale.ROOT, "#4D%06X", accent and 0xFFFFFF))
 
 /** 焦点通知只认百分比，分段进度要先折算。 */
-private fun IslandSpec.percent(): Int? = progress?.let { (it * 100L / progressMax).coerceIn(0, 100).toInt() }
+internal fun IslandSpec.percent(): Int? = progress?.let { (it * 100L / progressMax).coerceIn(0, 100).toInt() }
 
 private fun bigIslandArea(scene: IslandScene, spec: IslandSpec, now: Long, accent: Int): JSONObject {
+    // 小米大岛左侧只认图片和文字，进度环要自己画成图；不放标题，岛才不会被撑宽。
+    if (scene == IslandScene.AppUpdate) spec.percent()?.let { percent ->
+        return JSONObject()
+            .put("imageTextInfoLeft", JSONObject().put("type", 1).put("picInfo", picInfo(FOCUS_RING)))
+            .put("textInfo", JSONObject().put("title", "$percent%"))
+    }
     val course = scene == IslandScene.Course
     val title = when (scene) {
         IslandScene.Course, IslandScene.Pomodoro -> spec.chipLeft.substringBefore(' ')
@@ -91,10 +100,10 @@ internal fun hyperIslandParams(scene: IslandScene, spec: IslandSpec, now: Long, 
         IslandScene.Courier -> "courier"
         IslandScene.Listening -> return null
     }
-    val importProgress = spec.percent().takeIf { scene == IslandScene.CourseImport }
-    val small = if (importProgress == null) JSONObject().put("picInfo", picInfo()) else {
+    val ringProgress = spec.percent().takeIf { scene == IslandScene.CourseImport || scene == IslandScene.AppUpdate }
+    val small = if (ringProgress == null) JSONObject().put("picInfo", picInfo()) else {
         val combined = JSONObject().put("picInfo", picInfo())
-            .put("progressInfo", ring(importProgress, accent).put("isCCW", true))
+            .put("progressInfo", ring(ringProgress, accent).put("isCCW", true))
         JSONObject().put("combinePicInfo", combined)
     }
     val island = JSONObject().put("islandProperty", 1)
@@ -112,7 +121,7 @@ internal fun hyperIslandParams(scene: IslandScene, spec: IslandSpec, now: Long, 
     spec.percent().takeIf { barScene }?.let { percent ->
         val color = String.format(Locale.ROOT, "#%08X", accent)
         val bar = JSONObject().put("progress", percent).put("colorProgress", color).put("colorProgressEnd", color)
-        if (scene == IslandScene.AppUpdate) bar.put("picForward", FOCUS_PIC)
+        if (scene == IslandScene.AppUpdate) bar.put("picForward", FOCUS_DOT)
         param.put("progressInfo", bar)
     }
     return JSONObject().put("param_v2", param).takeIf { it.toString().toByteArray().size <= 3072 }

@@ -233,9 +233,7 @@ internal const val BOOTSTRAP_SCRIPT = """
     };
     window.__tongluDumpReq = function (req) {
       try {
-        TongluBridge.dump('成绩查询请求 ' + req.method + ' ' + req.url +
-          '\n请求头：' + JSON.stringify(req.headers) +
-          '\n请求体：' + req.body);
+        TongluBridge.dump('成绩查询请求 ' + req.method + ' ' + req.url);
       } catch (e) {}
     };
     window.__tongluPatch = function (win) {
@@ -259,7 +257,7 @@ internal const val BOOTSTRAP_SCRIPT = """
         // 实测五种触发方式都推不动它，只能走这条路。
         try {
           var u = String(this.__tongluUrl || '');
-          if (u.indexOf('xscjcx') >= 0) {
+          if (!this.__tongluReplay && u.indexOf('xscjcx') >= 0) {
             var b = arguments[0];
             var body = (b === null || b === undefined) ? '' : String(b);
             // 第一次 xscjcx 是「取表单元数据」（请求体 *searchMeta=1），不是真查成绩，
@@ -275,6 +273,7 @@ internal const val BOOTSTRAP_SCRIPT = """
                 window.__tongluLoggedBody = body;
                 window.__tongluDumpReq(window.__tongluScoreReq);
               }
+              try { if (TongluBridge.scoreTemplateReady) TongluBridge.scoreTemplateReady(); } catch (e) {}
             }
           }
         } catch (e) {}
@@ -333,6 +332,7 @@ internal const val BOOTSTRAP_SCRIPT = """
 
 /**
  * 翻到第 [page] 页：照着页面自己那次成绩查询（URL / 请求头 / 请求体）原样再发一次，只换页码。
+ * 重放请求用 [requestId] 与状态机对应，响应到达或失败后立即回报，不再由页面轮询页数。
  *
  * 为什么不用「点下一页」：教务这套 bh-pager 的翻页按钮是图标字体，而且不吃合成事件 ——
  * 2026-09-30 用探针把 el.click() / 本 realm 的 MouseEvent 三连 / jQuery trigger /
@@ -342,8 +342,10 @@ internal const val BOOTSTRAP_SCRIPT = """
  * 发出来的响应依旧走原来那条「抄一份」的链路（BOOTSTRAP_SCRIPT 里的 XHR 嗅探），
  * 所以解析、去重、合并全都不用改。取的是用户自己翻页看得到的那些成绩，不涉及任何凭证。
  */
-internal fun jwFetchScorePageScript(page: Int): String = """
+internal fun jwFetchScorePageScript(page: Int, requestId: Int): String = """
 (function () {
+  var page = $page;
+  var requestId = $requestId;
   function locate(win, depth) {
     try {
       if (win.__tongluScoreReq) return { win: win, req: win.__tongluScoreReq };
@@ -353,10 +355,19 @@ internal fun jwFetchScorePageScript(page: Int): String = """
     } catch (e) {}
     return null;
   }
+  var finished = false;
+  function finish(ok, message) {
+    if (finished) return;
+    finished = true;
+    try { TongluBridge.scorePage(requestId, page, ok, String(message || ''), ok ? String(xhr.responseText || '').slice(0, 2000000) : ''); } catch (e) {}
+  }
   var source = locate(window, 0);
   var req = source && source.req;
-  if (!req) { try { TongluBridge.note('还没看到成绩查询请求，先让教务页把成绩显示出来'); } catch (e) {} return; }
-  function withPage(body, page, note) {
+  if (!req) {
+    try { TongluBridge.scoreTemplateLost(requestId, page); } catch (e) {}
+    return;
+  }
+  function withPage(body, page) {
     var out = body;
     if (body.indexOf('pageNumber') >= 0) {
       out = body.replace(/"pageNumber"\s*:\s*(-?\d+)/, '"pageNumber":' + page)
@@ -366,28 +377,36 @@ internal fun jwFetchScorePageScript(page: Int): String = """
                 .replace(/(^|[?&])pageNo=\d+/, '$1pageNo=' + page);
     } else if (body.indexOf('{') === 0) {
       out = body.replace('{', '{"pageNumber":' + page + ',');
-      note.push('请求体里没有页码参数，插了一个进去');
     } else {
       out = body + '&pageNumber=' + page;
-      note.push('请求体里没有页码参数，拼了一个在后面');
     }
     return out;
   }
-  var note = [];
+  var xhr = null;
   try {
-    var xhr = new source.win.XMLHttpRequest();
+    xhr = new source.win.XMLHttpRequest();
+    xhr.__tongluReplay = true;
     xhr.open(req.method, req.url, true);
+    xhr.timeout = 15000;
     var hs = req.headers || {};
     for (var k in hs) {
       if (Object.prototype.hasOwnProperty.call(hs, k)) {
         try { xhr.setRequestHeader(k, hs[k]); } catch (e) {}
       }
     }
-    xhr.send(req.body === '' ? null : withPage(req.body, $page, note));
-    TongluBridge.note('已请求第 $page 页' + (note.length ? '（' + note.join('；') + '）' : ''));
-    TongluBridge.dump('重放第 $page 页：\n请求体=' + withPage(req.body, $page, note));
+    xhr.onload = function () {
+      var status = Number(xhr.status || 0);
+      var ok = status >= 200 && status < 300;
+      var message = ok ? '' : ('HTTP ' + status);
+      // 等本轮 load 的抓取监听先合并完本页记录，再回报完成（自动保存依赖已合并的数据）
+      setTimeout(function () { finish(ok, message); }, 0);
+    };
+    xhr.onerror = function () { finish(false, '网络错误'); };
+    xhr.ontimeout = function () { finish(false, '请求超时'); };
+    xhr.onabort = function () { finish(false, '请求已取消'); };
+    xhr.send(req.body === '' ? null : withPage(req.body, page));
   } catch (e) {
-    try { TongluBridge.note('请求第 $page 页失败：' + e.message); } catch (e2) {}
+    finish(false, e && e.message ? e.message : '请求失败');
   }
 })();
 """

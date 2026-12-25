@@ -216,6 +216,7 @@ internal fun mergeByEvents(
             // 混进「最近一次作答」与错题排序里，把真实历史挤下去。
             // 给 0 会稳定排在列表底部，一眼能看出这条缺时间戳。
             answeredAt = (payload["answeredAt"] as? Number)?.toLong() ?: 0L,
+            mode = (payload["mode"] as? String).orEmpty(),
         ).withMigratedMode()
         changed = true
     }

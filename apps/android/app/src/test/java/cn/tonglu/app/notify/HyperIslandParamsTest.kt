@@ -1,6 +1,7 @@
 package cn.tonglu.app.notify
 
 import android.app.Notification
+import android.graphics.Color
 import android.graphics.drawable.Icon
 import android.provider.Settings
 import cn.tonglu.app.R
@@ -13,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowBuild
 
 @RunWith(RobolectricTestRunner::class)
@@ -179,14 +181,46 @@ class HyperIslandParamsTest {
         assertEquals("#4D123456", right.getJSONObject("progressInfo").getString("colorUnReach"))
     }
 
+    private fun updating(percent: Int) = build(IslandScene.AppUpdate,
+        IslandSpec("更新", "$percent%", "正在下载新版本", "56 / 81 MB", percent, deepLink = IslandLink("app-update")))
+
     @Test fun 更新下载的线头图在图片包里() {
-        // 场景：HyperOS 下载进度和岛图标共用黄点且参数不超限（update-island）
-        val n = build(IslandScene.AppUpdate, IslandSpec("更新", "69%", "正在下载新版本", "56 / 81 MB", 69, deepLink = IslandLink("app-update")))
+        // 场景：HyperOS 展开卡的下载进度条用黄点当线头且参数不超限（update-island）
+        val n = updating(69)
         val param = params(n)
         assertEquals("app-update", param.getString("business"))
         val key = param.getJSONObject("progressInfo").getString("picForward")
-        assertEquals(param.getJSONObject("param_island").getJSONObject("smallIslandArea").getJSONObject("picInfo").getString("pic"), key)
         assertEquals(R.drawable.ic_update_dot, n.extras.getBundle("miui.focus.pics")!!.getParcelable(key, Icon::class.java)!!.resId)
         assertTrue(n.extras.getString("miui.focus.param")!!.toByteArray().size <= 3072)
+    }
+
+    @Test fun 更新下载的大岛左边是进度环右边只有百分比() {
+        // 场景：下载安装包时缩成岛，摄像头左边是小圆环，右边是百分比，不再放「更新」二字撑宽（issue #179）
+        val n = updating(69)
+        val big = params(n).big()
+        assertEquals(2, big.length())
+        val left = big.getJSONObject("imageTextInfoLeft")
+        assertFalse(left.has("textInfo"))
+        val key = left.getJSONObject("picInfo").getString("pic")
+        assertEquals(Icon.TYPE_BITMAP, n.extras.getBundle("miui.focus.pics")!!.getParcelable(key, Icon::class.java)!!.type)
+        assertEquals("69%", big.getJSONObject("textInfo").getString("title"))
+    }
+
+    @Test fun 更新下载的小岛带进度环() {
+        // 场景：岛被挤成小圆点时，图标外仍有一圈下载进度（issue #179）
+        val n = updating(69)
+        val small = params(n).getJSONObject("param_island").getJSONObject("smallIslandArea").getJSONObject("combinePicInfo")
+        assertEquals(69, small.getJSONObject("progressInfo").getInt("progress"))
+        val key = small.getJSONObject("picInfo").getString("pic")
+        assertEquals(R.drawable.ic_island_update, n.extras.getBundle("miui.focus.pics")!!.getParcelable(key, Icon::class.java)!!.resId)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun 进度环从顶部顺时针填充() {
+        // 场景：下载到四分之一，右上弧是亮色，左侧弧仍是淡色，四角透明（issue #179）
+        val ring = islandRing(RuntimeEnvironment.getApplication(), R.drawable.ic_island_update, 25, 0xFF6FE0AE.toInt())
+        assertEquals(255, Color.alpha(ring.getPixel(107, 25)))
+        assertTrue(Color.alpha(ring.getPixel(8, 66)) in 1..120)
+        assertEquals(0, Color.alpha(ring.getPixel(0, 0)))
     }
 }

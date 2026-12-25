@@ -1,6 +1,8 @@
 package cn.tonglu.app.data.listening
 
 import cn.tonglu.app.data.PracticeEventDto
+import cn.tonglu.app.data.learning.toAttempt
+import cn.tonglu.app.data.learning.toDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -214,5 +216,33 @@ class PracticeIncrementalTest {
         assertEquals(PracticeEventDto.KIND_ATTEMPT, e.kind)
         assertEquals("real-1", e.payload["id"])
         assertNotNull(e.payload["questionKey"])
+    }
+
+    // ---------------------------------------------------------------- 来源 mode（issue #183）
+
+    @Test
+    fun `网站的背诵自评拉到本机仍是背诵`() {
+        // 场景：网站背诵时自评「会了」，App 拉到这条事件，应该仍是背诵记录，不能变成做题（issue #183）
+        val recite = event("r1").let { it.copy(payload = it.payload + ("mode" to "flashcard")) }
+        assertEquals("flashcard", mergeByEvents(emptyList(), listOf(recite)).single().mode)
+    }
+
+    @Test
+    fun `没有 mode 的旧事件仍按题目键推断`() {
+        // 场景：旧版本上传的事件没有 mode，拉回来应该照旧算题库自测（issue #183）
+        assertEquals("quiz", mergeByEvents(emptyList(), listOf(event("o1"))).single().mode)
+    }
+
+    @Test
+    fun `背诵自评上传再拉回仍是背诵`() {
+        // 场景：手机上背诵自评，上传后在另一台设备拉回，应该仍是背诵记录（issue #183）
+        val uploaded = PracticeEventDto.ofAttempt(attempt("a1").copy(mode = "flashcard").toDto())
+        assertEquals("flashcard", mergeByEvents(emptyList(), listOf(uploaded)).single().mode)
+    }
+
+    @Test
+    fun `整包恢复时背诵自评仍是背诵`() {
+        // 场景：新设备第一次登录，用云端整包记录恢复，背诵自评应该仍是背诵记录（issue #183）
+        assertEquals("flashcard", attempt("a1").copy(mode = "flashcard").toDto().toAttempt().mode)
     }
 }

@@ -264,6 +264,7 @@ object PersonalBackup {
                             "chosen" to o.optInt("chosen", -1),
                             "correct" to o.optBoolean("correct", false),
                             "answeredAt" to o.optLong("answeredAt", 0L),
+                            "mode" to o.optString("mode"),
                         ),
                     ),
                 )

@@ -26,6 +26,8 @@ object ScoreParsers {
         val mapping: List<String> = emptyList(),
         /** 接口自报的总条数（-1 = 没说）。分页时它比本页条数大，要提示用户翻页 */
         val total: Int = -1,
+        /** 接口自报的每页条数（-1 = 没说） */
+        val pageSize: Int = -1,
     )
 
     /** 粗筛：避免对每个静态资源都跑一遍解析器。宁可宽一点，反正后面还要看能不能解析出东西。 */
@@ -171,7 +173,7 @@ object ScoreParsers {
         } else {
             "已从接口 JSON 识别 ${records.size} 条成绩记录"
         }
-        return ParseResult(records, "成绩 JSON", message, mapping, total)
+        return ParseResult(records, "成绩 JSON", message, mapping, total, parent?.optInt("pageSize", -1) ?: -1)
     }
 
     /**

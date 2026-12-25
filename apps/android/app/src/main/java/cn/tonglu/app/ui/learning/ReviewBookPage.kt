@@ -141,7 +141,7 @@ private fun ReviewEntry(item: ReviewItem, tab: ReviewTab, removeFavorite: (Revie
     Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(courseTypes[q.type] ?: "未知", Modifier.background(AppColors.ChipIdle, RoundedCornerShape(6.dp))
+            Text(courseKinds[q.kind] ?: "未知", Modifier.background(AppColors.ChipIdle, RoundedCornerShape(6.dp))
                 .padding(horizontal = 6.dp, vertical = 1.dp), color = AppColors.TextSecondary, fontSize = 11.sp)
             Text(listOfNotNull(item.course, last?.let { answeredDay(it.answeredAt) }).joinToString(" · "), Modifier.weight(1f),
                 color = AppColors.TextSecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -46,6 +46,15 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
             concepts = a.concepts + b.concepts)
     }
 
+    private fun CourseBank.withTermQuestions(): CourseBank {
+        val existing = questions.mapNotNull { it.term }.toSet()
+        val added = concepts.filterNot { it.term.trim() in existing }.mapIndexed { i, concept ->
+            CourseQuestion("q${questions.size + i + 1}", "short", "名词解释：${concept.term.trim()}",
+                reference = concept.definition, tags = concept.tags)
+        }
+        return copy(questions = questions + added)
+    }
+
     suspend fun run(plan: ImportPlan, files: Map<String, ByteArray>, update: (List<CourseImportRow>) -> Unit): List<CourseImportRow> {
         val rows = plan.courses.map { CourseImportRow(it.name, "等待转换") }.toMutableList()
         update(rows.toList())
@@ -87,6 +96,10 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
                     bank = combine(bank, CourseBank(result.materials, result.drafts.map { it.question }, concepts = result.concepts), "")
                 }
                 bank = CourseDedupe.merge(bank)
+                if (texts.isNotEmpty()) {
+                    bank = bank.withTermQuestions()
+                    SourceCheck.notice(texts, bank)?.let { notes += it }
+                }
                 if (bank.questions.isEmpty()) {
                     show(CourseImportRow(course.name, "转换失败：$names" + (reason?.let { " · $it" } ?: " · 没有认出题目"),
                         running = false, failed = true))

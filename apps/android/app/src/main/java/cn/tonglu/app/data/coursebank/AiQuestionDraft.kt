@@ -75,9 +75,13 @@ object AiQuestionDraft {
                 (q.opt("explanation") as? String)?.takeIf(String::isNotBlank), q.strings("tags"),
             ), ids)
         }
-        val concepts = root.optJSONArray("concepts")?.values().orEmpty().map {
-            val c = it as JSONObject
-            CourseConcept(c.getString("id"), c.getString("term"), c.getString("definition"), c.strings("tags"))
+        val concepts = root.optJSONArray("concepts")?.values().orEmpty().mapIndexedNotNull { index, item ->
+            // 出题时 AI 常顺手附上没有编号的概念，不能因此把整批题判废（issue #169）。
+            val c = item as? JSONObject ?: return@mapIndexedNotNull null
+            val term = c.optString("term").trim()
+            val definition = c.optString("definition").trim()
+            if (term.isEmpty() || definition.isEmpty()) return@mapIndexedNotNull null
+            CourseConcept(c.optString("id").trim().ifEmpty { "c${index + 1}" }, term, definition, c.strings("tags"))
         }
         return ParsedChunk(materials, drafts, concepts)
     }
@@ -85,14 +89,27 @@ object AiQuestionDraft {
     private val entry = Gson().getAdapter(JsonObject::class.java)
 
     // 用 Gson 逐项读取。输出在任意字符处中断时，只保留已经完整读出的对象。
-    private class Directory {
+    private class Directory(source: List<String>, private val earlier: List<String>) {
+        private val lines = source
         val heads = mutableListOf<String>()
         val concepts = linkedMapOf<String, CourseConcept>()
+
+        private fun same(a: String, b: String) =
+            a == b || minOf(a.length, b.length) >= 8 && (a.startsWith(b) || b.startsWith(a))
+
+        /** 追问或换段时 AI 常把旧题重列，题头还会长短不一；原文里开头相同的题有几道，就最多留几道。 */
+        private fun relisted(head: String, old: List<String>): Boolean {
+            val key = CourseDedupe.key(head)
+            val listed = old.count { same(it, key) }
+            return listed > 0 && listed >= lines.count { it.startsWith(key) }
+        }
 
         fun append(reply: String): Boolean {
             var done = true
             var format = 0
             var outline = false
+            val old = (earlier + heads).map(CourseDedupe::key)
+            var last: Int? = null
             val reader = JsonReader(body(reply).reader())
             try {
                 reader.beginObject()
@@ -104,8 +121,11 @@ object AiQuestionDraft {
                         reader.beginArray()
                         while (reader.hasNext()) {
                             val item = entry.read(reader)
-                            require(item["n"].asInt == heads.size + 1)
-                            heads += item["head"].asString.trim().also { require(it.isNotEmpty()) }
+                            val n = item["n"].asInt
+                            require(last?.let { n == it + 1 } ?: (n in 1..heads.size + 1))
+                            last = n
+                            val head = item["head"].asString.trim().also { require(it.isNotEmpty()) }
+                            if (!relisted(head, old)) heads += head
                         }
                         reader.endArray()
                     }
@@ -197,11 +217,15 @@ object AiQuestionDraft {
                 onPercent(next)
             }
         }
+        val sources = SourceCheck.sections(parts.map { it.text })
+        val lines = files.flatMap { it.lines() }.map(CourseDedupe::key).distinct()
+        val listed = mutableListOf<String>()
         val directories = parts.mapIndexed { part, segment ->
-            val directory = Directory()
+            val directory = Directory(lines, listed.toList())
             progress("AI 正在整理目录" + if (parts.size > 1) " ${part + 1} / ${parts.size}" else "")
             var task = "整理目录"
             var checks = if (parts.size > 1) 3 else 0
+            var checked = false
             var pages = 0
             var more: Boolean
             do {
@@ -211,10 +235,19 @@ object AiQuestionDraft {
                     val schema = """{"format":2,"outline":[{"n":${directory.heads.size + 1},"head":"题干前20字"}],"concepts":[{"term":"术语","definition":"解释"}],"done":true}"""
                     val done = directory.append(ask("$prefix${segment.scope}$task，输出 $schema"))
                     val grown = directory.heads.size + directory.concepts.size > before
-                    if (done) {
-                        // 长资料里 AI 常提前说列完，再问一次；确实没有新条目才算完。
-                        if (!grown || checks-- == 0) return@request
-                    } else require(grown || task == "整理目录")
+                    if (checked) return@request
+                    // 保留长资料的续问，目录结束后只针对原文缺项补问一次。
+                    if (done && (!grown || checks-- == 0)) {
+                        val missing = SourceCheck.missing(sources[part], listed + directory.heads, directory.concepts.values)
+                        if (missing.isNotEmpty()) {
+                            checked = true
+                            task = "核对目录，只补以下漏列的题或概念，题号从第 ${directory.heads.size + 1} 题起，不重复已列条目：" +
+                                missing.joinToString("、") { "「${it.prompt}」" }
+                            more = true
+                        }
+                        return@request
+                    }
+                    require(grown || task == "整理目录") { "目录没有新增条目" }
                     task = "从第 ${directory.heads.size + 1} 题起继续目录，从第 ${directory.concepts.size + 1} 个概念继续，不重复已列条目" +
                         if (done) "；这一段没有漏掉的就返回空的 outline 和 concepts" else ""
                     more = true
@@ -223,6 +256,7 @@ object AiQuestionDraft {
                 advance(batches - pages + if (more) 1 else 0)
                 pages = batches
             } while (more)
+            listed += directory.heads
             directory
         }
         val total = directories.sumOf { it.heads.size }
@@ -254,7 +288,7 @@ object AiQuestionDraft {
             request("第 $range 题识别失败") {
                 val list = JSONArray()
                 items.forEach { list.put(JSONObject().put("n", it.index).put("head", it.value)) }
-                val reply = ask("$prefix$scope" + (if (again) "上次漏了下面几题，只输出它们" else "只输出目录第 $range 题") + "，题头：$list")
+                val reply = ask("$prefix$scope" + (if (again) "上次漏了下面几题，只输出它们" else "只输出目录第 $range 题") + "，只写题目和材料，不再写目录和概念，题头：$list")
                 // 除网络/账号错误（ask 抛出，交给 request）外，解析或校验不过都拆开重出，单题仍不过才记失败（#083 #085 #096）。
                 val parsed = try {
                     parseChunk(reply).also { require(it.materials.distinctBy { m -> m.id }.size == it.materials.size) }

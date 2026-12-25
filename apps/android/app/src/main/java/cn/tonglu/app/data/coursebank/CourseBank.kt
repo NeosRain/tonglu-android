@@ -18,6 +18,26 @@ data class CourseQuestion(
     val materialId: String? = null, val explanation: String? = null, val tags: List<String> = emptyList(),
 )
 
+internal val courseKinds = buildMap {
+    for ((key, name) in courseTypes) {
+        if (key == "short") put("term", "名词解释")
+        put(key, name)
+    }
+}
+
+private val termPrefix = Regex("""^(名词解释|解释名词)\s*[:：、]?\s*""")
+
+internal fun String.withoutTermPrefix() = trim().replaceFirst(termPrefix, "")
+
+internal val CourseQuestion.term: String?
+    get() {
+        if (type != "short" && type != "essay" && type != "open") return null
+        val text = prompt.trim()
+        return text.withoutTermPrefix().takeIf { it != text && it.isNotBlank() }
+    }
+
+val CourseQuestion.kind get() = if (term != null) "term" else type
+
 data class CourseConcept(val id: String, val term: String, val definition: String, val tags: List<String> = emptyList())
 
 data class CourseBank(

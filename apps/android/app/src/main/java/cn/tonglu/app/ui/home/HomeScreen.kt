@@ -568,7 +568,8 @@ internal fun HomeScreen(
                     val canChange = ready && dragged == null
                     ReorderableItem(
                         reorder, key, enabled = editingWidgets,
-                        animateItemModifier = if (motion) Modifier.animateItem(
+                        // 只在整理小组件时缓动归位；平时上面的卡片变高变矮，下面要紧跟着走（issue #178）。
+                        animateItemModifier = if (motion && editingWidgets) Modifier.animateItem(
                             fadeInSpec = null,
                             placementSpec = spring(Spring.DampingRatioNoBouncy, Spring.StiffnessMediumLow),
                             fadeOutSpec = null,
