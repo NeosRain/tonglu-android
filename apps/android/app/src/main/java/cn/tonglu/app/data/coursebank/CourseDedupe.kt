@@ -20,12 +20,20 @@ object CourseDedupe {
     fun key(prompt: String): String = Normalizer.normalize(prompt.replace(number, ""), Normalizer.Form.NFKC)
         .filter(Char::isLetterOrDigit).lowercase()
 
-    fun merge(bank: CourseBank): CourseBank {
+    data class Merged(val bank: CourseBank, val duplicates: Int)
+
+    fun merge(bank: CourseBank): CourseBank = mergeWithCount(bank).bank
+
+    fun mergeWithCount(bank: CourseBank): Merged {
         val picked = linkedMapOf<String, CourseQuestion>()
+        var duplicates = 0
         for (q in bank.questions) {
             val key = key(q.prompt).ifEmpty { q.id }
             val old = picked[key]
-            if (old == null || (!old.hasAnswer() && q.hasAnswer())) picked[key] = q
+            if (old == null) picked[key] = q else {
+                duplicates++
+                if (!old.hasAnswer() && q.hasAnswer()) picked[key] = q
+            }
         }
         // 别的文件里已经有完整的这道题，就不再留「没识别出来」的占位。
         val lost = picked.filter { (key, q) -> q.type.isEmpty() && picked.keys.any { it != key && it.startsWith(key) } }.keys
@@ -33,6 +41,7 @@ object CourseDedupe {
         val questions = picked.values.mapIndexed { i, q -> q.copy(id = "q${i + 1}") }
         val used = questions.mapNotNull { it.materialId }.toSet()
         val concepts = bank.concepts.distinctBy { it.term.trim() }.mapIndexed { i, c -> c.copy(id = "c${i + 1}") }
-        return bank.copy(materials = bank.materials.filter { it.id in used }, questions = questions, concepts = concepts)
+        return Merged(bank.copy(materials = bank.materials.filter { it.id in used }, questions = questions, concepts = concepts),
+            duplicates)
     }
 }

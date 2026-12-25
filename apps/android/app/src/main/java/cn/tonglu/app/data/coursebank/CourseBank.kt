@@ -142,9 +142,11 @@ data class DraftQuestion(val question: CourseQuestion, val problems: List<String
 
 data class PublishForm(val courseName: String, val title: String, val description: String, val copyrightAgreed: Boolean)
 
+data class Doubt(val reason: String, val excerpt: String)
+
 object CourseBankPublish {
     fun blockers(drafts: List<DraftQuestion>, form: PublishForm, materials: List<CourseMaterial> = emptyList(),
-                 concepts: List<CourseConcept> = emptyList()) = buildList {
+                 concepts: List<CourseConcept> = emptyList(), doubts: Map<String, Doubt> = emptyMap()) = buildList {
         if (form.courseName.isBlank() || form.courseName.length > 120) add("请填写课程名（最多 120 字）")
         if (form.title.isBlank() || form.title.length > 120) add("请填写标题（最多 120 字）")
         if (form.description.length > 1000) add("简介最多 1000 字")
@@ -153,8 +155,10 @@ object CourseBankPublish {
         if (ids.size != materials.size || materials.any { it.id.isBlank() || ':' in it.id || it.content.isBlank() })
             add("材料编号重复、无效或缺少正文")
         if (drafts.distinctBy { it.question.id.trim() }.size != drafts.size) add("题号重复")
-        val pending = drafts.count { it.pending || it.question.materialId?.trim()?.let { id -> id !in ids } == true }
-        if (pending > 0) add("还有 $pending 道题待确认")
+        val pending = drafts.filter { it.pending || it.question.materialId?.trim()?.let { id -> id !in ids } == true }
+            .map { it.question.id }.toMutableSet()
+        doubts.keys.filter { id -> drafts.any { it.question.id == id } }.forEach(pending::add)
+        if (pending.isNotEmpty()) add("还有 ${pending.size} 道题待确认")
         if (!form.copyrightAgreed) add("请勾选「我确认有权分享这些内容」")
         if (isEmpty() && Gson().toJson(CourseBank(materials, drafts.map { it.question }, concepts = concepts)).toByteArray().size > 1024 * 1024)
             add("题库不能超过 1 MB")

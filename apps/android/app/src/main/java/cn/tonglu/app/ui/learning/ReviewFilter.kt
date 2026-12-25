@@ -1,5 +1,6 @@
 package cn.tonglu.app.ui.learning
 
+import cn.tonglu.app.data.coursebank.Doubt
 import cn.tonglu.app.data.coursebank.DraftQuestion
 import cn.tonglu.app.data.coursebank.courseKinds
 import cn.tonglu.app.data.coursebank.kind
@@ -18,7 +19,10 @@ internal data class ReviewFilter(
     val type: String? = null,
 ) {
     companion object {
-        fun of(rows: List<DraftQuestion>) = ReviewFilter(rows.filter { it.pending }.map { it.question.id }.toSet())
+        fun of(rows: List<DraftQuestion>, doubts: Map<String, Doubt> = emptyMap()) = ReviewFilter(
+            (rows.filter { it.pending }.map { it.question.id } +
+                doubts.keys.filter { id -> rows.any { it.question.id == id } }).toSet()
+        )
     }
 
     private fun inScope(row: DraftQuestion) = !pendingOnly || row.question.id in pending

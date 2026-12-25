@@ -2,6 +2,7 @@ package cn.tonglu.app.ui.learning
 
 import cn.tonglu.app.data.coursebank.CourseBankPublish
 import cn.tonglu.app.data.coursebank.CourseQuestion
+import cn.tonglu.app.data.coursebank.Doubt
 import cn.tonglu.app.data.coursebank.PublishForm
 import cn.tonglu.app.data.coursebank.DraftQuestion
 import org.junit.Assert.*
@@ -67,5 +68,20 @@ class ReviewFilterTest {
         val essay = DraftQuestion.of(CourseQuestion("1", "essay", "题干", reference = "答案"))
         assertEquals("essay", ReviewFilter(emptySet(), type = "short").edited(essay).type)
         assertNull(ReviewFilter(emptySet()).edited(essay).type)
+    }
+
+    @Test fun `对不上的题确认后不再出现`() {
+        // 场景：原文对不上的题进入待确认，点确认后面板移除该题且不再拦住发布（issue #184）
+        val valid = (1..3).map { DraftQuestion.of(CourseQuestion("$it", "judge", "题干$it", judge = true)) }
+        val doubts = mapOf("2" to Doubt("答案和原文对不上", "原文片段"))
+        val review = ReviewFilter.of(valid, doubts)
+        assertTrue(review.pendingOnly)
+        assertEquals(listOf(1), review.indices(valid))
+        assertFalse(review.canPublish(emptyList()))
+        val done = review.confirm("2")
+        assertTrue(done.pending.isEmpty())
+        assertFalse(done.pendingOnly)
+        assertEquals(listOf(0, 1, 2), done.indices(valid))
+        assertTrue(done.canPublish(emptyList()))
     }
 }

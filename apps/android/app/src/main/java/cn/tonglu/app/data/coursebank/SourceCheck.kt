@@ -7,6 +7,7 @@ internal object SourceCheck {
     private val title = Regex("""^(${checkedTitles.joinToString("|")}|单项选择|多项选择|单选|多选|选择|判断|填空|材料分析|案例分析|综合)题?(?:\s*[：:（(【\s].*)?$""")
     private val numbered = Regex("""^(?:第\s*|[（(])?(\d{1,5})\s*(?:题\s*[、.．：:]?|[、.．:：)）])\s*(.+)$""")
     private val brackets = Regex("""[（(][^（）()]*[）)]""")
+    private data class Block(val title: String, val lines: MutableList<String>)
 
     private fun key(text: String) = CourseDedupe.key(text.withoutTermPrefix().replace(brackets, ""))
 
@@ -96,9 +97,50 @@ internal object SourceCheck {
         return items.filterNot { it.key in keys || it.prompt.length > 20 && key(it.prompt.take(20)) in keys }
     }
 
+    private fun blocks(parts: List<String>): List<Block> {
+        val out = mutableListOf<Block>()
+        var current: Block? = null
+        fun close() {
+            current?.let { block -> if (block.lines.any(String::isNotBlank)) out += block }
+            current = null
+        }
+        parts.forEach { part ->
+            for (raw in part.lineSequence()) {
+                val line = raw.trim()
+                val heading = line.replaceFirst(section, "").trimStart()
+                val name = title.matchEntire(heading)?.groupValues?.get(1)
+                if (line.startsWith("=== 文件：")) {
+                    close()
+                    continue
+                }
+                if (heading != line || name != null) {
+                    close()
+                    if (name != null) current = Block(name, mutableListOf())
+                    continue
+                }
+                current?.lines?.add(line)
+            }
+        }
+        close()
+        return out
+    }
+
+    private fun covered(block: Block, bank: CourseBank): Boolean {
+        val content = CourseDedupe.key(block.lines.joinToString("\n"))
+        if (content.isEmpty()) return false
+        fun hit(value: String?): Boolean {
+            val normalized = CourseDedupe.key(value?.withoutTermPrefix().orEmpty())
+            // 太短的词在哪都能碰上，不能说明这块转出来了。
+            return normalized.length >= minOf(6, content.length) && normalized in content || content.length >= 8 && content in normalized
+        }
+        return bank.questions.any { q ->
+            q.type.isNotEmpty() && (hit(q.prompt) || hit(q.reference) ||
+                q.reference.orEmpty().split('\n', '。', '；', '：').any { CourseDedupe.key(it).length >= 8 && hit(it) } || hit(q.term) || q.options.any(::hit) || hit(q.explanation))
+        } || bank.materials.any { hit(it.content) } || bank.concepts.any { hit(it.term) || hit(it.definition) }
+    }
+
     fun notice(files: List<String>, bank: CourseBank): String? {
         val items = sections(files).flatten().distinctBy { it.key }
-        if (items.isEmpty()) return null
         val found = bank.questions.filter { it.type.isNotEmpty() }.associate { key(it.prompt) to it.kind }.toMutableMap()
         bank.concepts.forEach { found[key(it.term)] = "term" }
         val unmatched = items.filter { found.remove(it.key) == null }
@@ -108,12 +150,23 @@ internal object SourceCheck {
             if (count > 0) spare[it.kind] = count - 1
             count == 0
         }
-        if (lost.isEmpty()) return null
-        var previous = ""
-        return lost.take(5).joinToString("、", "可能漏了 ${lost.size} 题：") {
-            val label = if (it.title == previous) "" else it.title + "题"
-            previous = it.title
-            "${label}第 ${it.number} 题「${it.prompt}」"
+        val lostNotice = if (lost.isEmpty()) null else {
+            var previous = ""
+            lost.take(5).joinToString("、", "可能漏了 ${lost.size} 题：") {
+                val label = if (it.title == previous) "" else it.title + "题"
+                previous = it.title
+                "${label}第 ${it.number} 题「${it.prompt}」"
+            }
         }
+        val emptyBlocks = blocks(files)
+            // 简答、名词解释等有题号的已经逐题核对过；材料分析等大题里的编号往往只是答题步骤，按整块看。
+            .filterNot { block -> block.title in checkedTitles && block.lines.any { numbered.matchEntire(it) != null } }
+            // 只有「1-5 ABCDE」「1.√」的是答案页，不是漏题。
+            .filterNot { block -> block.lines.joinToString("").count { it.isLetter() && it !in 'A'..'H' && it !in "对错正确误答案" } < 6 }
+            .filterNot { covered(it, bank) }
+            .map { "「${it.title}题」这部分没有转出题目" }
+            .distinct()
+        val emptyNotice = emptyBlocks.takeIf { it.isNotEmpty() }?.joinToString("；")
+        return listOfNotNull(lostNotice, emptyNotice).takeIf { it.isNotEmpty() }?.joinToString("；")
     }
 }

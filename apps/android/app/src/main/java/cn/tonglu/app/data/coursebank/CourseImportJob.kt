@@ -65,6 +65,9 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
             try {
                 val notes = mutableListOf<String>()
                 val texts = mutableListOf<String>()
+                val excelKeys = mutableSetOf<String>()
+                var formulas = 0
+                var images = 0
                 var bank = CourseBank(emptyList(), emptyList())
                 course.files.forEachIndexed { n, file ->
                     val name = file.path.substringAfterLast('/')
@@ -72,9 +75,14 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
                         val bytes = files[file.path] ?: error("文件丢失")
                         when (file.kind) {
                             ImportKind.TEXT -> texts += "=== 文件：$name ===\n" + decode(bytes)
-                            ImportKind.DOCX -> texts += "=== 文件：$name ===\n" + DocxText.text(bytes)
+                            ImportKind.DOCX -> DocxText.read(bytes).let { content ->
+                                texts += "=== 文件：$name ===\n" + content.text
+                                formulas += content.formulas
+                                images += content.images
+                            }
                             ImportKind.EXCEL -> CourseBankExcel.read(bytes).let { result ->
                                 notes += result.errors.map { "$name：$it" }
+                                excelKeys += result.bank.questions.map { CourseDedupe.key(it.prompt) }.filter(String::isNotEmpty)
                                 bank = combine(bank, result.bank, "x${n + 1}_")
                             }
                         }
@@ -85,6 +93,9 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
                     }
                 }
                 var reason = notes.lastOrNull()
+                if (formulas > 0 || images > 0) {
+                    notes += "有 $formulas 处公式、$images 张图片读不出来，用到的题请对照原文件"
+                }
                 if (texts.isNotEmpty()) {
                     val result = AiQuestionDraft.generate(texts, progress = { message ->
                         show(rows[index].copy(message = message))
@@ -95,9 +106,15 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
                     result.failures.lastOrNull()?.let { reason = it.reason }
                     bank = combine(bank, CourseBank(result.materials, result.drafts.map { it.question }, concepts = result.concepts), "")
                 }
-                bank = CourseDedupe.merge(bank)
+                val merged = CourseDedupe.mergeWithCount(bank)
+                bank = merged.bank
+                var doubts = emptyMap<String, Doubt>()
                 if (texts.isNotEmpty()) {
+                    if (merged.duplicates > 0) notes += "原文重复的 ${merged.duplicates} 题已合并"
                     bank = bank.withTermQuestions()
+                    val reviewed = SourceText.review(bank, texts.joinToString("\n"), excelKeys)
+                    bank = reviewed.bank
+                    doubts = reviewed.doubts
                     SourceCheck.notice(texts, bank)?.let { notes += it }
                 }
                 if (bank.questions.isEmpty()) {
@@ -105,11 +122,11 @@ internal class CourseImporter(private val store: CourseBankStore, private val as
                         running = false, failed = true))
                     return@forEachIndexed
                 }
-                store.saveLocal(course.name, bank, notes)
+                store.saveLocal(course.name, bank, notes, doubts)
                 val ids = bank.materials.map { it.id }.toSet()
-                val pending = bank.questions.count { DraftQuestion.of(it, ids).pending }
+                val pending = bank.questions.count { DraftQuestion.of(it, ids).pending || it.id in doubts }
                 val summary = "${bank.questions.size} 题 · " + if (pending > 0) "$pending 题待确认" else "可发布"
-                show(CourseImportRow(course.name, listOfNotNull(summary, notes.lastOrNull()).joinToString(" · "),
+                show(CourseImportRow(course.name, (listOf(summary) + notes).joinToString(" · "),
                     running = false, count = bank.questions.size, pending = pending))
             } catch (e: CancellationException) {
                 throw e
@@ -200,7 +217,7 @@ internal object CourseImportJob {
                 rows = CourseImporter(store) { message ->
                     if (SessionStore.currentOwner(store.app) != owner) throw CancellationException("登录账号已切换")
                     AiChat.chat(config, listOf(AiTurn("system", AiQuestionDraft.instruction), AiTurn("user", message)),
-                        maxTokens = 8192, temperature = 0.2, jsonMode = true)
+                        maxTokens = 8192, temperature = 0.0, jsonMode = true)
                 }.run(plan, files) { show(ImportBatch(it, notices.toList(), true)); rows = it }
                 show(ImportBatch(rows, notices.toList(), false))
             } catch (e: CancellationException) {

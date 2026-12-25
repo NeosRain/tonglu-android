@@ -1,5 +1,6 @@
 package cn.tonglu.app.data.coursebank
 
+import com.google.gson.Gson
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -30,5 +31,13 @@ class CourseBankPublishTest {
             CourseImportRow("城市地理", "转换失败", running = false, failed = true),
         )
         assertEquals(listOf("遥感"), cn.tonglu.app.ui.learning.publishableCourses(rows).map { it.course })
+    }
+
+    @Test fun `旧草稿没有对照结果也能打开`() {
+        // 场景：升级前保存的草稿没有 doubts 字段，读取后按空对照结果正常打开（issue #184）
+        val old = """{"form":{"courseName":"地理","title":"期末","description":"","copyrightAgreed":false},"bank":{"materials":[],"questions":[{"id":"q1","type":"judge","prompt":"甲","judge":true}]}}"""
+        val draft = Gson().fromJson(old, LocalDraft::class.java)
+        assertEquals("地理", draft.form.courseName)
+        assertEquals(emptyMap<String, Doubt>(), draft.doubts)
     }
 }

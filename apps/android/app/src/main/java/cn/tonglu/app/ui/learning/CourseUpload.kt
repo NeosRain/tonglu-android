@@ -195,6 +195,9 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, onPracticeC
                             val key = store.draftKey(row.course, null)
                             val draft = store.readDraft(key)
                             if (draft == null) { failed += row.course; continue }
+                            val ids = draft.bank.materials.map { it.id }.toSet()
+                            val pending = draft.bank.questions.count { DraftQuestion.of(it, ids).pending || it.id in draft.doubts }
+                            if (pending > 0) { failed += "${row.course}（还有 $pending 题待确认）"; continue }
                             try {
                                 store.publish(key, draft.copy(form = PublishForm(row.course,
                                     draft.form.title.ifBlank { row.course }, draft.form.description, true)))
@@ -264,7 +267,7 @@ internal fun CourseImport(store: CourseBankStore, close: () -> Unit, onPracticeC
             proofing = null
             store.readDraft(store.draftKey(name, null))?.let { draft ->
                 val ids = draft.bank.materials.map { it.id }.toSet()
-                val pending = draft.bank.questions.count { DraftQuestion.of(it, ids).pending }
+                val pending = draft.bank.questions.count { DraftQuestion.of(it, ids).pending || it.id in draft.doubts }
                 CourseImportJob.states.value[store.owner]?.let { b ->
                     CourseImportJob.states.value = CourseImportJob.states.value + (store.owner to b.copy(rows = b.rows.map {
                         if (it.course == name) it.copy(count = draft.bank.questions.size, pending = pending,
@@ -284,8 +287,8 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
     val form = draft.form
     val ids = remember(bank.materials) { bank.materials.map { it.id }.toSet() }
     val rows = remember(bank) { bank.questions.map { DraftQuestion.of(it, ids) } }
-    val blockers = remember(draft) { CourseBankPublish.blockers(rows, form, bank.materials, bank.concepts) }
-    var review by remember { mutableStateOf(ReviewFilter.of(rows)) }
+    val blockers = remember(draft) { CourseBankPublish.blockers(rows, form, bank.materials, bank.concepts, draft.doubts) }
+    var review by remember { mutableStateOf(ReviewFilter.of(rows, draft.doubts)) }
     var rename by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     val pending = review.pending.size
@@ -293,15 +296,21 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
     val listState = rememberLazyListState()
     val visible = remember(rows, review) { review.indices(rows) }
     fun formChange(value: PublishForm) = update(draft.copy(form = value))
+    fun confirm(id: String) {
+        review = review.confirm(id)
+        if (id in draft.doubts) update(draft.copy(doubts = draft.doubts - id))
+    }
     fun change(index: Int, value: CourseQuestion?) {
         val questions = bank.questions.toMutableList()
         if (value == null) {
-            review = review.confirm(questions.removeAt(index).id)
+            val removed = questions.removeAt(index).id
+            review = review.confirm(removed)
+            update(draft.copy(bank = bank.copy(questions = questions), doubts = draft.doubts - removed))
         } else {
             questions[index] = value
             review = review.edited(DraftQuestion.of(value, ids))
+            update(draft.copy(bank = bank.copy(questions = questions)))
         }
-        update(draft.copy(bank = bank.copy(questions = questions)))
     }
 
     LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(12.dp),
@@ -319,15 +328,16 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
             }
             draft.notices.forEach { notice ->
                 val target = noticeTarget(notice, rows)
+                val plain = notice.startsWith("原文重复的 ") || (notice.startsWith("有 ") && "读不出来" in notice)
                 if (target != null) Text("$notice，去补 ›", Modifier.fillMaxWidth().clickable {
                     review = review.copy(pendingOnly = false, type = null)
                     listState.requestScrollToItem(1 + target)
                 }.heightIn(min = 48.dp).wrapContentHeight().padding(horizontal = 4.dp), color = AppColors.Danger)
-                else if (lostHead(notice) == null) Text(notice, color = AppColors.Danger)
+                else if (lostHead(notice) == null) Text(notice, color = if (plain) AppColors.TextSecondary else AppColors.Danger)
             }
             val color = if (pending == 0 && invalid == 0) AppColors.AccentInk else AppColors.Warning
             val message = when {
-                pending > 0 -> "$pending 题待确认：AI 没把握答案的题。逐题看一眼，对就点「没问题」，不对点「修改」。"
+                pending > 0 -> "$pending 题待确认：没把握或和原文对不上的题。逐题看一眼，对就点「没问题」，不对点「修改」。"
                 invalid > 0 -> "已核对，仍有 $invalid 题需要补全。请按题目提示修改后发布。"
                 else -> "全部确认完，可以发布"
             }
@@ -353,8 +363,8 @@ private fun ColumnScope.DraftEditor(draft: LocalDraft, update: (LocalDraft) -> U
         items(visible, key = { rows[it].question.id }) { i ->
             val row = rows[i]
             val material = bank.materials.find { it.id == row.question.materialId }
-            QuestionEditor(i, row, material, row.question.id in review.pending,
-                confirm = { review = review.confirm(row.question.id) },
+            QuestionEditor(i, row, material, row.question.id in review.pending, draft.doubts[row.question.id],
+                confirm = { confirm(row.question.id) },
                 update = { change(i, it) }, delete = { change(i, null) },
                 editMaterial = { edited ->
                     val materials = bank.materials.map { if (it.id == edited.id) edited else it }
@@ -420,7 +430,7 @@ private fun Field(label: String, text: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun QuestionEditor(index: Int, row: DraftQuestion, material: CourseMaterial?, pending: Boolean,
+private fun QuestionEditor(index: Int, row: DraftQuestion, material: CourseMaterial?, pending: Boolean, doubt: Doubt?,
                            confirm: () -> Unit, update: (CourseQuestion) -> Unit, delete: () -> Unit,
                            editMaterial: (CourseMaterial) -> Unit) {
     val q = row.question
@@ -434,6 +444,7 @@ private fun QuestionEditor(index: Int, row: DraftQuestion, material: CourseMater
             if (pending) Text("待确认", color = AppColors.Warning, fontSize = 12.sp)
         }
         if (row.pending) Text(row.problems.joinToString("，"), color = AppColors.Warning, fontSize = 13.sp)
+        doubt?.let { Text(it.reason, color = AppColors.Warning, fontSize = 13.sp) }
         if (!expanded) {
             Text(q.prompt)
             q.options.forEachIndexed { i, option ->
@@ -504,13 +515,16 @@ private fun QuestionEditor(index: Int, row: DraftQuestion, material: CourseMater
             Field("解析", q.explanation.orEmpty()) { update(q.copy(explanation = it.ifEmpty { null })) }
             Field("章节，用 | 分隔", q.tags.joinToString("|")) { update(q.copy(tags = if (it.isEmpty()) emptyList() else it.split('|'))) }
         }
-        if (material != null) {
+        if (material != null || doubt != null) {
             TextButton(onClick = { showMaterial = !showMaterial }) {
                 Text(if (showMaterial) "对照原文 ▾" else "对照原文 ▸", color = AppColors.AccentInk)
             }
             if (showMaterial) {
-                if (expanded) Field("材料 ${material.id}", material.content) { editMaterial(material.copy(content = it)) }
-                else Text(material.content, color = AppColors.TextSecondary)
+                doubt?.let { Text(it.excerpt, color = AppColors.TextSecondary) }
+                if (material != null) {
+                    if (expanded) Field("材料 ${material.id}", material.content) { editMaterial(material.copy(content = it)) }
+                    else Text(material.content, color = AppColors.TextSecondary)
+                }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -28,7 +28,11 @@ data class LocalDraft(
     val bank: CourseBank,
     val editingId: String? = null,
     val notices: List<String> = emptyList(),
-)
+    val doubts: Map<String, Doubt> = emptyMap(),
+) {
+    // Gson 读取升级前没有 doubts 字段的草稿时也从空对照结果开始。
+    private constructor() : this(PublishForm("", "", "", false), CourseBank(emptyList(), emptyList()))
+}
 
 private fun ByteArray.sha256() = MessageDigest.getInstance("SHA-256").digest(this).joinToString("") { "%02x".format(it) }
 
@@ -207,11 +211,12 @@ internal class CourseBankStore(context: Context, val owner: String, client: Cour
     }
 
     /** 导入转完的课：存成本机题库（马上能刷），同时留一份草稿供校对和发布。同名课再导入就覆盖。 */
-    fun saveLocal(course: String, bank: CourseBank, notices: List<String> = emptyList()) {
+    fun saveLocal(course: String, bank: CourseBank, notices: List<String> = emptyList(), doubts: Map<String, Doubt> = emptyMap()) {
         val initial = "local:" + courseKeyOf(course)
         val id = existingLocalId(course) ?: if (initial in downloadedIds()) "local:${java.util.UUID.randomUUID()}" else initial
         writeLocal(course, bank, id)
-        saveDraft(draftKey(course, null), LocalDraft(PublishForm(course, course, "", false), bank, notices = notices))
+        saveDraft(draftKey(course, null), LocalDraft(PublishForm(course, course, "", false), bank,
+            notices = notices, doubts = doubts))
     }
 
     private fun writeLocal(course: String, bank: CourseBank, id: String) {

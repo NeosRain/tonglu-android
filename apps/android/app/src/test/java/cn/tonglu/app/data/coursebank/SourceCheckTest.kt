@@ -71,4 +71,30 @@ class SourceCheckTest {
         assertEquals(null, SourceCheck.notice(listOf("一、名词解释\n1．地理加权回归",
             "一、名词解释（26 题）\n1．地理加权回归（GWR）：传统线性回归的局部扩展。"), bank))
     }
+
+    @Test fun `没有题号的材料分析题漏掉时要提示`() {
+        // 场景：材料分析题有材料却没有题号，整段也没转出任何题目，提示这部分漏了（issue #184）
+        val text = "三、材料分析题\n阅读材料：区域是地球表面的一部分。\n问题：区域有哪些基本属性？"
+        assertEquals("「材料分析题」这部分没有转出题目", SourceCheck.notice(listOf(text), CourseBank(emptyList(), emptyList())))
+    }
+
+    @Test fun `大题有题目转出时不提示`() {
+        // 场景：材料分析题转出了出自该段材料的题目，不再提示整块漏题（issue #184）
+        val text = "三、材料分析题\n阅读材料：区域是地球表面的一部分。\n问题：区域有哪些基本属性？"
+        val bank = CourseBank(emptyList(), listOf(CourseQuestion("q1", "short", "区域有哪些基本属性",
+            reference = "区域是地球表面的一部分")))
+        assertEquals(null, SourceCheck.notice(listOf(text), bank))
+    }
+
+    @Test fun `材料分析只有带编号的步骤也算漏题`() {
+        // 场景：材料分析题没有题干，只有编号的答题步骤，AI 整块跳过了（issue #184）
+        val text = "三、材料分析题\n1、先判断区域类型并说明理由\n2、再列出发展条件和限制因素"
+        assertEquals("「材料分析题」这部分没有转出题目", SourceCheck.notice(listOf(text), CourseBank(emptyList(), emptyList())))
+    }
+
+    @Test fun `只有选项字母的答案页不算漏题`() {
+        // 场景：文件末尾单独一页「单选题」只列了每题选什么（issue #184）
+        val text = "单选题\n1.A 2.B 3.C\n判断题\n1.√ 2.×"
+        assertEquals(null, SourceCheck.notice(listOf(text), CourseBank(emptyList(), emptyList())))
+    }
 }
