@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "afa724bcdfb42b1f90d97aee1e3513e094b038c3",
+  "sourceCommit": "8e4dc9340b759b8d76243f0a50e124eea7c0a887",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -36,8 +36,8 @@
     },
     {
       "path": "apps/android/app/build.gradle.kts",
-      "bytes": 26757,
-      "sha256": "3cfacc2d81ddfa1c361c1449bd30e7c712e484b42f0cdb19bf4326b084a4b770"
+      "bytes": 27550,
+      "sha256": "0326e2e4edfb62918875dc4b827d736da95d6f17a92e47b557d3e5521ab548fd"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
@@ -581,8 +581,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/community/CommunityEmoji.kt",
-      "bytes": 7858,
-      "sha256": "aff1c234376ab3d4751d71cb2181b2299debbe61f92b9548da7d3dec863c1173"
+      "bytes": 7836,
+      "sha256": "20ad76e03aa5910ad08674db0487463f1d109c076df2b85feacac172fcfc3df8"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/community/CommunityImageUpload.kt",
@@ -611,8 +611,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/community/EmojiPickerState.kt",
-      "bytes": 5992,
-      "sha256": "5bccc345adc756139c8de88e0a8d97539edc015151080cedcb68be99fb768f05"
+      "bytes": 6082,
+      "sha256": "bfe99ff90393a8f9de86c64ba3f77ab7fa38c8cde11f66d735778d0e27750f46"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/community/QuickChat.kt",
@@ -1246,8 +1246,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/schedule/ScheduleController.kt",
-      "bytes": 27994,
-      "sha256": "4da0a038b2b5adedf5b9aa8c86a130e6cf576c68cfc6a15a30d08809e1750196"
+      "bytes": 28948,
+      "sha256": "6aeb98fc2649fe87676acc73aff5e6b072b852dcf88df96761cc869b28edad6b"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/ScheduleMetadata.kt",
@@ -1256,8 +1256,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/ScheduleModels.kt",
-      "bytes": 14518,
-      "sha256": "2c160e5f4c2a9aede6b47a632710e2558062ca01e46f2a7b156dd9d2b1587cde"
+      "bytes": 14881,
+      "sha256": "9789b678d13a45fa1481297ece4a1b7154ccb10c65ed856f2e648ee26832a079"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/data/ScheduleMoveRules.kt",
@@ -1501,8 +1501,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/ClassReminder.kt",
-      "bytes": 18975,
-      "sha256": "0916d9a8f742092150ba4c31632dd19c2ca5071b20a7f4783acf8599d9568e95"
+      "bytes": 19106,
+      "sha256": "51b38f6de637be8f1fedf86c66909f414bb99da35ac5353bb019076ba1a9c8c0"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/notify/CourseImportService.kt",
@@ -1926,8 +1926,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityRules.kt",
-      "bytes": 14973,
-      "sha256": "9aca58f8c78ad3675f89197c563e44148b06ad74603cfa6e482d10617256a457"
+      "bytes": 15033,
+      "sha256": "d5dd8551ea6acd60fc6ca07ae62e74645c93131675779697d497cb846f2604bb"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/CommunityScreen.kt",
@@ -1951,8 +1951,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/EmojiMediaPane.kt",
-      "bytes": 7548,
-      "sha256": "5d7b0b7024231a362482cbc1e35caf40c1ea8f9906da4b625345e3ce18ea28ed"
+      "bytes": 7537,
+      "sha256": "4220512de1f97f586c7e1d043fb34bf4e61a8027171b3c420ed6225e621a8859"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/community/QuickChatEntry.kt",
@@ -2841,8 +2841,8 @@
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/profile/MyLevelScreen.kt",
-      "bytes": 17801,
-      "sha256": "f2307ef5b9469b818e04d6507adf688789977c3002e4d897bbed297870f7ec51"
+      "bytes": 17715,
+      "sha256": "ca32ddfe3c8ce3853f022d8b0ccc7993758adb3f425155aac224e22c5fcf5638"
     },
     {
       "path": "apps/android/app/src/main/java/cn/tonglu/app/ui/profile/NoticesScreen.kt",
@@ -4261,8 +4261,8 @@
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/schedule/ScheduleControllerTest.kt",
-      "bytes": 14483,
-      "sha256": "f7e3ca235dd8ee0db57d9fb03f77514e402f866290794422ee52d0f254ac94d2"
+      "bytes": 25655,
+      "sha256": "abe1aeb90d941bf0e208318c1ea23dc6dc15595b8c6324b3fd6347cb5fcfc953"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/data/ScheduleMoveRulesTest.kt",
@@ -4463,6 +4463,11 @@
       "path": "apps/android/app/src/test/java/cn/tonglu/app/ExamPreparingTest.kt",
       "bytes": 3263,
       "sha256": "44588d5e3b493e1895e6fe0256389f9124db9d9d23459cc78d3f86c0d252c68f"
+    },
+    {
+      "path": "apps/android/app/src/test/java/cn/tonglu/app/notify/ClassReminderPlanTest.kt",
+      "bytes": 5064,
+      "sha256": "73f3486b128d401d96e2801862a00690d2c242f0844b4eab3cd1e28877fbdb35"
     },
     {
       "path": "apps/android/app/src/test/java/cn/tonglu/app/notify/CourseImportIslandTest.kt",
@@ -6141,8 +6146,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 6275,
-      "sha256": "d2a0dead35c5c25f793202b197cd6bf04e2a5a15eaee9feaf9b0390d5b2c3a22"
+      "bytes": 6514,
+      "sha256": "134f37593b4a7da269085cd0c5f7130434c62f63f6f7e90ccdc339e96a5f3803"
     },
     {
       "path": "scripts/audit_resource_provenance.py",
@@ -6151,8 +6156,8 @@
     },
     {
       "path": "scripts/build_localsend.py",
-      "bytes": 2258,
-      "sha256": "9173890c6894119e06d98c7a47d1f90a22bae3cbf5baf93a95fae3b603b6a07e"
+      "bytes": 2497,
+      "sha256": "99a4365ff395a6946f2af789de1fb847d0febee3265447b885495ed231d65bd8"
     },
     {
       "path": "scripts/cet_pdf_to_banks.py",

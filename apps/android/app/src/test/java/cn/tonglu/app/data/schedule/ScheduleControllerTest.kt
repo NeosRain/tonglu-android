@@ -13,6 +13,7 @@ import cn.tonglu.app.data.ScoreRecord
 import cn.tonglu.app.data.deletion
 import cn.tonglu.app.data.local.AcademicSnapshot
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -196,6 +197,210 @@ class ScheduleControllerTest {
         assertEquals(listOf("数学", "英语"), fixture.snapshot("a").courses.map { it.name })
     }
 
+    @Test fun `自动上传的课表和成绩来自同一版档案`() = runTest {
+        // 场景：本地读完后新数据整体替换了旧版，上传的课程与成绩仍应配套（issue #188）
+        val fixture = Fixture(this, "a")
+        fixture.seed("a", listOf(course("数学")), listOf(ScoreRecord("数学", "90")))
+        val read = fixture.holdSnapshot()
+        fixture.controller.setProfileSyncEnabled(true)
+        runCurrent()
+        fixture.seed("a", listOf(course("英语")), listOf(ScoreRecord("英语", "85")))
+        read.complete(Unit)
+        runCurrent()
+
+        val payload = fixture.sync.uploads.single().payload
+        assertEquals(listOf("数学"), payload.courses?.map { it.name })
+        assertEquals(listOf("数学" to "90"), payload.scores?.map { it.courseName to it.scoreText })
+    }
+
+    @Test fun `本机从只有成绩切换到只有课表时不会被误判为空`() = runTest {
+        // 场景：恢复检查期间本机档案换成另一份非空数据，不能用云端记录覆盖它（issue #188）
+        val fixture = Fixture(this, "a")
+        fixture.seed("a", emptyList(), listOf(ScoreRecord("数学", "90")))
+        fixture.sync.cloud = ProfileSnapshotDto(7, ProfilePayload(listOf(course("云端数学")), termStart = "2026-09-07"))
+        val read = fixture.holdSnapshot()
+        fixture.controller.syncProfileFromCloud()
+        runCurrent()
+        fixture.seed("a", listOf(course("英语")))
+        read.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("英语"), fixture.snapshot("a").courses.map { it.name })
+        assertNull(fixture.termStart)
+        assertTrue(fixture.sync.uploads.isEmpty())
+    }
+
+    @Test fun `自动恢复检查期间切换账号不会把旧档案写给新账号`() = runTest {
+        // 场景：甲的本机档案读取尚未返回时切换到乙，乙的课程、成绩与校历应原样保留（issue #188）
+        val fixture = Fixture(this, "a")
+        fixture.seed("b", listOf(course("英语")), listOf(ScoreRecord("英语", "85")))
+        fixture.sync.cloud = ProfileSnapshotDto(7, ProfilePayload(
+            listOf(course("云端数学")), listOf(ScoreRecord("数学", "90")), "2026-09-07",
+        ))
+        val read = fixture.holdSnapshot()
+        fixture.controller.syncProfileFromCloud()
+        runCurrent()
+        fixture.session = account("b")
+        fixture.controller.switchOwner("b")
+        read.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("英语"), fixture.snapshot("b").courses.map { it.name })
+        assertEquals(listOf("85"), fixture.snapshot("b").scores.map { it.scoreText })
+        assertEquals(listOf("英语"), fixture.controller.state.value.courses.map { it.name })
+        assertNull(fixture.termStart)
+    }
+
+    @Test fun `自动上传读取期间关闭同步后不再发送档案`() = runTest {
+        // 场景：开启同步后在本地读完前关掉，尚未发出的上传应终止，原数据保留（issue #188）
+        val fixture = Fixture(this, "a")
+        fixture.seed("a", listOf(course("物理")))
+        val read = fixture.holdSnapshot()
+        fixture.controller.setProfileSyncEnabled(true)
+        runCurrent()
+        fixture.controller.setProfileSyncEnabled(false)
+        read.complete(Unit)
+        runCurrent()
+
+        assertTrue(fixture.sync.uploads.isEmpty())
+        assertEquals(listOf("物理"), fixture.snapshot("a").courses.map { it.name })
+        assertTrue(fixture.errors.isEmpty())
+    }
+
+    @Test fun `手动同步读取期间关闭同步不会提交合并结果`() = runTest {
+        // 场景：手动合并等待读档时撤销许可，不应上传也不应落回本机（issue #188）
+        val fixture = Fixture(this, "a")
+        fixture.seed("a", listOf(course("物理")))
+        fixture.sync.cloud = ProfileSnapshotDto(7, ProfilePayload(listOf(course("云端数学"))))
+        val read = fixture.holdSnapshot()
+        fixture.controller.syncAcademicNow()
+        runCurrent()
+        fixture.controller.setProfileSyncEnabled(false)
+        read.complete(Unit)
+        runCurrent()
+
+        assertTrue(fixture.sync.uploads.isEmpty())
+        assertEquals(listOf("物理"), fixture.snapshot("a").courses.map { it.name })
+    }
+
+    @Test fun `空档案正常恢复后自动上传沿用云端版本`() = runTest {
+        // 场景：新设备恢复云端课程与成绩再保存改动，版本和日期保留且示例记录不上传（issue #188）
+        val fixture = Fixture(this, "a")
+        fixture.sync.cloud = ProfileSnapshotDto(7, ProfilePayload(
+            listOf(course("数学"), course("示例课").copy(source = "demo")),
+            listOf(ScoreRecord("数学", "90")), "2026-09-07",
+        ))
+        fixture.controller.syncProfileFromCloud()
+        runCurrent()
+        assertEquals(listOf("数学", "示例课"), fixture.snapshot("a").courses.map { it.name })
+        assertEquals(listOf("90"), fixture.snapshot("a").scores.map { it.scoreText })
+        assertEquals("2026-09-07", fixture.termStart)
+        assertTrue(fixture.sync.uploads.isEmpty())
+
+        fixture.controller.saveScores(listOf(ScoreRecord("数学", "91"))) { ok, message -> assertTrue(message, ok) }
+        runCurrent()
+        val upload = fixture.sync.uploads.single()
+        assertEquals(7, upload.baseVersion)
+        assertEquals("2026-09-07", upload.payload.termStart)
+        assertEquals(listOf("数学"), upload.payload.courses?.map { it.name })
+        assertEquals(listOf("91"), upload.payload.scores?.map { it.scoreText })
+    }
+
+    @Test fun `示例成绩保存中打开同步也不会把示例当成真实成绩`() = runTest {
+        // 场景：示例成绩已写入但来源尚未标记时打开同步，所有上传都必须排除示例（issue #188）
+        val fixture = Fixture(this, "a")
+        fixture.seed("a", listOf(course("英语")))
+        fixture.controller.setProfileSyncEnabled(false)
+        val saving = CompletableDeferred<Unit>()
+        fixture.scoreSaved = saving
+        fixture.controller.saveScores(listOf(ScoreRecord("示例", "95")), demo = true) { ok, message ->
+            assertTrue(message, ok)
+        }
+        runCurrent()
+        assertEquals(listOf("示例"), fixture.snapshot("a").scores.map { it.courseName })
+
+        fixture.controller.setProfileSyncEnabled(true)
+        runCurrent()
+        saving.complete(Unit)
+        runCurrent()
+
+        assertTrue(fixture.sync.uploads.isNotEmpty())
+        for (request in fixture.sync.uploads) {
+            assertEquals(listOf("英语"), request.payload.courses?.map { it.name })
+            assertEquals(emptyList<ScoreRecord>(), request.payload.scores)
+        }
+        assertEquals("demo", fixture.controller.state.value.scoreSource)
+    }
+
+    @Test fun `恢复课程落盘时切换账号不会把成绩或界面带到新账号`() = runTest {
+        // 场景：甲的课程已经开始保存时切换到乙，不能把甲的课程显示在乙的界面或把成绩写入乙（issue #188）
+        val fixture = Fixture(this, "a")
+        fixture.seed("b", listOf(course("英语")), listOf(ScoreRecord("英语", "85")))
+        fixture.sync.cloud = ProfileSnapshotDto(7, ProfilePayload(
+            listOf(course("数学")), listOf(ScoreRecord("数学", "90")),
+        ))
+        val saving = CompletableDeferred<Unit>()
+        fixture.coursesSaved = saving
+        fixture.controller.syncProfileFromCloud()
+        runCurrent()
+        assertEquals(listOf("数学"), fixture.snapshot("a").courses.map { it.name })
+
+        fixture.session = account("b")
+        fixture.controller.switchOwner("b")
+        runCurrent()
+        saving.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("英语"), fixture.controller.state.value.courses.map { it.name })
+        assertEquals(listOf("85"), fixture.controller.state.value.scores.map { it.scoreText })
+        assertEquals(listOf("85"), fixture.snapshot("b").scores.map { it.scoreText })
+    }
+
+    @Test fun `手动同步保存成绩时切换账号不会覆盖新账号界面和来源`() = runTest {
+        // 场景：甲的合并成绩刚写入就切换到乙，乙不应该看到甲的成绩、导入来源或同步完成状态（issue #188）
+        val fixture = Fixture(this, "a")
+        fixture.seed("a", listOf(course("数学")), listOf(ScoreRecord("数学", "90")))
+        fixture.seed("b", listOf(course("英语")), listOf(ScoreRecord("英语", "85")))
+        val saving = CompletableDeferred<Unit>()
+        fixture.scoreSaved = saving
+        fixture.controller.syncAcademicNow()
+        runCurrent()
+        assertEquals(listOf("90"), fixture.sync.uploads.single().payload.scores?.map { it.scoreText })
+        fixture.session = account("b")
+        fixture.controller.switchOwner("b")
+        runCurrent()
+        saving.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf("85"), fixture.controller.state.value.scores.map { it.scoreText })
+        fixture.controller.reloadLocal()
+        runCurrent()
+        assertNull(fixture.controller.state.value.scoreSource)
+        assertNull(fixture.controller.state.value.lastScoreImport)
+    }
+
+    @Test fun `自动上传等待网络时仍可保存新成绩`() = runTest {
+        // 场景：旧档案上传还在等待网络，新成绩先在本机生效，网络恢复后使用前次保存的版本（issue #188）
+        val fixture = Fixture(this, "a")
+        fixture.seed("a", listOf(course("英语")))
+        val uploading = CompletableDeferred<Unit>()
+        fixture.sync.uploading = uploading
+        fixture.controller.setProfileSyncEnabled(true)
+        runCurrent()
+        assertEquals(emptyList<ScoreRecord>(), fixture.sync.uploads.single().payload.scores)
+
+        fixture.controller.saveScores(listOf(ScoreRecord("英语", "85"))) { ok, message -> assertTrue(message, ok) }
+        runCurrent()
+        assertEquals(listOf("85"), fixture.snapshot("a").scores.map { it.scoreText })
+        uploading.complete(Unit)
+        runCurrent()
+
+        val latest = fixture.sync.uploads.last()
+        assertEquals(1, latest.baseVersion)
+        assertEquals(listOf("85"), latest.payload.scores?.map { it.scoreText })
+        assertEquals("本次课表与成绩上传成功", fixture.controller.state.value.academicSyncStatus)
+    }
+
     private class Fixture(scope: TestScope, initialOwner: String? = null) {
         var session = initialOwner?.let(::account)
         var firstPeriod = "08:00"
@@ -204,6 +409,12 @@ class ScheduleControllerTest {
         private val buckets = mutableMapOf<String, MutableStateFlow<AcademicSnapshot>>()
         private val schedules = mutableMapOf<String, ScheduleStorage>()
         private val scores = mutableMapOf<String, ScoreStorage>()
+        private var snapshotReady: CompletableDeferred<Unit>? = null
+        var coursesSaved: CompletableDeferred<Unit>? = null
+        var scoreSaved: CompletableDeferred<Unit>? = null
+
+        fun holdSnapshot() = CompletableDeferred<Unit>().also { snapshotReady = it }
+
         val errors = mutableListOf<Throwable>()
         val sync = FakeSync()
         private var busy = false
@@ -219,6 +430,7 @@ class ScheduleControllerTest {
                         override suspend fun applyImportedMetadata(metadata: ExternalSchedule) = Unit
                         override suspend fun saveCourses(courses: List<CourseDto>) {
                             bucket(owner).value = snapshot(owner).copy(courses = courses)
+                            coursesSaved?.await()
                         }
                         override suspend fun clearAllOwners() {
                             buckets.values.forEach { it.value = it.value.copy(courses = emptyList()) }
@@ -234,6 +446,7 @@ class ScheduleControllerTest {
                         override var source: String? = null
                         override suspend fun save(scores: List<ScoreRecord>) {
                             bucket(owner).value = snapshot(owner).copy(scores = scores)
+                            scoreSaved?.await()
                         }
                         override suspend fun clear() = save(emptyList())
                         override suspend fun clearAllOwners() {
@@ -242,7 +455,11 @@ class ScheduleControllerTest {
                     }
                 }
             },
-            snapshot = ::snapshot,
+            snapshot = { owner ->
+                val local = snapshot(owner)
+                snapshotReady?.await()
+                local
+            },
             observe = ::bucket,
             sync = sync,
             recoverMetadata = {},
@@ -272,6 +489,7 @@ class ScheduleControllerTest {
     private class FakeSync : ScheduleSync {
         private val preferences = mutableMapOf<String, Boolean>()
         val uploads = mutableListOf<PutProfileRequest>()
+        var uploading: CompletableDeferred<Unit>? = null
         var uploadError: Exception? = null
         var cloud = ProfileSnapshotDto()
         var lastReadSession: String? = null
@@ -286,6 +504,7 @@ class ScheduleControllerTest {
         override suspend fun put(sessionId: String, request: PutProfileRequest): ProfilePutResponse {
             uploadError?.let { throw it }
             uploads += request
+            uploading?.await()
             return ProfilePutResponse(version = 1)
         }
     }

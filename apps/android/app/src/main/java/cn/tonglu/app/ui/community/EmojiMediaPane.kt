@@ -49,7 +49,7 @@ internal fun EmojiMediaPane(gateway: EmojiGateway?, sessionId: String?, source: 
             if (source == EmojiSource.MINE) TextButton(enabled = enabled && state.capabilities?.canUploadImage == true && !state.busy && !state.loading,
                 onClick = { pendingPickerOwner = sessionId; picker() }) { Text("上传") }
         }
-        if (state.capabilities?.canUploadImage == false) Text(state.capabilities?.reason ?: "完成学生认证或达到 TL4 后就能发图片", color = AppColors.TextSecondary, fontSize = 11.sp)
+        if (state.capabilities?.canUploadImage == false) Text(state.capabilities?.reason ?: "现在不能发图片，请稍后再试", color = AppColors.TextSecondary, fontSize = 11.sp)
         state.error?.let { Text(it, color = AppColors.Danger, fontSize = 11.sp) }
         state.notice?.let { Text(it, color = AppColors.TextSecondary, fontSize = 11.sp) }
         state.pack?.let { pack ->

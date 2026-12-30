@@ -37,6 +37,13 @@ if (updateQa || performanceQa) tasks.configureEach {
     }
 }
 
+// 打包过滤与 LocalSend 编译使用同一份 ABI 列表（issue #189）。
+// defaultConfig 和 buildType 的 ndk.abiFilters 会叠加，不能在两处各写一份。
+// 默认仅 arm64，模拟器与 CI 用 -PabiAll=true，需要独立 APK 时用 -PabiSplits=true。
+val abiSplits = providers.gradleProperty("abiSplits").orNull.toBoolean()
+val allAbis = abiSplits || providers.gradleProperty("abiAll").orNull.toBoolean()
+val targetAbis = if (allAbis) listOf("arm64-v8a", "armeabi-v7a", "x86_64") else listOf("arm64-v8a")
+
 android {
     namespace = "cn.tonglu.app"
     compileSdk = 37
@@ -97,8 +104,8 @@ android {
         //              今日/整周小组件裁切与清晰度；网盘容量口径与分享链。
         // M0 内测候选：Android 收口首页/学习/我的，社区入口隐藏，数据与后端保留。
         // 每日预览进preview、每周正式进stable；0.16起预览序号1–98、正式槽99。
-        versionCode = 1060001
-        versionName = "1.6.0-beta.1"
+        versionCode = 1070001
+        versionName = "1.7.0-beta.1"
         if (updateQa) {
             applicationId = "cn.tonglu.app.updateqa"
             versionCode = providers.gradleProperty("updateQaCode").get().toInt().also { require(it in 1..2_100_000_000) }
@@ -199,23 +206,14 @@ android {
     tasks.matching { it.name in releasePackagingTasks }
         .configureEach { dependsOn(checkReleaseSigning) }
 
-    /**
-     * 离线语音那颗 `libonnxruntime.so` 有四个 ABI（arm64 22MB / armv7 15MB /
-     * x86 26MB / x86_64 25MB），全打进去光 `lib/` 就99MB、整包 139MB。
-     *
-     * 🔴 **ABI 列表只能在这里声明一次**。`ndk.abiFilters` 在 `defaultConfig`
-     * 与 `buildType` 里是**叠加**而不是覆盖 —— 之前在 `defaultConfig` 写了
-     * `arm64-v8a + armeabi-v7a`、又在 debug 里 `+= listOf("arm64-v8a")`，
-     * 结果 debug 包照样带着 armeabi-v7a（实测 95MB），“debug 只打 arm64”没生效。
-     *
-     * 默认只打真机的 arm64-v8a（本项目自用，验证机是小米 12S）。
-     * 要在官方模拟器（x86_64）上验收离线语音时加 `-PabiAll=true`。
-     */
-    val allAbi = (project.findProperty("abiAll") as String?)?.toBoolean() ?: false
-    val targetAbis = if (allAbi) {
-        listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-    } else {
-        listOf("arm64-v8a")
+    // AGP 的 ABI 拆包和 ndk.abiFilters 不能同时设置。
+    if (abiSplits) {
+        splits.abi {
+            isEnable = true
+            reset()
+            include(*targetAbis.toTypedArray())
+            isUniversalApk = true
+        }
     }
 
     buildTypes {
@@ -227,7 +225,7 @@ android {
             }
             manifestPlaceholders["usesCleartextTraffic"] = if (performanceQa) "false" else "true"
             manifestPlaceholders["debugAppLabel"] = if (performanceQa) "瓶盖校区·性能走查" else if (updateQa) "瓶盖校区·更新走查" else "@string/app_name"
-            ndk { abiFilters += targetAbis }
+            if (!abiSplits) ndk { abiFilters += targetAbis }
         }
         release {
             // 🔴 先别开 R8（isMinifyEnabled = true）：项目没有 proguard-rules.pro，
@@ -237,12 +235,18 @@ android {
             // ② assembleRelease 装真机回归 ③ 留崩溃日志渠道。
             isMinifyEnabled = false
             manifestPlaceholders["usesCleartextTraffic"] = "false"
-            ndk { abiFilters += targetAbis }
+            if (!abiSplits) ndk { abiFilters += targetAbis }
             // 🔴 只在凭据齐了才挂 release 签名。否则 assembleRelease 会拿
             // debug 签名出包（看着成功了，实际发出去的是 debug 包）。
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
+
+    // sherpa-onnx 1.13.8 的 Android JNI 直接链接 ONNX Runtime。
+    // 独立的 C、C++ 接口不参与合成或识别。升级 AAR 时复核各架构的原生依赖。
+    packaging.jniLibs.excludes.addAll(
+        listOf("**/libsherpa-onnx-c-api.so", "**/libsherpa-onnx-cxx-api.so")
+    )
 
     buildFeatures {
         compose = true
@@ -288,6 +292,15 @@ val generateLegalAssets = tasks.register<GenerateLegalAssets>("generateLegalAsse
     outputDirectory.set(layout.buildDirectory.dir("generated/legalAssets"))
 }
 androidComponents.onVariants { variant ->
+    if (abiSplits) {
+        // splits.include 只限定独立包，AGP 的通用包仍会收进依赖自带的 32 位 x86。
+        // 该架构不在原有设备范围内，也没有配套互传库和增量更新库。
+        variant.packaging.jniLibs.excludes.add("**/x86/*.so")
+    }
+    // 按架构验收时也使用发布包的原生库压缩方式，由系统安装时解压。
+    if (abiSplits || variant.buildType == "release") {
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
+    }
     variant.sources.assets?.addGeneratedSourceDirectory(generateLegalAssets, GenerateLegalAssets::outputDirectory)
 }
 
@@ -297,8 +310,9 @@ androidComponents.onVariants(androidComponents.selector().withFlavor("channel" t
     // 发版和 CI 按旧目录读取 APK，构建回执也按旧路径绑定产物。
     val legacyApk = tasks.register<Copy>("copy${variantSuffix}ApkToLegacyPath") {
         from(variant.artifacts.get(SingleArtifact.APK)) {
-            include("*.apk")
-            rename { it.replace("app-direct-", "app-") }
+            // 独立包只留在渠道目录，旧路径始终指向完整的通用包。
+            include(if (abiSplits) "*-universal-*.apk" else "*.apk")
+            rename { it.replace("app-direct-", "app-").replace("-universal-", "-") }
         }
         into(layout.buildDirectory.dir("outputs/apk/$buildType"))
     }
@@ -362,8 +376,6 @@ tasks.withType<Test>().configureEach {
 }
 
 androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
-    // 压缩 APK 内的 .so，由包管理器安装时解压，按库名加载。
-    variant.packaging.jniLibs.useLegacyPackaging.set(true)
     // PDFBox 间接引入的 bcprov 把 Picnic/SIKE 的参数表作为 Java 资源打包。
     // PDF 导入用不到这两个算法，其他加密、签名与许可资源保持原样。
     variant.packaging.resources.excludes.addAll(
@@ -459,6 +471,8 @@ dependencies {
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 val buildLocalSendNative = tasks.register<Exec>("buildLocalSendNative") {
+    inputs.property("targetAbis", targetAbis)
+    environment("PINGGAI_NATIVE_ABIS", targetAbis.joinToString(","))
     inputs.dir(rootProject.file("native/localsend"))
     inputs.file(rootProject.file("../../scripts/build_localsend.py"))
     outputs.dir(layout.buildDirectory.dir("generated/localsend"))

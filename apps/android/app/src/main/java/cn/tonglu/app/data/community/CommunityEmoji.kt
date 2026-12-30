@@ -112,5 +112,5 @@ fun emojiMarkdown(asset: EmojiAsset): String {
 suspend fun assertEmojiSendPermission(gateway: EmojiGateway?, sessionId: String?) {
     check(gateway != null && sessionId != null) { "登录后才能发送图片表情" }
     val capability = gateway.capabilities(sessionId)
-    check(capability.canUploadImage) { capability.reason ?: "需要等级超过3级或有效学生认证才能发送图片" }
+    check(capability.canUploadImage) { capability.reason ?: "现在不能发图片，请稍后再试" }
 }

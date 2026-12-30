@@ -45,7 +45,7 @@ class EmojiPickerController(private val gateway: EmojiGateway, private val sessi
                 }
             }
         } } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { mutable.update { it.copy(error = emojiError(e)) } }
+        catch (e: Exception) { mutable.update { it.copy(error = emojiError(e, it.capabilities?.reason)) } }
         finally { mutable.update { it.copy(loading = false) } }
     }
     suspend fun favorite(asset: EmojiAsset) = mutate {
@@ -66,7 +66,7 @@ class EmojiPickerController(private val gateway: EmojiGateway, private val sessi
     suspend fun upload(read: suspend () -> Pair<ByteArray, String>) = mutate {
         val cap = gateway.capabilities(sessionId)
         mutable.update { it.copy(capabilities = cap) }
-        check(cap.canUploadImage) { cap.reason ?: "需要等级超过3级或有效学生认证才能上传图片" }
+        check(cap.canUploadImage) { cap.reason ?: "现在不能发图片，请稍后再试" }
         val (bytes, mime) = read()
         val asset = gateway.upload(sessionId, bytes, mime)
         mutable.update { it.copy(source = EmojiSource.MINE, pack = null,
@@ -78,7 +78,7 @@ class EmojiPickerController(private val gateway: EmojiGateway, private val sessi
     private suspend fun <T> fetch(action: suspend () -> T): T? = try { action() }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) {
-            mutable.update { it.copy(error = listOfNotNull(it.error, emojiError(e)).distinct().joinToString("；")) }
+            mutable.update { it.copy(error = listOfNotNull(it.error, emojiError(e, it.capabilities?.reason)).distinct().joinToString("；")) }
             null
         }
     private suspend fun mutate(action: suspend () -> Unit) {
@@ -86,13 +86,13 @@ class EmojiPickerController(private val gateway: EmojiGateway, private val sessi
         mutable.update { it.copy(busy = true, error = null, notice = null) }
         try { action() }
         catch (e: CancellationException) { throw e }
-        catch (e: Exception) { mutable.update { it.copy(error = emojiError(e)) } }
+        catch (e: Exception) { mutable.update { it.copy(error = emojiError(e, it.capabilities?.reason)) } }
         finally { mutable.update { it.copy(busy = false) } }
     }
 }
-internal fun emojiError(e: Exception): String = if (e is HttpException) when (e.code()) {
+internal fun emojiError(e: Exception, reason: String? = null): String = if (e is HttpException) when (e.code()) {
     401 -> "登录已过期，请重新登录"
-    403 -> "没有图片权限，需要等级超过3级或有效学生认证"
+    403 -> reason?.takeIf { it.isNotBlank() } ?: "现在不能发图片，请稍后再试"
     404 -> "表情服务尚未上线，请稍后重试；文字表情仍可使用"
     409 -> "收藏最多20个，请先取消一些收藏"
     413 -> "图片超过大小限制：静图5MB、GIF3MB"

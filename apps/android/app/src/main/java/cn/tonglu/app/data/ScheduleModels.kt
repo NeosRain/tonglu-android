@@ -277,7 +277,11 @@ object ScheduleText {
         teachingWeek(termStart, now)?.takeIf { it > 0 }
 
     /** 第几教学周：没设或无法解析返回 null（不限周次），开学前返回 0（任何课都不上）。 */
-    fun teachingWeek(termStart: String?, now: Long = System.currentTimeMillis()): Int? {
+    fun teachingWeek(termStart: String?, now: Long = System.currentTimeMillis()): Int? =
+        teachingWeekFromMonday(firstTeachingMonday(termStart), now)
+
+    /** 批量排期时只解析一次本学期的第一周周一，避免跨时区或学期复用。 */
+    internal fun firstTeachingMonday(termStart: String?): Long? {
         if (termStart.isNullOrBlank()) return null
         val start = runCatching {
             val parts = termStart.split("-")
@@ -287,7 +291,11 @@ object ScheduleText {
             }
             calendar.timeInMillis
         }.getOrNull() ?: return null
-        val monday = weekStartMillis(start)
+        return weekStartMillis(start)
+    }
+
+    internal fun teachingWeekFromMonday(monday: Long?, now: Long): Int? {
+        if (monday == null) return null
         if (now < monday) return 0
         val days = Math.round((startOfDay(now) - monday) / (24.0 * 3600 * 1000))
         return (days / 7).toInt() + 1

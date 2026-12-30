@@ -97,7 +97,7 @@ class ScheduleController(
     private var localObserver: Job? = null
     private var courseClearRevision = 0
     private val academicMutex = Mutex()
-    /** 与 academicMutex 分开，课表和成绩变更可以在持锁时安排上传。 */
+    /** 同步统一先拿 profileMutex 再拿 academicMutex。本地变更只安排上传，不在锁内等待网络。 */
     private val profileMutex = Mutex()
     private var profileVersion = 0
 
@@ -407,10 +407,12 @@ class ScheduleController(
 
     /** 课表变更依次写本机、更新界面、重排提醒，再按需同步。 */
     private suspend fun applyCourses(courses: List<CourseDto>, notice: String?, clearImport: Boolean = false, sync: Boolean = true) {
-        val store = scheduleStore
+        val targetOwner = owner()
+        val store = scheduleStorage(targetOwner)
         val sorted = courses.sortedWith(compareBy({ it.weekday }, { it.startPeriod }))
         store.saveCourses(sorted)
         if (clearImport) store.lastImportLabel = null
+        if (owner() != targetOwner) return
         mutableState.update { it.copy(courses = sorted, lastImport = if (clearImport) null else it.lastImport) }
         onNotice(notice, true)
         rescheduleReminders()
@@ -440,6 +442,13 @@ class ScheduleController(
     private fun canSyncProfile(sessionId: String): Boolean =
         session()?.sessionId == sessionId && profileSyncEnabled()
 
+    /** 课程和成绩必须来自同一个 Room 事务。读取挂起期间，账号或同步许可可能已经变化。 */
+    private suspend fun syncSnapshot(sessionId: String): AcademicSnapshot? {
+        if (!canSyncProfile(sessionId)) return null
+        val data = snapshot(owner())
+        return data.takeIf { canSyncProfile(sessionId) }
+    }
+
     /** 同步状态绑定会话，避免延迟结果显示给另一个账号。 */
     private fun reportAcademicSync(sessionId: String, message: String) {
         mutableState.update { current ->
@@ -456,12 +465,11 @@ class ScheduleController(
             onBusy(true)
             reportAcademicSync(sessionId, "正在同步课表与成绩…")
             try {
-                academicMutex.withLock {
-                    profileMutex.withLock profile@{
+                profileMutex.withLock profile@{
+                    academicMutex.withLock {
                         if (!canSyncProfile(sessionId)) return@profile
                         val cloud = sync.get(sessionId)
-                        if (!canSyncProfile(sessionId)) return@profile
-                        val local = snapshot(owner())
+                        val local = syncSnapshot(sessionId) ?: return@profile
                         fun courseKey(c: CourseDto) = listOf(c.name, c.weekday, c.startPeriod, c.endPeriod, c.startWeek, c.endWeek, c.weeks.sorted(), c.location).joinToString("|")
                         val courses = (cloud.payload?.courses.orEmpty() + local.courses.filter { it.source != "demo" })
                             .associateBy(::courseKey).values.toList()
@@ -473,10 +481,7 @@ class ScheduleController(
                         if (!canSyncProfile(sessionId)) return@profile
                         profileVersion = saved.version
                         applyCourses(courses, "课表与成绩已同步", sync = false)
-                        scoreStore.save(scores)
-                        scoreStore.source = "import"
-                        scoreStore.lastImport = "账号同步 ${scores.size} 条"
-                        mutableState.update { it.copy(scores = scores, scoreSource = "import", lastScoreImport = scoreStore.lastImport) }
+                        if (!saveSyncedScores(sessionId, scores, "账号同步 ${scores.size} 条")) return@profile
                         onNotice("课表与成绩已同步到当前账号", false)
                         reportAcademicSync(sessionId, "本次课表与成绩同步成功")
                     }
@@ -497,18 +502,20 @@ class ScheduleController(
         val sessionId = session()?.sessionId ?: return
         if (isPreview() || !profileSyncEnabled()) return
         scope.launch {
-            if (!canSyncProfile(sessionId)) return@launch
             runCatching {
-                val cloud = sync.get(sessionId)
-                if (!canSyncProfile(sessionId)) return@launch
-                profileVersion = cloud.version
-                val payload = cloud.payload ?: return@launch
-                if (cloud.version <= 0) return@launch
-                val currentOwner = owner()
-                val localCourses = snapshot(currentOwner).courses
-                val localScores = snapshot(currentOwner).scores
-                if (localCourses.isNotEmpty() || localScores.isNotEmpty()) return@launch
-                restoreProfile(payload)
+                profileMutex.withLock {
+                    if (!canSyncProfile(sessionId)) return@launch
+                    val cloud = sync.get(sessionId)
+                    if (!canSyncProfile(sessionId)) return@launch
+                    profileVersion = cloud.version
+                    val payload = cloud.payload ?: return@launch
+                    if (cloud.version <= 0) return@launch
+                    academicMutex.withLock {
+                        val local = syncSnapshot(sessionId) ?: return@launch
+                        if (local.courses.isNotEmpty() || local.scores.isNotEmpty()) return@launch
+                        restoreProfile(sessionId, payload)
+                    }
+                }
             }.onFailure { error ->
                 if (error is CancellationException) throw error
                 if (error is SessionExpiredException) reportFailure(error)
@@ -517,18 +524,37 @@ class ScheduleController(
         }
     }
 
-    private suspend fun restoreProfile(payload: ProfilePayload) {
+    private suspend fun restoreProfile(sessionId: String, payload: ProfilePayload) {
         payload.termStart?.takeIf { it.isNotBlank() }?.let(::setTermStart)
         payload.courses?.takeIf { it.isNotEmpty() }?.let { courses ->
             applyCourses(courses, "已从云端恢复 ${courses.size} 门课", sync = false)
         }
         payload.scores?.takeIf { it.isNotEmpty() }?.let { scores ->
-            val store = scoreStore
-            store.save(scores)
-            store.source = "import"
-            store.lastImport = "云端恢复 ${scores.size} 条"
-            mutableState.update { it.copy(scores = scores, lastScoreImport = store.lastImport, scoreSource = "import") }
+            saveSyncedScores(sessionId, scores, "云端恢复 ${scores.size} 条")
         }
+    }
+
+    /** 课程保存期间可能切换账号。成绩和来源始终写同一账号，界面只接收本次会话的结果。 */
+    private suspend fun saveSyncedScores(sessionId: String, scores: List<ScoreRecord>, label: String): Boolean {
+        if (!canSyncProfile(sessionId)) return false
+        val store = scoreStore
+        store.save(scores)
+        store.source = "import"
+        store.lastImport = label
+        if (!canSyncProfile(sessionId)) return false
+        mutableState.update { it.copy(scores = scores, lastScoreImport = label, scoreSource = "import") }
+        return true
+    }
+
+    // 成绩和来源标记分开保存。等本机写入全部完成后取档案，发请求前释放本机锁。
+    private suspend fun uploadPayload(sessionId: String): ProfilePayload? = academicMutex.withLock {
+        val local = syncSnapshot(sessionId) ?: return@withLock null
+        ProfilePayload(
+            courses = local.courses.filter { it.source != "demo" },
+            scores = if (scoreStore.source == "demo") emptyList() else local.scores,
+            termStart = scheduleStore.termStart,
+            savedAt = clock().toString(),
+        )
     }
 
     private fun pushProfile() {
@@ -539,13 +565,7 @@ class ScheduleController(
                 if (!canSyncProfile(sessionId)) return@withLock
                 reportAcademicSync(sessionId, "正在上传课表与成绩…")
                 runCatching {
-                    val currentOwner = owner()
-                    val payload = ProfilePayload(
-                        courses = snapshot(currentOwner).courses.filter { it.source != "demo" },
-                        scores = if (scoreStore.source == "demo") emptyList() else snapshot(currentOwner).scores,
-                        termStart = scheduleStore.termStart,
-                        savedAt = clock().toString(),
-                    )
+                    val payload = uploadPayload(sessionId) ?: return@withLock
                     val result = sync.put(sessionId, PutProfileRequest(baseVersion = profileVersion, payload = payload))
                     if (!canSyncProfile(sessionId)) return@withLock
                     profileVersion = result.version

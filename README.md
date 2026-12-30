@@ -15,11 +15,11 @@
 需要 Git、Python 3.11+、JDK 25、Android SDK Platform 37 / Build Tools 37、NDK 29.0.14206865、Rust stable（建议使用 rustup）。Gradle Wrapper 固定版本，依赖版本在 `apps/android/gradle/libs.versions.toml`；Rust 依赖由 Cargo.lock 固定。
 
 1. 安装 SDK 和 NDK，将 `ANDROID_HOME` 指向 SDK，`JAVA_HOME` 指向 JDK；将 Cargo/Rust 和 Python 加到 PATH。Windows 还需 MSVC Build Tools 的 C++ 工具链。
-2. 安装 Rust Android targets：`rustup target add aarch64-linux-android x86_64-linux-android`。
+2. 安装 Rust Android targets：`rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`。
 3. 执行 `python scripts/tts_prepare_assets.py --only aar`，从 sherpa-onnx 官方 release 获取编译依赖，不会下载声线模型。
 4. 在仓库根执行 `python .workbuddy/build.py compileDebugKotlin testDebugUnitTest assembleDebug --max-workers=2 "-Pkotlin.compiler.execution.strategy=in-process"`。
 
-首次构建需要网络下载 Gradle/Maven/Cargo 依赖。原生桥会为 arm64-v8a 与 x86_64 编译；默认 APK 仅打包 arm64-v8a，模拟器可加 `-PabiAll=true`。APK 位于 `apps/android/app/build/outputs/apk/debug/`，receipt 位于 `.workbuddy/ai/runtime/builds/`，包含真实退出码、源码指纹与新产物哈希。
+首次构建需要网络下载 Gradle/Maven/Cargo 依赖。默认编译并打包 arm64-v8a。加 `-PabiAll=true` 可生成同时包含 arm64-v8a、armeabi-v7a 和 x86_64 原生桥的通用包。加 `-PabiSplits=true` 可同时生成通用包与三个独立 APK，在 `apps/android/app/build/outputs/apk/direct/debug/` 按 `output-metadata.json` 选择一个与设备架构匹配的包。APK 位于 `apps/android/app/build/outputs/apk/debug/`，receipt 位于 `.workbuddy/ai/runtime/builds/`，包含真实退出码、源码指纹与新产物哈希。
 
 Android Studio 可打开 `apps/android`。`local.properties`、构建缓存、签名私钥和口令均不入库。`ANDROID_NDK_HOME` 可显式选择 NDK，`PYTHON` 可选择供 Gradle 调用的 Python 可执行程序。
 

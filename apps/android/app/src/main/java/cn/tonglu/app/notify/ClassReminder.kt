@@ -229,34 +229,40 @@ object ClassReminder {
         now: Long,
         includeStartsOnly: Boolean = false,
     ): List<ClassAlarm> {
-        val leads = (if (includeStartsOnly) emptyList() else listOf(leadMinutes, SECOND_LEAD)).filter { it > 0 }.distinct().sortedDescending()
-        val out = mutableListOf<ClassAlarm>()
+        if (courses.isEmpty()) return emptyList()
+
+        val leads = if (includeStartsOnly) emptyList() else {
+            listOf(leadMinutes, SECOND_LEAD).filter { it > 0 }.distinct().sortedDescending()
+        }
+        val byWeekday = courses.groupBy { it.weekday }
+        val firstMonday = ScheduleText.firstTeachingMonday(termStart)
         val dayStart = ScheduleText.startOfDay(now)
+        val out = mutableListOf<ClassAlarm>()
         for (offset in 0 until LOOKAHEAD_DAYS) {
             val base = ScheduleText.plusDays(dayStart, offset)
+            val today = byWeekday[ScheduleText.weekdayOf(base)] ?: continue
             if (Holidays.isHoliday(base)) continue
-            val weekday = ScheduleText.weekdayOf(base)
-            val week = ScheduleText.teachingWeek(termStart, base)
-            courses
-                .filter { it.weekday == weekday && (week == null || it.activeInWeek(week)) }
-                .forEach { course ->
-                    val slot = PeriodTable.slot(course.startPeriod) ?: return@forEach
-                    val endSlot = PeriodTable.slot(course.endPeriod) ?: slot
-                    val startAt = ScheduleText.atMinuteOfDay(base, PeriodTable.parseMinutes(slot.start))
-                    val endAt = ScheduleText.atMinuteOfDay(base, PeriodTable.parseMinutes(endSlot.end))
-                    if (startAt <= now) return@forEach
-                    leads.forEach { lead ->
-                        val fireAt = startAt - lead * 60_000L
-                        if (fireAt > now + 3_000 && !Holidays.isHoliday(fireAt)) {
-                            out += ClassAlarm(fireAt, course.name, course.location, course.teacher, slot.start, endSlot.end, lead)
-                        }
-                    }
-                    if (includeStartsOnly || startAt > now + 3_000) {
-                        out += ClassAlarm(startAt, course.name, course.location, course.teacher, slot.start, endSlot.end, 0)
+            val week = ScheduleText.teachingWeekFromMonday(firstMonday, base)
+            for (course in today) {
+                if (week != null && !course.activeInWeek(week)) continue
+                val slot = PeriodTable.slot(course.startPeriod) ?: continue
+                val startAt = ScheduleText.atMinuteOfDay(base, PeriodTable.parseMinutes(slot.start))
+                if (startAt <= now) continue
+                val endSlot = PeriodTable.slot(course.endPeriod) ?: slot
+                for (lead in leads) {
+                    val fireAt = startAt - lead * 60_000L
+                    if (fireAt > now + 3_000 && !Holidays.isHoliday(fireAt)) {
+                        out += ClassAlarm(fireAt, course.name, course.location, course.teacher, slot.start, endSlot.end, lead)
                     }
                 }
+                if (includeStartsOnly || startAt > now + 3_000) {
+                    out += ClassAlarm(startAt, course.name, course.location, course.teacher, slot.start, endSlot.end, 0)
+                }
+            }
         }
-        return out.sortedBy { it.fireAt }.take(MAX_ALARMS)
+        // 后一天的课可能提前到今天提醒，按触发时刻稳定排序后再截取。
+        out.sortBy { it.fireAt }
+        return out.take(MAX_ALARMS)
     }
 
     /** 弹一条提醒通知 */

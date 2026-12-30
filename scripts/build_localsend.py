@@ -26,8 +26,15 @@ def build():
     env['CARGO_TARGET_DIR'] = str(ROOT / 'work/localsend-target')
     env['PATH'] = str(tools) + os.pathsep + env.get('PATH', '')
     suffix = '.cmd' if os.name == 'nt' else ''
-    for abi, target in [('arm64-v8a', 'aarch64-linux-android'), ('x86_64', 'x86_64-linux-android')]:
-        linker = tools / (target + '24-clang' + suffix)
+    targets = {
+        'arm64-v8a': 'aarch64-linux-android',
+        'armeabi-v7a': 'armv7-linux-androideabi',
+        'x86_64': 'x86_64-linux-android',
+    }
+    for abi in env.get('PINGGAI_NATIVE_ABIS', 'arm64-v8a,x86_64').split(','):
+        target = targets[abi]
+        clang_target = target.replace('armv7-', 'armv7a-')
+        linker = tools / (clang_target + '24-clang' + suffix)
         key = target.replace('-', '_')
         env['CARGO_TARGET_' + key.upper() + '_LINKER'] = str(linker)
         env['CC_' + key] = str(linker)
