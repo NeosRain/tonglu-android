@@ -1,5 +1,5 @@
 {
-  "sourceCommit": "8c5d0adf1cbf7d4edacfcc520945cb165b147e7b",
+  "sourceCommit": "2b3cdf05919910b005a007fe5e802cadad0927eb",
   "license": "GPL-3.0-only",
   "scope": "Android source only; no private repository history",
   "modifiedFiles": [
@@ -36,8 +36,8 @@
     },
     {
       "path": "apps/android/app/build.gradle.kts",
-      "bytes": 27550,
-      "sha256": "f0c42c0f6b51537ad33fdacda2118872d0878ede8b9c892c71a0a39bf2c46bea"
+      "bytes": 27543,
+      "sha256": "dbead39d1db4116158aeda61998b743fa61a000d86bd321fd005c88967e903c2"
     },
     {
       "path": "apps/android/app/libs/hpatch-5.1.3.aar",
