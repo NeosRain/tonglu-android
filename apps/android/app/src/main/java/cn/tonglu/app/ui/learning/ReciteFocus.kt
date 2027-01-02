@@ -57,6 +57,7 @@ internal fun ReciteFocus(
                             QuizPrompt(item.prompt, style = LocalTextStyle.current.copy(
                                 fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 32.sp))
                             if (item.extracted) Text("AI 整理", color = AppColors.TextSecondary, fontSize = 12.sp)
+                            ReciteFigure(item.materialId)
                             HorizontalDivider(color = AppColors.Divider)
                             ReciteAnswer(item, kind, testing, if (testing) opened[item.id] ?: 0 else item.points.size, busy,
                                 LocalTextStyle.current.copy(fontSize = 18.sp, lineHeight = 30.sp), 28.dp,

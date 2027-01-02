@@ -31,6 +31,101 @@ class ReciteScreenTest {
         return restoration
     }
 
+    @Test fun `长题单切换遮显保留当前题和章节`() {
+        // 场景：选第二章滚到中部，在原处遮住、展开、再遮住及恢复全部答案，保留章节和视口中的题（issue #192）。
+        open(*Array(40) { q.copy(id = "q$it", prompt = "题$it", tags = listOf(if (it < 10) "第一章" else "第二章")) })
+        click("全部章节 ▾")
+        click("第二章")
+        compose.onNodeWithTag("recite-list").performScrollToKey("q25")
+        node("题25").assertIsDisplayed()
+        click("遮住答案")
+        node("第二章 ▾").assertExists()
+        node("题25").assertIsDisplayed()
+        compose.onNode(hasText("先想一想，点开对照") and hasAnyAncestor(hasText("题25"))).performClick()
+        click("再遮住")
+        node("再遮住").assertDoesNotExist()
+        click("显示答案")
+        node("题25").assertIsDisplayed()
+    }
+
+    @Test fun `随机抽背按章节揭晓评分和重练`() {
+        // 场景：选第二章，过滤空答案，多抽时只出两题，重建后只重练模糊题，写入原有自评记录。
+        val other = q.copy(tags = listOf("第一章"))
+        val second = q.copy(id = "b", tags = listOf("第二章"), prompt = "问题乙", reference = "答案乙")
+        val restoration = open(other, second, second.copy(id = "c", prompt = "问题丙", reference = "答案丙"),
+            second.copy(id = "d", reference = null))
+        click("全部章节 ▾")
+        click("第二章")
+        click("遮住答案")
+        click("随机抽背")
+        node("可抽 2 题").assertIsDisplayed()
+        compose.onNodeWithTag("draw-count").performTextReplacement("0")
+        node("开始抽背").assertIsNotEnabled()
+        compose.onNodeWithTag("draw-count").performTextReplacement("20")
+        click("开始抽背")
+        node("1 / 2").assertIsDisplayed()
+        node("答案乙").assertDoesNotExist()
+        node("答案丙").assertDoesNotExist()
+        click("查看答案")
+        click("模糊")
+        waitText("2 / 2")
+        restoration.emulateSavedInstanceStateRestore()
+        waitText("2 / 2")
+        click("查看答案")
+        click("会了")
+        waitText("重练未记住的 1 题")
+        click("重练未记住的 1 题")
+        node("1 / 1").assertIsDisplayed()
+        click("查看答案")
+        compose.onNode(hasText("会了") and hasAnyAncestor(hasTestTag("draw-round"))).performClick()
+        waitText("本轮完成 1 题")
+        click("返回列表")
+        val attempts = store.practice.attempts().sortedBy { it.answeredAt }
+        assertEquals(listOf(1, 2, 2), attempts.map { it.chosen })
+        assertEquals(setOf("local:rs:b", "local:rs:c"), attempts.map { it.questionKey }.toSet())
+        assertEquals(attempts.first().questionId, attempts.last().questionId)
+        assertEquals(setOf("flashcard"), attempts.map { it.mode }.toSet())
+        click("只看没背会的")
+        click("随机抽背")
+        node("当前范围没有可抽背的题").assertIsDisplayed()
+        node("开始抽背").assertDoesNotExist()
+    }
+
+    @Test fun `跨课程重练带来源前缀仍显示卫星图`() {
+        // 场景：跨课程错题集为材料号加上题库前缀，阅读时仍可查看配图。
+        compose.setContent { ReciteFigure("local:bank:figure-orbit-elements") }
+        compose.onNodeWithContentDescription("卫星轨道参数示意图").assertIsDisplayed()
+    }
+
+    @Test fun `图题抽背保存失败留在原题并可重试`() {
+        // 场景：卫星图题在答案揭晓前可看图，写入失败保留原题，解除阻塞后可重试。
+        val block = File(store.app.filesDir, "practice")
+        block.writeText("占位")
+        open(q.copy(materialId = "figure-orbit-elements"))
+        node("地面平台").assertExists()
+        compose.onNodeWithContentDescription("卫星轨道参数示意图").assertIsDisplayed()
+        click("遮住答案")
+        click("随机抽背")
+        click("开始抽背")
+        compose.onNode(hasContentDescription("卫星轨道参数示意图") and hasAnyAncestor(hasTestTag("draw-round")))
+            .assertIsDisplayed()
+        click("查看答案")
+        click("不会")
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("作答保存失败", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        node("地面平台").assertExists()
+        node("1 / 1").assertIsDisplayed()
+        check(block.delete())
+        compose.onNode(hasText("会了") and hasAnyAncestor(hasTestTag("draw-round"))).performClick()
+        waitText("本轮完成 1 题")
+        assertEquals(1, store.practice.attempts().size)
+    }
+
+    private fun waitText(text: String) {
+        compose.waitUntil(5000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     private fun waitForPage() {
         compose.waitUntil(5000) { compose.onAllNodesWithText("背诵 · 遥感").fetchSemanticsNodes().isNotEmpty() }
     }

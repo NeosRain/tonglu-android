@@ -83,6 +83,7 @@ internal fun MockExamScreen(store: CourseBankStore, saved: SavedBank, changed: (
                     CourseBankCard {
                         visibleMaterial(bank, q)?.let { QuizPrompt(it.content) }
                         QuizPrompt(q.prompt, style = LocalTextStyle.current.copy(fontWeight = FontWeight.Bold))
+                        ReciteFigure(q.materialId)
                         Text("我的答案  ${answer?.text?.ifBlank { "未答" } ?: "未答"}")
                         AnswerReference(q)
                         RatingButtons(true, answer?.rating) { save(exam.rate(q.id, it)) }
@@ -135,6 +136,7 @@ private fun ColumnScope.ExamPaper(bank: CourseBank, questions: List<CourseQuesti
             CourseBankCard(Modifier.clickable { active = i }) {
                 Text("${i + 1} · ${courseKinds[q.kind]}题", color = AppColors.TextSecondary)
                 QuizPrompt(q.prompt, style = LocalTextStyle.current.copy(fontWeight = FontWeight.Medium))
+                ReciteFigure(q.materialId)
                 when (q.type) {
                     "single", "multi", "judge" -> {
                         q.choiceRows().forEach { (index, option) ->
@@ -224,6 +226,7 @@ private fun ExamReport(store: CourseBankStore, info: CourseBankInfo, questions: 
         items(questions.filter { it.id in result.wrong }) { q ->
             CourseBankCard {
                 QuizPrompt(q.prompt)
+                ReciteFigure(q.materialId)
                 q.options.forEachIndexed { i, option -> Text("${if (i < 26) 'A' + i else i + 1}   $option") }
                 AnswerReference(q)
             }

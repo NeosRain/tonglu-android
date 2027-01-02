@@ -11,6 +11,14 @@ class ReciteTest {
     private val ratings = mapOf("q0" to SelfRating.KNOWN, "q1" to SelfRating.UNKNOWN)
     private fun entries() = Recite.items(CourseBank(emptyList(), questions)).getValue(ReciteKind.Short)
 
+    @Test fun `抽题范围只保留筛选后有答案的唯一题号`() {
+        // 场景：已会、重复、空答案与全空格要点同时出现时，先筛未会再抽题，每道有效题只有一份。
+        val cards = entries().map { it.copy(points = listOf("答案")) }
+        val rows = cards + cards.last() + cards.first().copy(id = "空", points = listOf("  "))
+        val sections = Recite.sections(rows, setOf("q2"), ratings, onlyMissed = true)
+        assertEquals(listOf("q2", "q1"), Recite.pool(sections).map { it.id })
+    }
+
     @Test fun `选择题判断题不进背诵`() {
         // 场景：没有概念的混合题库，打开背诵，只留下简答和论述。
         val bank = CourseBank(emptyList(), listOf("single", "multi", "judge", "blank", "short", "essay", "open")

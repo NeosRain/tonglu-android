@@ -461,6 +461,7 @@ private fun AnswerPage(q: CourseQuestion, material: CourseMaterial?, input: Answ
                 if (expanded) QuizPrompt(material.content)
             }
             QuizPrompt(q.prompt, style = MaterialTheme.typography.titleMedium)
+            ReciteFigure(q.materialId)
             when (q.type) {
                 "single", "multi", "judge" -> {
                     val judge = q.type == "judge"
@@ -640,7 +641,13 @@ private fun CourseSummaryPane(bank: CourseBank, stats: CourseSummary, round: Pra
             }
             Text("错题 · ${missed.size}", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
         }
-        items(missed) { q -> CourseBankCard { Text(q.prompt); Text(q.answerText().ifBlank { q.points.joinToString("\n") }) } }
+        items(missed) { q ->
+            CourseBankCard {
+                Text(q.prompt)
+                ReciteFigure(q.materialId)
+                Text(q.answerText().ifBlank { q.points.joinToString("\n") })
+            }
+        }
     }
     if (settings) AiAccountSettingsDialog(ai, config, { config = it }, { settings = false })
 }

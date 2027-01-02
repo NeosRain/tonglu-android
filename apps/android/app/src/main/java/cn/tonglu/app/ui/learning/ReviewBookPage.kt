@@ -148,8 +148,10 @@ private fun ReviewEntry(item: ReviewItem, tab: ReviewTab, removeFavorite: (Revie
             if (item.guessed) Text("蒙对加入", color = AppColors.Warning, fontSize = 12.sp)
             else if (item.wrongCount > 0) Text("错 ${item.wrongCount} 次", color = AppColors.Danger, fontSize = 12.sp)
         }
-        if (open) QuizPrompt(q.prompt, style = LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 22.sp))
-        else Text(q.prompt, fontSize = 15.sp, lineHeight = 22.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (open) {
+            QuizPrompt(q.prompt, style = LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 22.sp))
+            ReciteFigure(q.materialId)
+        } else Text(q.prompt, fontSize = 15.sp, lineHeight = 22.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
         // 收藏的题可能还没做过，点开才显示答案。
         if (open || tab != ReviewTab.Favorite) {
             if (last != null && !last.correct) q.chosenText(last.chosen)?.let {

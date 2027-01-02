@@ -4,6 +4,7 @@ internal enum class ReciteKind(val title: String) { Term("名词解释"), Short(
 
 internal data class ReciteItem(
     val id: String, val prompt: String, val points: List<String>, val chapter: String, val extracted: Boolean = false,
+    val materialId: String? = null,
 )
 
 internal data class ReciteSection(val title: String, val items: List<ReciteItem>)
@@ -31,7 +32,7 @@ internal object Recite {
             if (q.type !in written) continue
             val term = q.term
             val item = ReciteItem(q.id, term ?: q.prompt.trim(), q.points.ifEmpty { points(q.reference.orEmpty()) },
-                chapter(q.tags))
+                chapter(q.tags), materialId = q.materialId)
             when {
                 term != null -> terms.putIfAbsent(term, item)
                 q.type == "short" -> short += item
@@ -42,6 +43,12 @@ internal object Recite {
         return linkedMapOf(ReciteKind.Term to terms.values.toList(), ReciteKind.Short to short,
             ReciteKind.Essay to essays).filterValues { it.isNotEmpty() }
     }
+
+    fun pool(sections: List<ReciteSection>): List<ReciteItem> = sections.asSequence()
+        .flatMap { it.items }
+        .filter { it.points.any(String::isNotBlank) }
+        .distinctBy { it.id }
+        .toList()
 
     fun missed(ratings: Map<String, SelfRating>) = ratings.filterValues { it != SelfRating.KNOWN }.keys
 

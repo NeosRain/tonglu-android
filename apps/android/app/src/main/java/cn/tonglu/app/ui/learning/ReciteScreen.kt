@@ -73,6 +73,7 @@ internal fun ReciteScreen(store: CourseBankStore, saved: SavedBank, changed: () 
     }
     val groups = remember(saved, extra) { Recite.items(saved.bank, extra.orEmpty()) }
     var selected by rememberSaveable { mutableStateOf<ReciteKind?>(null) }
+    var drawing by rememberSaveable { mutableStateOf(false) }
     var testing by rememberSaveable { mutableStateOf(false) }
     var onlyMissed by rememberSaveable { mutableStateOf(false) }
     var previous by rememberSaveable { mutableStateOf(hashSetOf<String>()) }
@@ -83,7 +84,6 @@ internal fun ReciteScreen(store: CourseBankStore, saved: SavedBank, changed: () 
         previous = if (testing) HashSet(Recite.missed(ratings)) else hashSetOf()
         onlyMissed = false
         opened = hashMapOf()
-        groups.keys.forEach { lists.removeState("${it.name}$testing") }
     }
     fun rate(item: ReciteItem, rating: SelfRating, then: suspend () -> Unit = {}) {
         if (busy) return
@@ -99,7 +99,7 @@ internal fun ReciteScreen(store: CourseBankStore, saved: SavedBank, changed: () 
                 changed()
                 // 专属页先翻到下一题再收起答案，免得答案在眼前闪没。
                 then()
-                opened = HashMap(opened).apply { remove(item.id) }
+                if (!drawing) opened = HashMap(opened).apply { remove(item.id) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -110,11 +110,16 @@ internal fun ReciteScreen(store: CourseBankStore, saved: SavedBank, changed: () 
         }
     }
     CourseBankPage("背诵 · ${saved.info.title}", { if (!busy) close() }, actions = {
-        if (groups.isNotEmpty()) TextButton(onClick = ::toggle, enabled = !busy) {
-            Text(if (testing) "显示答案" else "遮住答案", color = AppColors.AccentInk)
+        if (groups.isNotEmpty()) {
+            TextButton(onClick = { error = null; drawing = true }, enabled = !busy) {
+                Text("随机抽背", color = AppColors.AccentInk)
+            }
+            TextButton(onClick = ::toggle, enabled = !busy) {
+                Text(if (testing) "显示答案" else "遮住答案", color = AppColors.AccentInk)
+            }
         }
     }) {
-        error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = AppColors.Danger) }
+        if (!drawing) error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = AppColors.Danger) }
         val kind = selected?.takeIf { it in groups } ?: groups.keys.firstOrNull()
         if (kind == null) {
             ExtractConcepts(store, saved, busy, setBusy = { busy = it }, savedConcepts = { extra = it })
@@ -122,7 +127,8 @@ internal fun ReciteScreen(store: CourseBankStore, saved: SavedBank, changed: () 
         }
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             val rows = groups.getValue(kind)
-            lists.SaveableStateProvider("${kind.name}$testing") {
+            // 状态属于题型。切换遮显仅改变卡片内容，保留章节和 LazyColumn 的题号锚点。
+            lists.SaveableStateProvider(kind.name) {
                 var chapter by rememberSaveable { mutableStateOf<String?>(null) }
                 val chapters = remember(rows) { rows.map { it.chapter }.distinct() }
                 val filtered = remember(rows, chapter) { rows.filter { chapter == null || it.chapter == chapter } }
@@ -170,6 +176,12 @@ internal fun ReciteScreen(store: CourseBankStore, saved: SavedBank, changed: () 
                                 }, rate = { rate(item, it) })
                             }
                         }
+                    }
+                }
+                if (drawing) {
+                    ReciteDraw(rows, sections, kind, chapter, onlyMissed, busy, error, ::rate) {
+                        drawing = false
+                        error = null
                     }
                 }
                 val focusItems = remember(rows, pages) {
@@ -285,6 +297,7 @@ private fun ReciteCard(
                 if (item.extracted) Text("AI 整理", Modifier.padding(start = 6.dp), color = AppColors.TextSecondary, fontSize = 12.sp)
                 if (hidden && rating != null) Text(rating.label, Modifier.padding(start = 8.dp), color = rating.ink())
             }
+            ReciteFigure(item.materialId)
             ReciteAnswer(item, kind, testing, shown, busy, LocalTextStyle.current.copy(fontSize = 15.sp, lineHeight = 23.sp),
                 8.dp, reveal, rate)
         }
@@ -304,6 +317,9 @@ internal fun ReciteAnswer(
             .border(1.dp, AppColors.Divider, AppSurfaceShape).padding(hintPadding),
             textAlign = TextAlign.Center, fontSize = 13.sp, color = AppColors.AccentInk)
         else -> {
+            if (testing) TextButton(onClick = { reveal(0) }, enabled = !busy) {
+                Text("再遮住", color = AppColors.AccentInk)
+            }
             item.points.take(shown).forEach { QuizAnswer(it, style = style) }
             if (shown < total) {
                 Text("已显示 $shown / $total 点", color = AppColors.TextSecondary, fontSize = 13.sp)
